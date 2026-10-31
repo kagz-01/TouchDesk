@@ -1059,7 +1059,7 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
   const validity = dateOrNull(clip(input.validityUntil, 10)) ?? addDays(todayNairobi(), c.company.defaultValidityDays);
   const template = Boolean(input.asTemplate);
   let number = existing?.number ?? "";
-  let revision = existing?.revision ?? 1;
+  const revision = existing?.revision ?? 1;
   let rootId = existing?.rootId ?? quoteId;
   if (!existing && !template) {
     const prefix = divisionOf(input.division) === "signage" ? c.company.quotePrefixSignage : c.company.quotePrefixBranding;
@@ -1551,7 +1551,7 @@ export async function createInvoice(userId: string, input: { quoteId?: string; j
   const c = await contextFor(userId);
   assertWrite(c.role);
   let quoteId = clip(input.quoteId, 80);
-  let jobId = clip(input.jobId, 80);
+  const jobId = clip(input.jobId, 80);
   if (jobId && !quoteId) {
     const job = (await c.sql<Row>`select quote_id from jobs where id = ${jobId} and company_id = ${c.companyId}`)[0];
     if (!job) throw new Error("Job not found.");
@@ -1812,7 +1812,7 @@ export async function convertRequest(userId: string, requestId: string) {
   const row = (await c.sql<Row>`select * from requests where id = ${requestId} and company_id = ${c.companyId}`)[0];
   if (!row) throw new Error("Request not found.");
   const companyName = s(row, "company_name") || s(row, "contact_name") || "Walk-in client";
-  let client = (await c.sql<Row>`select id from clients where company_id = ${c.companyId} and lower(name) = ${companyName.toLowerCase()}`)[0];
+  const client = (await c.sql<Row>`select id from clients where company_id = ${c.companyId} and lower(name) = ${companyName.toLowerCase()}`)[0];
   let clientId = s(client ?? {}, "id");
   if (!clientId) {
     const saved = await saveClient(userId, {

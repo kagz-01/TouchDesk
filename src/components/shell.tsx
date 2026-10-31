@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Menu, Moon, Sun } from "lucide-react";
 import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
@@ -20,9 +20,19 @@ const LINKS = [
   ["/suppliers", "Suppliers"],
   ["/reports", "Reports"],
   ["/compliance", "Compliance"],
+  ["/stamps", "Stamps"],
   ["/settings", "Settings"],
   ["/guide", "Guide"],
 ] as const;
+
+const WorkspaceCtx = createContext<Workspace | null>(null);
+
+/** Company + role for the signed-in user. Only valid inside <Shell>. */
+export function useWorkspace(): Workspace {
+  const ws = useContext(WorkspaceCtx);
+  if (!ws) throw new Error("useWorkspace must be used inside Shell");
+  return ws;
+}
 
 export function Splash() {
   return (
@@ -100,7 +110,10 @@ export function Shell({ children }: { children: ReactNode }) {
     localStorage.setItem("tl-theme", next);
   };
 
+  const active = (href: string) => href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
+
   return (
+    <WorkspaceCtx.Provider value={ws}>
     <div className="min-h-screen pb-24 lg:pb-0">
       <div className="lg:grid lg:grid-cols-[240px_1fr]">
         <aside className={`${open ? "block" : "hidden"} border-line bg-card lg:block lg:min-h-screen lg:border-r`}>
@@ -115,7 +128,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 key={href}
                 to={href as "/"}
                 onClick={() => setOpen(false)}
-                className={`rounded-xl px-3 py-2 text-sm font-medium ${path === href ? "bg-action text-on-action" : "text-ink hover:bg-paper"}`}
+                className={`rounded-xl px-3 py-2 text-sm font-medium ${active(href) ? "bg-action text-on-action" : "text-ink hover:bg-paper"}`}
               >
                 {label}
               </Link>
@@ -141,11 +154,13 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
       <nav className="no-print fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-card lg:hidden">
         <Link to="/" className="grid min-h-14 place-items-center text-xs font-semibold">Home</Link>
+        {/* TODO(phase-2): drop the casts once /quotes/new /invoices /clients routes exist */}
         <Link to={"/quotes/new" as "/"} className="grid min-h-14 place-items-center text-xs font-semibold">Quote</Link>
         <Link to={"/invoices" as "/"} className="grid min-h-14 place-items-center text-xs font-semibold">Invoice</Link>
         <Link to={"/clients" as "/"} className="grid min-h-14 place-items-center text-xs font-semibold">Clients</Link>
       </nav>
     </div>
+    </WorkspaceCtx.Provider>
   );
 }
 

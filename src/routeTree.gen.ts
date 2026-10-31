@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as StampsRouteImport } from './routes/stamps'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiPublicRequestRouteImport } from './routes/api/public/request'
 
@@ -22,6 +23,11 @@ const IndexRoute = IndexRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StampsRoute = StampsRouteImport.update({
+  id: '/stamps',
+  path: '/stamps',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
@@ -38,12 +44,14 @@ const ApiPublicRequestRoute = ApiPublicRequestRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/stamps': typeof StampsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/stamps': typeof StampsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
@@ -51,20 +59,28 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/stamps': typeof StampsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/login' | '/api/auth/$' | '/api/public/request'
+  fullPaths: '/' | '/login' | '/stamps' | '/api/auth/$' | '/api/public/request'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/login' | '/api/auth/$' | '/api/public/request'
-  id: '__root__' | '/' | '/login' | '/api/auth/$' | '/api/public/request'
+  to: '/' | '/login' | '/stamps' | '/api/auth/$' | '/api/public/request'
+  id:
+    | '__root__'
+    | '/'
+    | '/login'
+    | '/stamps'
+    | '/api/auth/$'
+    | '/api/public/request'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LoginRoute: typeof LoginRoute
+  StampsRoute: typeof StampsRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiPublicRequestRoute: typeof ApiPublicRequestRoute
 }
@@ -83,6 +99,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stamps': {
+      id: '/stamps'
+      path: '/stamps'
+      fullPath: '/stamps'
+      preLoaderRoute: typeof StampsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/$': {
@@ -105,6 +128,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LoginRoute: LoginRoute,
+  StampsRoute: StampsRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiPublicRequestRoute: ApiPublicRequestRoute,
 }
