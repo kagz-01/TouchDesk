@@ -1,0 +1,140 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Archivo", "Source Sans 3", sans-serif;
+  --font-script: "Great Vibes", cursive;
+  --color-ink: #1c1914;
+  --color-gold: #c4962c;
+  --color-gold-deep: #8d6916;
+  --color-paper: #f3efe6;
+  --color-card: #fffdf8;
+  --color-line: #e3dac8;
+  --color-muted: #6f675c;
+  --color-danger: #8f2d2d;
+  --color-ok: #1d6b45;
+  --color-action: #1c1914;
+  --color-on-action: #f6f1e7;
+  --color-on-gold: #1c1914;
+  --color-stamp-ink: #031bb8;
+}
+
+[data-theme="dark"] {
+  --color-ink: #f6f1e7;
+  --color-gold: #e0b44a;
+  --color-gold-deep: #f0d48a;
+  --color-paper: #12110e;
+  --color-card: #1c1a16;
+  --color-line: #3a342b;
+  --color-muted: #b7ad9f;
+  --color-danger: #ffb4b4;
+  --color-ok: #8fd6b0;
+  --color-action: #f6f1e7;
+  --color-on-action: #1c1914;
+  --color-stamp-ink: #031bb8;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  html {
+    font-family: var(--font-sans);
+    background: var(--color-paper);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    min-height: 100vh;
+    background: var(--color-paper);
+    color: var(--color-ink);
+  }
+  h1, h2, h3, .font-display { font-family: var(--font-display); }
+  .font-script { font-family: var(--font-script); }
+  input, select, textarea { font: inherit; color: inherit; }
+}
+
+.theme-dark-only { display: none; }
+[data-theme="dark"] .theme-light-only { display: none; }
+[data-theme="dark"] .theme-dark-only { display: block; }
+
+.document-sheet {
+  --color-ink: #1c1914;
+  --color-gold: #c4962c;
+  --color-paper: #ffffff;
+  --color-card: #ffffff;
+  --color-line: #1c1914;
+  --color-muted: #3c3832;
+  --color-on-gold: #1c1914;
+  --color-stamp-ink: #031bb8;
+  background: #fff;
+  color: #1c1914;
+}
+
+.stamp-auth {
+  position: relative;
+  width: 16.5rem;
+  max-width: 100%;
+  margin: 0;
+  container-type: inline-size;
+}
+.stamp-auth img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.stamp-date {
+  position: absolute;
+  left: 26%;
+  top: 41%;
+  color: var(--color-stamp-ink);
+  font-weight: 700;
+  font-size: 4.7cqw;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  transform: rotate(-1deg);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.stamp-round {
+  width: 7.25rem;
+  height: auto;
+}
+.stamp-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.25rem;
+}
+.company-authority .stamp-round {
+  margin-left: -1.35rem;
+  margin-bottom: 0.35rem;
+}
+.customer-stamp {
+  display: grid;
+  width: 8.5rem;
+  min-height: 6.5rem;
+  place-items: end start;
+  border: 1px dashed currentColor;
+  border-radius: 0.75rem;
+  padding: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--color-muted);
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff !important; }
+  .document-sheet { box-shadow: none !important; }
+  .stamp-auth img,
+  .stamp-round {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
+@page { size: A4; margin: 10mm; }
+@page land { size: A4 landscape; margin: 8mm; }
+@media print {
+  .landscape-sheet { page: land; }
+}

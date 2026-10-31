@@ -1,0 +1,295 @@
+import { createServerFn } from "@tanstack/react-start";
+import { authMiddleware } from "@/lib/auth/middleware";
+import type { Role } from "./types.ts";
+
+async function data() {
+  return import("./data.server.ts");
+}
+
+export const getWorkspace = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).loadWorkspace(context.userId));
+
+export const noteLogin = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).noteLogin(context.userId));
+
+export const saveCompany = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input as Record<string, unknown>)
+  .handler(async ({ context, data: input }) => (await data()).saveCompany(context.userId, input as never));
+
+export const saveLogo = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { slot: "company" | "branding" | "signage"; dataUrl: string }) => input)
+  .handler(async ({ context, data: input }) => (await data()).saveLogo(context.userId, input.slot, input.dataUrl));
+
+export const listTeam = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listTeam(context.userId));
+
+export const addTeammate = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { email: string; role: Role }) => input)
+  .handler(async ({ context, data: input }) => (await data()).addTeammate(context.userId, input.email, input.role));
+
+export const listClients = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((q: string) => (typeof q === "string" ? q : ""))
+  .handler(async ({ context, data: q }) => (await data()).listClients(context.userId, q));
+
+export const getClient = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).getClient(context.userId, id));
+
+export const saveClient = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) => (await data()).saveClient(context.userId, input as never));
+
+export const saveContact = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) => (await data()).saveContact(context.userId, input as never));
+
+export const deleteContact = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).deleteContact(context.userId, id));
+
+export const saveSite = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) => (await data()).saveSite(context.userId, input as never));
+
+export const deleteSite = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).deleteSite(context.userId, id));
+
+export const listCatalog = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listCatalog(context.userId));
+
+export const saveCatalogItem = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) => (await data()).saveCatalogItem(context.userId, input as never));
+
+export const listQuotes = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listQuotes(context.userId));
+
+export const getQuote = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).getQuote(context.userId, id));
+
+export const saveQuote = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) => (await data()).saveQuote(context.userId, input as never));
+
+export const setQuoteStatus = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string; status: string }) => input)
+  .handler(async ({ context, data: input }) => (await data()).setQuoteStatus(context.userId, input.id, input.status));
+
+export const reviseQuote = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).reviseQuote(context.userId, id));
+
+export const duplicateQuote = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).duplicateQuote(context.userId, id));
+
+export const listJobs = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listJobs(context.userId));
+
+export const getJob = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).getJob(context.userId, id));
+
+export const openJob = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { quoteId: string; lpoNumber: string }) => input)
+  .handler(async ({ context, data: input }) => (await data()).openJob(context.userId, input.quoteId, input.lpoNumber));
+
+export const updateJob = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) => (await data()).updateJob(context.userId, input as never));
+
+export const addExpense = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) => (await data()).addExpense(context.userId, input as never));
+
+export const listDeliveries = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listDeliveries(context.userId));
+
+export const getDelivery = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).getDelivery(context.userId, id));
+
+export const createDelivery = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((jobId: string) => jobId)
+  .handler(async ({ context, data: jobId }) => (await data()).createDelivery(context.userId, jobId));
+
+export const saveDelivery = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) => (await data()).saveDelivery(context.userId, input as never));
+
+export const signDelivery = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string; signedName: string; signatureData: string }) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).signDelivery(context.userId, input.id, input.signedName, input.signatureData),
+  );
+
+export const listInvoices = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listInvoices(context.userId));
+
+export const getInvoice = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).getInvoice(context.userId, id));
+
+export const createInvoice = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { quoteId?: string; jobId?: string; kind?: string; percent?: number }) => input)
+  .handler(async ({ context, data: input }) => (await data()).createInvoice(context.userId, input));
+
+export const saveInvoice = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) => (await data()).saveInvoice(context.userId, input as never));
+
+export const issueInvoice = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).issueInvoice(context.userId, id));
+
+export const createCreditNote = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { invoiceId: string; amountCents: number; reason: string }) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).createCreditNote(context.userId, input.invoiceId, input.amountCents, input.reason),
+  );
+
+export const listPayments = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listPayments(context.userId));
+
+export const recordPayment = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { invoiceId: string; amountCents: number; method: string; reference?: string; paidOn?: string }) => input)
+  .handler(async ({ context, data: input }) => (await data()).recordPayment(context.userId, input));
+
+export const voidReceipt = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { receiptId: string; reason: string }) => input)
+  .handler(async ({ context, data: input }) => (await data()).voidReceipt(context.userId, input.receiptId, input.reason));
+
+export const getReceipt = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).getReceipt(context.userId, id));
+
+export const clientStatement = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).clientStatement(context.userId, id));
+
+export const listRequests = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listRequests(context.userId));
+
+export const convertRequest = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).convertRequest(context.userId, id));
+
+export const setRequestStatus = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string; status: string }) => input)
+  .handler(async ({ context, data: input }) => (await data()).setRequestStatus(context.userId, input.id, input.status));
+
+export const listSuppliers = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listSuppliers(context.userId));
+
+export const saveSupplier = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) => (await data()).saveSupplier(context.userId, input as never));
+
+export const savePurchase = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) => (await data()).savePurchase(context.userId, input as never));
+
+export const listCompliance = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listCompliance(context.userId));
+
+export const saveCompliance = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) => (await data()).saveCompliance(context.userId, input as never));
+
+export const listFiles = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: { entity: string; entityId: string }) => input)
+  .handler(async ({ context, data: input }) => (await data()).listFiles(context.userId, input.entity, input.entityId));
+
+export const uploadFile = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) => (await data()).uploadFile(context.userId, input as never));
+
+export const getFile = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).getFile(context.userId, id));
+
+export const createShareLink = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { kind: string; docId: string }) => input)
+  .handler(async ({ context, data: input }) => (await data()).createShareLink(context.userId, input.kind, input.docId));
+
+export const logSend = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { entity: string; entityId: string; channel: string }) => input)
+  .handler(async ({ context, data: input }) => (await data()).logSend(context.userId, input.entity, input.entityId, input.channel));
+
+export const loadPublic = createServerFn({ method: "GET" })
+  .validator((shareToken: string) => shareToken)
+  .handler(async ({ data: shareToken }) => (await data()).loadPublic(shareToken));
+
+export const dashboard = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).dashboard(context.userId));
+
+export const report = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).report(context.userId));
+
+export const listAudit = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listAudit(context.userId));
+
+export const checkMpesa = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((code: string) => code)
+  .handler(async ({ context, data: code }) => (await data()).checkMpesa(context.userId, code));

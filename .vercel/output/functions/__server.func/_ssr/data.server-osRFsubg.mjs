@@ -1,0 +1,2329 @@
+import { o as __toESM } from "../_runtime.mjs";
+import { r as getSql } from "./db-kXXbWigQ.mjs";
+import { c as nairobiYear, l as todayNairobi, n as amountInWords, r as calculate, s as mulDivRound, t as addDays } from "./calc-DihF85Uf.mjs";
+//#region node_modules/.nitro/vite/services/ssr/assets/data.server-osRFsubg.js
+async function submitToEtims(mode, input) {
+	if (mode === "off") return {
+		provider: "",
+		controlNumber: "",
+		qrPayload: ""
+	};
+	if (mode === "live") throw new Error("Live eTIMS is not connected yet. Leave the mode on Mock or Off until the accountant confirms the provider.");
+	const controlNumber = `MOCK-${input.number}`;
+	return {
+		provider: "mock",
+		controlNumber,
+		qrPayload: `https://etims.kra.go.ke/mock?cu=${encodeURIComponent(controlNumber)}&pin=${encodeURIComponent(input.clientPin)}&amt=${input.grandCents}`
+	};
+}
+/** Daraja matching is mocked. A real callback needs the Family Bank / Safaricom credentials. */
+function matchMpesaReference(code) {
+	const cleaned = code.trim().toUpperCase();
+	if (!/^[A-Z0-9]{10}$/.test(cleaned)) return {
+		ok: false,
+		note: "M-Pesa receipt codes are 10 letters and numbers. Live Daraja matching is not connected yet."
+	};
+	return {
+		ok: true,
+		note: "Mock match only. This does not confirm the payment with Safaricom. Record it only if you have seen the message."
+	};
+}
+function s(row, key) {
+	const v = row[key];
+	return v == null ? "" : String(v);
+}
+function n(row, key) {
+	const v = row[key];
+	const num = typeof v === "number" ? v : typeof v === "bigint" ? Number(v) : Number(v ?? 0);
+	return Number.isFinite(num) ? Math.trunc(num) : 0;
+}
+function b(row, key) {
+	const v = row[key];
+	return v === true || v === "t" || v === "true" || v === 1;
+}
+function j(value, fallback) {
+	if (typeof value === "string") try {
+		return JSON.parse(value);
+	} catch {
+		return fallback;
+	}
+	if (value && typeof value === "object") return value;
+	return fallback;
+}
+function id() {
+	return crypto.randomUUID();
+}
+function token() {
+	const bytes = /* @__PURE__ */ new Uint8Array(18);
+	crypto.getRandomValues(bytes);
+	return [...bytes].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+function dateOrNull(value) {
+	return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+}
+function clip(value, max) {
+	return String(value ?? "").trim().slice(0, max);
+}
+function must(value, label, max = 240) {
+	const text = clip(value, max);
+	if (!text) throw new Error(`${label} is required`);
+	return text;
+}
+function divisionOf(value) {
+	return value === "signage" ? "signage" : "branding";
+}
+function int(value, fallback = 0) {
+	const num = Math.trunc(Number(value));
+	return Number.isSafeInteger(num) ? num : fallback;
+}
+var PRICING = /* @__PURE__ */ new Set([
+	"piece",
+	"sqm",
+	"letter",
+	"linear",
+	"lump",
+	"apparel"
+]);
+var VAT = /* @__PURE__ */ new Set([
+	"standard",
+	"zero",
+	"exempt"
+]);
+function mapCompany(row) {
+	const mode = s(row, "etims_mode");
+	return {
+		id: s(row, "id"),
+		legalName: s(row, "legal_name"),
+		tradingName: s(row, "trading_name"),
+		slogan: s(row, "slogan"),
+		poBox: s(row, "po_box"),
+		city: s(row, "city"),
+		country: s(row, "country"),
+		phones: s(row, "phones"),
+		email: s(row, "email"),
+		website: s(row, "website"),
+		kraPin: s(row, "kra_pin"),
+		vatNumber: s(row, "vat_number"),
+		vatRateBps: n(row, "vat_rate_bps") || 1600,
+		bankName: s(row, "bank_name"),
+		bankBranch: s(row, "bank_branch"),
+		bankPoBox: s(row, "bank_po_box"),
+		bankAccountName: s(row, "bank_account_name"),
+		bankAccountNumber: s(row, "bank_account_number"),
+		bankCode: s(row, "bank_code"),
+		mpesaPaybill: s(row, "mpesa_paybill"),
+		mpesaAccount: s(row, "mpesa_account"),
+		mpesaBusinessName: s(row, "mpesa_business_name"),
+		mpesaContact: s(row, "mpesa_contact"),
+		defaultTerms: s(row, "default_terms"),
+		defaultValidityDays: n(row, "default_validity_days") || 14,
+		defaultDepositPercent: n(row, "default_deposit_percent") || 50,
+		sessionIdleMinutes: n(row, "session_idle_minutes") || 60,
+		quotePrefixBranding: s(row, "quote_prefix_branding") || "TBR-Q",
+		quotePrefixSignage: s(row, "quote_prefix_signage") || "TSG-Q",
+		jobPrefix: s(row, "job_prefix") || "JOB",
+		dnPrefix: s(row, "dn_prefix") || "DN",
+		invPrefix: s(row, "inv_prefix") || "INV",
+		rctPrefix: s(row, "rct_prefix") || "RCT",
+		cnPrefix: s(row, "cn_prefix") || "CN",
+		poPrefix: s(row, "po_prefix") || "PO",
+		publicRequestToken: s(row, "public_request_token"),
+		etimsMode: mode === "off" || mode === "live" ? mode : "mock",
+		logoCompany: s(row, "logo_company"),
+		logoBranding: s(row, "logo_branding"),
+		logoSignage: s(row, "logo_signage")
+	};
+}
+function asLines(value) {
+	const rows = j(value, []);
+	if (!Array.isArray(rows)) return [];
+	return rows.slice(0, 200).map((raw, index) => {
+		const o = raw ?? {};
+		const pricing = PRICING.has(String(o.pricingType)) ? o.pricingType : "piece";
+		const vat = VAT.has(String(o.vatCategory)) ? o.vatCategory : "standard";
+		const kind = o.lineDiscountKind === "percent" || o.lineDiscountKind === "fixed" ? o.lineDiscountKind : "none";
+		return {
+			id: clip(o.id, 80) || `line-${index + 1}`,
+			description: clip(o.description, 400),
+			spec: clip(o.spec, 240),
+			pricingType: pricing,
+			qtyMilli: Math.max(0, int(o.qtyMilli)),
+			unitPriceCents: Math.max(0, int(o.unitPriceCents)),
+			widthMm: Math.max(0, int(o.widthMm)),
+			heightMm: Math.max(0, int(o.heightMm)),
+			lengthMm: Math.max(0, int(o.lengthMm)),
+			letterCount: Math.max(0, int(o.letterCount)),
+			unit: clip(o.unit, 24) || "pcs",
+			vatCategory: vat,
+			lineDiscountKind: kind,
+			lineDiscountValue: Math.max(0, int(o.lineDiscountValue)),
+			optional: Boolean(o.optional),
+			optionGroup: clip(o.optionGroup, 12).toUpperCase(),
+			setupFeeCents: Math.max(0, int(o.setupFeeCents)),
+			unitCostCents: Math.max(0, int(o.unitCostCents)),
+			siteId: clip(o.siteId, 80),
+			siteName: clip(o.siteName, 160),
+			apparel: Array.isArray(o.apparel) ? o.apparel.slice(0, 40).map((a) => ({
+				size: clip(a.size, 24),
+				color: clip(a.color, 40),
+				qtyMilli: Math.max(0, int(a.qtyMilli))
+			})) : []
+		};
+	});
+}
+function asBreaks(value) {
+	const rows = j(value, []);
+	if (!Array.isArray(rows)) return [];
+	return rows.slice(0, 12).map((b) => ({
+		minQtyMilli: Math.max(0, int(b.minQtyMilli)),
+		maxQtyMilli: b.maxQtyMilli == null ? null : Math.max(0, int(b.maxQtyMilli)),
+		unitPriceCents: Math.max(0, int(b.unitPriceCents))
+	}));
+}
+function asTotals(value) {
+	return j(value, calculate({
+		lines: [],
+		vatMode: "exclusive",
+		vatRateBps: 1600,
+		discountKind: "none",
+		discountValue: 0,
+		selectedOptions: [],
+		withholdingBps: 0,
+		withholdingVatBps: 0,
+		paymentsCents: 0,
+		creditsCents: 0
+	}));
+}
+function mapClient(row) {
+	return {
+		id: s(row, "id"),
+		name: s(row, "name"),
+		tradingName: s(row, "trading_name"),
+		kraPin: s(row, "kra_pin"),
+		vatStatus: s(row, "vat_status"),
+		clientType: s(row, "client_type"),
+		physicalAddress: s(row, "physical_address"),
+		postalAddress: s(row, "postal_address"),
+		town: s(row, "town"),
+		industry: s(row, "industry"),
+		notes: s(row, "notes"),
+		paymentTermsDays: n(row, "payment_terms_days"),
+		creditLimitCents: row.credit_limit_cents == null ? null : n(row, "credit_limit_cents"),
+		whtEnabled: b(row, "wht_enabled"),
+		whtRateBps: n(row, "wht_rate_bps"),
+		whtVatEnabled: b(row, "wht_vat_enabled"),
+		whtVatRateBps: n(row, "wht_vat_rate_bps"),
+		flag: s(row, "flag") || "active"
+	};
+}
+function mapContact(row) {
+	return {
+		id: s(row, "id"),
+		clientId: s(row, "client_id"),
+		name: s(row, "name"),
+		jobTitle: s(row, "job_title"),
+		phone: s(row, "phone"),
+		whatsapp: s(row, "whatsapp"),
+		email: s(row, "email"),
+		primaryQuotes: b(row, "primary_quotes"),
+		primaryInvoices: b(row, "primary_invoices")
+	};
+}
+function mapSite(row) {
+	return {
+		id: s(row, "id"),
+		clientId: s(row, "client_id"),
+		name: s(row, "name"),
+		address: s(row, "address"),
+		contactName: s(row, "contact_name"),
+		phone: s(row, "phone")
+	};
+}
+function mapQuote(row) {
+	const options = s(row, "selected_options").split(",").map((x) => x.trim()).filter(Boolean);
+	return {
+		id: s(row, "id"),
+		rootId: s(row, "root_id"),
+		number: s(row, "number"),
+		revision: n(row, "revision") || 1,
+		division: divisionOf(s(row, "division")),
+		clientId: s(row, "client_id"),
+		contactId: s(row, "contact_id"),
+		projectTitle: s(row, "project_title"),
+		clientRef: s(row, "client_ref"),
+		status: s(row, "status"),
+		vatMode: s(row, "vat_mode") === "inclusive" ? "inclusive" : "exclusive",
+		discountKind: ["percent", "fixed"].includes(s(row, "discount_kind")) ? s(row, "discount_kind") : "none",
+		discountValue: n(row, "discount_value"),
+		selectedOptions: options.length ? options : ["A"],
+		validityUntil: s(row, "validity_until"),
+		terms: s(row, "terms"),
+		internalNotes: s(row, "internal_notes"),
+		costNotes: s(row, "cost_notes"),
+		preparedBy: s(row, "prepared_by"),
+		lines: asLines(s(row, "lines_json")),
+		totals: asTotals(s(row, "totals_json")),
+		isTemplate: b(row, "is_template"),
+		templateName: s(row, "template_name"),
+		tender: b(row, "tender"),
+		clientName: s(row, "client_name"),
+		updatedAt: s(row, "updated_at")
+	};
+}
+function hideCosts(role, doc) {
+	if (role === "boss") return doc;
+	return {
+		...doc,
+		costNotes: "",
+		lines: doc.lines?.map((line) => ({
+			...line,
+			unitCostCents: 0
+		})),
+		totals: doc.totals ? {
+			...doc.totals,
+			costCents: 0,
+			profitCents: 0,
+			marginBps: 0,
+			lines: doc.totals.lines.map((l) => ({
+				...l,
+				costCents: 0
+			}))
+		} : doc.totals
+	};
+}
+async function audit(c, action, entity, entityId, detail = "") {
+	await c.sql`insert into audit_log (company_id, user_id, action, entity, entity_id, detail)
+    values (${c.companyId}, ${c.userId}, ${action}, ${entity}, ${entityId}, ${detail.slice(0, 500)})`;
+}
+function assertWrite(role) {
+	if (role === "viewer") throw new Error("You have read-only access.");
+}
+async function nextNumber(sql, companyId, prefix) {
+	const key = `${prefix}-${nairobiYear()}`;
+	const allocated = n((await sql`
+    insert into doc_sequences (company_id, seq_key, next_no)
+    values (${companyId}, ${key}, 1)
+    on conflict (company_id, seq_key)
+    do update set next_no = doc_sequences.next_no + 1
+    returning next_no`)[0], "next_no");
+	return `${key}-${String(allocated).padStart(4, "0")}`;
+}
+function quoteCalc(company, lines, vatMode, discountKind, discountValue, selected) {
+	return calculate({
+		lines,
+		vatMode,
+		vatRateBps: company.vatRateBps,
+		discountKind,
+		discountValue,
+		selectedOptions: selected,
+		withholdingBps: 0,
+		withholdingVatBps: 0,
+		paymentsCents: 0,
+		creditsCents: 0
+	});
+}
+function invoiceCalc(company, client, lines, vatMode, discountKind, discountValue) {
+	return calculate({
+		lines,
+		vatMode,
+		vatRateBps: company.vatRateBps,
+		discountKind,
+		discountValue,
+		selectedOptions: [],
+		withholdingBps: client.whtEnabled ? client.whtRateBps : 0,
+		withholdingVatBps: client.whtVatEnabled ? client.whtVatRateBps : 0,
+		paymentsCents: 0,
+		creditsCents: 0
+	});
+}
+var DEFAULT_TERMS = `50% deposit on approval. Balance due on delivery.
+Lead time starts after the deposit is received and artwork is approved.
+Prices exclude VAT unless this document says otherwise.
+This quotation is valid for 14 days, and longer when it is marked as a tender.
+Material or supplier prices may change if the order is confirmed after the validity date.
+Installation needs site access and power.
+E&OE.`;
+async function insertCompany(sql, companyId) {
+	await sql`insert into companies (
+    id, legal_name, trading_name, slogan, po_box, city, country, phones, email, website,
+    kra_pin, vat_number, vat_rate_bps, bank_name, bank_branch, bank_po_box, bank_account_name,
+    bank_account_number, bank_code, mpesa_paybill, mpesa_account, mpesa_business_name, mpesa_contact,
+    default_terms, default_validity_days, default_deposit_percent, session_idle_minutes,
+    quote_prefix_branding, quote_prefix_signage, job_prefix, dn_prefix, inv_prefix, rct_prefix, cn_prefix, po_prefix,
+    public_request_token, etims_mode
+  ) values (
+    ${companyId},
+    ${"Touchline Branding Limited"},
+    ${"Touchline"},
+    ${"YOUR IMAGE . YOUR SUCCESS"},
+    ${"P.O. Box 43903 - 00100"},
+    ${"Nairobi"},
+    ${"Kenya"},
+    ${"+254 722 668 696 / +254 700 485400"},
+    ${"info@touchlinebrandingltd.co.ke"},
+    ${"touchlineltd.co.ke"},
+    ${"P051549952X"},
+    ${""},
+    ${1600},
+    ${"Family Bank"},
+    ${"Donholm Branch"},
+    ${"P.O. Box 74145-0020 Nairobi"},
+    ${"TOUCHLINE BRANDING LIMITED"},
+    ${"033000036952"},
+    ${"70-033"},
+    ${"222111"},
+    ${"2058527"},
+    ${"TOUCHLINE BRANDING"},
+    ${"0703 095 445"},
+    ${DEFAULT_TERMS},
+    ${14},
+    ${50},
+    ${60},
+    ${"TBR-Q"},
+    ${"TSG-Q"},
+    ${"JOB"},
+    ${"DN"},
+    ${"INV"},
+    ${"RCT"},
+    ${"CN"},
+    ${"PO"},
+    ${token()},
+    ${"mock"}
+  )`;
+}
+async function seed(sql, companyId, userName) {
+	const company = mapCompany((await sql`select * from companies where id = ${companyId}`)[0]);
+	const countyId = id();
+	const retailId = id();
+	await sql`insert into clients (
+    id, company_id, name, kra_pin, vat_status, client_type, physical_address, postal_address, town, industry,
+    payment_terms_days, flag, notes
+  ) values
+    (${countyId}, ${companyId}, ${"County Government of Nairobi"}, ${""}, ${"unknown"}, ${"Government / County"},
+     ${"City Hall, Nairobi"}, ${"P.O. Box 30075 - 00100 Nairobi"}, ${"Nairobi"}, ${"County government"},
+     ${90}, ${"active"}, ${"Sample client. Add the KRA PIN before a tax invoice."}),
+    (${retailId}, ${companyId}, ${"Ridgeway Retail Limited"}, ${""}, ${"unknown"}, ${"Retail chain"},
+     ${"Ngong Road, Nairobi"}, ${"P.O. Box 10020 - 00100 Nairobi"}, ${"Nairobi"}, ${"Retail"},
+     ${30}, ${"active"}, ${"Sample retail chain with two branches."})`;
+	const contactId = id();
+	await sql`insert into contacts (id, company_id, client_id, name, job_title, phone, whatsapp, email, primary_quotes, primary_invoices)
+    values (${contactId}, ${companyId}, ${retailId}, ${"Amina Hassan"}, ${"Procurement"}, ${"+254 711 000 111"}, ${"+254 711 000 111"}, ${"amina@example.com"}, ${true}, ${true})`;
+	await sql`insert into sites (id, company_id, client_id, name, address, contact_name, phone) values
+    (${id()}, ${companyId}, ${retailId}, ${"Westlands branch"}, ${"Waiyaki Way, Westlands"}, ${"Branch lead"}, ${"+254 711 000 222"}),
+    (${id()}, ${companyId}, ${retailId}, ${"Karen branch"}, ${"Karen Road"}, ${"Branch lead"}, ${"+254 711 000 333"})`;
+	for (const [division, name, category, pricing, unit, price, cost] of [
+		[
+			"branding",
+			"Branded polo shirt",
+			"Apparel",
+			"apparel",
+			"pcs",
+			850,
+			420,
+			0
+		],
+		[
+			"branding",
+			"Ceramic mug",
+			"Merchandise",
+			"piece",
+			"pcs",
+			450,
+			180,
+			0
+		],
+		[
+			"branding",
+			"Embroidered cap",
+			"Apparel",
+			"piece",
+			"pcs",
+			650,
+			250,
+			0
+		],
+		[
+			"branding",
+			"Screen setup",
+			"Production",
+			"lump",
+			"job",
+			3500,
+			1500,
+			0
+		],
+		[
+			"signage",
+			"Fascia sign",
+			"Signboards",
+			"sqm",
+			"sqm",
+			6500,
+			2800,
+			0
+		],
+		[
+			"signage",
+			"Installation",
+			"Installation",
+			"lump",
+			"job",
+			8e3,
+			3500,
+			0
+		],
+		[
+			"signage",
+			"3D channel letter",
+			"Letters",
+			"letter",
+			"letter",
+			2200,
+			900,
+			0
+		],
+		[
+			"signage",
+			"Vehicle wrap vinyl",
+			"Vehicle graphics",
+			"sqm",
+			"sqm",
+			4800,
+			2100,
+			0
+		],
+		[
+			"signage",
+			"Transport",
+			"Logistics",
+			"lump",
+			"trip",
+			5e3,
+			4e3,
+			0
+		]
+	]) {
+		const breaks = name === "Branded polo shirt" ? JSON.stringify([
+			{
+				minQtyMilli: 1e3,
+				maxQtyMilli: 49e3,
+				unitPriceCents: 95e3
+			},
+			{
+				minQtyMilli: 5e4,
+				maxQtyMilli: 99e3,
+				unitPriceCents: 85e3
+			},
+			{
+				minQtyMilli: 1e5,
+				maxQtyMilli: null,
+				unitPriceCents: 75e3
+			}
+		]) : "[]";
+		await sql`insert into catalog_items (
+      id, company_id, division, name, description, category, pricing_type, unit,
+      default_price_cents, default_cost_cents, vat_category, setup_fee_cents, breaks_json, active
+    ) values (
+      ${id()}, ${companyId}, ${division}, ${name}, ${name}, ${category}, ${pricing}, ${unit},
+      ${price * 100}, ${cost * 100}, ${"standard"}, ${0}, ${breaks}, ${true}
+    )`;
+	}
+	const lines = [
+		{
+			id: id(),
+			description: "Fascia sign",
+			spec: "4.0 m × 1.0 m",
+			pricingType: "sqm",
+			qtyMilli: 1e3,
+			unitPriceCents: 65e4,
+			widthMm: 4e3,
+			heightMm: 1e3,
+			lengthMm: 0,
+			letterCount: 0,
+			unit: "sqm",
+			vatCategory: "standard",
+			lineDiscountKind: "none",
+			lineDiscountValue: 0,
+			optional: false,
+			optionGroup: "",
+			setupFeeCents: 0,
+			unitCostCents: 28e4,
+			siteId: "",
+			siteName: "",
+			apparel: []
+		},
+		{
+			id: id(),
+			description: "Installation",
+			spec: "Lump sum",
+			pricingType: "lump",
+			qtyMilli: 1e3,
+			unitPriceCents: 8e5,
+			widthMm: 0,
+			heightMm: 0,
+			lengthMm: 0,
+			letterCount: 0,
+			unit: "job",
+			vatCategory: "standard",
+			lineDiscountKind: "none",
+			lineDiscountValue: 0,
+			optional: false,
+			optionGroup: "",
+			setupFeeCents: 0,
+			unitCostCents: 35e4,
+			siteId: "",
+			siteName: "",
+			apparel: []
+		},
+		{
+			id: id(),
+			description: "Branded polo shirts",
+			spec: "Mixed sizes, one colour print",
+			pricingType: "apparel",
+			qtyMilli: 1e5,
+			unitPriceCents: 85e3,
+			widthMm: 0,
+			heightMm: 0,
+			lengthMm: 0,
+			letterCount: 0,
+			unit: "pcs",
+			vatCategory: "standard",
+			lineDiscountKind: "none",
+			lineDiscountValue: 0,
+			optional: false,
+			optionGroup: "",
+			setupFeeCents: 0,
+			unitCostCents: 42e3,
+			siteId: "",
+			siteName: "",
+			apparel: [
+				{
+					size: "M",
+					color: "Navy",
+					qtyMilli: 4e4
+				},
+				{
+					size: "L",
+					color: "Navy",
+					qtyMilli: 4e4
+				},
+				{
+					size: "XL",
+					color: "Navy",
+					qtyMilli: 2e4
+				}
+			]
+		}
+	];
+	const totals = quoteCalc(company, lines, "exclusive", "none", 0, ["A"]);
+	const quoteId = id();
+	const quoteNo = await nextNumber(sql, companyId, company.quotePrefixBranding);
+	const today = todayNairobi();
+	await sql`insert into quotations (
+    id, company_id, root_id, number, revision, division, client_id, contact_id, project_title, client_ref,
+    status, vat_mode, discount_kind, discount_value, selected_options, validity_until, terms, internal_notes,
+    cost_notes, prepared_by, lines_json, totals_json, is_template, template_name, tender, created_by
+  ) values (
+    ${quoteId}, ${companyId}, ${quoteId}, ${quoteNo}, ${1}, ${"branding"}, ${retailId}, ${contactId},
+    ${"Sample rollout — fascia, installation and polos"}, ${"SAMPLE"},
+    ${"approved"}, ${"exclusive"}, ${"none"}, ${0}, ${"A"}, ${addDays(today, 14)}, ${company.defaultTerms},
+    ${"Sample quotation using the worked example in the system notes."},
+    ${"Private cost build-up for the boss."}, ${userName || "Boss"},
+    ${JSON.stringify(lines)}, ${JSON.stringify(totals)}, ${false}, ${""}, ${false}, ${"seed"}
+  )`;
+	const jobId = id();
+	await sql`insert into jobs (
+    id, company_id, number, quote_id, client_id, division, title, lpo_number, stage, deadline, priority, assignee, notes, created_at, updated_at
+  ) values (
+    ${jobId}, ${companyId}, ${await nextNumber(sql, companyId, company.jobPrefix)}, ${quoteId}, ${retailId}, ${"branding"},
+    ${"Sample rollout — fascia, installation and polos"}, ${"LPO-SAMPLE-14"},
+    ${"Production / Sourcing"}, ${addDays(today, 21)}, ${"normal"}, ${userName || "Boss"},
+    ${"Opened from the sample approved quotation."}, now(), now()
+  )`;
+	const invLines = lines.map((line) => ({
+		...line,
+		id: id()
+	}));
+	const invTotals = invoiceCalc(company, mapClient({
+		id: retailId,
+		name: "Ridgeway Retail Limited",
+		wht_enabled: false,
+		wht_rate_bps: 0,
+		wht_vat_enabled: false,
+		wht_vat_rate_bps: 0,
+		payment_terms_days: 30,
+		flag: "active"
+	}), invLines, "exclusive", "none", 0);
+	const invoiceId = id();
+	const invoiceNo = await nextNumber(sql, companyId, company.invPrefix);
+	await sql`insert into invoices (
+    id, company_id, number, kind, status, division, client_id, contact_id, quote_id, job_id, project_title,
+    lpo_number, doc_date, due_date, vat_mode, discount_kind, discount_value, lines_json, totals_json, terms,
+    etims_control, etims_qr, etims_provider, created_by
+  ) values (
+    ${invoiceId}, ${companyId}, ${invoiceNo}, ${"full"}, ${"partial"}, ${"branding"}, ${retailId}, ${contactId},
+    ${quoteId}, ${jobId}, ${"Sample rollout — fascia, installation and polos"}, ${"LPO-SAMPLE-14"},
+    ${today}, ${addDays(today, 30)}, ${"exclusive"}, ${"none"}, ${0},
+    ${JSON.stringify(invLines)}, ${JSON.stringify(invTotals)}, ${"Balance on delivery. 50% deposit received."},
+    ${`MOCK-${invoiceNo}`}, ${""}, ${"mock"}, ${"seed"}
+  )`;
+	const payId = id();
+	await sql`insert into payments (id, company_id, client_id, invoice_id, amount_cents, method, reference, paid_on, status, created_by)
+    values (${payId}, ${companyId}, ${retailId}, ${invoiceId}, ${6902e3}, ${"bank"}, ${"SAMPLE-DEP"}, ${today}, ${"posted"}, ${"seed"})`;
+	const receiptNo = await nextNumber(sql, companyId, company.rctPrefix);
+	const snapshot = {
+		...invTotals,
+		paymentsCents: 6902e3,
+		balanceCents: invTotals.grandCents - 6902e3
+	};
+	await sql`insert into receipts (id, company_id, number, payment_id, client_id, invoice_id, amount_cents, status, snapshot_json)
+    values (${id()}, ${companyId}, ${receiptNo}, ${payId}, ${retailId}, ${invoiceId}, ${6902e3}, ${"issued"}, ${JSON.stringify(snapshot)})`;
+	await sql`insert into requests (id, company_id, source, contact_name, company_name, phone, email, product, quantity, deadline, message, division, status)
+    values (${id()}, ${companyId}, ${"website"}, ${"Peter Otieno"}, ${"Harbour Logistics"}, ${"+254 722 100 200"}, ${"peter@example.com"},
+      ${"Vehicle branding for 6 vans"}, ${"6"}, ${addDays(today, 30)}, ${"Please quote full wraps and door logos."}, ${"signage"}, ${"new"})`;
+	await sql`insert into suppliers (id, company_id, name, phone, email, notes) values
+    (${id()}, ${companyId}, ${"Nairobi Flex Supplies"}, ${"+254 700 111 222"}, ${"sales@example.com"}, ${"Flex, vinyl and ACP."})`;
+	await sql`insert into compliance_docs (id, company_id, name, reference, notes) values
+    (${id()}, ${companyId}, ${"Tax compliance certificate"}, ${""}, ${"Add the certificate and its expiry. The date is not invented here."}),
+    (${id()}, ${companyId}, ${"Single business permit"}, ${""}, ${"Add the permit and its expiry."}),
+    (${id()}, ${companyId}, ${"Certificate of incorporation"}, ${""}, ${"Touchline Branding Limited."})`;
+	await sql`insert into audit_log (company_id, user_id, action, entity, entity_id, detail)
+    values (${companyId}, ${"seed"}, ${"seed"}, ${"company"}, ${companyId}, ${"Sample clients, catalogue, quotation, job, invoice and receipt created."})`;
+}
+async function contextFor(userId) {
+	const sql = await getSql();
+	const people = await sql`select name, email from "user" where id = ${userId}`;
+	const userName = s(people[0] ?? {}, "name");
+	const email = s(people[0] ?? {}, "email").toLowerCase();
+	let member = (await sql`select company_id, role from memberships where user_id = ${userId}`)[0];
+	if (!member) {
+		const allowed = (await sql`select company_id, role from allowed_emails where email = ${email} limit 1`)[0];
+		if (allowed) await sql`insert into memberships (user_id, company_id, role) values (${userId}, ${s(allowed, "company_id")}, ${s(allowed, "role")})
+        on conflict (user_id) do nothing`;
+		else if (!(await sql`select id from companies limit 1`)[0]) {
+			const companyId = id();
+			try {
+				await insertCompany(sql, companyId);
+				await sql`insert into memberships (user_id, company_id, role) values (${userId}, ${companyId}, ${"boss"})`;
+				await seed(sql, companyId, userName);
+			} catch (error) {
+				if ((await sql`select user_id from memberships where user_id = ${userId}`)[0]) throw error;
+				if (!(await sql`select id from companies limit 1`)[0]) throw error;
+			}
+		}
+		member = (await sql`select company_id, role from memberships where user_id = ${userId}`)[0];
+	}
+	if (!member) throw new Error("This account is not on the Touchline team. Ask the boss to add your email in Settings.");
+	const companyId = s(member, "company_id");
+	const role = s(member, "role") || "viewer";
+	const companyRow = (await sql`select * from companies where id = ${companyId}`)[0];
+	if (!companyRow) throw new Error("Company settings are missing.");
+	if (!s(companyRow, "kra_pin")) {
+		await sql`update companies set kra_pin = ${"P051549952X"} where id = ${companyId} and coalesce(kra_pin, '') = ''`;
+		companyRow.kra_pin = "P051549952X";
+	}
+	await sql`update quotations set status = 'expired', updated_at = now()
+    where company_id = ${companyId} and is_template = false and status in ('sent', 'viewed')
+      and validity_until is not null and validity_until < ${todayNairobi()}::date`;
+	return {
+		sql,
+		userId,
+		companyId,
+		role,
+		company: mapCompany(companyRow),
+		userName,
+		email
+	};
+}
+async function loadWorkspace(userId) {
+	const c = await contextFor(userId);
+	const company = { ...c.company };
+	if (c.role !== "boss") company.publicRequestToken = "";
+	return {
+		role: c.role,
+		userName: c.userName,
+		email: c.email,
+		company
+	};
+}
+async function noteLogin(userId) {
+	const c = await contextFor(userId);
+	await audit(c, "login", "session", c.userId, c.email);
+	return { ok: true };
+}
+function publicCompany(company) {
+	return {
+		...company,
+		publicRequestToken: ""
+	};
+}
+async function saveCompany(userId, patch) {
+	const c = await contextFor(userId);
+	if (c.role !== "boss") throw new Error("Only the boss can change company settings.");
+	const cur = c.company;
+	const next = {
+		legalName: must(patch.legalName ?? cur.legalName, "Legal name"),
+		tradingName: must(patch.tradingName ?? cur.tradingName, "Trading name"),
+		slogan: clip(patch.slogan ?? cur.slogan, 120),
+		poBox: clip(patch.poBox ?? cur.poBox, 160),
+		city: clip(patch.city ?? cur.city, 80),
+		country: clip(patch.country ?? cur.country, 80),
+		phones: clip(patch.phones ?? cur.phones, 160),
+		email: clip(patch.email ?? cur.email, 160),
+		website: clip(patch.website ?? cur.website, 160),
+		kraPin: clip(patch.kraPin ?? cur.kraPin, 40),
+		vatNumber: clip(patch.vatNumber ?? cur.vatNumber, 40),
+		vatRateBps: Math.min(1e4, Math.max(0, int(patch.vatRateBps ?? cur.vatRateBps, cur.vatRateBps))),
+		bankName: clip(patch.bankName ?? cur.bankName, 120),
+		bankBranch: clip(patch.bankBranch ?? cur.bankBranch, 120),
+		bankPoBox: clip(patch.bankPoBox ?? cur.bankPoBox, 160),
+		bankAccountName: clip(patch.bankAccountName ?? cur.bankAccountName, 160),
+		bankAccountNumber: clip(patch.bankAccountNumber ?? cur.bankAccountNumber, 40),
+		bankCode: clip(patch.bankCode ?? cur.bankCode, 40),
+		mpesaPaybill: clip(patch.mpesaPaybill ?? cur.mpesaPaybill, 20),
+		mpesaAccount: clip(patch.mpesaAccount ?? cur.mpesaAccount, 40),
+		mpesaBusinessName: clip(patch.mpesaBusinessName ?? cur.mpesaBusinessName, 160),
+		mpesaContact: clip(patch.mpesaContact ?? cur.mpesaContact, 40),
+		defaultTerms: clip(patch.defaultTerms ?? cur.defaultTerms, 4e3),
+		defaultValidityDays: Math.max(1, int(patch.defaultValidityDays ?? cur.defaultValidityDays, 14)),
+		defaultDepositPercent: Math.min(100, Math.max(0, int(patch.defaultDepositPercent ?? cur.defaultDepositPercent, 50))),
+		sessionIdleMinutes: Math.min(1440, Math.max(15, int(patch.sessionIdleMinutes ?? cur.sessionIdleMinutes, 60))),
+		quotePrefixBranding: clip(patch.quotePrefixBranding ?? cur.quotePrefixBranding, 16) || "TBR-Q",
+		quotePrefixSignage: clip(patch.quotePrefixSignage ?? cur.quotePrefixSignage, 16) || "TSG-Q",
+		etimsMode: patch.etimsMode === "off" || patch.etimsMode === "live" || patch.etimsMode === "mock" ? patch.etimsMode : cur.etimsMode
+	};
+	await c.sql`update companies set
+    legal_name = ${next.legalName}, trading_name = ${next.tradingName}, slogan = ${next.slogan},
+    po_box = ${next.poBox}, city = ${next.city}, country = ${next.country}, phones = ${next.phones},
+    email = ${next.email}, website = ${next.website}, kra_pin = ${next.kraPin}, vat_number = ${next.vatNumber},
+    vat_rate_bps = ${next.vatRateBps}, bank_name = ${next.bankName}, bank_branch = ${next.bankBranch},
+    bank_po_box = ${next.bankPoBox}, bank_account_name = ${next.bankAccountName},
+    bank_account_number = ${next.bankAccountNumber}, bank_code = ${next.bankCode},
+    mpesa_paybill = ${next.mpesaPaybill}, mpesa_account = ${next.mpesaAccount},
+    mpesa_business_name = ${next.mpesaBusinessName}, mpesa_contact = ${next.mpesaContact},
+    default_terms = ${next.defaultTerms}, default_validity_days = ${next.defaultValidityDays},
+    default_deposit_percent = ${next.defaultDepositPercent}, session_idle_minutes = ${next.sessionIdleMinutes},
+    quote_prefix_branding = ${next.quotePrefixBranding}, quote_prefix_signage = ${next.quotePrefixSignage},
+    etims_mode = ${next.etimsMode}
+    where id = ${c.companyId}`;
+	await audit(c, "update", "company", c.companyId, "Company settings");
+	return loadWorkspace(userId);
+}
+async function saveLogo(userId, slot, dataUrl) {
+	const c = await contextFor(userId);
+	if (c.role !== "boss") throw new Error("Only the boss can change logos.");
+	if (dataUrl && !dataUrl.startsWith("data:image/")) throw new Error("Upload a PNG or JPG logo.");
+	if (dataUrl.length > 25e5) throw new Error("Logo is too large.");
+	const value = dataUrl || null;
+	if (slot === "company") await c.sql`update companies set logo_company = ${value} where id = ${c.companyId}`;
+	if (slot === "branding") await c.sql`update companies set logo_branding = ${value} where id = ${c.companyId}`;
+	if (slot === "signage") await c.sql`update companies set logo_signage = ${value} where id = ${c.companyId}`;
+	await audit(c, "update", "logo", slot, slot);
+	return { ok: true };
+}
+async function listTeam(userId) {
+	const c = await contextFor(userId);
+	const allowed = await c.sql`select id, email, role from allowed_emails where company_id = ${c.companyId} order by email`;
+	return {
+		members: (await c.sql`select m.user_id, m.role, u.name, u.email from memberships m
+    left join "user" u on u.id = m.user_id where m.company_id = ${c.companyId}`).map((row) => ({
+			userId: s(row, "user_id"),
+			name: s(row, "name"),
+			email: s(row, "email"),
+			role: s(row, "role")
+		})),
+		allowed: allowed.map((row) => ({
+			id: s(row, "id"),
+			email: s(row, "email"),
+			role: s(row, "role")
+		}))
+	};
+}
+async function addTeammate(userId, email, role) {
+	const c = await contextFor(userId);
+	if (c.role !== "boss") throw new Error("Only the boss can add people.");
+	const clean = must(email, "Email", 160).toLowerCase();
+	if (!clean.includes("@")) throw new Error("Enter a valid email.");
+	const safeRole = role === "boss" || role === "admin" || role === "viewer" ? role : "viewer";
+	await c.sql`insert into allowed_emails (id, company_id, email, role) values (${id()}, ${c.companyId}, ${clean}, ${safeRole})
+    on conflict (company_id, email) do update set role = ${safeRole}`;
+	await audit(c, "update", "team", clean, safeRole);
+	return listTeam(userId);
+}
+async function outstandingMap(c) {
+	const invoices = await c.sql`select id, client_id, status, kind, totals_json from invoices where company_id = ${c.companyId}`;
+	const payments = await c.sql`select invoice_id, amount_cents from payments where company_id = ${c.companyId} and status = 'posted'`;
+	const credits = await c.sql`select invoice_id, amount_cents from credit_notes where company_id = ${c.companyId} and status = 'issued'`;
+	const paid = /* @__PURE__ */ new Map();
+	const credited = /* @__PURE__ */ new Map();
+	for (const row of payments) paid.set(s(row, "invoice_id"), (paid.get(s(row, "invoice_id")) ?? 0) + n(row, "amount_cents"));
+	for (const row of credits) credited.set(s(row, "invoice_id"), (credited.get(s(row, "invoice_id")) ?? 0) + n(row, "amount_cents"));
+	const map = /* @__PURE__ */ new Map();
+	for (const row of invoices) {
+		if ([
+			"draft",
+			"void",
+			"proforma"
+		].includes(s(row, "status")) || s(row, "kind") === "proforma") continue;
+		const totals = asTotals(s(row, "totals_json"));
+		const balance = totals.grandCents - totals.withholdingCents - totals.withholdingVatCents - (paid.get(s(row, "id")) ?? 0) - (credited.get(s(row, "id")) ?? 0);
+		if (balance > 0) map.set(s(row, "client_id"), (map.get(s(row, "client_id")) ?? 0) + balance);
+	}
+	return map;
+}
+async function listClients(userId, query) {
+	const c = await contextFor(userId);
+	const q = clip(query, 80).toLowerCase();
+	const rows = await c.sql`select * from clients where company_id = ${c.companyId} order by name`;
+	const owing = await outstandingMap(c);
+	return rows.map((row) => ({
+		...mapClient(row),
+		outstandingCents: owing.get(s(row, "id")) ?? 0
+	})).filter((client) => !q || `${client.name} ${client.town} ${client.kraPin} ${client.clientType}`.toLowerCase().includes(q));
+}
+async function getClient(userId, clientId) {
+	const c = await contextFor(userId);
+	const row = (await c.sql`select * from clients where company_id = ${c.companyId} and id = ${clientId}`)[0];
+	if (!row) throw new Error("Client not found.");
+	const contacts = (await c.sql`select * from contacts where company_id = ${c.companyId} and client_id = ${clientId} order by name`).map(mapContact);
+	const sites = (await c.sql`select * from sites where company_id = ${c.companyId} and client_id = ${clientId} order by name`).map(mapSite);
+	const owing = await outstandingMap(c);
+	const quotes = await c.sql`select id, number, revision, status, project_title, totals_json, division from quotations
+    where company_id = ${c.companyId} and client_id = ${clientId} and is_template = false order by created_at desc`;
+	const invoices = await c.sql`select id, number, status, kind, totals_json, doc_date from invoices
+    where company_id = ${c.companyId} and client_id = ${clientId} order by created_at desc`;
+	const payments = await c.sql`select id, amount_cents, method, reference, paid_on, status, invoice_id from payments
+    where company_id = ${c.companyId} and client_id = ${clientId} order by paid_on desc`;
+	return {
+		client: {
+			...mapClient(row),
+			outstandingCents: owing.get(clientId) ?? 0,
+			contacts,
+			sites
+		},
+		quotes: quotes.map((q) => ({
+			id: s(q, "id"),
+			number: s(q, "number"),
+			revision: n(q, "revision"),
+			status: s(q, "status"),
+			projectTitle: s(q, "project_title"),
+			division: s(q, "division"),
+			grandCents: asTotals(s(q, "totals_json")).grandCents
+		})),
+		invoices: invoices.map((inv) => ({
+			id: s(inv, "id"),
+			number: s(inv, "number") || "Draft",
+			status: s(inv, "status"),
+			kind: s(inv, "kind"),
+			docDate: s(inv, "doc_date"),
+			grandCents: asTotals(s(inv, "totals_json")).grandCents
+		})),
+		payments: payments.map((p) => ({
+			id: s(p, "id"),
+			amountCents: n(p, "amount_cents"),
+			method: s(p, "method"),
+			reference: s(p, "reference"),
+			paidOn: s(p, "paid_on"),
+			status: s(p, "status"),
+			invoiceId: s(p, "invoice_id")
+		}))
+	};
+}
+async function saveClient(userId, input) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const name = must(input.name, "Company name");
+	const flag = input.flag === "slow" || input.flag === "hold" ? input.flag : "active";
+	const payload = {
+		tradingName: clip(input.tradingName, 200),
+		kraPin: clip(input.kraPin, 40),
+		vatStatus: clip(input.vatStatus, 40) || "unknown",
+		clientType: clip(input.clientType, 80) || "Corporate",
+		physicalAddress: clip(input.physicalAddress, 300),
+		postalAddress: clip(input.postalAddress, 300),
+		town: clip(input.town, 80),
+		industry: clip(input.industry, 80),
+		notes: clip(input.notes, 2e3),
+		paymentTermsDays: Math.max(0, int(input.paymentTermsDays, 30)),
+		creditLimitCents: input.creditLimitCents == null ? null : Math.max(0, int(input.creditLimitCents)),
+		whtEnabled: Boolean(input.whtEnabled),
+		whtRateBps: Math.min(1e4, Math.max(0, int(input.whtRateBps))),
+		whtVatEnabled: Boolean(input.whtVatEnabled),
+		whtVatRateBps: Math.min(1e4, Math.max(0, int(input.whtVatRateBps))),
+		flag
+	};
+	let clientId = clip(input.id, 80);
+	if (clientId) {
+		if (!(await c.sql`select id from clients where id = ${clientId} and company_id = ${c.companyId}`)[0]) throw new Error("Client not found.");
+		await c.sql`update clients set name = ${name}, trading_name = ${payload.tradingName}, kra_pin = ${payload.kraPin},
+      vat_status = ${payload.vatStatus}, client_type = ${payload.clientType}, physical_address = ${payload.physicalAddress},
+      postal_address = ${payload.postalAddress}, town = ${payload.town}, industry = ${payload.industry}, notes = ${payload.notes},
+      payment_terms_days = ${payload.paymentTermsDays}, credit_limit_cents = ${payload.creditLimitCents},
+      wht_enabled = ${payload.whtEnabled}, wht_rate_bps = ${payload.whtRateBps},
+      wht_vat_enabled = ${payload.whtVatEnabled}, wht_vat_rate_bps = ${payload.whtVatRateBps},
+      flag = ${payload.flag}, updated_at = now() where id = ${clientId}`;
+		await audit(c, "update", "client", clientId, name);
+	} else {
+		clientId = id();
+		await c.sql`insert into clients (
+      id, company_id, name, trading_name, kra_pin, vat_status, client_type, physical_address, postal_address,
+      town, industry, notes, payment_terms_days, credit_limit_cents, wht_enabled, wht_rate_bps, wht_vat_enabled, wht_vat_rate_bps, flag
+    ) values (
+      ${clientId}, ${c.companyId}, ${name}, ${payload.tradingName}, ${payload.kraPin}, ${payload.vatStatus}, ${payload.clientType},
+      ${payload.physicalAddress}, ${payload.postalAddress}, ${payload.town}, ${payload.industry}, ${payload.notes},
+      ${payload.paymentTermsDays}, ${payload.creditLimitCents}, ${payload.whtEnabled}, ${payload.whtRateBps},
+      ${payload.whtVatEnabled}, ${payload.whtVatRateBps}, ${payload.flag}
+    )`;
+		await audit(c, "create", "client", clientId, name);
+	}
+	return getClient(userId, clientId);
+}
+async function saveContact(userId, input) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const clientId = must(input.clientId, "Client", 80);
+	const name = must(input.name, "Contact name");
+	const contactId = clip(input.id, 80) || id();
+	if (input.primaryQuotes) await c.sql`update contacts set primary_quotes = false where company_id = ${c.companyId} and client_id = ${clientId}`;
+	if (input.primaryInvoices) await c.sql`update contacts set primary_invoices = false where company_id = ${c.companyId} and client_id = ${clientId}`;
+	await c.sql`insert into contacts (id, company_id, client_id, name, job_title, phone, whatsapp, email, primary_quotes, primary_invoices)
+    values (${contactId}, ${c.companyId}, ${clientId}, ${name}, ${clip(input.jobTitle, 80)}, ${clip(input.phone, 40)},
+      ${clip(input.whatsapp, 40)}, ${clip(input.email, 160)}, ${Boolean(input.primaryQuotes)}, ${Boolean(input.primaryInvoices)})
+    on conflict (id) do update set name = ${name}, job_title = ${clip(input.jobTitle, 80)}, phone = ${clip(input.phone, 40)},
+      whatsapp = ${clip(input.whatsapp, 40)}, email = ${clip(input.email, 160)},
+      primary_quotes = ${Boolean(input.primaryQuotes)}, primary_invoices = ${Boolean(input.primaryInvoices)}`;
+	await audit(c, "update", "contact", contactId, name);
+	return getClient(userId, clientId);
+}
+async function deleteContact(userId, contactId) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const row = (await c.sql`select client_id, name from contacts where id = ${contactId} and company_id = ${c.companyId}`)[0];
+	if (!row) throw new Error("Contact not found.");
+	await c.sql`delete from contacts where id = ${contactId}`;
+	await audit(c, "delete", "contact", contactId, s(row, "name"));
+	return getClient(userId, s(row, "client_id"));
+}
+async function saveSite(userId, input) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const clientId = must(input.clientId, "Client", 80);
+	const name = must(input.name, "Site name");
+	const siteId = clip(input.id, 80) || id();
+	await c.sql`insert into sites (id, company_id, client_id, name, address, contact_name, phone)
+    values (${siteId}, ${c.companyId}, ${clientId}, ${name}, ${clip(input.address, 300)}, ${clip(input.contactName, 120)}, ${clip(input.phone, 40)})
+    on conflict (id) do update set name = ${name}, address = ${clip(input.address, 300)},
+      contact_name = ${clip(input.contactName, 120)}, phone = ${clip(input.phone, 40)}`;
+	await audit(c, "update", "site", siteId, name);
+	return getClient(userId, clientId);
+}
+async function deleteSite(userId, siteId) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const row = (await c.sql`select client_id from sites where id = ${siteId} and company_id = ${c.companyId}`)[0];
+	if (!row) throw new Error("Site not found.");
+	await c.sql`delete from sites where id = ${siteId}`;
+	await audit(c, "delete", "site", siteId, "");
+	return getClient(userId, s(row, "client_id"));
+}
+function mapCatalog(row, role) {
+	return {
+		id: s(row, "id"),
+		division: divisionOf(s(row, "division")),
+		name: s(row, "name"),
+		description: s(row, "description"),
+		category: s(row, "category"),
+		pricingType: PRICING.has(s(row, "pricing_type")) ? s(row, "pricing_type") : "piece",
+		unit: s(row, "unit"),
+		defaultPriceCents: n(row, "default_price_cents"),
+		defaultCostCents: role === "boss" ? n(row, "default_cost_cents") : 0,
+		vatCategory: VAT.has(s(row, "vat_category")) ? s(row, "vat_category") : "standard",
+		setupFeeCents: n(row, "setup_fee_cents"),
+		priceBreaks: asBreaks(s(row, "breaks_json")),
+		active: b(row, "active")
+	};
+}
+async function listCatalog(userId) {
+	const c = await contextFor(userId);
+	return (await c.sql`select * from catalog_items where company_id = ${c.companyId} order by division, name`).map((row) => mapCatalog(row, c.role));
+}
+async function saveCatalogItem(userId, input) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const name = must(input.name, "Item name");
+	const itemId = clip(input.id, 80) || id();
+	const pricing = PRICING.has(String(input.pricingType)) ? String(input.pricingType) : "piece";
+	const vat = VAT.has(String(input.vatCategory)) ? String(input.vatCategory) : "standard";
+	const existing = (await c.sql`select default_cost_cents from catalog_items where id = ${itemId} and company_id = ${c.companyId}`)[0];
+	const cost = c.role === "boss" ? Math.max(0, int(input.defaultCostCents)) : existing ? n(existing, "default_cost_cents") : 0;
+	await c.sql`insert into catalog_items (
+    id, company_id, division, name, description, category, pricing_type, unit, default_price_cents,
+    default_cost_cents, vat_category, setup_fee_cents, breaks_json, active
+  ) values (
+    ${itemId}, ${c.companyId}, ${divisionOf(input.division)}, ${name}, ${clip(input.description, 400)},
+    ${clip(input.category, 80)}, ${pricing}, ${clip(input.unit, 24) || "pcs"}, ${Math.max(0, int(input.defaultPriceCents))},
+    ${cost}, ${vat}, ${Math.max(0, int(input.setupFeeCents))}, ${JSON.stringify(asBreaks(input.priceBreaks ?? []))},
+    ${input.active !== false}
+  ) on conflict (id) do update set division = ${divisionOf(input.division)}, name = ${name},
+    description = ${clip(input.description, 400)}, category = ${clip(input.category, 80)}, pricing_type = ${pricing},
+    unit = ${clip(input.unit, 24) || "pcs"}, default_price_cents = ${Math.max(0, int(input.defaultPriceCents))},
+    default_cost_cents = ${cost}, vat_category = ${vat}, setup_fee_cents = ${Math.max(0, int(input.setupFeeCents))},
+    breaks_json = ${JSON.stringify(asBreaks(input.priceBreaks ?? []))}, active = ${input.active !== false}`;
+	await audit(c, "update", "catalog", itemId, name);
+	return listCatalog(userId);
+}
+async function quoteById(c, quoteId) {
+	const row = (await c.sql`select q.*, cl.name as client_name from quotations q
+      left join clients cl on cl.id = q.client_id
+      where q.company_id = ${c.companyId} and q.id = ${quoteId}`)[0];
+	if (!row) throw new Error("Quotation not found.");
+	return mapQuote(row);
+}
+async function listQuotes(userId) {
+	const c = await contextFor(userId);
+	return (await c.sql`select q.id, q.number, q.revision, q.division, q.status, q.project_title, q.totals_json,
+      q.validity_until, q.is_template, q.template_name, q.updated_at, cl.name as client_name
+    from quotations q left join clients cl on cl.id = q.client_id
+    where q.company_id = ${c.companyId}
+    order by q.updated_at desc`).map((row) => ({
+		id: s(row, "id"),
+		number: s(row, "number"),
+		revision: n(row, "revision") || 1,
+		division: s(row, "division"),
+		status: s(row, "status"),
+		projectTitle: s(row, "project_title"),
+		clientName: s(row, "client_name"),
+		grandCents: asTotals(s(row, "totals_json")).grandCents,
+		validityUntil: s(row, "validity_until"),
+		isTemplate: b(row, "is_template"),
+		templateName: s(row, "template_name"),
+		updatedAt: s(row, "updated_at")
+	}));
+}
+async function writeQuote(c, quoteId, input, existing) {
+	if (!(await c.sql`select id, name from clients where id = ${input.clientId} and company_id = ${c.companyId}`)[0]) throw new Error("Choose a client.");
+	const lines = asLines(input.lines).filter((line) => line.description || line.unitPriceCents || line.qtyMilli);
+	if (!lines.length) throw new Error("Add at least one line.");
+	const vatMode = input.vatMode === "inclusive" ? "inclusive" : "exclusive";
+	const discountKind = input.discountKind === "percent" || input.discountKind === "fixed" ? input.discountKind : "none";
+	const selected = (input.selectedOptions ?? ["A"]).map((x) => clip(x, 12).toUpperCase()).filter(Boolean);
+	const totals = quoteCalc(c.company, lines, vatMode, discountKind, Math.max(0, int(input.discountValue)), selected);
+	const validity = dateOrNull(clip(input.validityUntil, 10)) ?? addDays(todayNairobi(), c.company.defaultValidityDays);
+	const template = Boolean(input.asTemplate);
+	let number = existing?.number ?? "";
+	let revision = existing?.revision ?? 1;
+	let rootId = existing?.rootId ?? quoteId;
+	if (!existing && !template) {
+		const prefix = divisionOf(input.division) === "signage" ? c.company.quotePrefixSignage : c.company.quotePrefixBranding;
+		number = await nextNumber(c.sql, c.companyId, prefix);
+		rootId = quoteId;
+	}
+	const costNotes = c.role === "boss" ? clip(input.costNotes, 4e3) : existing?.costNotes ?? "";
+	const linesToStore = lines.map((line) => c.role === "boss" ? line : {
+		...line,
+		unitCostCents: existing?.lines.find((old) => old.id === line.id)?.unitCostCents ?? line.unitCostCents
+	});
+	if (!existing && c.role !== "boss") for (const line of linesToStore) line.unitCostCents = 0;
+	await c.sql`insert into quotations (
+    id, company_id, root_id, number, revision, division, client_id, contact_id, project_title, client_ref, status,
+    vat_mode, discount_kind, discount_value, selected_options, validity_until, terms, internal_notes, cost_notes,
+    prepared_by, lines_json, totals_json, is_template, template_name, tender, created_by
+  ) values (
+    ${quoteId}, ${c.companyId}, ${rootId}, ${template ? "" : number}, ${revision}, ${divisionOf(input.division)},
+    ${input.clientId}, ${clip(input.contactId, 80) || null}, ${clip(input.projectTitle, 200)}, ${clip(input.clientRef, 80)},
+    ${template ? "draft" : existing?.status ?? "draft"}, ${vatMode}, ${discountKind}, ${Math.max(0, int(input.discountValue))},
+    ${selected.join(",")}, ${validity}, ${clip(input.terms, 4e3) || c.company.defaultTerms}, ${clip(input.internalNotes, 4e3)},
+    ${costNotes}, ${c.userName || "Touchline"}, ${JSON.stringify(linesToStore)}, ${JSON.stringify(totals)},
+    ${template}, ${clip(input.templateName, 120)}, ${Boolean(input.tender)}, ${c.userId}
+  ) on conflict (id) do update set division = ${divisionOf(input.division)}, client_id = ${input.clientId},
+    contact_id = ${clip(input.contactId, 80) || null}, project_title = ${clip(input.projectTitle, 200)},
+    client_ref = ${clip(input.clientRef, 80)}, vat_mode = ${vatMode}, discount_kind = ${discountKind},
+    discount_value = ${Math.max(0, int(input.discountValue))}, selected_options = ${selected.join(",")},
+    validity_until = ${validity}, terms = ${clip(input.terms, 4e3) || c.company.defaultTerms},
+    internal_notes = ${clip(input.internalNotes, 4e3)}, cost_notes = ${costNotes},
+    lines_json = ${JSON.stringify(linesToStore)}, totals_json = ${JSON.stringify(totals)},
+    is_template = ${template}, template_name = ${clip(input.templateName, 120)}, tender = ${Boolean(input.tender)},
+    updated_at = now()`;
+	return quoteById(c, quoteId);
+}
+async function getQuote(userId, quoteId) {
+	const c = await contextFor(userId);
+	const quote = hideCosts(c.role, await quoteById(c, quoteId));
+	const family = await c.sql`select id, revision, status, updated_at from quotations
+    where company_id = ${c.companyId} and root_id = ${quote.rootId} order by revision`;
+	return {
+		quote,
+		words: amountInWords(quote.totals.grandCents),
+		history: family.map((row) => ({
+			id: s(row, "id"),
+			revision: n(row, "revision"),
+			status: s(row, "status")
+		}))
+	};
+}
+async function saveQuote(userId, input) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	if (input.id) {
+		const current = await quoteById(c, input.id);
+		if (!current.isTemplate && !["draft", "rejected"].includes(current.status)) throw new Error("This quotation is locked. Create a revision to change it.");
+		const saved = await writeQuote(c, current.id, {
+			...input,
+			asTemplate: current.isTemplate
+		}, current);
+		await audit(c, "update", "quotation", saved.id, saved.number);
+		return getQuote(userId, saved.id);
+	}
+	const saved = await writeQuote(c, id(), input);
+	await audit(c, "create", "quotation", saved.id, saved.number || saved.templateName);
+	return getQuote(userId, saved.id);
+}
+async function setQuoteStatus(userId, quoteId, status) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	if (![
+		"draft",
+		"sent",
+		"viewed",
+		"approved",
+		"rejected",
+		"expired"
+	].includes(status)) throw new Error("Unknown status.");
+	if ((await quoteById(c, quoteId)).status === "revised") throw new Error("This revision has been replaced.");
+	await c.sql`update quotations set status = ${status}, updated_at = now() where id = ${quoteId} and company_id = ${c.companyId}`;
+	await audit(c, "update", "quotation", quoteId, status);
+	return getQuote(userId, quoteId);
+}
+async function reviseQuote(userId, quoteId) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const current = await quoteById(c, quoteId);
+	if (current.isTemplate) throw new Error("Templates are edited directly.");
+	const freshId = id();
+	const revision = current.revision + 1;
+	await c.sql`update quotations set status = 'revised', updated_at = now() where id = ${quoteId}`;
+	await c.sql`insert into quotations (
+    id, company_id, root_id, number, revision, division, client_id, contact_id, project_title, client_ref, status,
+    vat_mode, discount_kind, discount_value, selected_options, validity_until, terms, internal_notes, cost_notes,
+    prepared_by, lines_json, totals_json, is_template, tender, created_by
+  ) select ${freshId}, company_id, root_id, number, ${revision}, division, client_id, contact_id, project_title, client_ref, 'draft',
+    vat_mode, discount_kind, discount_value, selected_options, validity_until, terms, internal_notes, cost_notes,
+    ${c.userName}, lines_json, totals_json, false, tender, ${c.userId}
+    from quotations where id = ${quoteId} and company_id = ${c.companyId}`;
+	await audit(c, "revise", "quotation", freshId, `${current.number} Rev ${revision}`);
+	return getQuote(userId, freshId);
+}
+async function duplicateQuote(userId, quoteId) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const current = await quoteById(c, quoteId);
+	const full = (await c.sql`select * from quotations where id = ${quoteId} and company_id = ${c.companyId}`)[0];
+	const saved = await saveQuote(userId, {
+		division: current.division,
+		clientId: current.clientId,
+		contactId: current.contactId,
+		projectTitle: current.projectTitle,
+		clientRef: current.clientRef,
+		vatMode: current.vatMode,
+		discountKind: current.discountKind,
+		discountValue: current.discountValue,
+		selectedOptions: current.selectedOptions,
+		validityUntil: addDays(todayNairobi(), c.company.defaultValidityDays),
+		terms: current.terms,
+		internalNotes: current.internalNotes,
+		costNotes: c.role === "boss" ? s(full, "cost_notes") : "",
+		tender: current.tender,
+		lines: asLines(s(full, "lines_json")).map((line) => ({
+			...line,
+			id: id()
+		}))
+	});
+	await audit(c, "duplicate", "quotation", saved.quote.id, current.number);
+	return saved;
+}
+function balanceOf(totals, paid, credited) {
+	return totals.grandCents - totals.withholdingCents - totals.withholdingVatCents - paid - credited;
+}
+async function paidMaps(c) {
+	const payments = await c.sql`select invoice_id, amount_cents from payments where company_id = ${c.companyId} and status = 'posted'`;
+	const credits = await c.sql`select invoice_id, amount_cents from credit_notes where company_id = ${c.companyId} and status = 'issued'`;
+	const paid = /* @__PURE__ */ new Map();
+	const credited = /* @__PURE__ */ new Map();
+	for (const row of payments) paid.set(s(row, "invoice_id"), (paid.get(s(row, "invoice_id")) ?? 0) + n(row, "amount_cents"));
+	for (const row of credits) credited.set(s(row, "invoice_id"), (credited.get(s(row, "invoice_id")) ?? 0) + n(row, "amount_cents"));
+	return {
+		paid,
+		credited
+	};
+}
+function mapInvoice(row, paid = 0, credited = 0) {
+	const totals = asTotals(s(row, "totals_json"));
+	return {
+		id: s(row, "id"),
+		number: s(row, "number"),
+		kind: s(row, "kind"),
+		status: s(row, "status"),
+		division: divisionOf(s(row, "division")),
+		clientId: s(row, "client_id"),
+		contactId: s(row, "contact_id"),
+		quoteId: s(row, "quote_id"),
+		jobId: s(row, "job_id"),
+		projectTitle: s(row, "project_title"),
+		lpoNumber: s(row, "lpo_number"),
+		deliveryNoteNumber: s(row, "delivery_note_number"),
+		docDate: s(row, "doc_date"),
+		dueDate: s(row, "due_date"),
+		vatMode: s(row, "vat_mode") === "inclusive" ? "inclusive" : "exclusive",
+		discountKind: ["percent", "fixed"].includes(s(row, "discount_kind")) ? s(row, "discount_kind") : "none",
+		discountValue: n(row, "discount_value"),
+		lines: asLines(s(row, "lines_json")),
+		totals,
+		terms: s(row, "terms"),
+		etimsControl: s(row, "etims_control"),
+		etimsQr: s(row, "etims_qr"),
+		etimsProvider: s(row, "etims_provider"),
+		voidReason: s(row, "void_reason"),
+		clientName: s(row, "client_name"),
+		quoteNumber: s(row, "quote_number"),
+		paidCents: paid,
+		creditedCents: credited,
+		balanceCents: balanceOf(totals, paid, credited)
+	};
+}
+async function refreshInvoiceStatus(c, invoice) {
+	if (invoice.status === "draft" || invoice.status === "void" || invoice.kind === "proforma") return invoice.status;
+	const today = todayNairobi();
+	const balance = invoice.balanceCents ?? 0;
+	const paid = (invoice.paidCents ?? 0) + (invoice.creditedCents ?? 0);
+	let status = "issued";
+	if (balance <= 0) status = "paid";
+	else if (invoice.dueDate && invoice.dueDate < today) status = "overdue";
+	else if (paid > 0) status = "partial";
+	if (status !== invoice.status) await c.sql`update invoices set status = ${status}, updated_at = now() where id = ${invoice.id}`;
+	return status;
+}
+async function listJobs(userId) {
+	const c = await contextFor(userId);
+	return (await c.sql`select j.*, cl.name as client_name, q.number as quote_number from jobs j
+    left join clients cl on cl.id = j.client_id left join quotations q on q.id = j.quote_id
+    where j.company_id = ${c.companyId} order by j.updated_at desc`).map((row) => ({
+		id: s(row, "id"),
+		number: s(row, "number"),
+		title: s(row, "title"),
+		stage: s(row, "stage"),
+		division: s(row, "division"),
+		clientName: s(row, "client_name"),
+		deadline: s(row, "deadline"),
+		priority: s(row, "priority"),
+		assignee: s(row, "assignee"),
+		lpoNumber: s(row, "lpo_number"),
+		quoteNumber: s(row, "quote_number")
+	}));
+}
+async function getJob(userId, jobId) {
+	const c = await contextFor(userId);
+	const row = (await c.sql`select j.*, cl.name as client_name, q.number as quote_number from jobs j
+      left join clients cl on cl.id = j.client_id left join quotations q on q.id = j.quote_id
+      where j.company_id = ${c.companyId} and j.id = ${jobId}`)[0];
+	if (!row) throw new Error("Job not found.");
+	const job = {
+		id: s(row, "id"),
+		number: s(row, "number"),
+		quoteId: s(row, "quote_id"),
+		clientId: s(row, "client_id"),
+		division: divisionOf(s(row, "division")),
+		title: s(row, "title"),
+		lpoNumber: s(row, "lpo_number"),
+		stage: s(row, "stage"),
+		deadline: s(row, "deadline"),
+		priority: s(row, "priority"),
+		assignee: s(row, "assignee"),
+		notes: s(row, "notes"),
+		artworkApproved: b(row, "artwork_approved"),
+		artworkApprovedAt: s(row, "artwork_approved_at"),
+		measurements: s(row, "measurements"),
+		clientName: s(row, "client_name"),
+		quoteNumber: s(row, "quote_number")
+	};
+	const deliveries = await c.sql`select id, number, status, doc_date from delivery_notes where job_id = ${jobId} and company_id = ${c.companyId}`;
+	const expenses = (await c.sql`select * from expenses where job_id = ${jobId} and company_id = ${c.companyId} order by spent_on`).map((e) => ({
+		id: s(e, "id"),
+		jobId,
+		category: s(e, "category"),
+		description: s(e, "description"),
+		amountCents: n(e, "amount_cents"),
+		spentOn: s(e, "spent_on")
+	}));
+	const purchases = await c.sql`select p.*, s.name as supplier_name from purchases p left join suppliers s on s.id = p.supplier_id
+    where p.company_id = ${c.companyId} and p.job_id = ${jobId}`;
+	let profit = null;
+	if (c.role === "boss") {
+		const quote = await quoteById(c, job.quoteId);
+		const revenue = (await c.sql`select totals_json, status, kind from invoices where company_id = ${c.companyId} and job_id = ${jobId}`).filter((r) => !["draft", "void"].includes(s(r, "status")) && s(r, "kind") !== "proforma").reduce((sum, r) => sum + asTotals(s(r, "totals_json")).taxableNetCents, 0);
+		const extra = expenses.reduce((sum, e) => sum + e.amountCents, 0) + purchases.reduce((sum, p) => sum + n(p, "amount_cents"), 0);
+		const cost = quote.totals.costCents + extra;
+		profit = {
+			revenueCents: revenue,
+			costCents: cost,
+			profitCents: revenue - cost
+		};
+	}
+	return {
+		job,
+		deliveries: deliveries.map((d) => ({
+			id: s(d, "id"),
+			number: s(d, "number"),
+			status: s(d, "status"),
+			docDate: s(d, "doc_date")
+		})),
+		expenses: c.role === "boss" ? expenses : [],
+		purchases: purchases.map((p) => ({
+			id: s(p, "id"),
+			number: s(p, "number"),
+			description: s(p, "description"),
+			amountCents: c.role === "boss" ? n(p, "amount_cents") : 0,
+			supplierName: s(p, "supplier_name")
+		})),
+		profit,
+		remaining: await remainingForJob(c, jobId)
+	};
+}
+async function remainingForJob(c, jobId) {
+	const job = (await c.sql`select quote_id from jobs where id = ${jobId} and company_id = ${c.companyId}`)[0];
+	if (!job) return [];
+	const quote = await quoteById(c, s(job, "quote_id"));
+	const included = new Set(quote.totals.lines.filter((line) => line.included).map((line) => line.id));
+	const notes = await c.sql`select lines_json from delivery_notes where job_id = ${jobId} and company_id = ${c.companyId} and status <> 'void'`;
+	const used = /* @__PURE__ */ new Map();
+	for (const note of notes) {
+		const lines = j(s(note, "lines_json"), []);
+		for (const line of lines) used.set(line.sourceLineId, (used.get(line.sourceLineId) ?? 0) + int(line.qtyMilli));
+	}
+	return quote.lines.filter((line) => included.has(line.id)).map((line) => ({
+		id: line.id,
+		sourceLineId: line.id,
+		description: [line.description, line.spec].filter(Boolean).join(" — "),
+		orderedMilli: line.qtyMilli,
+		qtyMilli: Math.max(0, line.qtyMilli - (used.get(line.id) ?? 0))
+	}));
+}
+async function openJob(userId, quoteId, lpoNumber) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const quote = await quoteById(c, quoteId);
+	if (quote.status !== "approved") throw new Error("Approve the quotation before opening a job.");
+	const existing = (await c.sql`select id from jobs where company_id = ${c.companyId} and quote_id = ${quoteId}`)[0];
+	if (existing) return getJob(userId, s(existing, "id"));
+	const jobId = id();
+	const number = await nextNumber(c.sql, c.companyId, c.company.jobPrefix);
+	await c.sql`insert into jobs (id, company_id, number, quote_id, client_id, division, title, lpo_number, stage, priority, assignee, notes)
+    values (${jobId}, ${c.companyId}, ${number}, ${quoteId}, ${quote.clientId}, ${quote.division}, ${quote.projectTitle || quote.number},
+      ${clip(lpoNumber, 80)}, ${"Approved"}, ${"normal"}, ${c.userName}, ${""})`;
+	await audit(c, "create", "job", jobId, number);
+	return getJob(userId, jobId);
+}
+async function updateJob(userId, input) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const jobId = must(input.id, "Job", 80);
+	const stage = [
+		"Approved",
+		"Artwork",
+		"Production / Sourcing",
+		"Ready",
+		"Delivery / Installation",
+		"Completed",
+		"On Hold",
+		"Cancelled"
+	].includes(String(input.stage)) ? String(input.stage) : "Approved";
+	const approved = Boolean(input.artworkApproved);
+	await c.sql`update jobs set stage = ${stage}, lpo_number = ${clip(input.lpoNumber, 80)}, deadline = ${dateOrNull(clip(input.deadline, 10))},
+    priority = ${clip(input.priority, 20) || "normal"}, assignee = ${clip(input.assignee, 120)}, notes = ${clip(input.notes, 4e3)},
+    artwork_approved = ${approved}, artwork_approved_at = ${approved ? clip(input.artworkApprovedAt, 40) || todayNairobi() : ""},
+    measurements = ${clip(input.measurements, 4e3)}, updated_at = now()
+    where id = ${jobId} and company_id = ${c.companyId}`;
+	await audit(c, "update", "job", jobId, stage);
+	return getJob(userId, jobId);
+}
+async function addExpense(userId, input) {
+	const c = await contextFor(userId);
+	if (c.role !== "boss") throw new Error("Only the boss can record job costs.");
+	const jobId = must(input.jobId, "Job", 80);
+	const expenseId = id();
+	await c.sql`insert into expenses (id, company_id, job_id, category, description, amount_cents, spent_on, created_by)
+    values (${expenseId}, ${c.companyId}, ${jobId}, ${must(input.category, "Category", 80)}, ${clip(input.description, 300)},
+      ${Math.max(0, int(input.amountCents))}, ${dateOrNull(clip(input.spentOn, 10)) ?? todayNairobi()}, ${c.userId})`;
+	await audit(c, "create", "expense", expenseId, jobId);
+	return getJob(userId, jobId);
+}
+async function listDeliveries(userId) {
+	const c = await contextFor(userId);
+	return (await c.sql`select d.id, d.number, d.status, d.doc_date, d.job_id, cl.name as client_name, j.number as job_number
+    from delivery_notes d left join clients cl on cl.id = d.client_id left join jobs j on j.id = d.job_id
+    where d.company_id = ${c.companyId} order by d.created_at desc`).map((row) => ({
+		id: s(row, "id"),
+		number: s(row, "number"),
+		status: s(row, "status"),
+		docDate: s(row, "doc_date"),
+		clientName: s(row, "client_name"),
+		jobNumber: s(row, "job_number"),
+		jobId: s(row, "job_id")
+	}));
+}
+function mapDelivery(row) {
+	return {
+		id: s(row, "id"),
+		number: s(row, "number"),
+		jobId: s(row, "job_id"),
+		clientId: s(row, "client_id"),
+		division: divisionOf(s(row, "division")),
+		status: s(row, "status"),
+		docDate: s(row, "doc_date"),
+		lpoNumber: s(row, "lpo_number"),
+		invoiceNumber: s(row, "invoice_number"),
+		recipientName: s(row, "recipient_name"),
+		deliveryAddress: s(row, "delivery_address"),
+		lines: j(s(row, "lines_json"), []),
+		signatureData: s(row, "signature_data"),
+		signedName: s(row, "signed_name"),
+		signedAt: s(row, "signed_at"),
+		clientName: s(row, "client_name")
+	};
+}
+async function getDelivery(userId, deliveryId) {
+	const c = await contextFor(userId);
+	const row = (await c.sql`select d.*, cl.name as client_name from delivery_notes d left join clients cl on cl.id = d.client_id
+      where d.company_id = ${c.companyId} and d.id = ${deliveryId}`)[0];
+	if (!row) throw new Error("Delivery note not found.");
+	return mapDelivery(row);
+}
+async function createDelivery(userId, jobId) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const job = await getJob(userId, jobId);
+	const lines = job.remaining.filter((line) => line.qtyMilli > 0).map((line) => ({
+		...line,
+		id: id()
+	}));
+	if (!lines.length) throw new Error("Nothing left to deliver on this job.");
+	const deliveryId = id();
+	const number = await nextNumber(c.sql, c.companyId, c.company.dnPrefix);
+	await c.sql`insert into delivery_notes (
+    id, company_id, number, job_id, client_id, division, status, doc_date, lpo_number, recipient_name, delivery_address, lines_json
+  ) values (
+    ${deliveryId}, ${c.companyId}, ${number}, ${jobId}, ${job.job.clientId}, ${job.job.division}, ${"draft"}, ${todayNairobi()},
+    ${job.job.lpoNumber}, ${job.job.clientName ?? ""}, ${""}, ${JSON.stringify(lines)}
+  )`;
+	await audit(c, "create", "delivery", deliveryId, number);
+	return getDelivery(userId, deliveryId);
+}
+async function saveDelivery(userId, input) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const current = await getDelivery(userId, input.id);
+	if (current.status === "signed") throw new Error("A signed delivery note is locked.");
+	const lines = input.lines.slice(0, 200).map((line) => ({
+		id: clip(line.id, 80) || id(),
+		sourceLineId: clip(line.sourceLineId, 80),
+		description: clip(line.description, 400),
+		qtyMilli: Math.max(0, int(line.qtyMilli)),
+		orderedMilli: Math.max(0, int(line.orderedMilli))
+	}));
+	const status = input.issue ? "issued" : current.status === "issued" ? "issued" : "draft";
+	await c.sql`update delivery_notes set doc_date = ${dateOrNull(clip(input.docDate, 10)) ?? current.docDate},
+    lpo_number = ${clip(input.lpoNumber, 80)}, invoice_number = ${clip(input.invoiceNumber, 80)},
+    recipient_name = ${clip(input.recipientName, 160)}, delivery_address = ${clip(input.deliveryAddress, 300)},
+    lines_json = ${JSON.stringify(lines)}, status = ${status}
+    where id = ${current.id} and company_id = ${c.companyId}`;
+	await audit(c, "update", "delivery", current.id, status);
+	return getDelivery(userId, current.id);
+}
+async function signDelivery(userId, deliveryId, signedName, signatureData) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const current = await getDelivery(userId, deliveryId);
+	if (!signatureData.startsWith("data:image/")) throw new Error("Add a signature first.");
+	if (signatureData.length > 15e5) throw new Error("Signature is too large.");
+	const when = (/* @__PURE__ */ new Date()).toISOString();
+	await c.sql`update delivery_notes set status = 'signed', signed_name = ${must(signedName, "Received by", 160)},
+    signature_data = ${signatureData}, signed_at = ${when} where id = ${current.id} and company_id = ${c.companyId}`;
+	await audit(c, "sign", "delivery", current.id, signedName);
+	return getDelivery(userId, current.id);
+}
+async function listInvoices(userId) {
+	const c = await contextFor(userId);
+	const { paid, credited } = await paidMaps(c);
+	const rows = await c.sql`select i.*, cl.name as client_name from invoices i left join clients cl on cl.id = i.client_id
+    where i.company_id = ${c.companyId} order by i.created_at desc`;
+	const list = [];
+	for (const row of rows) {
+		const invoice = mapInvoice(row, paid.get(s(row, "id")) ?? 0, credited.get(s(row, "id")) ?? 0);
+		invoice.clientName = s(row, "client_name");
+		invoice.status = await refreshInvoiceStatus(c, invoice);
+		list.push({
+			id: invoice.id,
+			number: invoice.number || "Draft",
+			kind: invoice.kind,
+			status: invoice.status,
+			division: invoice.division,
+			clientName: invoice.clientName,
+			docDate: invoice.docDate,
+			dueDate: invoice.dueDate,
+			grandCents: invoice.totals.grandCents,
+			balanceCents: invoice.balanceCents ?? 0
+		});
+	}
+	return list;
+}
+async function invoiceById(c, invoiceId) {
+	const { paid, credited } = await paidMaps(c);
+	const row = (await c.sql`select i.*, cl.name as client_name, q.number as quote_number from invoices i
+      left join clients cl on cl.id = i.client_id left join quotations q on q.id = i.quote_id
+      where i.company_id = ${c.companyId} and i.id = ${invoiceId}`)[0];
+	if (!row) throw new Error("Invoice not found.");
+	const invoice = hideCosts(c.role, mapInvoice(row, paid.get(invoiceId) ?? 0, credited.get(invoiceId) ?? 0));
+	invoice.status = await refreshInvoiceStatus(c, invoice);
+	return invoice;
+}
+async function getInvoice(userId, invoiceId) {
+	const c = await contextFor(userId);
+	const invoice = await invoiceById(c, invoiceId);
+	const credits = await c.sql`select id, number, amount_cents, reason, status from credit_notes where invoice_id = ${invoiceId} and company_id = ${c.companyId}`;
+	return {
+		invoice,
+		words: amountInWords(invoice.totals.grandCents),
+		balanceWords: amountInWords(Math.max(0, invoice.balanceCents ?? 0)),
+		credits: credits.map((row) => ({
+			id: s(row, "id"),
+			number: s(row, "number"),
+			amountCents: n(row, "amount_cents"),
+			reason: s(row, "reason"),
+			status: s(row, "status")
+		}))
+	};
+}
+async function createInvoice(userId, input) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	let quoteId = clip(input.quoteId, 80);
+	let jobId = clip(input.jobId, 80);
+	if (jobId && !quoteId) {
+		const job = (await c.sql`select quote_id from jobs where id = ${jobId} and company_id = ${c.companyId}`)[0];
+		if (!job) throw new Error("Job not found.");
+		quoteId = s(job, "quote_id");
+	}
+	const quote = await quoteById(c, must(quoteId, "Quotation", 80));
+	if (quote.status === "revised") throw new Error("Open the latest revision.");
+	const clientRow = (await c.sql`select * from clients where id = ${quote.clientId} and company_id = ${c.companyId}`)[0];
+	if (!clientRow) throw new Error("Client not found.");
+	const client = mapClient(clientRow);
+	const kind = [
+		"deposit",
+		"progress",
+		"proforma",
+		"full"
+	].includes(String(input.kind)) ? String(input.kind) : "full";
+	if (kind !== "proforma" && quote.status !== "approved") throw new Error("Approve the quotation before invoicing. A proforma can be raised earlier.");
+	let lines = quote.lines.filter((line) => quote.totals.lines.find((t) => t.id === line.id && t.included)).map((line) => ({
+		...line,
+		id: id()
+	}));
+	if (!lines.length) throw new Error("The quotation has no billable lines.");
+	if (kind === "deposit" || kind === "progress") {
+		const percent = Math.min(100, Math.max(1, int(input.percent, c.company.defaultDepositPercent || 50)));
+		const base = quote.vatMode === "inclusive" ? quote.totals.grandCents : quote.totals.subtotalCents - quote.totals.discountCents;
+		lines = [{
+			...lines[0],
+			id: id(),
+			description: `${kind === "deposit" ? "Deposit" : "Progress"} ${percent}% — ${quote.number}`,
+			spec: quote.projectTitle,
+			pricingType: "lump",
+			qtyMilli: 1e3,
+			unitPriceCents: Math.max(0, mulDivRound(base, percent, 100)),
+			unit: "job",
+			optional: false,
+			optionGroup: "",
+			setupFeeCents: 0,
+			lineDiscountKind: "none",
+			lineDiscountValue: 0,
+			widthMm: 0,
+			heightMm: 0,
+			apparel: []
+		}];
+	}
+	const totals = invoiceCalc(c.company, client, lines, quote.vatMode, kind === "full" ? quote.discountKind : "none", kind === "full" ? quote.discountValue : 0);
+	const invoiceId = id();
+	const today = todayNairobi();
+	await c.sql`insert into invoices (
+    id, company_id, number, kind, status, division, client_id, contact_id, quote_id, job_id, project_title, lpo_number,
+    doc_date, due_date, vat_mode, discount_kind, discount_value, lines_json, totals_json, terms, created_by
+  ) values (
+    ${invoiceId}, ${c.companyId}, ${""}, ${kind}, ${"draft"}, ${quote.division}, ${quote.clientId}, ${quote.contactId || null},
+    ${quote.id}, ${jobId || null}, ${quote.projectTitle}, ${""}, ${today}, ${addDays(today, client.paymentTermsDays)},
+    ${quote.vatMode}, ${kind === "full" ? quote.discountKind : "none"}, ${kind === "full" ? quote.discountValue : 0},
+    ${JSON.stringify(lines)}, ${JSON.stringify(totals)}, ${quote.terms}, ${c.userId}
+  )`;
+	await audit(c, "create", "invoice", invoiceId, kind);
+	return getInvoice(userId, invoiceId);
+}
+async function saveInvoice(userId, input) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const current = await invoiceById(c, must(input.id, "Invoice", 80));
+	if (current.status !== "draft") throw new Error("Issued invoices are locked. Raise a credit note to correct one.");
+	const client = mapClient((await c.sql`select * from clients where id = ${current.clientId}`)[0]);
+	const lines = asLines(input.lines).filter((line) => line.description);
+	const totals = invoiceCalc(c.company, client, lines, current.vatMode, current.discountKind, current.discountValue);
+	await c.sql`update invoices set lines_json = ${JSON.stringify(lines)}, totals_json = ${JSON.stringify(totals)},
+    terms = ${clip(input.terms ?? current.terms, 4e3)}, lpo_number = ${clip(input.lpoNumber ?? current.lpoNumber, 80)},
+    doc_date = ${dateOrNull(clip(input.docDate ?? current.docDate, 10))}, due_date = ${dateOrNull(clip(input.dueDate ?? current.dueDate, 10))},
+    project_title = ${clip(input.projectTitle ?? current.projectTitle, 200)}, updated_at = now()
+    where id = ${current.id} and company_id = ${c.companyId}`;
+	await audit(c, "update", "invoice", current.id, "draft");
+	return getInvoice(userId, current.id);
+}
+async function issueInvoice(userId, invoiceId) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const current = await invoiceById(c, invoiceId);
+	if (current.status !== "draft") throw new Error("Only a draft can be issued.");
+	if (!current.lines.length) throw new Error("Add a line before issuing.");
+	const client = mapClient((await c.sql`select * from clients where id = ${current.clientId}`)[0]);
+	if (current.kind !== "proforma" && !client.kraPin) await audit(c, "warn", "invoice", invoiceId, "Issued without a client KRA PIN");
+	const number = await nextNumber(c.sql, c.companyId, c.company.invPrefix);
+	let etims = {
+		provider: "",
+		controlNumber: "",
+		qrPayload: ""
+	};
+	if (current.kind !== "proforma") etims = await submitToEtims(c.company.etimsMode, {
+		number,
+		clientPin: client.kraPin,
+		grandCents: current.totals.grandCents,
+		vatCents: current.totals.vatCents
+	});
+	let qr = "";
+	if (etims.qrPayload) try {
+		qr = await (await import("../_libs/qrcode.mjs").then((n) => /* @__PURE__ */ __toESM(n.t()))).toDataURL(etims.qrPayload, {
+			margin: 1,
+			width: 220
+		});
+	} catch {
+		qr = "";
+	}
+	await c.sql`update invoices set number = ${number}, status = 'issued', etims_control = ${etims.controlNumber},
+    etims_qr = ${qr}, etims_provider = ${etims.provider}, updated_at = now()
+    where id = ${invoiceId} and company_id = ${c.companyId}`;
+	await audit(c, "issue", "invoice", invoiceId, number);
+	return getInvoice(userId, invoiceId);
+}
+async function createCreditNote(userId, invoiceId, amountCents, reason) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const invoice = await invoiceById(c, invoiceId);
+	if (invoice.status === "draft" || invoice.status === "void") throw new Error("Credit an issued invoice, or keep editing the draft.");
+	const amount = Math.max(0, int(amountCents));
+	if (!amount) throw new Error("Enter the credit amount.");
+	if (amount > (invoice.balanceCents ?? 0) + (invoice.paidCents ?? 0)) throw new Error("Credit is larger than the invoice.");
+	const noteId = id();
+	const number = await nextNumber(c.sql, c.companyId, c.company.cnPrefix);
+	await c.sql`insert into credit_notes (id, company_id, number, invoice_id, client_id, reason, amount_cents, created_by)
+    values (${noteId}, ${c.companyId}, ${number}, ${invoiceId}, ${invoice.clientId}, ${must(reason, "Reason", 400)}, ${amount}, ${c.userId})`;
+	await audit(c, "create", "credit_note", noteId, number);
+	return getInvoice(userId, invoiceId);
+}
+async function listPayments(userId) {
+	const c = await contextFor(userId);
+	return (await c.sql`select p.*, r.id as receipt_id, r.number as receipt_number, r.status as receipt_status, cl.name as client_name, i.number as invoice_number
+    from payments p
+    left join receipts r on r.payment_id = p.id
+    left join clients cl on cl.id = p.client_id
+    left join invoices i on i.id = p.invoice_id
+    where p.company_id = ${c.companyId} order by p.paid_on desc, p.created_at desc`).map((row) => ({
+		id: s(row, "id"),
+		receiptId: s(row, "receipt_id"),
+		receiptNumber: s(row, "receipt_number"),
+		receiptStatus: s(row, "receipt_status"),
+		clientName: s(row, "client_name"),
+		invoiceNumber: s(row, "invoice_number"),
+		invoiceId: s(row, "invoice_id"),
+		amountCents: n(row, "amount_cents"),
+		method: s(row, "method"),
+		reference: s(row, "reference"),
+		paidOn: s(row, "paid_on"),
+		status: s(row, "status")
+	}));
+}
+async function recordPayment(userId, input) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const invoice = await invoiceById(c, must(input.invoiceId, "Invoice", 80));
+	if (invoice.status === "draft" || invoice.status === "void") throw new Error("Issue the invoice before recording a payment.");
+	const amount = Math.max(0, int(input.amountCents));
+	if (!amount) throw new Error("Enter the amount received.");
+	const method = [
+		"mpesa",
+		"bank",
+		"cheque",
+		"cash"
+	].includes(String(input.method)) ? String(input.method) : "bank";
+	const payId = id();
+	const paidOn = dateOrNull(clip(input.paidOn, 10)) ?? todayNairobi();
+	await c.sql`insert into payments (id, company_id, client_id, invoice_id, amount_cents, method, reference, paid_on, created_by)
+    values (${payId}, ${c.companyId}, ${invoice.clientId}, ${invoice.id}, ${amount}, ${method}, ${clip(input.reference, 80)}, ${paidOn}, ${c.userId})`;
+	const fresh = await invoiceById(c, invoice.id);
+	const receiptNo = await nextNumber(c.sql, c.companyId, c.company.rctPrefix);
+	const receiptId = id();
+	await c.sql`insert into receipts (id, company_id, number, payment_id, client_id, invoice_id, amount_cents, snapshot_json)
+    values (${receiptId}, ${c.companyId}, ${receiptNo}, ${payId}, ${invoice.clientId}, ${invoice.id}, ${amount}, ${JSON.stringify({
+		grandCents: fresh.totals.grandCents,
+		paidCents: fresh.paidCents,
+		balanceCents: fresh.balanceCents,
+		words: amountInWords(amount)
+	})})`;
+	await audit(c, "create", "payment", payId, receiptNo);
+	return {
+		receiptId,
+		invoice: fresh,
+		overpaid: (fresh.balanceCents ?? 0) < 0
+	};
+}
+async function voidReceipt(userId, receiptId, reason) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const row = (await c.sql`select * from receipts where id = ${receiptId} and company_id = ${c.companyId}`)[0];
+	if (!row) throw new Error("Receipt not found.");
+	if (s(row, "status") === "void") throw new Error("Already void.");
+	const why = must(reason, "Reason", 400);
+	await c.sql`update receipts set status = 'void' where id = ${receiptId}`;
+	await c.sql`update payments set status = 'void', void_reason = ${why} where id = ${s(row, "payment_id")}`;
+	await audit(c, "void", "receipt", receiptId, why);
+	return getReceipt(userId, receiptId);
+}
+async function getReceipt(userId, receiptId) {
+	const c = await contextFor(userId);
+	const row = (await c.sql`select r.*, p.method, p.reference, p.paid_on, p.status as payment_status, p.void_reason, cl.name as client_name, i.number as invoice_number, i.totals_json
+      from receipts r
+      left join payments p on p.id = r.payment_id
+      left join clients cl on cl.id = r.client_id
+      left join invoices i on i.id = r.invoice_id
+      where r.company_id = ${c.companyId} and r.id = ${receiptId}`)[0];
+	if (!row) throw new Error("Receipt not found.");
+	const invoice = s(row, "invoice_id") ? await invoiceById(c, s(row, "invoice_id")) : null;
+	return {
+		id: s(row, "id"),
+		number: s(row, "number"),
+		amountCents: n(row, "amount_cents"),
+		status: s(row, "status"),
+		method: s(row, "method"),
+		reference: s(row, "reference"),
+		paidOn: s(row, "paid_on"),
+		voidReason: s(row, "void_reason"),
+		clientName: s(row, "client_name"),
+		clientId: s(row, "client_id"),
+		invoiceNumber: s(row, "invoice_number"),
+		invoiceId: s(row, "invoice_id"),
+		words: amountInWords(n(row, "amount_cents")),
+		invoice
+	};
+}
+async function clientStatement(userId, clientId) {
+	const detail = await getClient(userId, clientId);
+	const c = await contextFor(userId);
+	const { paid, credited } = await paidMaps(c);
+	const lines = (await c.sql`select * from invoices where company_id = ${c.companyId} and client_id = ${clientId} and status <> 'draft' and status <> 'void'`).map((row) => {
+		return mapInvoice(row, paid.get(s(row, "id")) ?? 0, credited.get(s(row, "id")) ?? 0);
+	});
+	return {
+		...detail,
+		invoicesFull: lines
+	};
+}
+async function listRequests(userId) {
+	const c = await contextFor(userId);
+	return (await c.sql`select * from requests where company_id = ${c.companyId} order by created_at desc`).map((row) => ({
+		id: s(row, "id"),
+		source: s(row, "source"),
+		contactName: s(row, "contact_name"),
+		companyName: s(row, "company_name"),
+		phone: s(row, "phone"),
+		email: s(row, "email"),
+		product: s(row, "product"),
+		quantity: s(row, "quantity"),
+		deadline: s(row, "deadline"),
+		message: s(row, "message"),
+		division: divisionOf(s(row, "division")),
+		status: s(row, "status"),
+		quoteId: s(row, "quote_id"),
+		createdAt: s(row, "created_at")
+	}));
+}
+async function convertRequest(userId, requestId) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const row = (await c.sql`select * from requests where id = ${requestId} and company_id = ${c.companyId}`)[0];
+	if (!row) throw new Error("Request not found.");
+	const companyName = s(row, "company_name") || s(row, "contact_name") || "Walk-in client";
+	let client = (await c.sql`select id from clients where company_id = ${c.companyId} and lower(name) = ${companyName.toLowerCase()}`)[0];
+	let clientId = s(client ?? {}, "id");
+	if (!clientId) {
+		clientId = (await saveClient(userId, {
+			name: companyName,
+			clientType: "Corporate",
+			physicalAddress: "",
+			town: "Nairobi",
+			paymentTermsDays: 14,
+			notes: "Created from a quote request.",
+			flag: "active"
+		})).client.id;
+		if (s(row, "contact_name") || s(row, "phone") || s(row, "email")) await saveContact(userId, {
+			clientId,
+			name: s(row, "contact_name") || companyName,
+			phone: s(row, "phone"),
+			whatsapp: s(row, "phone"),
+			email: s(row, "email"),
+			primaryQuotes: true,
+			primaryInvoices: true
+		});
+	}
+	const qty = Math.max(1e3, (Number(String(s(row, "quantity")).replace(/[^\d.]/g, "")) || 1) * 1e3);
+	const quote = await saveQuote(userId, {
+		division: divisionOf(s(row, "division")),
+		clientId,
+		projectTitle: s(row, "product").slice(0, 200),
+		terms: c.company.defaultTerms,
+		lines: [{
+			id: id(),
+			description: s(row, "product") || "Requested item",
+			spec: s(row, "message").slice(0, 240),
+			pricingType: "piece",
+			qtyMilli: Number.isFinite(qty) ? Math.trunc(qty) : 1e3,
+			unitPriceCents: 0,
+			widthMm: 0,
+			heightMm: 0,
+			lengthMm: 0,
+			letterCount: 0,
+			unit: "pcs",
+			vatCategory: "standard",
+			lineDiscountKind: "none",
+			lineDiscountValue: 0,
+			optional: false,
+			optionGroup: "",
+			setupFeeCents: 0,
+			unitCostCents: 0,
+			siteId: "",
+			siteName: "",
+			apparel: []
+		}]
+	});
+	await c.sql`update requests set status = 'quoted', quote_id = ${quote.quote.id} where id = ${requestId}`;
+	await audit(c, "convert", "request", requestId, quote.quote.number);
+	return quote;
+}
+async function setRequestStatus(userId, requestId, status) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const next = [
+		"new",
+		"contacted",
+		"quoted",
+		"closed"
+	].includes(status) ? status : "contacted";
+	await c.sql`update requests set status = ${next} where id = ${requestId} and company_id = ${c.companyId}`;
+	await audit(c, "update", "request", requestId, next);
+	return listRequests(userId);
+}
+var requestHits = /* @__PURE__ */ new Map();
+async function ingestRequest(headerToken, body, ip) {
+	const sql = await getSql();
+	const company = (await sql`select id, public_request_token from companies limit 1`)[0];
+	if (!company || headerToken !== s(company, "public_request_token")) throw new Error("Unauthorized");
+	const now = Date.now();
+	const stamps = (requestHits.get(ip) ?? []).filter((t) => now - t < 36e5);
+	if (stamps.length >= 30) throw new Error("Too many requests. Try again later.");
+	stamps.push(now);
+	requestHits.set(ip, stamps);
+	const requestId = id();
+	await sql`insert into requests (id, company_id, source, contact_name, company_name, phone, email, product, quantity, deadline, message, division)
+    values (${requestId}, ${s(company, "id")}, ${"website"}, ${clip(body.contactName, 160)}, ${clip(body.companyName, 200)},
+      ${clip(body.phone, 40)}, ${clip(body.email, 160)}, ${must(body.product, "Product", 240)}, ${clip(body.quantity, 40)},
+      ${clip(body.deadline, 40)}, ${clip(body.message, 2e3)}, ${divisionOf(body.division)})`;
+	await sql`insert into audit_log (company_id, user_id, action, entity, entity_id, detail)
+    values (${s(company, "id")}, ${"public"}, ${"create"}, ${"request"}, ${requestId}, ${"Website quote request"})`;
+	return {
+		ok: true,
+		id: requestId
+	};
+}
+async function listSuppliers(userId) {
+	const c = await contextFor(userId);
+	return {
+		suppliers: (await c.sql`select * from suppliers where company_id = ${c.companyId} order by name`).map((row) => ({
+			id: s(row, "id"),
+			name: s(row, "name"),
+			phone: s(row, "phone"),
+			email: s(row, "email"),
+			notes: s(row, "notes"),
+			active: b(row, "active")
+		})),
+		purchases: (await c.sql`select p.*, s.name as supplier_name from purchases p left join suppliers s on s.id = p.supplier_id where p.company_id = ${c.companyId} order by p.created_at desc`).map((row) => ({
+			id: s(row, "id"),
+			number: s(row, "number"),
+			supplierId: s(row, "supplier_id"),
+			jobId: s(row, "job_id"),
+			description: s(row, "description"),
+			amountCents: c.role === "boss" ? n(row, "amount_cents") : 0,
+			status: s(row, "status"),
+			supplierName: s(row, "supplier_name")
+		}))
+	};
+}
+async function saveSupplier(userId, input) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const supplierId = clip(input.id, 80) || id();
+	const name = must(input.name, "Supplier name");
+	await c.sql`insert into suppliers (id, company_id, name, phone, email, notes, active)
+    values (${supplierId}, ${c.companyId}, ${name}, ${clip(input.phone, 40)}, ${clip(input.email, 160)}, ${clip(input.notes, 500)}, ${input.active !== false})
+    on conflict (id) do update set name = ${name}, phone = ${clip(input.phone, 40)}, email = ${clip(input.email, 160)},
+      notes = ${clip(input.notes, 500)}, active = ${input.active !== false}`;
+	await audit(c, "update", "supplier", supplierId, name);
+	return listSuppliers(userId);
+}
+async function savePurchase(userId, input) {
+	const c = await contextFor(userId);
+	if (c.role !== "boss") throw new Error("Only the boss can record supplier costs.");
+	const purchaseId = id();
+	const number = await nextNumber(c.sql, c.companyId, c.company.poPrefix);
+	await c.sql`insert into purchases (id, company_id, number, supplier_id, job_id, description, amount_cents)
+    values (${purchaseId}, ${c.companyId}, ${number}, ${must(input.supplierId, "Supplier", 80)}, ${clip(input.jobId, 80) || null},
+      ${must(input.description, "Description", 300)}, ${Math.max(0, int(input.amountCents))})`;
+	await audit(c, "create", "purchase", purchaseId, number);
+	return listSuppliers(userId);
+}
+async function listCompliance(userId) {
+	const c = await contextFor(userId);
+	return (await c.sql`select * from compliance_docs where company_id = ${c.companyId} order by name`).map((row) => ({
+		id: s(row, "id"),
+		name: s(row, "name"),
+		reference: s(row, "reference"),
+		expiresOn: s(row, "expires_on"),
+		notes: s(row, "notes")
+	}));
+}
+async function saveCompliance(userId, input) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const docId = clip(input.id, 80) || id();
+	const name = must(input.name, "Document name");
+	await c.sql`insert into compliance_docs (id, company_id, name, reference, expires_on, notes)
+    values (${docId}, ${c.companyId}, ${name}, ${clip(input.reference, 80)}, ${dateOrNull(clip(input.expiresOn, 10))}, ${clip(input.notes, 500)})
+    on conflict (id) do update set name = ${name}, reference = ${clip(input.reference, 80)},
+      expires_on = ${dateOrNull(clip(input.expiresOn, 10))}, notes = ${clip(input.notes, 500)}`;
+	await audit(c, "update", "compliance", docId, name);
+	return listCompliance(userId);
+}
+async function listFiles(userId, entity, entityId) {
+	const c = await contextFor(userId);
+	return (await c.sql`select id, entity, entity_id, label, filename, mime, created_at from files
+    where company_id = ${c.companyId} and entity = ${clip(entity, 40)} and entity_id = ${clip(entityId, 80)} order by created_at desc`).map((row) => ({
+		id: s(row, "id"),
+		entity: s(row, "entity"),
+		entityId: s(row, "entity_id"),
+		label: s(row, "label"),
+		filename: s(row, "filename"),
+		mime: s(row, "mime"),
+		createdAt: s(row, "created_at")
+	}));
+}
+async function uploadFile(userId, input) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	if (!input.dataBase64 || input.dataBase64.length > 55e5) throw new Error("File is empty or too large (max about 4 MB).");
+	const fileId = id();
+	await c.sql`insert into files (id, company_id, entity, entity_id, label, filename, mime, data_base64, created_by)
+    values (${fileId}, ${c.companyId}, ${must(input.entity, "File group", 40)}, ${must(input.entityId, "Record", 80)},
+      ${clip(input.label, 80)}, ${must(input.filename, "Filename", 180)}, ${clip(input.mime, 80) || "application/octet-stream"}, ${input.dataBase64}, ${c.userId})`;
+	await audit(c, "upload", input.entity, input.entityId, input.filename);
+	return listFiles(userId, input.entity, input.entityId);
+}
+async function getFile(userId, fileId) {
+	const c = await contextFor(userId);
+	const row = (await c.sql`select filename, mime, data_base64 from files where id = ${fileId} and company_id = ${c.companyId}`)[0];
+	if (!row) throw new Error("File not found.");
+	return {
+		filename: s(row, "filename"),
+		mime: s(row, "mime"),
+		dataBase64: s(row, "data_base64")
+	};
+}
+async function createShareLink(userId, kind, docId) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	const safeKind = [
+		"quote",
+		"invoice",
+		"delivery",
+		"receipt",
+		"statement"
+	].includes(kind) ? kind : "";
+	if (!safeKind) throw new Error("Unknown document.");
+	const link = token();
+	await c.sql`insert into share_links (token, company_id, kind, doc_id) values (${link}, ${c.companyId}, ${safeKind}, ${docId})`;
+	await audit(c, "share", safeKind, docId, "link");
+	if (safeKind === "quote") {
+		if ((await quoteById(c, docId)).status === "draft") await c.sql`update quotations set status = 'sent', updated_at = now() where id = ${docId}`;
+	}
+	return { path: `/d/${link}` };
+}
+async function logSend(userId, entity, entityId, channel) {
+	const c = await contextFor(userId);
+	assertWrite(c.role);
+	if (entity === "quotation") {
+		if ((await quoteById(c, entityId)).status === "draft") await c.sql`update quotations set status = 'sent', updated_at = now() where id = ${entityId}`;
+	}
+	await audit(c, "send", entity, entityId, channel);
+	return { ok: true };
+}
+async function loadPublic(shareToken) {
+	const sql = await getSql();
+	const link = (await sql`select * from share_links where token = ${shareToken}`)[0];
+	if (!link) throw new Error("This link is not valid.");
+	const companyRow = (await sql`select * from companies where id = ${s(link, "company_id")}`)[0];
+	if (!companyRow) throw new Error("Company not found.");
+	const company = publicCompany(mapCompany(companyRow));
+	const kind = s(link, "kind");
+	const docId = s(link, "doc_id");
+	if (kind === "quote") {
+		const row = (await sql`select q.*, cl.name as client_name from quotations q left join clients cl on cl.id = q.client_id where q.id = ${docId}`)[0];
+		if (!row) throw new Error("Quotation not found.");
+		if (s(row, "status") === "sent") await sql`update quotations set status = 'viewed', updated_at = now() where id = ${docId}`;
+		const quote = hideCosts("viewer", mapQuote(row));
+		return {
+			kind,
+			company,
+			quote,
+			words: amountInWords(quote.totals.grandCents)
+		};
+	}
+	if (kind === "invoice") {
+		const row = (await sql`select i.*, cl.name as client_name, q.number as quote_number from invoices i
+      left join clients cl on cl.id = i.client_id left join quotations q on q.id = i.quote_id where i.id = ${docId}`)[0];
+		if (!row) throw new Error("Invoice not found.");
+		const payments = await sql`select coalesce(sum(amount_cents),0) as paid from payments where invoice_id = ${docId} and status = 'posted'`;
+		const credits = await sql`select coalesce(sum(amount_cents),0) as credited from credit_notes where invoice_id = ${docId} and status = 'issued'`;
+		const invoice = hideCosts("viewer", mapInvoice(row, n(payments[0] ?? {}, "paid"), n(credits[0] ?? {}, "credited")));
+		return {
+			kind,
+			company,
+			invoice,
+			words: amountInWords(invoice.totals.grandCents)
+		};
+	}
+	if (kind === "delivery") {
+		const row = (await sql`select d.*, cl.name as client_name from delivery_notes d left join clients cl on cl.id = d.client_id where d.id = ${docId}`)[0];
+		if (!row) throw new Error("Delivery note not found.");
+		return {
+			kind,
+			company,
+			delivery: mapDelivery(row)
+		};
+	}
+	if (kind === "receipt") {
+		const row = (await sql`select r.*, p.method, p.reference, p.paid_on, cl.name as client_name, i.number as invoice_number
+      from receipts r left join payments p on p.id = r.payment_id left join clients cl on cl.id = r.client_id left join invoices i on i.id = r.invoice_id
+      where r.id = ${docId}`)[0];
+		if (!row) throw new Error("Receipt not found.");
+		return {
+			kind,
+			company,
+			receipt: {
+				number: s(row, "number"),
+				amountCents: n(row, "amount_cents"),
+				status: s(row, "status"),
+				method: s(row, "method"),
+				reference: s(row, "reference"),
+				paidOn: s(row, "paid_on"),
+				clientName: s(row, "client_name"),
+				invoiceNumber: s(row, "invoice_number"),
+				words: amountInWords(n(row, "amount_cents"))
+			}
+		};
+	}
+	throw new Error("Unsupported link.");
+}
+async function dashboard(userId) {
+	const c = await contextFor(userId);
+	const today = todayNairobi();
+	const month = today.slice(0, 7);
+	const quotes = await c.sql`select status, totals_json, validity_until, project_title, number, id, updated_at from quotations
+    where company_id = ${c.companyId} and is_template = false`;
+	const jobs = await c.sql`select id, number, title, stage, deadline from jobs where company_id = ${c.companyId}`;
+	const invoices = await listInvoices(userId);
+	const sentish = quotes.filter((q) => [
+		"sent",
+		"viewed",
+		"approved",
+		"rejected",
+		"expired"
+	].includes(s(q, "status")));
+	const approved = quotes.filter((q) => s(q, "status") === "approved").length;
+	const closed = quotes.filter((q) => [
+		"approved",
+		"rejected",
+		"expired"
+	].includes(s(q, "status"))).length;
+	const owed = invoices.filter((i) => i.kind !== "proforma" && i.balanceCents > 0).reduce((sum, i) => sum + i.balanceCents, 0);
+	const overdue = invoices.filter((i) => i.status === "overdue").reduce((sum, i) => sum + i.balanceCents, 0);
+	const compliance = await listCompliance(userId);
+	const soon = addDays(today, 30);
+	const reminders = [];
+	for (const quote of quotes) if (["sent", "viewed"].includes(s(quote, "status"))) reminders.push({
+		tone: "gold",
+		text: `${s(quote, "number")} is waiting for a reply.`,
+		href: `/quotes/${s(quote, "id")}`
+	});
+	for (const job of jobs) {
+		const deadline = s(job, "deadline");
+		if (deadline && deadline <= addDays(today, 7) && !["Completed", "Cancelled"].includes(s(job, "stage"))) reminders.push({
+			tone: "ink",
+			text: `${s(job, "number")} is due ${deadline}.`,
+			href: `/jobs/${s(job, "id")}`
+		});
+	}
+	for (const invoice of invoices) if (invoice.status === "overdue") reminders.push({
+		tone: "danger",
+		text: `${invoice.number} is overdue.`,
+		href: `/invoices/${invoice.id}`
+	});
+	for (const doc of compliance) if (doc.expiresOn && doc.expiresOn <= soon) reminders.push({
+		tone: "danger",
+		text: `${doc.name} expires ${doc.expiresOn}.`,
+		href: "/compliance"
+	});
+	return {
+		quotesThisMonth: quotes.filter((q) => s(q, "updated_at").startsWith(month)).length,
+		awaiting: quotes.filter((q) => ["sent", "viewed"].includes(s(q, "status"))).length,
+		approved,
+		winRateBps: closed ? Math.round(approved / closed * 1e4) : 0,
+		jobsDue: jobs.filter((j) => s(j, "deadline") && s(j, "deadline") <= addDays(today, 7) && !["Completed", "Cancelled"].includes(s(j, "stage"))).length,
+		owedCents: owed,
+		overdueCents: overdue,
+		sentCount: sentish.length,
+		reminders: reminders.slice(0, 8)
+	};
+}
+async function report(userId) {
+	const c = await contextFor(userId);
+	const invoices = await c.sql`select i.*, cl.name as client_name from invoices i left join clients cl on cl.id = i.client_id where i.company_id = ${c.companyId}`;
+	const { paid, credited } = await paidMaps(c);
+	const live = [];
+	for (const row of invoices) {
+		const invoice = mapInvoice(row, paid.get(s(row, "id")) ?? 0, credited.get(s(row, "id")) ?? 0);
+		invoice.clientName = s(row, "client_name");
+		if (invoice.status === "draft" || invoice.status === "void" || invoice.kind === "proforma") continue;
+		live.push(invoice);
+	}
+	const months = /* @__PURE__ */ new Map();
+	for (const invoice of live) {
+		const key = (invoice.docDate || todayNairobi()).slice(0, 7);
+		const bucket = months.get(key) ?? {
+			branding: 0,
+			signage: 0
+		};
+		bucket[invoice.division] += invoice.totals.grandCents;
+		months.set(key, bucket);
+	}
+	const today = todayNairobi();
+	const aging = {
+		current: 0,
+		d30: 0,
+		d60: 0,
+		d90: 0,
+		d90plus: 0
+	};
+	for (const invoice of live) {
+		const balance = invoice.balanceCents ?? 0;
+		if (balance <= 0) continue;
+		const due = invoice.dueDate || invoice.docDate || today;
+		const days = Math.round((Date.parse(today) - Date.parse(due)) / 864e5);
+		if (days <= 0) aging.current += balance;
+		else if (days <= 30) aging.d30 += balance;
+		else if (days <= 60) aging.d60 += balance;
+		else if (days <= 90) aging.d90 += balance;
+		else aging.d90plus += balance;
+	}
+	const quotes = await c.sql`select status from quotations where company_id = ${c.companyId} and is_template = false`;
+	const count = (status) => quotes.filter((q) => s(q, "status") === status).length;
+	const payments = await c.sql`select method, amount_cents from payments where company_id = ${c.companyId} and status = 'posted'`;
+	const byMethod = /* @__PURE__ */ new Map();
+	for (const row of payments) byMethod.set(s(row, "method"), (byMethod.get(s(row, "method")) ?? 0) + n(row, "amount_cents"));
+	const clientTotals = /* @__PURE__ */ new Map();
+	for (const invoice of live) {
+		const cur = clientTotals.get(invoice.clientId) ?? {
+			name: invoice.clientName || "Client",
+			billed: 0,
+			balance: 0
+		};
+		cur.billed += invoice.totals.grandCents;
+		cur.balance += invoice.balanceCents ?? 0;
+		clientTotals.set(invoice.clientId, cur);
+	}
+	let profit = null;
+	if (c.role === "boss") {
+		const jobs = await c.sql`select id, number, title, quote_id from jobs where company_id = ${c.companyId}`;
+		profit = [];
+		for (const job of jobs) {
+			const detail = await getJob(userId, s(job, "id"));
+			profit.push({
+				job: `${s(job, "number")} ${s(job, "title")}`.trim(),
+				revenueCents: detail.profit?.revenueCents ?? 0,
+				costCents: detail.profit?.costCents ?? 0,
+				profitCents: detail.profit?.profitCents ?? 0
+			});
+		}
+	}
+	return {
+		salesByMonth: [...months.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([month, v]) => ({
+			month,
+			...v
+		})),
+		conversion: {
+			approved: count("approved"),
+			rejected: count("rejected"),
+			expired: count("expired"),
+			sent: count("sent") + count("viewed"),
+			draft: count("draft")
+		},
+		vat: {
+			taxableCents: live.reduce((sum, i) => sum + i.totals.taxableNetCents, 0),
+			outputVatCents: live.reduce((sum, i) => sum + i.totals.vatCents, 0)
+		},
+		aging,
+		clients: [...clientTotals.values()].sort((a, b) => b.billed - a.billed).slice(0, 12),
+		payments: [...byMethod.entries()].map(([method, amountCents]) => ({
+			method,
+			amountCents
+		})),
+		profit
+	};
+}
+async function listAudit(userId) {
+	const c = await contextFor(userId);
+	if (c.role === "viewer") throw new Error("The audit log is not available for this role.");
+	return (await c.sql`select action, entity, entity_id, detail, created_at, user_id from audit_log
+    where company_id = ${c.companyId} order by id desc limit 80`).map((row) => ({
+		action: s(row, "action"),
+		entity: s(row, "entity"),
+		entityId: s(row, "entity_id"),
+		detail: s(row, "detail"),
+		at: s(row, "created_at"),
+		userId: s(row, "user_id")
+	}));
+}
+async function checkMpesa(userId, code) {
+	await contextFor(userId);
+	return matchMpesaReference(code);
+}
+//#endregion
+export { addExpense, addTeammate, amountInWords, checkMpesa, clientStatement, contextFor, convertRequest, createCreditNote, createDelivery, createInvoice, createShareLink, dashboard, deleteContact, deleteSite, duplicateQuote, getClient, getDelivery, getFile, getInvoice, getJob, getQuote, getReceipt, ingestRequest, issueInvoice, listAudit, listCatalog, listClients, listCompliance, listDeliveries, listFiles, listInvoices, listJobs, listPayments, listQuotes, listRequests, listSuppliers, listTeam, loadPublic, loadWorkspace, logSend, matchMpesaReference, noteLogin, openJob, recordPayment, report, reviseQuote, saveCatalogItem, saveClient, saveCompany, saveCompliance, saveContact, saveDelivery, saveInvoice, saveLogo, savePurchase, saveQuote, saveSite, saveSupplier, setQuoteStatus, setRequestStatus, signDelivery, updateJob, uploadFile, voidReceipt };

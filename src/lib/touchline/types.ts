@@ -1,0 +1,349 @@
+import type { CalcLine, CalcResult, DiscountKind, PricingType, VatCategory, VatMode } from "./calc.ts";
+
+export type Role = "boss" | "admin" | "viewer";
+export type Division = "branding" | "signage";
+export type ClientFlag = "active" | "slow" | "hold";
+
+export type Company = {
+  id: string;
+  legalName: string;
+  tradingName: string;
+  slogan: string;
+  poBox: string;
+  city: string;
+  country: string;
+  phones: string;
+  email: string;
+  website: string;
+  kraPin: string;
+  vatNumber: string;
+  vatRateBps: number;
+  bankName: string;
+  bankBranch: string;
+  bankPoBox: string;
+  bankAccountName: string;
+  bankAccountNumber: string;
+  bankCode: string;
+  mpesaPaybill: string;
+  mpesaAccount: string;
+  mpesaBusinessName: string;
+  mpesaContact: string;
+  defaultTerms: string;
+  defaultValidityDays: number;
+  defaultDepositPercent: number;
+  sessionIdleMinutes: number;
+  quotePrefixBranding: string;
+  quotePrefixSignage: string;
+  jobPrefix: string;
+  dnPrefix: string;
+  invPrefix: string;
+  rctPrefix: string;
+  cnPrefix: string;
+  poPrefix: string;
+  publicRequestToken: string;
+  etimsMode: "mock" | "off" | "live";
+  logoCompany: string;
+  logoBranding: string;
+  logoSignage: string;
+};
+
+export type Workspace = {
+  role: Role;
+  userName: string;
+  email: string;
+  company: Company;
+};
+
+export type Contact = {
+  id: string;
+  clientId: string;
+  name: string;
+  jobTitle: string;
+  phone: string;
+  whatsapp: string;
+  email: string;
+  primaryQuotes: boolean;
+  primaryInvoices: boolean;
+};
+
+export type Site = {
+  id: string;
+  clientId: string;
+  name: string;
+  address: string;
+  contactName: string;
+  phone: string;
+};
+
+export type Client = {
+  id: string;
+  name: string;
+  tradingName: string;
+  kraPin: string;
+  vatStatus: string;
+  clientType: string;
+  physicalAddress: string;
+  postalAddress: string;
+  town: string;
+  industry: string;
+  notes: string;
+  paymentTermsDays: number;
+  creditLimitCents: number | null;
+  whtEnabled: boolean;
+  whtRateBps: number;
+  whtVatEnabled: boolean;
+  whtVatRateBps: number;
+  flag: ClientFlag;
+  outstandingCents?: number;
+  contacts?: Contact[];
+  sites?: Site[];
+};
+
+export type PriceBreak = {
+  minQtyMilli: number;
+  maxQtyMilli: number | null;
+  unitPriceCents: number;
+};
+
+export type CatalogItem = {
+  id: string;
+  division: Division;
+  name: string;
+  description: string;
+  category: string;
+  pricingType: PricingType;
+  unit: string;
+  defaultPriceCents: number;
+  defaultCostCents: number;
+  vatCategory: VatCategory;
+  setupFeeCents: number;
+  priceBreaks: PriceBreak[];
+  active: boolean;
+};
+
+export type DocLine = CalcLine & {
+  description: string;
+  spec: string;
+  unit: string;
+  siteId: string;
+  siteName: string;
+  apparel: { size: string; color: string; qtyMilli: number }[];
+};
+
+export type Quotation = {
+  id: string;
+  rootId: string;
+  number: string;
+  revision: number;
+  division: Division;
+  clientId: string;
+  contactId: string;
+  projectTitle: string;
+  clientRef: string;
+  status: string;
+  vatMode: VatMode;
+  discountKind: DiscountKind;
+  discountValue: number;
+  selectedOptions: string[];
+  validityUntil: string;
+  terms: string;
+  internalNotes: string;
+  costNotes: string;
+  preparedBy: string;
+  lines: DocLine[];
+  totals: CalcResult;
+  isTemplate: boolean;
+  templateName: string;
+  tender: boolean;
+  clientName?: string;
+  updatedAt?: string;
+};
+
+export type Job = {
+  id: string;
+  number: string;
+  quoteId: string;
+  clientId: string;
+  division: Division;
+  title: string;
+  lpoNumber: string;
+  stage: string;
+  deadline: string;
+  priority: string;
+  assignee: string;
+  notes: string;
+  artworkApproved: boolean;
+  artworkApprovedAt: string;
+  measurements: string;
+  clientName?: string;
+  quoteNumber?: string;
+};
+
+export type DeliveryLine = {
+  id: string;
+  sourceLineId: string;
+  description: string;
+  qtyMilli: number;
+  orderedMilli: number;
+};
+
+export type DeliveryNote = {
+  id: string;
+  number: string;
+  jobId: string;
+  clientId: string;
+  division: Division;
+  status: string;
+  docDate: string;
+  lpoNumber: string;
+  invoiceNumber: string;
+  recipientName: string;
+  deliveryAddress: string;
+  lines: DeliveryLine[];
+  signatureData: string;
+  signedName: string;
+  signedAt: string;
+  clientName?: string;
+};
+
+export type Invoice = {
+  id: string;
+  number: string;
+  kind: string;
+  status: string;
+  division: Division;
+  clientId: string;
+  contactId: string;
+  quoteId: string;
+  jobId: string;
+  projectTitle: string;
+  lpoNumber: string;
+  deliveryNoteNumber: string;
+  docDate: string;
+  dueDate: string;
+  vatMode: VatMode;
+  discountKind: DiscountKind;
+  discountValue: number;
+  lines: DocLine[];
+  totals: CalcResult;
+  terms: string;
+  etimsControl: string;
+  etimsQr: string;
+  etimsProvider: string;
+  voidReason: string;
+  clientName?: string;
+  quoteNumber?: string;
+  paidCents?: number;
+  creditedCents?: number;
+  balanceCents?: number;
+};
+
+export type Receipt = {
+  id: string;
+  number: string;
+  paymentId: string;
+  clientId: string;
+  invoiceId: string;
+  amountCents: number;
+  status: string;
+  method?: string;
+  reference?: string;
+  paidOn?: string;
+  clientName?: string;
+  invoiceNumber?: string;
+  snapshot: CalcResult | null;
+};
+
+export type RequestRow = {
+  id: string;
+  source: string;
+  contactName: string;
+  companyName: string;
+  phone: string;
+  email: string;
+  product: string;
+  quantity: string;
+  deadline: string;
+  message: string;
+  division: Division;
+  status: string;
+  quoteId: string;
+  createdAt: string;
+};
+
+export type Supplier = {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  notes: string;
+  active: boolean;
+};
+
+export type Purchase = {
+  id: string;
+  number: string;
+  supplierId: string;
+  jobId: string;
+  description: string;
+  amountCents: number;
+  status: string;
+  supplierName?: string;
+};
+
+export type Expense = {
+  id: string;
+  jobId: string;
+  category: string;
+  description: string;
+  amountCents: number;
+  spentOn: string;
+};
+
+export type ComplianceDoc = {
+  id: string;
+  name: string;
+  reference: string;
+  expiresOn: string;
+  notes: string;
+};
+
+export type FileMeta = {
+  id: string;
+  entity: string;
+  entityId: string;
+  label: string;
+  filename: string;
+  mime: string;
+  createdAt: string;
+};
+
+export const CLIENT_TYPES = [
+  "Government / County",
+  "Corporate",
+  "Retail chain",
+  "NGO",
+  "School / Institution",
+  "Individual",
+] as const;
+
+export const JOB_STAGES = [
+  "Approved",
+  "Artwork",
+  "Production / Sourcing",
+  "Ready",
+  "Delivery / Installation",
+  "Completed",
+  "On Hold",
+  "Cancelled",
+] as const;
+
+export const QUOTE_STATUSES = [
+  "draft",
+  "sent",
+  "viewed",
+  "approved",
+  "rejected",
+  "expired",
+  "revised",
+] as const;
