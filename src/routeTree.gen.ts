@@ -12,6 +12,13 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as StampsRouteImport } from './routes/stamps'
+import { Route as InvoicesIndexRouteImport } from './routes/invoices/index'
+import { Route as InvoicesInvoiceIdRouteImport } from './routes/invoices/$invoiceId'
+import { Route as JobsIndexRouteImport } from './routes/jobs/index'
+import { Route as JobsJobIdRouteImport } from './routes/jobs/$jobId'
+import { Route as QuotesIndexRouteImport } from './routes/quotes/index'
+import { Route as QuotesQuoteIdRouteImport } from './routes/quotes/$quoteId'
+import { Route as QuotesNewRouteImport } from './routes/quotes/new'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiPublicRequestRouteImport } from './routes/api/public/request'
 
@@ -30,6 +37,41 @@ const StampsRoute = StampsRouteImport.update({
   path: '/stamps',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InvoicesIndexRoute = InvoicesIndexRouteImport.update({
+  id: '/invoices/',
+  path: '/invoices/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InvoicesInvoiceIdRoute = InvoicesInvoiceIdRouteImport.update({
+  id: '/invoices/$invoiceId',
+  path: '/invoices/$invoiceId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JobsIndexRoute = JobsIndexRouteImport.update({
+  id: '/jobs/',
+  path: '/jobs/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JobsJobIdRoute = JobsJobIdRouteImport.update({
+  id: '/jobs/$jobId',
+  path: '/jobs/$jobId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QuotesIndexRoute = QuotesIndexRouteImport.update({
+  id: '/quotes/',
+  path: '/quotes/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QuotesQuoteIdRoute = QuotesQuoteIdRouteImport.update({
+  id: '/quotes/$quoteId',
+  path: '/quotes/$quoteId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QuotesNewRoute = QuotesNewRouteImport.update({
+  id: '/quotes/new',
+  path: '/quotes/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -45,6 +87,13 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/stamps': typeof StampsRoute
+  '/invoices/$invoiceId': typeof InvoicesInvoiceIdRoute
+  '/jobs/$jobId': typeof JobsJobIdRoute
+  '/quotes/$quoteId': typeof QuotesQuoteIdRoute
+  '/quotes/new': typeof QuotesNewRoute
+  '/invoices/': typeof InvoicesIndexRoute
+  '/jobs/': typeof JobsIndexRoute
+  '/quotes/': typeof QuotesIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
@@ -52,6 +101,13 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/stamps': typeof StampsRoute
+  '/invoices/$invoiceId': typeof InvoicesInvoiceIdRoute
+  '/jobs/$jobId': typeof JobsJobIdRoute
+  '/quotes/$quoteId': typeof QuotesQuoteIdRoute
+  '/quotes/new': typeof QuotesNewRoute
+  '/invoices': typeof InvoicesIndexRoute
+  '/jobs': typeof JobsIndexRoute
+  '/quotes': typeof QuotesIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
@@ -60,19 +116,57 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/stamps': typeof StampsRoute
+  '/invoices/$invoiceId': typeof InvoicesInvoiceIdRoute
+  '/jobs/$jobId': typeof JobsJobIdRoute
+  '/quotes/$quoteId': typeof QuotesQuoteIdRoute
+  '/quotes/new': typeof QuotesNewRoute
+  '/invoices/': typeof InvoicesIndexRoute
+  '/jobs/': typeof JobsIndexRoute
+  '/quotes/': typeof QuotesIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/login' | '/stamps' | '/api/auth/$' | '/api/public/request'
+  fullPaths:
+    | '/'
+    | '/login'
+    | '/stamps'
+    | '/invoices/$invoiceId'
+    | '/jobs/$jobId'
+    | '/quotes/$quoteId'
+    | '/quotes/new'
+    | '/invoices/'
+    | '/jobs/'
+    | '/quotes/'
+    | '/api/auth/$'
+    | '/api/public/request'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/login' | '/stamps' | '/api/auth/$' | '/api/public/request'
+  to:
+    | '/'
+    | '/login'
+    | '/stamps'
+    | '/invoices/$invoiceId'
+    | '/jobs/$jobId'
+    | '/quotes/$quoteId'
+    | '/quotes/new'
+    | '/invoices'
+    | '/jobs'
+    | '/quotes'
+    | '/api/auth/$'
+    | '/api/public/request'
   id:
     | '__root__'
     | '/'
     | '/login'
     | '/stamps'
+    | '/invoices/$invoiceId'
+    | '/jobs/$jobId'
+    | '/quotes/$quoteId'
+    | '/quotes/new'
+    | '/invoices/'
+    | '/jobs/'
+    | '/quotes/'
     | '/api/auth/$'
     | '/api/public/request'
   fileRoutesById: FileRoutesById
@@ -81,6 +175,13 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LoginRoute: typeof LoginRoute
   StampsRoute: typeof StampsRoute
+  InvoicesInvoiceIdRoute: typeof InvoicesInvoiceIdRoute
+  JobsJobIdRoute: typeof JobsJobIdRoute
+  QuotesQuoteIdRoute: typeof QuotesQuoteIdRoute
+  QuotesNewRoute: typeof QuotesNewRoute
+  InvoicesIndexRoute: typeof InvoicesIndexRoute
+  JobsIndexRoute: typeof JobsIndexRoute
+  QuotesIndexRoute: typeof QuotesIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiPublicRequestRoute: typeof ApiPublicRequestRoute
 }
@@ -108,6 +209,55 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StampsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/invoices/': {
+      id: '/invoices/'
+      path: '/invoices'
+      fullPath: '/invoices/'
+      preLoaderRoute: typeof InvoicesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invoices/$invoiceId': {
+      id: '/invoices/$invoiceId'
+      path: '/invoices/$invoiceId'
+      fullPath: '/invoices/$invoiceId'
+      preLoaderRoute: typeof InvoicesInvoiceIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/jobs/': {
+      id: '/jobs/'
+      path: '/jobs'
+      fullPath: '/jobs/'
+      preLoaderRoute: typeof JobsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/jobs/$jobId': {
+      id: '/jobs/$jobId'
+      path: '/jobs/$jobId'
+      fullPath: '/jobs/$jobId'
+      preLoaderRoute: typeof JobsJobIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/quotes/': {
+      id: '/quotes/'
+      path: '/quotes'
+      fullPath: '/quotes/'
+      preLoaderRoute: typeof QuotesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/quotes/$quoteId': {
+      id: '/quotes/$quoteId'
+      path: '/quotes/$quoteId'
+      fullPath: '/quotes/$quoteId'
+      preLoaderRoute: typeof QuotesQuoteIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/quotes/new': {
+      id: '/quotes/new'
+      path: '/quotes/new'
+      fullPath: '/quotes/new'
+      preLoaderRoute: typeof QuotesNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -129,6 +279,13 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LoginRoute: LoginRoute,
   StampsRoute: StampsRoute,
+  InvoicesInvoiceIdRoute: InvoicesInvoiceIdRoute,
+  JobsJobIdRoute: JobsJobIdRoute,
+  QuotesQuoteIdRoute: QuotesQuoteIdRoute,
+  QuotesNewRoute: QuotesNewRoute,
+  InvoicesIndexRoute: InvoicesIndexRoute,
+  JobsIndexRoute: JobsIndexRoute,
+  QuotesIndexRoute: QuotesIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiPublicRequestRoute: ApiPublicRequestRoute,
 }
