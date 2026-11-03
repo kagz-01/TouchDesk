@@ -103,23 +103,26 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen pb-24 lg:pb-0">
       <div className="lg:grid lg:grid-cols-[240px_1fr]">
-        <aside className={`${open ? "block" : "hidden"} border-line bg-card lg:block lg:min-h-screen lg:border-r`}>
+        <aside className={`${open ? "block" : "hidden"} no-print border-line bg-card lg:block lg:min-h-screen lg:border-r`}>
           <div className="px-4 py-5">
             <img src="/brand/touchline-dark.png" alt="Touchline" className="theme-light-only h-10 w-auto" />
             <img src="/brand/touchline-light.png" alt="Touchline" className="theme-dark-only h-10 w-auto" />
             <p className="mt-2 text-xs text-muted">{ws?.role === "boss" ? "Boss" : ws?.role === "admin" ? "Admin" : "Viewer"}</p>
           </div>
           <nav className="grid gap-1 px-3 pb-6">
-            {LINKS.map(([href, label]) => (
+            {LINKS.map(([href, label]) => {
+              const active = href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
+              return (
               <Link
                 key={href}
-                to={href as "/"}
+                to={href}
                 onClick={() => setOpen(false)}
-                className={`rounded-xl px-3 py-2 text-sm font-medium ${path === href ? "bg-action text-on-action" : "text-ink hover:bg-paper"}`}
+                className={`rounded-xl px-3 py-2 text-sm font-medium ${active ? "bg-action text-on-action" : "text-ink hover:bg-paper"}`}
               >
                 {label}
               </Link>
-            ))}
+              );
+            })}
           </nav>
         </aside>
         <div>
@@ -141,9 +144,9 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
       <nav className="no-print fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-card lg:hidden">
         <Link to="/" className="grid min-h-14 place-items-center text-xs font-semibold">Home</Link>
-        <Link to={"/quotes/new" as "/"} className="grid min-h-14 place-items-center text-xs font-semibold">Quote</Link>
-        <Link to={"/invoices" as "/"} className="grid min-h-14 place-items-center text-xs font-semibold">Invoice</Link>
-        <Link to={"/clients" as "/"} className="grid min-h-14 place-items-center text-xs font-semibold">Clients</Link>
+        <Link to="/quotes/new" className="grid min-h-14 place-items-center text-xs font-semibold">Quote</Link>
+        <Link to="/invoices" className="grid min-h-14 place-items-center text-xs font-semibold">Invoice</Link>
+        <Link to="/clients" className="grid min-h-14 place-items-center text-xs font-semibold">Clients</Link>
       </nav>
     </div>
   );

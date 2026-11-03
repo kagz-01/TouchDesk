@@ -1,0 +1,891 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { PageTitle } from "./shell";
+import { QuoteEditor } from "./quote-editor";
+import { DeliveryPaper, InvoicePaper, QuotePaper, ReceiptPaper } from "./paper";
+import { CompanyAuthority } from "./stamps";
+import { Button, Empty, Field, Money, Panel, Pill, Select, TextArea, TextInput, run, statusTone } from "./ui";
+import {
+  addExpense,
+  addTeammate,
+  checkMpesa,
+  clientStatement,
+  convertRequest,
+  createCreditNote,
+  createDelivery,
+  createInvoice,
+  createShareLink,
+  dashboard,
+  getClient,
+  getDelivery,
+  getInvoice,
+  getJob,
+  getReceipt,
+  getWorkspace,
+  issueInvoice,
+  listAudit,
+  listCatalog,
+  listClients,
+  listCompliance,
+  listDeliveries,
+  listInvoices,
+  listJobs,
+  listPayments,
+  listQuotes,
+  listRequests,
+  listSuppliers,
+  listTeam,
+  loadPublic,
+  recordPayment,
+  report,
+  saveCatalogItem,
+  saveClient,
+  saveCompany,
+  saveCompliance,
+  saveContact,
+  saveDelivery,
+  saveInvoice,
+  savePurchase,
+  saveSite,
+  saveSupplier,
+  setRequestStatus,
+  signDelivery,
+  updateJob,
+  voidReceipt,
+} from "@/lib/touchline/api";
+import { parseKes, todayNairobi } from "@/lib/touchline/money";
+import type { Workspace } from "@/lib/touchline/types";
+import { CLIENT_TYPES } from "@/lib/touchline/types";
+
+function useWs() {
+  const [ws, setWs] = useState<Workspace | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    getWorkspace().then(setWs).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not open Touchline"));
+  }, []);
+  return { ws, error };
+}
+
+function Wait({ error, text }: { error?: string; text: string }) {
+  if (error) return <p className="text-sm text-danger">{error}</p>;
+  return <p className="text-sm text-muted">{text}</p>;
+}
+
+function Table({ children }: { children: ReactNode }) {
+  return <div className="overflow-x-auto rounded-2xl border border-line bg-card"><table className="w-full min-w-[640px] text-left text-sm">{children}</table></div>;
+}
+
+function Th({ children }: { children: ReactNode }) {
+  return <th className="px-3 py-2 font-display text-xs uppercase tracking-wide text-muted">{children}</th>;
+}
+
+function Td({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <td className={`border-t border-line px-3 py-3 align-middle ${className}`}>{children}</td>;
+}
+
+async function whatsapp(kind: string, docId: string, title: string) {
+  const link = await createShareLink({ data: { kind, docId } });
+  const url = `${window.location.origin}${link.path}`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(`${title}\n${url}`)}`, "_blank", "noopener,noreferrer");
+}
+
+export function DashboardPage() {
+  const [data, setData] = useState<Awaited<ReturnType<typeof dashboard>> | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    dashboard().then(setData).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load the desk"));
+  }, []);
+  if (!data) return <Wait error={error} text="Opening the desk…" />;
+  const cards = [
+    ["Quotations this month", String(data.quotesThisMonth)],
+    ["Waiting for a reply", String(data.awaiting)],
+    ["Jobs due this week", String(data.jobsDue)],
+    ["Still to collect", ""],
+  ] as const;
+  return (
+    <div className="grid gap-4">
+      <PageTitle title="Desk">
+        <Link to="/quotes/new"><Button>New quotation</Button></Link>
+        <Link to="/clients"><Button variant="ghost">Clients</Button></Link>
+      </PageTitle>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {cards.slice(0, 3).map(([label, value]) => (
+          <Panel key={label}><p className="text-sm text-muted">{label}</p><p className="mt-1 font-display text-3xl font-extrabold">{value}</p></Panel>
+        ))}
+        <Panel>
+          <p className="text-sm text-muted">Still to collect</p>
+          <p className="mt-1 font-display text-2xl font-extrabold"><Money cents={data.owedCents} /></p>
+          {data.overdueCents > 0 ? <p className="mt-1 text-sm text-danger">Overdue <Money cents={data.overdueCents} /></p> : null}
+        </Panel>
+      </div>
+      <Panel title="Needs you">
+        {data.reminders.length === 0 ? <Empty text="Nothing waiting. Raise a quotation when the next job comes in." /> : (
+          <ul className="grid gap-2">
+            {data.reminders.map((item) => (
+              <li key={item.text}><a href={item.href} className="block rounded-xl px-3 py-2 hover:bg-paper">{item.text}</a></li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+      <p className="text-sm text-muted">Win rate on closed quotations: {Math.round(data.winRateBps / 100)}%.</p>
+    </div>
+  );
+}
+
+export function RequestsPage() {
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof listRequests>> | null>(null);
+  const [error, setError] = useState("");
+  const load = () => listRequests().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load requests"));
+  useEffect(() => { void load(); }, []);
+  const navigate = useNavigate();
+  if (!rows) return <Wait error={error} text="Opening requests…" />;
+  return (
+    <div className="grid gap-4">
+      <PageTitle title="Requests" />
+      {rows.length === 0 ? <Empty text="No website requests yet. They land here when someone asks for a price." /> : (
+        <div className="grid gap-3">
+          {rows.map((row) => (
+            <Panel key={row.id} title={row.companyName || row.contactName || "Request"} action={<Pill tone={statusTone(row.status)}>{row.status}</Pill>}>
+              <p className="text-sm">{row.product} {row.quantity ? `· ${row.quantity}` : ""}</p>
+              <p className="text-sm text-muted">{row.phone} {row.email}</p>
+              {row.message ? <p className="mt-2 text-sm text-pretty">{row.message}</p> : null}
+              <div className="mt-3 flex flex-wrap gap-2">
+                {row.quoteId ? <Link to="/quotes/$quoteId" params={{ quoteId: row.quoteId }}><Button variant="ghost">Open quotation</Button></Link> : (
+                  <Button onClick={() => void run("Quotation started", () => convertRequest({ data: row.id }).then((q) => navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } })))}>Make quotation</Button>
+                )}
+                <Button variant="ghost" onClick={() => void run("Updated", () => setRequestStatus({ data: { id: row.id, status: "contacted" } }).then(setRows))}>Mark contacted</Button>
+                <Button variant="ghost" onClick={() => void run("Closed", () => setRequestStatus({ data: { id: row.id, status: "closed" } }).then(setRows))}>Close</Button>
+              </div>
+            </Panel>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ClientsPage() {
+  const [q, setQ] = useState("");
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof listClients>> | null>(null);
+  const [error, setError] = useState("");
+  const [name, setName] = useState("");
+  const [town, setTown] = useState("Nairobi");
+  const [clientType, setClientType] = useState<string>(CLIENT_TYPES[1]);
+  const load = (query: string) => listClients({ data: query }).then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load clients"));
+  useEffect(() => { void load(""); }, []);
+  const navigate = useNavigate();
+  return (
+    <div className="grid gap-4">
+      <PageTitle title="Clients" />
+      <Panel title="New client">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Name"><TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Company or person" /></Field>
+          <Field label="Town"><TextInput value={town} onChange={(e) => setTown(e.target.value)} /></Field>
+          <Field label="Type">
+            <Select value={clientType} onChange={(e) => setClientType(e.target.value)}>{CLIENT_TYPES.map((item) => <option key={item}>{item}</option>)}</Select>
+          </Field>
+        </div>
+        <Button className="mt-3" onClick={() => void run("Client saved", () => saveClient({ data: { name, town, clientType, flag: "active", paymentTermsDays: 30 } }).then((saved) => navigate({ to: "/clients/$clientId", params: { clientId: saved.client.id } })))}>Save client</Button>
+      </Panel>
+      <div className="flex gap-2">
+        <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, town or KRA PIN" />
+        <Button variant="ghost" onClick={() => void load(q)}>Search</Button>
+      </div>
+      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {!rows ? <Wait text="Loading clients…" /> : rows.length === 0 ? <Empty text="No clients yet." /> : (
+        <Table>
+          <thead><tr><Th>Name</Th><Th>Town</Th><Th>Type</Th><Th>Owing</Th></tr></thead>
+          <tbody>
+            {rows.map((client) => (
+              <tr key={client.id}>
+                <Td><Link to="/clients/$clientId" params={{ clientId: client.id }} className="font-semibold">{client.name}</Link>{client.flag !== "active" ? <span className="ml-2"><Pill tone={client.flag === "hold" ? "danger" : "gold"}>{client.flag}</Pill></span> : null}</Td>
+                <Td>{client.town}</Td>
+                <Td>{client.clientType}</Td>
+                <Td><Money cents={client.outstandingCents ?? 0} /></Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </div>
+  );
+}
+
+export function ClientPage({ clientId }: { clientId: string }) {
+  const [data, setData] = useState<Awaited<ReturnType<typeof getClient>> | null>(null);
+  const [error, setError] = useState("");
+  const [contact, setContact] = useState({ name: "", phone: "", email: "" });
+  const [site, setSite] = useState({ name: "", address: "" });
+  const load = () => getClient({ data: clientId }).then(setData).catch((err: unknown) => setError(err instanceof Error ? err.message : "Client not found"));
+  useEffect(() => { void load(); }, [clientId]);
+  if (!data) return <Wait error={error} text="Opening the client…" />;
+  const client = data.client;
+  return (
+    <div className="grid gap-4">
+      <PageTitle title={client.name}>
+        <Link to="/quotes/new"><Button>New quotation</Button></Link>
+      </PageTitle>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Panel title="Details">
+          <p className="text-sm">{client.town} · {client.clientType}</p>
+          <p className="text-sm">KRA PIN {client.kraPin || "not on file"}</p>
+          <p className="text-sm">{client.physicalAddress}</p>
+          <p className="mt-2 text-sm">Payment terms {client.paymentTermsDays} days · Owing <Money cents={client.outstandingCents ?? 0} /></p>
+          <div className="mt-3 grid gap-2">
+            <TextInput defaultValue={client.kraPin} placeholder="KRA PIN" id="pin" />
+            <Button variant="ghost" onClick={() => {
+              const pin = (document.getElementById("pin") as HTMLInputElement | null)?.value ?? "";
+              void run("Saved", () => saveClient({ data: { ...client, kraPin: pin } }).then(setData));
+            }}>Save PIN</Button>
+          </div>
+        </Panel>
+        <Panel title="People">
+          {client.contacts?.length ? client.contacts.map((item) => <p key={item.id} className="text-sm">{item.name} · {item.phone} · {item.email}</p>) : <p className="text-sm text-muted">No contact yet.</p>}
+          <div className="mt-3 grid gap-2">
+            <TextInput placeholder="Name" value={contact.name} onChange={(e) => setContact({ ...contact, name: e.target.value })} />
+            <TextInput placeholder="Phone / WhatsApp" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
+            <TextInput placeholder="Email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
+            <Button variant="ghost" onClick={() => void run("Contact saved", () => saveContact({ data: { clientId, ...contact, whatsapp: contact.phone, primaryQuotes: true } }).then((next) => { setData(next); setContact({ name: "", phone: "", email: "" }); }))}>Add contact</Button>
+          </div>
+        </Panel>
+      </div>
+      <Panel title="Sites">
+        {client.sites?.map((item) => <p key={item.id} className="text-sm">{item.name} — {item.address}</p>)}
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <TextInput placeholder="Site name" value={site.name} onChange={(e) => setSite({ ...site, name: e.target.value })} />
+          <TextInput placeholder="Address" value={site.address} onChange={(e) => setSite({ ...site, address: e.target.value })} />
+        </div>
+        <Button className="mt-2" variant="ghost" onClick={() => void run("Site saved", () => saveSite({ data: { clientId, ...site } }).then((next) => { setData(next); setSite({ name: "", address: "" }); }))}>Add site</Button>
+      </Panel>
+      <Panel title="Quotations">
+        {data.quotes.length === 0 ? <Empty text="No quotations for this client." /> : data.quotes.map((quote) => (
+          <p key={quote.id} className="flex items-center justify-between gap-3 py-1 text-sm">
+            <Link to="/quotes/$quoteId" params={{ quoteId: quote.id }} className="font-semibold">{quote.number || "Draft"} · {quote.projectTitle}</Link>
+            <Pill tone={statusTone(quote.status)}>{quote.status}</Pill>
+          </p>
+        ))}
+      </Panel>
+      <Panel title="Invoices">
+        {data.invoices.length === 0 ? <Empty text="No invoices yet." /> : data.invoices.map((invoice) => (
+          <p key={invoice.id} className="flex items-center justify-between gap-3 py-1 text-sm">
+            <Link to="/invoices/$invoiceId" params={{ invoiceId: invoice.id }} className="font-semibold">{invoice.number}</Link>
+            <span><Money cents={invoice.grandCents} /></span>
+          </p>
+        ))}
+      </Panel>
+    </div>
+  );
+}
+
+export function QuotesPage() {
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof listQuotes>> | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => { listQuotes().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load quotations")); }, []);
+  return (
+    <div className="grid gap-4">
+      <PageTitle title="Quotations"><Link to="/quotes/new"><Button>New quotation</Button></Link></PageTitle>
+      {!rows ? <Wait error={error} text="Loading quotations…" /> : rows.filter((q) => !q.isTemplate).length === 0 ? <Empty text="No quotations yet. Start one for the next job." /> : (
+        <Table>
+          <thead><tr><Th>Number</Th><Th>Client</Th><Th>Project</Th><Th>Status</Th><Th>Total</Th></tr></thead>
+          <tbody>
+            {rows.filter((q) => !q.isTemplate).map((quote) => (
+              <tr key={quote.id}>
+                <Td><Link to="/quotes/$quoteId" params={{ quoteId: quote.id }} className="font-semibold">{quote.number || "Draft"}{quote.revision > 1 ? ` Rev ${quote.revision}` : ""}</Link></Td>
+                <Td>{quote.clientName}</Td>
+                <Td>{quote.projectTitle}</Td>
+                <Td><Pill tone={statusTone(quote.status)}>{quote.status}</Pill></Td>
+                <Td><Money cents={quote.grandCents} /></Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </div>
+  );
+}
+
+export function QuotePage({ quoteId }: { quoteId: string }) {
+  const { ws, error } = useWs();
+  if (!ws) return <Wait error={error} text="Opening the quotation…" />;
+  return <QuoteEditor quoteId={quoteId} company={ws.company} role={ws.role} />;
+}
+
+const STAGES = ["Approved", "Artwork", "Production / Sourcing", "Ready", "Delivery / Installation", "Completed", "On Hold", "Cancelled"];
+
+export function JobsPage() {
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof listJobs>> | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => { listJobs().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load jobs")); }, []);
+  return (
+    <div className="grid gap-4">
+      <PageTitle title="Jobs" />
+      {!rows ? <Wait error={error} text="Loading jobs…" /> : rows.length === 0 ? <Empty text="Approve a quotation, then open a job from it." /> : (
+        <Table>
+          <thead><tr><Th>Job</Th><Th>Client</Th><Th>Stage</Th><Th>Deadline</Th><Th>LPO</Th></tr></thead>
+          <tbody>
+            {rows.map((job) => (
+              <tr key={job.id}>
+                <Td><Link to="/jobs/$jobId" params={{ jobId: job.id }} className="font-semibold">{job.number}</Link><span className="block text-muted">{job.title}</span></Td>
+                <Td>{job.clientName}</Td>
+                <Td><Pill tone={statusTone(job.stage)}>{job.stage}</Pill></Td>
+                <Td>{job.deadline || "—"}</Td>
+                <Td>{job.lpoNumber}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </div>
+  );
+}
+
+export function JobPage({ jobId }: { jobId: string }) {
+  const { ws } = useWs();
+  const [data, setData] = useState<Awaited<ReturnType<typeof getJob>> | null>(null);
+  const [error, setError] = useState("");
+  const [cost, setCost] = useState("");
+  const [category, setCategory] = useState("Materials");
+  const navigate = useNavigate();
+  const load = () => getJob({ data: jobId }).then(setData).catch((err: unknown) => setError(err instanceof Error ? err.message : "Job not found"));
+  useEffect(() => { void load(); }, [jobId]);
+  if (!data) return <Wait error={error} text="Opening the job…" />;
+  const job = data.job;
+  return (
+    <div className="grid gap-4">
+      <PageTitle title={`${job.number} · ${job.title}`}>
+        <Button onClick={() => void run("Delivery note ready", () => createDelivery({ data: jobId }).then((note) => navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: note.id } })))}>Delivery note</Button>
+        <Button variant="ghost" onClick={() => void run("Invoice draft created", () => createInvoice({ data: { jobId, kind: "full" } }).then((inv) => navigate({ to: "/invoices/$invoiceId", params: { invoiceId: inv.invoice.id } })))}>Invoice</Button>
+      </PageTitle>
+      <Panel>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Stage">
+            <Select value={job.stage} onChange={(e) => void run("Job updated", () => updateJob({ data: { ...job, stage: e.target.value } }).then(setData))}>
+              {STAGES.map((stage) => <option key={stage}>{stage}</option>)}
+            </Select>
+          </Field>
+          <Field label="Deadline"><TextInput type="date" defaultValue={job.deadline} onBlur={(e) => void run("", () => updateJob({ data: { ...job, deadline: e.target.value } }).then(setData))} /></Field>
+          <Field label="LPO"><TextInput defaultValue={job.lpoNumber} onBlur={(e) => void run("", () => updateJob({ data: { ...job, lpoNumber: e.target.value } }).then(setData))} /></Field>
+          <Field label="Who is on it"><TextInput defaultValue={job.assignee} onBlur={(e) => void run("", () => updateJob({ data: { ...job, assignee: e.target.value } }).then(setData))} /></Field>
+        </div>
+        <p className="mt-3 text-sm text-muted">{job.clientName} · Quote {job.quoteNumber}</p>
+      </Panel>
+      {data.profit && ws?.role === "boss" ? (
+        <Panel title="Money on this job">
+          <p className="text-sm">Billed net <Money cents={data.profit.revenueCents} /> · Cost <Money cents={data.profit.costCents} /> · Left <Money cents={data.profit.profitCents} /></p>
+        </Panel>
+      ) : null}
+      <Panel title="Deliveries">
+        {data.deliveries.length === 0 ? <Empty text="Nothing delivered yet." /> : data.deliveries.map((note) => (
+          <p key={note.id}><Link to="/deliveries/$deliveryId" params={{ deliveryId: note.id }} className="font-semibold">{note.number}</Link> · {note.status} · {note.docDate}</p>
+        ))}
+      </Panel>
+      {ws?.role === "boss" ? (
+        <Panel title="Costs">
+          {data.expenses.map((item) => <p key={item.id} className="text-sm">{item.category} · {item.description} · <Money cents={item.amountCents} /></p>)}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <TextInput className="max-w-48" placeholder="Category" value={category} onChange={(e) => setCategory(e.target.value)} />
+            <TextInput className="max-w-48" placeholder="Amount" value={cost} onChange={(e) => setCost(e.target.value)} />
+            <Button variant="ghost" onClick={() => void run("Cost saved", () => addExpense({ data: { jobId, category, amountCents: parseKes(cost) ?? 0, spentOn: todayNairobi() } }).then((next) => { setData(next); setCost(""); }))}>Add cost</Button>
+          </div>
+        </Panel>
+      ) : null}
+    </div>
+  );
+}
+
+export function DeliveriesPage() {
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof listDeliveries>> | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => { listDeliveries().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load deliveries")); }, []);
+  return (
+    <div className="grid gap-4">
+      <PageTitle title="Deliveries" />
+      {!rows ? <Wait error={error} text="Loading delivery notes…" /> : rows.length === 0 ? <Empty text="Delivery notes are raised from a job." /> : (
+        <Table>
+          <thead><tr><Th>Note</Th><Th>Client</Th><Th>Job</Th><Th>Date</Th><Th>Status</Th></tr></thead>
+          <tbody>
+            {rows.map((note) => (
+              <tr key={note.id}>
+                <Td><Link to="/deliveries/$deliveryId" params={{ deliveryId: note.id }} className="font-semibold">{note.number}</Link></Td>
+                <Td>{note.clientName}</Td>
+                <Td>{note.jobNumber}</Td>
+                <Td>{note.docDate}</Td>
+                <Td><Pill tone={statusTone(note.status)}>{note.status}</Pill></Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </div>
+  );
+}
+
+function SignPad({ onChange }: { onChange: (dataUrl: string) => void }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const cb = useRef(onChange);
+  cb.current = onChange;
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.strokeStyle = "#031bb8";
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = "round";
+    let drawing = false;
+    const point = (event: PointerEvent) => {
+      const box = canvas.getBoundingClientRect();
+      return { x: ((event.clientX - box.left) / box.width) * canvas.width, y: ((event.clientY - box.top) / box.height) * canvas.height };
+    };
+    const down = (event: PointerEvent) => {
+      drawing = true;
+      const p = point(event);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+    };
+    const move = (event: PointerEvent) => {
+      if (!drawing) return;
+      const p = point(event);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+    };
+    const up = () => {
+      if (!drawing) return;
+      drawing = false;
+      cb.current(canvas.toDataURL("image/png"));
+    };
+    canvas.addEventListener("pointerdown", down);
+    canvas.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    return () => {
+      canvas.removeEventListener("pointerdown", down);
+      canvas.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+  }, []);
+  return <canvas ref={ref} width={520} height={140} className="h-28 w-full max-w-md touch-none rounded-xl border border-line bg-white" />;
+}
+
+export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
+  const { ws, error } = useWs();
+  const [note, setNote] = useState<Awaited<ReturnType<typeof getDelivery>> | null>(null);
+  const [name, setName] = useState("");
+  const [sig, setSig] = useState("");
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    getDelivery({ data: deliveryId }).then(setNote).catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found"));
+  }, [deliveryId]);
+  if (!ws || !note) return <Wait error={error || err} text="Opening the delivery note…" />;
+  return (
+    <div className="grid gap-4">
+      <div className="no-print flex flex-wrap gap-2">
+        <Button variant="gold" onClick={() => window.print()}>Print or save PDF</Button>
+        <Button variant="ghost" onClick={() => void run("Link ready", () => whatsapp("delivery", note.id, `Delivery ${note.number}`))}>WhatsApp</Button>
+        {note.status === "draft" ? <Button onClick={() => void run("Issued", () => saveDelivery({ data: { ...note, issue: true } }).then(setNote))}>Issue</Button> : null}
+      </div>
+      <DeliveryPaper company={ws.company} note={note} />
+      {note.status !== "signed" ? (
+        <Panel title="Customer signs">
+          <Field label="Received by"><TextInput value={name} onChange={(e) => setName(e.target.value)} /></Field>
+          <div className="mt-3"><SignPad onChange={setSig} /></div>
+          <Button className="mt-3" onClick={() => void run("Signed", () => signDelivery({ data: { id: note.id, signedName: name, signatureData: sig } }).then(setNote))}>Save signature</Button>
+        </Panel>
+      ) : null}
+    </div>
+  );
+}
+
+export function InvoicesPage() {
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof listInvoices>> | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => { listInvoices().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load invoices")); }, []);
+  return (
+    <div className="grid gap-4">
+      <PageTitle title="Invoices" />
+      {!rows ? <Wait error={error} text="Loading invoices…" /> : rows.length === 0 ? <Empty text="Invoices are raised from an approved quotation or a job." /> : (
+        <Table>
+          <thead><tr><Th>Number</Th><Th>Client</Th><Th>Kind</Th><Th>Status</Th><Th>Total</Th><Th>Balance</Th></tr></thead>
+          <tbody>
+            {rows.map((invoice) => (
+              <tr key={invoice.id}>
+                <Td><Link to="/invoices/$invoiceId" params={{ invoiceId: invoice.id }} className="font-semibold">{invoice.number}</Link></Td>
+                <Td>{invoice.clientName}</Td>
+                <Td>{invoice.kind}</Td>
+                <Td><Pill tone={statusTone(invoice.status)}>{invoice.status}</Pill></Td>
+                <Td><Money cents={invoice.grandCents} /></Td>
+                <Td><Money cents={invoice.balanceCents} /></Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </div>
+  );
+}
+
+export function InvoicePage({ invoiceId }: { invoiceId: string }) {
+  const { ws, error } = useWs();
+  const [data, setData] = useState<Awaited<ReturnType<typeof getInvoice>> | null>(null);
+  const [err, setErr] = useState("");
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState("mpesa");
+  const [reference, setReference] = useState("");
+  const [credit, setCredit] = useState("");
+  const [reason, setReason] = useState("");
+  const navigate = useNavigate();
+  useEffect(() => {
+    getInvoice({ data: invoiceId }).then(setData).catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found"));
+  }, [invoiceId]);
+  if (!ws || !data) return <Wait error={error || err} text="Opening the invoice…" />;
+  const invoice = data.invoice;
+  return (
+    <div className="grid gap-4">
+      <div className="no-print flex flex-wrap gap-2">
+        {invoice.status === "draft" && ws.role !== "viewer" ? <Button onClick={() => void run("Invoice issued", () => issueInvoice({ data: invoice.id }).then(setData))}>Issue</Button> : null}
+        <Button variant="gold" onClick={() => window.print()}>Print or save PDF</Button>
+        <Button variant="ghost" onClick={() => void run("Link ready", () => whatsapp("invoice", invoice.id, `Invoice ${invoice.number}`))}>WhatsApp</Button>
+      </div>
+      <InvoicePaper company={ws.company} invoice={invoice} words={data.words} />
+      {invoice.status !== "draft" && invoice.status !== "void" && ws.role !== "viewer" ? (
+        <Panel title="Payment">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Amount"><TextInput value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" /></Field>
+            <Field label="Method">
+              <Select value={method} onChange={(e) => setMethod(e.target.value)}>
+                <option value="mpesa">M-Pesa</option>
+                <option value="bank">Bank</option>
+                <option value="cheque">Cheque</option>
+                <option value="cash">Cash</option>
+              </Select>
+            </Field>
+            <Field label="Reference"><TextInput value={reference} onChange={(e) => setReference(e.target.value)} placeholder="M-Pesa code or cheque no." /></Field>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button onClick={() => void run("Receipt issued", () => recordPayment({ data: { invoiceId: invoice.id, amountCents: parseKes(amount) ?? 0, method, reference, paidOn: todayNairobi() } }).then((res) => navigate({ to: "/payments/$receiptId", params: { receiptId: res.receiptId } })))}>Record payment</Button>
+            {method === "mpesa" ? <Button variant="ghost" onClick={() => void run("", () => checkMpesa({ data: reference }).then((hit) => { if (!hit.ok) throw new Error(hit.note); }))}>Check code shape</Button> : null}
+          </div>
+          <div className="mt-4 grid gap-2 sm:grid-cols-[10rem_1fr_auto]">
+            <TextInput value={credit} onChange={(e) => setCredit(e.target.value)} placeholder="Credit amount" />
+            <TextInput value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why" />
+            <Button variant="ghost" onClick={() => void run("Credit note raised", () => createCreditNote({ data: { invoiceId: invoice.id, amountCents: parseKes(credit) ?? 0, reason } }).then(setData))}>Credit</Button>
+          </div>
+        </Panel>
+      ) : null}
+    </div>
+  );
+}
+
+export function PaymentsPage() {
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof listPayments>> | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => { listPayments().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load payments")); }, []);
+  return (
+    <div className="grid gap-4">
+      <PageTitle title="Payments" />
+      {!rows ? <Wait error={error} text="Loading payments…" /> : rows.length === 0 ? <Empty text="Record a payment from an issued invoice. The receipt is made for you." /> : (
+        <Table>
+          <thead><tr><Th>Receipt</Th><Th>Client</Th><Th>Invoice</Th><Th>Method</Th><Th>Amount</Th><Th>Status</Th></tr></thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id}>
+                <Td>{row.receiptId ? <Link to="/payments/$receiptId" params={{ receiptId: row.receiptId }} className="font-semibold">{row.receiptNumber}</Link> : "—"}</Td>
+                <Td>{row.clientName}</Td>
+                <Td>{row.invoiceId ? <Link to="/invoices/$invoiceId" params={{ invoiceId: row.invoiceId }}>{row.invoiceNumber}</Link> : row.invoiceNumber}</Td>
+                <Td>{row.method} {row.reference}</Td>
+                <Td><Money cents={row.amountCents} /></Td>
+                <Td><Pill tone={statusTone(row.receiptStatus || row.status)}>{row.receiptStatus || row.status}</Pill></Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </div>
+  );
+}
+
+export function ReceiptPage({ receiptId }: { receiptId: string }) {
+  const { ws, error } = useWs();
+  const [receipt, setReceipt] = useState<Awaited<ReturnType<typeof getReceipt>> | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => { getReceipt({ data: receiptId }).then(setReceipt).catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found")); }, [receiptId]);
+  if (!ws || !receipt) return <Wait error={error || err} text="Opening the receipt…" />;
+  return (
+    <div className="grid gap-4">
+      <div className="no-print flex flex-wrap gap-2">
+        <Button variant="gold" onClick={() => window.print()}>Print or save PDF</Button>
+        <Button variant="ghost" onClick={() => void run("Link ready", () => whatsapp("receipt", receipt.id, `Receipt ${receipt.number}`))}>WhatsApp</Button>
+        {receipt.status !== "void" && ws.role !== "viewer" ? <Button variant="danger" onClick={() => void run("Receipt voided", () => voidReceipt({ data: { receiptId: receipt.id, reason: "Voided by the office" } }).then(setReceipt))}>Void</Button> : null}
+      </div>
+      <ReceiptPaper company={ws.company} number={receipt.number} clientName={receipt.clientName} amountCents={receipt.amountCents} words={receipt.words} method={receipt.method} reference={receipt.reference} paidOn={receipt.paidOn} invoiceNumber={receipt.invoiceNumber} status={receipt.status} />
+    </div>
+  );
+}
+
+export function CatalogPage() {
+  const { ws } = useWs();
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof listCatalog>> | null>(null);
+  const [name, setName] = useState("");
+  const [price, setPrice] = useState("");
+  const [unit, setUnit] = useState("pcs");
+  const [division, setDivision] = useState("branding");
+  const [pricingType, setPricingType] = useState("piece");
+  useEffect(() => { listCatalog().then(setRows).catch(() => setRows([])); }, []);
+  return (
+    <div className="grid gap-4">
+      <PageTitle title="Catalog" />
+      {ws?.role !== "viewer" ? (
+        <Panel title="New item">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Name"><TextInput value={name} onChange={(e) => setName(e.target.value)} /></Field>
+            <Field label="Price"><TextInput value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0.00" /></Field>
+            <Field label="Division">
+              <Select value={division} onChange={(e) => setDivision(e.target.value)}><option value="branding">Branding</option><option value="signage">Signage</option></Select>
+            </Field>
+            <Field label="Priced">
+              <Select value={pricingType} onChange={(e) => setPricingType(e.target.value)}>
+                <option value="piece">Per piece</option>
+                <option value="sqm">Per square metre</option>
+                <option value="letter">Per letter</option>
+                <option value="linear">Per metre</option>
+                <option value="lump">Lump sum</option>
+                <option value="apparel">Apparel</option>
+              </Select>
+            </Field>
+            <Field label="Unit"><TextInput value={unit} onChange={(e) => setUnit(e.target.value)} /></Field>
+          </div>
+          <Button className="mt-3" onClick={() => void run("Item saved", () => saveCatalogItem({ data: { name, division: division as "branding", pricingType: pricingType as "piece", unit, defaultPriceCents: parseKes(price) ?? 0, vatCategory: "standard", active: true } }).then((next) => { setRows(next); setName(""); setPrice(""); }))}>Save item</Button>
+        </Panel>
+      ) : null}
+      {!rows ? <Wait text="Loading the catalog…" /> : (
+        <Table>
+          <thead><tr><Th>Item</Th><Th>Division</Th><Th>How</Th><Th>Price</Th></tr></thead>
+          <tbody>
+            {rows.map((item) => (
+              <tr key={item.id}>
+                <Td className="font-semibold">{item.name}</Td>
+                <Td>{item.division}</Td>
+                <Td>{item.pricingType} · {item.unit}</Td>
+                <Td><Money cents={item.defaultPriceCents} /></Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </div>
+  );
+}
+
+export function SuppliersPage() {
+  const { ws } = useWs();
+  const [data, setData] = useState<Awaited<ReturnType<typeof listSuppliers>> | null>(null);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [description, setDescription] = useState("");
+  const [amount, setAmount] = useState("");
+  const [supplierId, setSupplierId] = useState("");
+  useEffect(() => { listSuppliers().then(setData).catch(() => undefined); }, []);
+  if (!data) return <Wait text="Opening suppliers…" />;
+  return (
+    <div className="grid gap-4">
+      <PageTitle title="Suppliers" />
+      <Panel title="Add supplier">
+        <div className="flex flex-wrap gap-2">
+          <TextInput className="max-w-xs" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+          <TextInput className="max-w-xs" placeholder="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <Button onClick={() => void run("Supplier saved", () => saveSupplier({ data: { name, phone, active: true } }).then((next) => { setData(next); setName(""); }))}>Save</Button>
+        </div>
+      </Panel>
+      <Table>
+        <thead><tr><Th>Supplier</Th><Th>Phone</Th></tr></thead>
+        <tbody>{data.suppliers.map((s) => <tr key={s.id}><Td>{s.name}</Td><Td>{s.phone}</Td></tr>)}</tbody>
+      </Table>
+      {ws?.role === "boss" ? (
+        <Panel title="Purchase">
+          <div className="grid gap-2 sm:grid-cols-3">
+            <Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+              <option value="">Supplier</option>
+              {data.suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </Select>
+            <TextInput placeholder="What was bought" value={description} onChange={(e) => setDescription(e.target.value)} />
+            <TextInput placeholder="Amount" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </div>
+          <Button className="mt-3" variant="ghost" onClick={() => void run("Purchase recorded", () => savePurchase({ data: { supplierId, description, amountCents: parseKes(amount) ?? 0 } }).then(setData))}>Record</Button>
+          <div className="mt-3 grid gap-1 text-sm">
+            {data.purchases.map((p) => <p key={p.id}>{p.number} · {p.supplierName} · {p.description} · <Money cents={p.amountCents} /></p>)}
+          </div>
+        </Panel>
+      ) : null}
+    </div>
+  );
+}
+
+export function ReportsPage() {
+  const [data, setData] = useState<Awaited<ReturnType<typeof report>> | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => { report().then(setData).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load reports")); }, []);
+  if (!data) return <Wait error={error} text="Adding up the books…" />;
+  const max = Math.max(1, ...data.salesByMonth.map((m) => m.branding + m.signage));
+  return (
+    <div className="grid gap-4">
+      <PageTitle title="Reports" />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Panel><p className="text-sm text-muted">Taxable sales</p><p className="font-display text-xl font-bold"><Money cents={data.vat.taxableCents} /></p></Panel>
+        <Panel><p className="text-sm text-muted">Output VAT</p><p className="font-display text-xl font-bold"><Money cents={data.vat.outputVatCents} /></p></Panel>
+        <Panel><p className="text-sm text-muted">Quotations</p><p className="text-sm">Approved {data.conversion.approved} · Sent {data.conversion.sent} · Draft {data.conversion.draft}</p></Panel>
+      </div>
+      <Panel title="Sales by month">
+        {data.salesByMonth.length === 0 ? <Empty text="Issued invoices will show here." /> : data.salesByMonth.map((row) => (
+          <div key={row.month} className="grid grid-cols-[5rem_1fr] items-center gap-3 py-1 text-sm">
+            <span>{row.month}</span>
+            <div className="h-3 overflow-hidden rounded-full bg-paper">
+              <div className="h-full bg-gold" style={{ width: `${Math.round(((row.branding + row.signage) / max) * 100)}%` }} />
+            </div>
+          </div>
+        ))}
+      </Panel>
+      <Panel title="Who still owes">
+        <p className="text-sm">Not yet due <Money cents={data.aging.current} /></p>
+        <p className="text-sm">1–30 days <Money cents={data.aging.d30} /></p>
+        <p className="text-sm">31–60 <Money cents={data.aging.d60} /></p>
+        <p className="text-sm">61–90 <Money cents={data.aging.d90} /></p>
+        <p className="text-sm">Over 90 <Money cents={data.aging.d90plus} /></p>
+      </Panel>
+      <Panel title="Clients">
+        {data.clients.map((client) => <p key={client.name} className="flex justify-between text-sm"><span>{client.name}</span><Money cents={client.balance} /></p>)}
+      </Panel>
+      {data.profit ? (
+        <Panel title="Job profit — boss only">
+          {data.profit.map((row) => <p key={row.job} className="flex justify-between gap-3 text-sm"><span>{row.job}</span><Money cents={row.profitCents} /></p>)}
+        </Panel>
+      ) : null}
+    </div>
+  );
+}
+
+export function CompliancePage() {
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof listCompliance>> | null>(null);
+  const [name, setName] = useState("");
+  const [reference, setReference] = useState("");
+  const [expiresOn, setExpiresOn] = useState("");
+  useEffect(() => { listCompliance().then(setRows).catch(() => setRows([])); }, []);
+  return (
+    <div className="grid gap-4">
+      <PageTitle title="Compliance" />
+      <Panel title="Add a document">
+        <div className="grid gap-2 sm:grid-cols-3">
+          <TextInput placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+          <TextInput placeholder="Reference" value={reference} onChange={(e) => setReference(e.target.value)} />
+          <TextInput type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
+        </div>
+        <Button className="mt-3" onClick={() => void run("Saved", () => saveCompliance({ data: { name, reference, expiresOn } }).then((next) => { setRows(next); setName(""); }))}>Save</Button>
+      </Panel>
+      {!rows ? <Wait text="Loading…" /> : rows.length === 0 ? <Empty text="PIN, county licence, insurance — keep the expiry dates here." /> : (
+        <Table>
+          <thead><tr><Th>Document</Th><Th>Reference</Th><Th>Expires</Th></tr></thead>
+          <tbody>{rows.map((doc) => <tr key={doc.id}><Td>{doc.name}</Td><Td>{doc.reference}</Td><Td>{doc.expiresOn || "—"}</Td></tr>)}</tbody>
+        </Table>
+      )}
+    </div>
+  );
+}
+
+export function SettingsPage() {
+  const { ws, error } = useWs();
+  const [team, setTeam] = useState<Awaited<ReturnType<typeof listTeam>> | null>(null);
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<"admin" | "viewer">("admin");
+  const [form, setForm] = useState<Workspace["company"] | null>(null);
+  const [audit, setAudit] = useState<Awaited<ReturnType<typeof listAudit>> | null>(null);
+  useEffect(() => {
+    if (!ws) return;
+    setForm(ws.company);
+    listTeam().then(setTeam).catch(() => undefined);
+    if (ws.role !== "viewer") listAudit().then(setAudit).catch(() => undefined);
+  }, [ws]);
+  if (!ws || !form) return <Wait error={error} text="Opening settings…" />;
+  const set = (key: keyof typeof form, value: string) => setForm({ ...form, [key]: value });
+  return (
+    <div className="grid gap-4">
+      <PageTitle title="Settings" />
+      {ws.role === "boss" ? (
+        <Panel title="Company">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Legal name"><TextInput value={form.legalName} onChange={(e) => set("legalName", e.target.value)} /></Field>
+            <Field label="KRA PIN"><TextInput value={form.kraPin} onChange={(e) => set("kraPin", e.target.value)} /></Field>
+            <Field label="Phones"><TextInput value={form.phones} onChange={(e) => set("phones", e.target.value)} /></Field>
+            <Field label="Email"><TextInput value={form.email} onChange={(e) => set("email", e.target.value)} /></Field>
+            <Field label="P.O. Box"><TextInput value={form.poBox} onChange={(e) => set("poBox", e.target.value)} /></Field>
+            <Field label="Bank account"><TextInput value={form.bankAccountNumber} onChange={(e) => set("bankAccountNumber", e.target.value)} /></Field>
+            <Field label="M-Pesa paybill"><TextInput value={form.mpesaPaybill} onChange={(e) => set("mpesaPaybill", e.target.value)} /></Field>
+            <Field label="M-Pesa account"><TextInput value={form.mpesaAccount} onChange={(e) => set("mpesaAccount", e.target.value)} /></Field>
+          </div>
+          <Field label="Default terms"><TextArea value={form.defaultTerms} onChange={(e) => set("defaultTerms", e.target.value)} /></Field>
+          <Button className="mt-3" onClick={() => void run("Settings saved", () => saveCompany({ data: form }))}>Save</Button>
+        </Panel>
+      ) : <p className="text-sm text-muted">Only the boss changes company settings.</p>}
+      <Panel title="Team">
+        {team?.members.map((m) => <p key={m.userId} className="text-sm">{m.name || m.email} · {m.role}</p>)}
+        {ws.role === "boss" ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <TextInput className="max-w-xs" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Select value={role} onChange={(e) => setRole(e.target.value === "viewer" ? "viewer" : "admin")}><option value="admin">Admin</option><option value="viewer">Viewer</option></Select>
+            <Button variant="ghost" onClick={() => void run("Person added", () => addTeammate({ data: { email, role } }).then(setTeam))}>Add</Button>
+          </div>
+        ) : null}
+      </Panel>
+      {audit ? (
+        <Panel title="Recent activity">
+          {audit.slice(0, 12).map((row, i) => <p key={`${row.at}-${i}`} className="text-sm text-muted">{row.action} {row.entity} {row.detail}</p>)}
+        </Panel>
+      ) : null}
+    </div>
+  );
+}
+
+export function GuidePage() {
+  return (
+    <div className="grid gap-4">
+      <PageTitle title="How the office runs" />
+      <Panel>
+        <ol className="grid list-decimal gap-2 pl-5 text-sm">
+          <li>A request or a phone call becomes a client.</li>
+          <li>You write a quotation. The totals, VAT and amount in words are calculated for you. Print it or send it on WhatsApp.</li>
+          <li>When they accept, mark it approved and open a job. Put the LPO on the job.</li>
+          <li>Raise a delivery note when the goods leave. The customer signs on the phone. Our stamps stay on our side.</li>
+          <li>Issue the invoice. Record M-Pesa, bank, cheque or cash. The receipt is written with that day’s date on the boss’s stamp.</li>
+        </ol>
+      </Panel>
+      <Panel title="Stamps">
+        <p className="text-sm text-pretty">The rectangular stamp carries the boss’s signature. The date fills itself from the document date. The round seal sits beside it. Neither stamp goes in the customer’s box. A cheque is not stamped until you send a photo of the Family Bank cheque.</p>
+        <div className="mt-4"><CompanyAuthority date={todayNairobi()} /></div>
+      </Panel>
+    </div>
+  );
+}
+
+export function PublicDoc({ token }: { token: string }) {
+  const [doc, setDoc] = useState<Awaited<ReturnType<typeof loadPublic>> | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    loadPublic({ data: token }).then(setDoc).catch((err: unknown) => setError(err instanceof Error ? err.message : "Link not valid"));
+  }, [token]);
+  if (error) return <main className="grid min-h-screen place-items-center px-6"><p>{error}</p></main>;
+  if (!doc) return <main className="grid min-h-screen place-items-center px-6"><p>Opening the document…</p></main>;
+  return (
+    <main className="min-h-screen bg-paper px-3 py-6">
+      <div className="no-print mx-auto mb-3 flex max-w-4xl justify-end"><Button variant="gold" onClick={() => window.print()}>Print or save PDF</Button></div>
+      {doc.kind === "quote" && doc.quote ? <QuotePaper company={doc.company} quote={doc.quote} words={doc.words ?? ""} clientName={doc.quote.clientName || ""} /> : null}
+      {doc.kind === "invoice" && doc.invoice ? <InvoicePaper company={doc.company} invoice={doc.invoice} words={doc.words ?? ""} /> : null}
+      {doc.kind === "delivery" && doc.delivery ? <DeliveryPaper company={doc.company} note={doc.delivery} /> : null}
+      {doc.kind === "receipt" && doc.receipt ? (
+        <ReceiptPaper company={doc.company} number={doc.receipt.number} clientName={doc.receipt.clientName} amountCents={doc.receipt.amountCents} words={doc.receipt.words} method={doc.receipt.method} reference={doc.receipt.reference} paidOn={doc.receipt.paidOn} invoiceNumber={doc.receipt.invoiceNumber} status={doc.receipt.status} />
+      ) : null}
+    </main>
+  );
+}
+
+export function StatementButton({ clientId }: { clientId: string }) {
+  return (
+    <Button variant="ghost" onClick={() => void run("Statement ready", () => clientStatement({ data: clientId }).then(() => createShareLink({ data: { kind: "statement", docId: clientId } })).then((link) => { window.location.href = link.path; }))}>Statement</Button>
+  );
+}
