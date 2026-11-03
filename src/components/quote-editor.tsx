@@ -262,7 +262,7 @@ export function QuoteEditor({ quoteId, company, role }: { quoteId: string; compa
           lines: docs,
         },
       });
-      if (saved && fresh) navigate({ to: "/quotes/$quoteId", params: { quoteId: saved.quote.id } } as never);
+      if (saved && fresh) navigate({ to: "/quotes/$quoteId", params: { quoteId: saved.quote.id } });
       return saved;
     });
 
@@ -293,8 +293,8 @@ export function QuoteEditor({ quoteId, company, role }: { quoteId: string; compa
         <div className="flex flex-wrap gap-2">
           <Button variant="ghost" onClick={() => setPreview((v) => !v)}>{preview ? "Edit" : "Preview"}</Button>
           {!locked && role !== "viewer" ? <Button onClick={() => void save()}>Save</Button> : null}
-          {!fresh && locked && role !== "viewer" ? <Button variant="ghost" onClick={() => void run("Revision created", () => reviseQuote({ data: quoteId }).then((q) => navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } } as never)))}>Revise</Button> : null}
-          {!fresh ? <Button variant="ghost" onClick={() => void run("Copied", () => duplicateQuote({ data: quoteId }).then((q) => navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } } as never)))}>Duplicate</Button> : null}
+          {!fresh && locked && role !== "viewer" ? <Button variant="ghost" onClick={() => void run("Revision created", () => reviseQuote({ data: quoteId }).then((q) => navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } })))}>Revise</Button> : null}
+          {!fresh ? <Button variant="ghost" onClick={() => void run("Copied", () => duplicateQuote({ data: quoteId }).then((q) => navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } })))}>Duplicate</Button> : null}
         </div>
       </div>
 
@@ -439,11 +439,11 @@ export function QuoteEditor({ quoteId, company, role }: { quoteId: string; compa
                   <Button onClick={() => void run("Job opened", async () => {
                     const lpo = window.prompt("Client LPO number", "") ?? "";
                     const job = await openJob({ data: { quoteId, lpoNumber: lpo } });
-                    navigate({ to: "/jobs/$jobId", params: { jobId: job.job.id } } as never);
+                    navigate({ to: "/jobs/$jobId", params: { jobId: job.job.id } });
                   })}>Open job</Button>
                 ) : null}
                 {status === "approved" ? (
-                  <Button variant="ghost" onClick={() => void run("Invoice draft created", () => createInvoice({ data: { quoteId, kind: "full" } }).then((inv) => navigate({ to: "/invoices/$invoiceId", params: { invoiceId: inv.invoice.id } } as never)))}>Invoice</Button>
+                  <Button variant="ghost" onClick={() => void run("Invoice draft created", () => createInvoice({ data: { quoteId, kind: "full" } }).then((inv) => navigate({ to: "/invoices/$invoiceId", params: { invoiceId: inv.invoice.id } })))}>Invoice</Button>
                 ) : null}
               </div>
             </Panel>

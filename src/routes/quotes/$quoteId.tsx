@@ -1,19 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Shell, useWorkspace } from "@/components/shell";
-import { QuoteEditor } from "@/components/quote-editor";
+import { Shell } from "@/components/shell";
+import { QuotePage } from "@/components/desk";
 
-export const Route = createFileRoute("/quotes/$quoteId")({ component: QuoteDetailPage });
-
-function QuoteDetailPage() {
-  return (
-    <Shell>
-      <QuoteDetail />
-    </Shell>
-  );
-}
-
-function QuoteDetail() {
-  const { quoteId } = Route.useParams();
-  const { company, role } = useWorkspace();
-  return <QuoteEditor quoteId={quoteId} company={company} role={role} />;
-}
+export const Route = createFileRoute("/quotes/$quoteId")({
+  component: function QuoteRoute() {
+    const { quoteId } = Route.useParams();
+    return (
+      <Shell>
+        <QuotePage quoteId={quoteId} />
+      </Shell>
+    );
+  },
+});

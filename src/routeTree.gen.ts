@@ -10,12 +10,25 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CatalogRouteImport } from './routes/catalog'
+import { Route as ComplianceRouteImport } from './routes/compliance'
+import { Route as GuideRouteImport } from './routes/guide'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as StampsRouteImport } from './routes/stamps'
+import { Route as ReportsRouteImport } from './routes/reports'
+import { Route as RequestsRouteImport } from './routes/requests'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SuppliersRouteImport } from './routes/suppliers'
+import { Route as ClientsIndexRouteImport } from './routes/clients/index'
+import { Route as ClientsClientIdRouteImport } from './routes/clients/$clientId'
+import { Route as DTokenRouteImport } from './routes/d/$token'
+import { Route as DeliveriesIndexRouteImport } from './routes/deliveries/index'
+import { Route as DeliveriesDeliveryIdRouteImport } from './routes/deliveries/$deliveryId'
 import { Route as InvoicesIndexRouteImport } from './routes/invoices/index'
 import { Route as InvoicesInvoiceIdRouteImport } from './routes/invoices/$invoiceId'
 import { Route as JobsIndexRouteImport } from './routes/jobs/index'
 import { Route as JobsJobIdRouteImport } from './routes/jobs/$jobId'
+import { Route as PaymentsIndexRouteImport } from './routes/payments/index'
+import { Route as PaymentsReceiptIdRouteImport } from './routes/payments/$receiptId'
 import { Route as QuotesIndexRouteImport } from './routes/quotes/index'
 import { Route as QuotesQuoteIdRouteImport } from './routes/quotes/$quoteId'
 import { Route as QuotesNewRouteImport } from './routes/quotes/new'
@@ -27,14 +40,69 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CatalogRoute = CatalogRouteImport.update({
+  id: '/catalog',
+  path: '/catalog',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ComplianceRoute = ComplianceRouteImport.update({
+  id: '/compliance',
+  path: '/compliance',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GuideRoute = GuideRouteImport.update({
+  id: '/guide',
+  path: '/guide',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const StampsRoute = StampsRouteImport.update({
-  id: '/stamps',
-  path: '/stamps',
+const ReportsRoute = ReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RequestsRoute = RequestsRouteImport.update({
+  id: '/requests',
+  path: '/requests',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SuppliersRoute = SuppliersRouteImport.update({
+  id: '/suppliers',
+  path: '/suppliers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClientsIndexRoute = ClientsIndexRouteImport.update({
+  id: '/clients/',
+  path: '/clients/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClientsClientIdRoute = ClientsClientIdRouteImport.update({
+  id: '/clients/$clientId',
+  path: '/clients/$clientId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DTokenRoute = DTokenRouteImport.update({
+  id: '/d/$token',
+  path: '/d/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeliveriesIndexRoute = DeliveriesIndexRouteImport.update({
+  id: '/deliveries/',
+  path: '/deliveries/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeliveriesDeliveryIdRoute = DeliveriesDeliveryIdRouteImport.update({
+  id: '/deliveries/$deliveryId',
+  path: '/deliveries/$deliveryId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InvoicesIndexRoute = InvoicesIndexRouteImport.update({
@@ -55,6 +123,16 @@ const JobsIndexRoute = JobsIndexRouteImport.update({
 const JobsJobIdRoute = JobsJobIdRouteImport.update({
   id: '/jobs/$jobId',
   path: '/jobs/$jobId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PaymentsIndexRoute = PaymentsIndexRouteImport.update({
+  id: '/payments/',
+  path: '/payments/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PaymentsReceiptIdRoute = PaymentsReceiptIdRouteImport.update({
+  id: '/payments/$receiptId',
+  path: '/payments/$receiptId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const QuotesIndexRoute = QuotesIndexRouteImport.update({
@@ -85,28 +163,54 @@ const ApiPublicRequestRoute = ApiPublicRequestRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/catalog': typeof CatalogRoute
+  '/compliance': typeof ComplianceRoute
+  '/guide': typeof GuideRoute
   '/login': typeof LoginRoute
-  '/stamps': typeof StampsRoute
+  '/reports': typeof ReportsRoute
+  '/requests': typeof RequestsRoute
+  '/settings': typeof SettingsRoute
+  '/suppliers': typeof SuppliersRoute
+  '/clients/$clientId': typeof ClientsClientIdRoute
+  '/d/$token': typeof DTokenRoute
+  '/deliveries/$deliveryId': typeof DeliveriesDeliveryIdRoute
   '/invoices/$invoiceId': typeof InvoicesInvoiceIdRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
+  '/payments/$receiptId': typeof PaymentsReceiptIdRoute
   '/quotes/$quoteId': typeof QuotesQuoteIdRoute
   '/quotes/new': typeof QuotesNewRoute
+  '/clients/': typeof ClientsIndexRoute
+  '/deliveries/': typeof DeliveriesIndexRoute
   '/invoices/': typeof InvoicesIndexRoute
   '/jobs/': typeof JobsIndexRoute
+  '/payments/': typeof PaymentsIndexRoute
   '/quotes/': typeof QuotesIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/catalog': typeof CatalogRoute
+  '/compliance': typeof ComplianceRoute
+  '/guide': typeof GuideRoute
   '/login': typeof LoginRoute
-  '/stamps': typeof StampsRoute
+  '/reports': typeof ReportsRoute
+  '/requests': typeof RequestsRoute
+  '/settings': typeof SettingsRoute
+  '/suppliers': typeof SuppliersRoute
+  '/clients/$clientId': typeof ClientsClientIdRoute
+  '/d/$token': typeof DTokenRoute
+  '/deliveries/$deliveryId': typeof DeliveriesDeliveryIdRoute
   '/invoices/$invoiceId': typeof InvoicesInvoiceIdRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
+  '/payments/$receiptId': typeof PaymentsReceiptIdRoute
   '/quotes/$quoteId': typeof QuotesQuoteIdRoute
   '/quotes/new': typeof QuotesNewRoute
+  '/clients': typeof ClientsIndexRoute
+  '/deliveries': typeof DeliveriesIndexRoute
   '/invoices': typeof InvoicesIndexRoute
   '/jobs': typeof JobsIndexRoute
+  '/payments': typeof PaymentsIndexRoute
   '/quotes': typeof QuotesIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/public/request': typeof ApiPublicRequestRoute
@@ -114,14 +218,27 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/catalog': typeof CatalogRoute
+  '/compliance': typeof ComplianceRoute
+  '/guide': typeof GuideRoute
   '/login': typeof LoginRoute
-  '/stamps': typeof StampsRoute
+  '/reports': typeof ReportsRoute
+  '/requests': typeof RequestsRoute
+  '/settings': typeof SettingsRoute
+  '/suppliers': typeof SuppliersRoute
+  '/clients/$clientId': typeof ClientsClientIdRoute
+  '/d/$token': typeof DTokenRoute
+  '/deliveries/$deliveryId': typeof DeliveriesDeliveryIdRoute
   '/invoices/$invoiceId': typeof InvoicesInvoiceIdRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
+  '/payments/$receiptId': typeof PaymentsReceiptIdRoute
   '/quotes/$quoteId': typeof QuotesQuoteIdRoute
   '/quotes/new': typeof QuotesNewRoute
+  '/clients/': typeof ClientsIndexRoute
+  '/deliveries/': typeof DeliveriesIndexRoute
   '/invoices/': typeof InvoicesIndexRoute
   '/jobs/': typeof JobsIndexRoute
+  '/payments/': typeof PaymentsIndexRoute
   '/quotes/': typeof QuotesIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/public/request': typeof ApiPublicRequestRoute
@@ -130,42 +247,81 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/catalog'
+    | '/compliance'
+    | '/guide'
     | '/login'
-    | '/stamps'
+    | '/reports'
+    | '/requests'
+    | '/settings'
+    | '/suppliers'
+    | '/clients/$clientId'
+    | '/d/$token'
+    | '/deliveries/$deliveryId'
     | '/invoices/$invoiceId'
     | '/jobs/$jobId'
+    | '/payments/$receiptId'
     | '/quotes/$quoteId'
     | '/quotes/new'
+    | '/clients/'
+    | '/deliveries/'
     | '/invoices/'
     | '/jobs/'
+    | '/payments/'
     | '/quotes/'
     | '/api/auth/$'
     | '/api/public/request'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/catalog'
+    | '/compliance'
+    | '/guide'
     | '/login'
-    | '/stamps'
+    | '/reports'
+    | '/requests'
+    | '/settings'
+    | '/suppliers'
+    | '/clients/$clientId'
+    | '/d/$token'
+    | '/deliveries/$deliveryId'
     | '/invoices/$invoiceId'
     | '/jobs/$jobId'
+    | '/payments/$receiptId'
     | '/quotes/$quoteId'
     | '/quotes/new'
+    | '/clients'
+    | '/deliveries'
     | '/invoices'
     | '/jobs'
+    | '/payments'
     | '/quotes'
     | '/api/auth/$'
     | '/api/public/request'
   id:
     | '__root__'
     | '/'
+    | '/catalog'
+    | '/compliance'
+    | '/guide'
     | '/login'
-    | '/stamps'
+    | '/reports'
+    | '/requests'
+    | '/settings'
+    | '/suppliers'
+    | '/clients/$clientId'
+    | '/d/$token'
+    | '/deliveries/$deliveryId'
     | '/invoices/$invoiceId'
     | '/jobs/$jobId'
+    | '/payments/$receiptId'
     | '/quotes/$quoteId'
     | '/quotes/new'
+    | '/clients/'
+    | '/deliveries/'
     | '/invoices/'
     | '/jobs/'
+    | '/payments/'
     | '/quotes/'
     | '/api/auth/$'
     | '/api/public/request'
@@ -173,14 +329,27 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CatalogRoute: typeof CatalogRoute
+  ComplianceRoute: typeof ComplianceRoute
+  GuideRoute: typeof GuideRoute
   LoginRoute: typeof LoginRoute
-  StampsRoute: typeof StampsRoute
+  ReportsRoute: typeof ReportsRoute
+  RequestsRoute: typeof RequestsRoute
+  SettingsRoute: typeof SettingsRoute
+  SuppliersRoute: typeof SuppliersRoute
+  ClientsClientIdRoute: typeof ClientsClientIdRoute
+  DTokenRoute: typeof DTokenRoute
+  DeliveriesDeliveryIdRoute: typeof DeliveriesDeliveryIdRoute
   InvoicesInvoiceIdRoute: typeof InvoicesInvoiceIdRoute
   JobsJobIdRoute: typeof JobsJobIdRoute
+  PaymentsReceiptIdRoute: typeof PaymentsReceiptIdRoute
   QuotesQuoteIdRoute: typeof QuotesQuoteIdRoute
   QuotesNewRoute: typeof QuotesNewRoute
+  ClientsIndexRoute: typeof ClientsIndexRoute
+  DeliveriesIndexRoute: typeof DeliveriesIndexRoute
   InvoicesIndexRoute: typeof InvoicesIndexRoute
   JobsIndexRoute: typeof JobsIndexRoute
+  PaymentsIndexRoute: typeof PaymentsIndexRoute
   QuotesIndexRoute: typeof QuotesIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiPublicRequestRoute: typeof ApiPublicRequestRoute
@@ -195,6 +364,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/catalog': {
+      id: '/catalog'
+      path: '/catalog'
+      fullPath: '/catalog'
+      preLoaderRoute: typeof CatalogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/compliance': {
+      id: '/compliance'
+      path: '/compliance'
+      fullPath: '/compliance'
+      preLoaderRoute: typeof ComplianceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/guide': {
+      id: '/guide'
+      path: '/guide'
+      fullPath: '/guide'
+      preLoaderRoute: typeof GuideRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -202,11 +392,67 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/stamps': {
-      id: '/stamps'
-      path: '/stamps'
-      fullPath: '/stamps'
-      preLoaderRoute: typeof StampsRouteImport
+    '/reports': {
+      id: '/reports'
+      path: '/reports'
+      fullPath: '/reports'
+      preLoaderRoute: typeof ReportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/requests': {
+      id: '/requests'
+      path: '/requests'
+      fullPath: '/requests'
+      preLoaderRoute: typeof RequestsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/suppliers': {
+      id: '/suppliers'
+      path: '/suppliers'
+      fullPath: '/suppliers'
+      preLoaderRoute: typeof SuppliersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clients/': {
+      id: '/clients/'
+      path: '/clients'
+      fullPath: '/clients/'
+      preLoaderRoute: typeof ClientsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clients/$clientId': {
+      id: '/clients/$clientId'
+      path: '/clients/$clientId'
+      fullPath: '/clients/$clientId'
+      preLoaderRoute: typeof ClientsClientIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/d/$token': {
+      id: '/d/$token'
+      path: '/d/$token'
+      fullPath: '/d/$token'
+      preLoaderRoute: typeof DTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/deliveries/': {
+      id: '/deliveries/'
+      path: '/deliveries'
+      fullPath: '/deliveries/'
+      preLoaderRoute: typeof DeliveriesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/deliveries/$deliveryId': {
+      id: '/deliveries/$deliveryId'
+      path: '/deliveries/$deliveryId'
+      fullPath: '/deliveries/$deliveryId'
+      preLoaderRoute: typeof DeliveriesDeliveryIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/invoices/': {
@@ -235,6 +481,20 @@ declare module '@tanstack/react-router' {
       path: '/jobs/$jobId'
       fullPath: '/jobs/$jobId'
       preLoaderRoute: typeof JobsJobIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/payments/': {
+      id: '/payments/'
+      path: '/payments'
+      fullPath: '/payments/'
+      preLoaderRoute: typeof PaymentsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/payments/$receiptId': {
+      id: '/payments/$receiptId'
+      path: '/payments/$receiptId'
+      fullPath: '/payments/$receiptId'
+      preLoaderRoute: typeof PaymentsReceiptIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/quotes/': {
@@ -277,14 +537,27 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CatalogRoute: CatalogRoute,
+  ComplianceRoute: ComplianceRoute,
+  GuideRoute: GuideRoute,
   LoginRoute: LoginRoute,
-  StampsRoute: StampsRoute,
+  ReportsRoute: ReportsRoute,
+  RequestsRoute: RequestsRoute,
+  SettingsRoute: SettingsRoute,
+  SuppliersRoute: SuppliersRoute,
+  ClientsClientIdRoute: ClientsClientIdRoute,
+  DTokenRoute: DTokenRoute,
+  DeliveriesDeliveryIdRoute: DeliveriesDeliveryIdRoute,
   InvoicesInvoiceIdRoute: InvoicesInvoiceIdRoute,
   JobsJobIdRoute: JobsJobIdRoute,
+  PaymentsReceiptIdRoute: PaymentsReceiptIdRoute,
   QuotesQuoteIdRoute: QuotesQuoteIdRoute,
   QuotesNewRoute: QuotesNewRoute,
+  ClientsIndexRoute: ClientsIndexRoute,
+  DeliveriesIndexRoute: DeliveriesIndexRoute,
   InvoicesIndexRoute: InvoicesIndexRoute,
   JobsIndexRoute: JobsIndexRoute,
+  PaymentsIndexRoute: PaymentsIndexRoute,
   QuotesIndexRoute: QuotesIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiPublicRequestRoute: ApiPublicRequestRoute,
