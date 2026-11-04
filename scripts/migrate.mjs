@@ -42,7 +42,12 @@ async function main() {
     return;
   }
 
-  const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 });
+  const cleanUrl = databaseUrl.replace(/[?&]sslmode=[^&]+/g, "");
+  const pool = new pg.Pool({
+    connectionString: cleanUrl,
+    max: 1,
+    ssl: { rejectUnauthorized: false },
+  });
   const client = await pool.connect();
   try {
     await client.query(

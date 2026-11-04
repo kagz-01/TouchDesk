@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PageTitle } from "./shell";
 import { QuoteEditor } from "./quote-editor";
-import { DeliveryPaper, InvoicePaper, QuotePaper, ReceiptPaper } from "./paper";
+import { DeliveryPaper, InvoicePaper, QuotePaper, ReceiptPaper, StatementPaper } from "./paper";
 import { CompanyAuthority } from "./stamps";
+import { SendDialog } from "./send-dialog";
 import { Button, Empty, Field, Money, Panel, Pill, Select, TextArea, TextInput, run, statusTone } from "./ui";
 import {
   addExpense,
@@ -54,7 +55,7 @@ import {
   voidReceipt,
 } from "@/lib/touchline/api";
 import { parseKes, todayNairobi } from "@/lib/touchline/money";
-import type { Workspace } from "@/lib/touchline/types";
+import type { Workspace, Invoice } from "@/lib/touchline/types";
 import { CLIENT_TYPES } from "@/lib/touchline/types";
 
 function useWs() {
@@ -81,12 +82,6 @@ function Th({ children }: { children: ReactNode }) {
 
 function Td({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <td className={`border-t border-line px-3 py-3 align-middle ${className}`}>{children}</td>;
-}
-
-async function whatsapp(kind: string, docId: string, title: string) {
-  const link = await createShareLink({ data: { kind, docId } });
-  const url = `${window.location.origin}${link.path}`;
-  window.open(`https://wa.me/?text=${encodeURIComponent(`${title}\n${url}`)}`, "_blank", "noopener,noreferrer");
 }
 
 export function DashboardPage() {
@@ -223,6 +218,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
   return (
     <div className="grid gap-4">
       <PageTitle title={client.name}>
+        <StatementButton clientId={clientId} />
         <Link to="/quotes/new"><Button>New quotation</Button></Link>
       </PageTitle>
       <div className="grid gap-3 lg:grid-cols-2">
@@ -480,7 +476,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
     <div className="grid gap-4">
       <div className="no-print flex flex-wrap gap-2">
         <Button variant="gold" onClick={() => window.print()}>Print or save PDF</Button>
-        <Button variant="ghost" onClick={() => void run("Link ready", () => whatsapp("delivery", note.id, `Delivery ${note.number}`))}>WhatsApp</Button>
+        <SendDialog kind="delivery" entity="delivery" docId={note.id} title={`Delivery ${note.number}`} />
         {note.status === "draft" ? <Button onClick={() => void run("Issued", () => saveDelivery({ data: { ...note, issue: true } }).then(setNote))}>Issue</Button> : null}
       </div>
       <DeliveryPaper company={ws.company} note={note} />
@@ -541,9 +537,9 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   return (
     <div className="grid gap-4">
       <div className="no-print flex flex-wrap gap-2">
-        {invoice.status === "draft" && ws.role !== "viewer" ? <Button onClick={() => void run("Invoice issued", () => issueInvoice({ data: invoice.id }).then(setData))}>Issue</Button> : null}
         <Button variant="gold" onClick={() => window.print()}>Print or save PDF</Button>
-        <Button variant="ghost" onClick={() => void run("Link ready", () => whatsapp("invoice", invoice.id, `Invoice ${invoice.number}`))}>WhatsApp</Button>
+        <SendDialog kind="invoice" entity="invoice" docId={invoice.id} title={`Invoice ${invoice.number}`} />
+        {invoice.status === "draft" && ws.role !== "viewer" ? <Button onClick={() => void run("Invoice issued", () => issueInvoice({ data: invoice.id }).then(setData))}>Issue</Button> : null}
       </div>
       <InvoicePaper company={ws.company} invoice={invoice} words={data.words} />
       {invoice.status !== "draft" && invoice.status !== "void" && ws.role !== "viewer" ? (
@@ -613,7 +609,7 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
     <div className="grid gap-4">
       <div className="no-print flex flex-wrap gap-2">
         <Button variant="gold" onClick={() => window.print()}>Print or save PDF</Button>
-        <Button variant="ghost" onClick={() => void run("Link ready", () => whatsapp("receipt", receipt.id, `Receipt ${receipt.number}`))}>WhatsApp</Button>
+        <SendDialog kind="receipt" entity="receipt" docId={receipt.id} title={`Receipt ${receipt.number}`} />
         {receipt.status !== "void" && ws.role !== "viewer" ? <Button variant="danger" onClick={() => void run("Receipt voided", () => voidReceipt({ data: { receiptId: receipt.id, reason: "Voided by the office" } }).then(setReceipt))}>Void</Button> : null}
       </div>
       <ReceiptPaper company={ws.company} number={receipt.number} clientName={receipt.clientName} amountCents={receipt.amountCents} words={receipt.words} method={receipt.method} reference={receipt.reference} paidOn={receipt.paidOn} invoiceNumber={receipt.invoiceNumber} status={receipt.status} />
@@ -879,6 +875,13 @@ export function PublicDoc({ token }: { token: string }) {
       {doc.kind === "delivery" && doc.delivery ? <DeliveryPaper company={doc.company} note={doc.delivery} /> : null}
       {doc.kind === "receipt" && doc.receipt ? (
         <ReceiptPaper company={doc.company} number={doc.receipt.number} clientName={doc.receipt.clientName} amountCents={doc.receipt.amountCents} words={doc.receipt.words} method={doc.receipt.method} reference={doc.receipt.reference} paidOn={doc.receipt.paidOn} invoiceNumber={doc.receipt.invoiceNumber} status={doc.receipt.status} />
+      ) : null}
+      {doc.kind === "statement" ? (
+        <StatementPaper
+          company={doc.company}
+          clientName={doc.clientName ?? ""}
+          invoices={(doc as { invoices: Invoice[] }).invoices}
+        />
       ) : null}
     </main>
   );

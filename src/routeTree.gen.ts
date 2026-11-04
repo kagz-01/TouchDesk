@@ -17,6 +17,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as RequestsRouteImport } from './routes/requests'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as StampsRouteImport } from './routes/stamps'
 import { Route as SuppliersRouteImport } from './routes/suppliers'
 import { Route as ClientsIndexRouteImport } from './routes/clients/index'
 import { Route as ClientsClientIdRouteImport } from './routes/clients/$clientId'
@@ -73,6 +74,11 @@ const RequestsRoute = RequestsRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StampsRoute = StampsRouteImport.update({
+  id: '/stamps',
+  path: '/stamps',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SuppliersRoute = SuppliersRouteImport.update({
@@ -170,6 +176,7 @@ export interface FileRoutesByFullPath {
   '/reports': typeof ReportsRoute
   '/requests': typeof RequestsRoute
   '/settings': typeof SettingsRoute
+  '/stamps': typeof StampsRoute
   '/suppliers': typeof SuppliersRoute
   '/clients/$clientId': typeof ClientsClientIdRoute
   '/d/$token': typeof DTokenRoute
@@ -197,6 +204,7 @@ export interface FileRoutesByTo {
   '/reports': typeof ReportsRoute
   '/requests': typeof RequestsRoute
   '/settings': typeof SettingsRoute
+  '/stamps': typeof StampsRoute
   '/suppliers': typeof SuppliersRoute
   '/clients/$clientId': typeof ClientsClientIdRoute
   '/d/$token': typeof DTokenRoute
@@ -225,6 +233,7 @@ export interface FileRoutesById {
   '/reports': typeof ReportsRoute
   '/requests': typeof RequestsRoute
   '/settings': typeof SettingsRoute
+  '/stamps': typeof StampsRoute
   '/suppliers': typeof SuppliersRoute
   '/clients/$clientId': typeof ClientsClientIdRoute
   '/d/$token': typeof DTokenRoute
@@ -254,6 +263,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/requests'
     | '/settings'
+    | '/stamps'
     | '/suppliers'
     | '/clients/$clientId'
     | '/d/$token'
@@ -281,6 +291,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/requests'
     | '/settings'
+    | '/stamps'
     | '/suppliers'
     | '/clients/$clientId'
     | '/d/$token'
@@ -308,6 +319,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/requests'
     | '/settings'
+    | '/stamps'
     | '/suppliers'
     | '/clients/$clientId'
     | '/d/$token'
@@ -336,6 +348,7 @@ export interface RootRouteChildren {
   ReportsRoute: typeof ReportsRoute
   RequestsRoute: typeof RequestsRoute
   SettingsRoute: typeof SettingsRoute
+  StampsRoute: typeof StampsRoute
   SuppliersRoute: typeof SuppliersRoute
   ClientsClientIdRoute: typeof ClientsClientIdRoute
   DTokenRoute: typeof DTokenRoute
@@ -411,6 +424,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stamps': {
+      id: '/stamps'
+      path: '/stamps'
+      fullPath: '/stamps'
+      preLoaderRoute: typeof StampsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/suppliers': {
@@ -544,6 +564,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReportsRoute: ReportsRoute,
   RequestsRoute: RequestsRoute,
   SettingsRoute: SettingsRoute,
+  StampsRoute: StampsRoute,
   SuppliersRoute: SuppliersRoute,
   ClientsClientIdRoute: ClientsClientIdRoute,
   DTokenRoute: DTokenRoute,

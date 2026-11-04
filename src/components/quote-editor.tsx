@@ -5,12 +5,10 @@ import type { PricingType, VatCategory } from "@/lib/touchline/calc";
 import { amountInWords, dimensionToMm, formatKes, formatMilli, parseKes, parseMilli, type DimUnit } from "@/lib/touchline/money";
 import {
   createInvoice,
-  createShareLink,
   duplicateQuote,
   getQuote,
   listCatalog,
   listClients,
-  logSend,
   openJob,
   reviseQuote,
   saveQuote,
@@ -18,6 +16,7 @@ import {
 } from "@/lib/touchline/api";
 import type { CatalogItem, Client, Company, DocLine, Quotation } from "@/lib/touchline/types";
 import { QuotePaper } from "./paper";
+import { SendDialog } from "./send-dialog";
 import { Button, Field, Money, Panel, Select, TextArea, TextInput, run } from "./ui";
 
 type Draft = {
@@ -266,23 +265,6 @@ export function QuoteEditor({ quoteId, company, role }: { quoteId: string; compa
       return saved;
     });
 
-  const share = async (channel: "whatsapp" | "email") => {
-    if (fresh) return;
-    const link = await run("", () => createShareLink({ data: { kind: "quote", docId: quoteId } }));
-    if (!link) return;
-    await logSend({ data: { entity: "quotation", entityId: quoteId, channel } }).catch(() => undefined);
-    const url = `${window.location.origin}${link.path}`;
-    const text = `Touchline quotation ${number || ""}\n${projectTitle}\n${url}`;
-    if (channel === "whatsapp") {
-      const digits = contactPhone.replace(/\D/g, "");
-      const phone = digits.startsWith("0") ? `254${digits.slice(1)}` : digits;
-      window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
-    } else {
-      window.location.href = `mailto:${contactEmail}?subject=${encodeURIComponent(`Quotation ${number}`)}&body=${encodeURIComponent(text)}`;
-    }
-    setStatus("sent");
-  };
-
   return (
     <div className="grid gap-4">
       <div className="no-print flex flex-wrap items-center justify-between gap-2">
@@ -300,10 +282,19 @@ export function QuoteEditor({ quoteId, company, role }: { quoteId: string; compa
 
       {preview ? (
         <div>
-          <div className="no-print mb-3 flex gap-2">
+          <div className="no-print mb-3 flex flex-wrap items-center gap-2">
             <Button variant="gold" onClick={() => window.print()}>Print or save PDF</Button>
-            {!fresh ? <Button variant="ghost" onClick={() => void share("whatsapp")}>WhatsApp</Button> : null}
-            {!fresh ? <Button variant="ghost" onClick={() => void share("email")}>Email</Button> : null}
+            {!fresh ? (
+              <SendDialog
+                kind="quote"
+                entity="quotation"
+                docId={quoteId}
+                title={`Quotation ${number || ""}`.trim()}
+                messageLine={projectTitle}
+                defaultPhone={contactPhone}
+                defaultEmail={contactEmail}
+              />
+            ) : null}
           </div>
           <QuotePaper company={company} quote={quoteView} words={amountInWords(totals.grandCents)} clientName={clients.find((c) => c.id === clientId)?.name || "Client"} />
         </div>

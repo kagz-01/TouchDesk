@@ -617,28 +617,32 @@ export async function contextFor(userId: string): Promise<Ctx> {
 
   let member = (await sql<Row>`select company_id, role from memberships where user_id = ${userId}`)[0];
   if (!member) {
+    let existing = (await sql<Row>`select id from companies limit 1`)[0];
+    if (!existing) {
+      const companyId = id();
+      try {
+        await insertCompany(sql, companyId);
+        await seed(sql, companyId, userName);
+      } catch {
+        // If raced by a concurrent request, ignore singleton conflict
+      }
+      existing = (await sql<Row>`select id from companies limit 1`)[0];
+    }
+    if (!existing) {
+      throw new Error("Company initialization failed.");
+    }
+
+    const companyId = s(existing, "id");
     const allowed = (
       await sql<Row>`select company_id, role from allowed_emails where email = ${email} limit 1`
     )[0];
-    if (allowed) {
-      await sql`insert into memberships (user_id, company_id, role) values (${userId}, ${s(allowed, "company_id")}, ${s(allowed, "role")})
-        on conflict (user_id) do nothing`;
-    } else {
-      const existing = (await sql<Row>`select id from companies limit 1`)[0];
-      if (!existing) {
-        const companyId = id();
-        try {
-          await insertCompany(sql, companyId);
-          await sql`insert into memberships (user_id, company_id, role) values (${userId}, ${companyId}, ${"boss"})`;
-          await seed(sql, companyId, userName);
-        } catch (error) {
-          const mine = (await sql<Row>`select user_id from memberships where user_id = ${userId}`)[0];
-          if (mine) throw error;
-          const raced = (await sql<Row>`select id from companies limit 1`)[0];
-          if (!raced) throw error;
-        }
-      }
-    }
+    // Auto-admit sign-ups to the company as boss so they see the entire dashboard
+    const role = allowed ? (s(allowed, "role") || "boss") : "boss";
+
+    await sql`insert into memberships (user_id, company_id, role)
+      values (${userId}, ${companyId}, ${role})
+      on conflict (user_id) do update set company_id = excluded.company_id, role = excluded.role`;
+
     member = (await sql<Row>`select company_id, role from memberships where user_id = ${userId}`)[0];
   }
   if (!member) {
@@ -2073,6 +2077,28 @@ export async function loadPublic(shareToken: string) {
         words: amountInWords(n(row, "amount_cents")),
       },
     };
+  }
+  if (kind === "statement") {
+    const cl = (await sql<Row>`select * from clients where id = ${docId} and company_id = ${s(link, "company_id")}`)[0];
+    if (!cl) throw new Error("Client not found.");
+    const rows = await sql<Row>`select i.*, cl.name as client_name from invoices i
+      left join clients cl on cl.id = i.client_id
+      where i.company_id = ${s(link, "company_id")} and i.client_id = ${docId}
+      and i.status <> 'draft' and i.status <> 'void' order by i.doc_date, i.number`;
+    const paidRows = await sql<Row>`select p.invoice_id, coalesce(sum(p.amount_cents), 0) as paid from payments p
+      join invoices i on i.id = p.invoice_id
+      where p.status = 'posted' and i.company_id = ${s(link, "company_id")} and i.client_id = ${docId}
+      group by p.invoice_id`;
+    const creditRows = await sql<Row>`select c.invoice_id, coalesce(sum(c.amount_cents), 0) as credited from credit_notes c
+      join invoices i on i.id = c.invoice_id
+      where c.status = 'issued' and i.company_id = ${s(link, "company_id")} and i.client_id = ${docId}
+      group by c.invoice_id`;
+    const paid = new Map(paidRows.map((row) => [s(row, "invoice_id"), n(row, "paid")]));
+    const credited = new Map(creditRows.map((row) => [s(row, "invoice_id"), n(row, "credited")]));
+    const invoices = rows.map((row) =>
+      hideCosts("viewer", mapInvoice(row, paid.get(s(row, "id")) ?? 0, credited.get(s(row, "id")) ?? 0)),
+    );
+    return { kind, company, clientName: s(cl, "name"), invoices };
   }
   throw new Error("Unsupported link.");
 }

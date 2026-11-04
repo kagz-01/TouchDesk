@@ -1,5 +1,5 @@
 import { measureMilli } from "@/lib/touchline/calc";
-import { formatKes, formatMilli, mulDivRound } from "@/lib/touchline/money";
+import { formatKes, formatMilli, mulDivRound, todayNairobi } from "@/lib/touchline/money";
 import type { Company, DeliveryNote, Division, DocLine, Invoice, Quotation } from "@/lib/touchline/types";
 import { CompanyAuthority, CustomerStampBox } from "./stamps";
 
@@ -153,6 +153,57 @@ export function InvoicePaper({ company, invoice, words }: { company: Company; in
       <section className="mt-4 text-sm whitespace-pre-wrap">{invoice.terms}</section>
       <PaymentBlock company={company} />
       <CompanyAuthority date={invoice.docDate} />
+      <Footer company={company} />
+    </article>
+  );
+}
+
+export function StatementPaper({ company, clientName, invoices }: { company: Company; clientName: string; invoices: Invoice[] }) {
+  const invoiced = invoices.reduce((sum, row) => sum + row.totals.grandCents, 0);
+  const paid = invoices.reduce((sum, row) => sum + (row.paidCents ?? 0), 0);
+  const balance = invoices.reduce((sum, row) => sum + (row.balanceCents ?? 0), 0);
+  return (
+    <article className="document-sheet mx-auto max-w-4xl rounded-2xl border border-line p-6 shadow-sm sm:p-8">
+      <Letterhead company={company} division="branding" title="ACCOUNT STATEMENT" number={todayNairobi()} />
+      <div className="mt-4">
+        <Meta rows={[{ label: "Client", value: clientName }, { label: "As at", value: todayNairobi() }]} />
+      </div>
+      {invoices.length === 0 ? (
+        <p className="mt-4 text-sm text-muted">No invoices yet for this client.</p>
+      ) : (
+        <table className="mt-4 w-full border-collapse text-sm">
+          <thead>
+            <tr className="border border-line bg-paper text-left">
+              <th className="border border-line px-2 py-2">Invoice</th>
+              <th className="border border-line px-2 py-2">Date</th>
+              <th className="border border-line px-2 py-2">Project</th>
+              <th className="border border-line px-2 py-2 text-right">Amount KES</th>
+              <th className="border border-line px-2 py-2 text-right">Paid KES</th>
+              <th className="border border-line px-2 py-2 text-right">Balance KES</th>
+            </tr>
+          </thead>
+          <tbody>
+            {invoices.map((row) => (
+              <tr key={row.id}>
+                <td className="border border-line px-2 py-2">{row.number || "Draft"}</td>
+                <td className="border border-line px-2 py-2">{row.docDate}</td>
+                <td className="border border-line px-2 py-2">{row.projectTitle}</td>
+                <td className="border border-line px-2 py-2 text-right tabular-nums">{money(row.totals.grandCents)}</td>
+                <td className="border border-line px-2 py-2 text-right tabular-nums">{money(row.paidCents ?? 0)}</td>
+                <td className="border border-line px-2 py-2 text-right tabular-nums">{money(row.balanceCents ?? 0)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="border border-line font-semibold">
+              <td className="border border-line px-2 py-2" colSpan={3}>Totals</td>
+              <td className="border border-line px-2 py-2 text-right tabular-nums">{money(invoiced)}</td>
+              <td className="border border-line px-2 py-2 text-right tabular-nums">{money(paid)}</td>
+              <td className="border border-line px-2 py-2 text-right tabular-nums">{money(balance)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      )}
       <Footer company={company} />
     </article>
   );

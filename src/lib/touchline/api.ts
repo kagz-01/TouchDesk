@@ -273,6 +273,45 @@ export const logSend = createServerFn({ method: "POST" })
   .validator((input: { entity: string; entityId: string; channel: string }) => input)
   .handler(async ({ context, data: input }) => (await data()).logSend(context.userId, input.entity, input.entityId, input.channel));
 
+export const sendDocumentEmail = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: {
+    to: string;
+    entity: string;
+    entityId: string;
+    title: string;
+    kind: string;
+    message?: string;
+  }) => input)
+  .handler(async ({ context, data: input }) => {
+    const { createShareLink, logSend } = await data();
+    const { sendEmail, buildDocumentEmailHtml } = await import("../email.server.ts");
+
+    const link = await createShareLink(context.userId, input.kind, input.entityId);
+    const origin = process.env.BETTER_AUTH_URL || "https://desk.touchlineltd.co.ke";
+    const viewUrl = `${origin}${link.path}`;
+
+    const html = buildDocumentEmailHtml({
+      title: input.title,
+      message: input.message,
+      viewUrl,
+      docType: input.entity.charAt(0).toUpperCase() + input.entity.slice(1),
+    });
+
+    const result = await sendEmail({
+      to: input.to,
+      subject: `${input.title} - Touchline Branding`,
+      html,
+      text: `${input.title}\n\n${input.message || ""}\n\nView document: ${viewUrl}`,
+    });
+
+    if (result.ok) {
+      await logSend(context.userId, input.entity, input.entityId, "email").catch(() => {});
+    }
+
+    return result;
+  });
+
 export const loadPublic = createServerFn({ method: "GET" })
   .validator((shareToken: string) => shareToken)
   .handler(async ({ data: shareToken }) => (await data()).loadPublic(shareToken));

@@ -1,0 +1,507 @@
+-- ==============================================================================
+-- TouchDesk Unified Database Schema (schema.sql)
+-- Target: PostgreSQL / Supabase
+-- App Domain: https://desk.touchlineltd.co.ke
+-- ==============================================================================
+
+-- ------------------------------------------------------------------------------
+-- 1. BETTER AUTH (Authentication & Session Tables)
+-- Note: Table & column names are double-quoted for camelCase preservation.
+-- ------------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS "user" (
+  "id" text NOT NULL PRIMARY KEY,
+  "name" text NOT NULL,
+  "email" text NOT NULL UNIQUE,
+  "emailVerified" boolean NOT NULL DEFAULT false,
+  "image" text,
+  "createdAt" timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
+  "updatedAt" timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "session" (
+  "id" text NOT NULL PRIMARY KEY,
+  "expiresAt" timestamptz NOT NULL,
+  "token" text NOT NULL UNIQUE,
+  "createdAt" timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
+  "updatedAt" timestamptz NOT NULL,
+  "ipAddress" text,
+  "userAgent" text,
+  "userId" text NOT NULL REFERENCES "user" ("id") ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS "account" (
+  "id" text NOT NULL PRIMARY KEY,
+  "accountId" text NOT NULL,
+  "providerId" text NOT NULL,
+  "userId" text NOT NULL REFERENCES "user" ("id") ON DELETE CASCADE,
+  "accessToken" text,
+  "refreshToken" text,
+  "idToken" text,
+  "accessTokenExpiresAt" timestamptz,
+  "refreshTokenExpiresAt" timestamptz,
+  "scope" text,
+  "password" text,
+  "createdAt" timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
+  "updatedAt" timestamptz NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "verification" (
+  "id" text NOT NULL PRIMARY KEY,
+  "identifier" text NOT NULL,
+  "value" text NOT NULL,
+  "expiresAt" timestamptz NOT NULL,
+  "createdAt" timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL,
+  "updatedAt" timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS "session_userId_idx" ON "session" ("userId");
+CREATE INDEX IF NOT EXISTS "account_userId_idx" ON "account" ("userId");
+CREATE INDEX IF NOT EXISTS "verification_identifier_idx" ON "verification" ("identifier");
+
+
+-- ------------------------------------------------------------------------------
+-- 2. TOUCHLINE COMPANY & TENANT CONFIGURATION
+-- ------------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS companies (
+  id text PRIMARY KEY,
+  legal_name text NOT NULL,
+  trading_name text NOT NULL,
+  slogan text NOT NULL,
+  po_box text NOT NULL,
+  city text NOT NULL,
+  country text NOT NULL DEFAULT 'Kenya',
+  phones text NOT NULL,
+  email text NOT NULL,
+  website text NOT NULL,
+  kra_pin text NOT NULL DEFAULT '',
+  vat_number text NOT NULL DEFAULT '',
+  vat_rate_bps integer NOT NULL DEFAULT 1600,
+  bank_name text NOT NULL,
+  bank_branch text NOT NULL,
+  bank_po_box text NOT NULL DEFAULT '',
+  bank_account_name text NOT NULL,
+  bank_account_number text NOT NULL,
+  bank_code text NOT NULL,
+  mpesa_paybill text NOT NULL,
+  mpesa_account text NOT NULL,
+  mpesa_business_name text NOT NULL,
+  mpesa_contact text NOT NULL DEFAULT '',
+  default_terms text NOT NULL,
+  default_validity_days integer NOT NULL DEFAULT 14,
+  default_deposit_percent integer NOT NULL DEFAULT 50,
+  session_idle_minutes integer NOT NULL DEFAULT 60,
+  quote_prefix_branding text NOT NULL DEFAULT 'TBR-Q',
+  quote_prefix_signage text NOT NULL DEFAULT 'TSG-Q',
+  job_prefix text NOT NULL DEFAULT 'JOB',
+  dn_prefix text NOT NULL DEFAULT 'DN',
+  inv_prefix text NOT NULL DEFAULT 'INV',
+  rct_prefix text NOT NULL DEFAULT 'RCT',
+  cn_prefix text NOT NULL DEFAULT 'CN',
+  po_prefix text NOT NULL DEFAULT 'PO',
+  public_request_token text NOT NULL,
+  etims_mode text NOT NULL DEFAULT 'mock',
+  logo_company text,
+  logo_branding text,
+  logo_signage text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS companies_singleton ON companies ((1));
+
+CREATE TABLE IF NOT EXISTS memberships (
+  user_id text PRIMARY KEY,
+  company_id text NOT NULL REFERENCES companies (id),
+  role text NOT NULL CHECK (role IN ('boss', 'admin', 'viewer')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS allowed_emails (
+  id text PRIMARY KEY,
+  company_id text NOT NULL REFERENCES companies (id),
+  email text NOT NULL,
+  role text NOT NULL CHECK (role IN ('boss', 'admin', 'viewer')),
+  UNIQUE (company_id, email)
+);
+
+CREATE TABLE IF NOT EXISTS doc_sequences (
+  company_id text NOT NULL,
+  seq_key text NOT NULL,
+  next_no integer NOT NULL,
+  PRIMARY KEY (company_id, seq_key)
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id bigserial PRIMARY KEY,
+  company_id text NOT NULL,
+  user_id text NOT NULL,
+  action text NOT NULL,
+  entity text NOT NULL,
+  entity_id text NOT NULL DEFAULT '',
+  detail text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS audit_company_idx ON audit_log (company_id, id DESC);
+
+
+-- ------------------------------------------------------------------------------
+-- 3. CLIENTS, CONTACTS & SITES
+-- ------------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS clients (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  name text NOT NULL,
+  trading_name text NOT NULL DEFAULT '',
+  kra_pin text NOT NULL DEFAULT '',
+  vat_status text NOT NULL DEFAULT 'unknown',
+  client_type text NOT NULL DEFAULT 'Corporate',
+  physical_address text NOT NULL DEFAULT '',
+  postal_address text NOT NULL DEFAULT '',
+  town text NOT NULL DEFAULT '',
+  industry text NOT NULL DEFAULT '',
+  notes text NOT NULL DEFAULT '',
+  payment_terms_days integer NOT NULL DEFAULT 30,
+  credit_limit_cents bigint,
+  wht_enabled boolean NOT NULL DEFAULT false,
+  wht_rate_bps integer NOT NULL DEFAULT 0,
+  wht_vat_enabled boolean NOT NULL DEFAULT false,
+  wht_vat_rate_bps integer NOT NULL DEFAULT 0,
+  flag text NOT NULL DEFAULT 'active',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS clients_company_idx ON clients (company_id);
+
+CREATE TABLE IF NOT EXISTS contacts (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  client_id text NOT NULL,
+  name text NOT NULL,
+  job_title text NOT NULL DEFAULT '',
+  phone text NOT NULL DEFAULT '',
+  whatsapp text NOT NULL DEFAULT '',
+  email text NOT NULL DEFAULT '',
+  primary_quotes boolean NOT NULL DEFAULT false,
+  primary_invoices boolean NOT NULL DEFAULT false
+);
+
+CREATE INDEX IF NOT EXISTS contacts_client_idx ON contacts (client_id);
+
+CREATE TABLE IF NOT EXISTS sites (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  client_id text NOT NULL,
+  name text NOT NULL,
+  address text NOT NULL DEFAULT '',
+  contact_name text NOT NULL DEFAULT '',
+  phone text NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS sites_client_idx ON sites (client_id);
+
+
+-- ------------------------------------------------------------------------------
+-- 4. CATALOGUE & PRICE ITEMS
+-- ------------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS catalog_items (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  division text NOT NULL,
+  name text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  category text NOT NULL DEFAULT '',
+  pricing_type text NOT NULL,
+  unit text NOT NULL DEFAULT 'pcs',
+  default_price_cents bigint NOT NULL DEFAULT 0,
+  default_cost_cents bigint NOT NULL DEFAULT 0,
+  vat_category text NOT NULL DEFAULT 'standard',
+  setup_fee_cents bigint NOT NULL DEFAULT 0,
+  breaks_json text NOT NULL DEFAULT '[]',
+  active boolean NOT NULL DEFAULT true
+);
+
+CREATE INDEX IF NOT EXISTS catalog_company_idx ON catalog_items (company_id);
+
+
+-- ------------------------------------------------------------------------------
+-- 5. QUOTATIONS & WORKFLOW
+-- ------------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS quotations (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  root_id text NOT NULL,
+  number text NOT NULL DEFAULT '',
+  revision integer NOT NULL DEFAULT 1,
+  division text NOT NULL,
+  client_id text NOT NULL,
+  contact_id text,
+  project_title text NOT NULL DEFAULT '',
+  client_ref text NOT NULL DEFAULT '',
+  status text NOT NULL,
+  vat_mode text NOT NULL,
+  discount_kind text NOT NULL DEFAULT 'none',
+  discount_value integer NOT NULL DEFAULT 0,
+  selected_options text NOT NULL DEFAULT 'A',
+  validity_until date,
+  terms text NOT NULL DEFAULT '',
+  internal_notes text NOT NULL DEFAULT '',
+  cost_notes text NOT NULL DEFAULT '',
+  prepared_by text NOT NULL DEFAULT '',
+  lines_json text NOT NULL,
+  totals_json text NOT NULL,
+  is_template boolean NOT NULL DEFAULT false,
+  template_name text NOT NULL DEFAULT '',
+  tender boolean NOT NULL DEFAULT false,
+  created_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS quotations_number_rev
+  ON quotations (company_id, number, revision)
+  WHERE number <> '';
+
+CREATE INDEX IF NOT EXISTS quotations_company_idx ON quotations (company_id, created_at DESC);
+
+
+-- ------------------------------------------------------------------------------
+-- 6. JOBS & PRODUCTION
+-- ------------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS jobs (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  number text NOT NULL,
+  quote_id text NOT NULL,
+  client_id text NOT NULL,
+  division text NOT NULL,
+  title text NOT NULL,
+  lpo_number text NOT NULL DEFAULT '',
+  stage text NOT NULL,
+  deadline date,
+  priority text NOT NULL DEFAULT 'normal',
+  assignee text NOT NULL DEFAULT '',
+  notes text NOT NULL DEFAULT '',
+  artwork_approved boolean NOT NULL DEFAULT false,
+  artwork_approved_at text NOT NULL DEFAULT '',
+  measurements text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS jobs_company_idx ON jobs (company_id);
+
+
+-- ------------------------------------------------------------------------------
+-- 7. DELIVERIES, INVOICES, CREDIT NOTES & PAYMENTS
+-- ------------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS delivery_notes (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  number text NOT NULL,
+  job_id text NOT NULL,
+  client_id text NOT NULL,
+  division text NOT NULL,
+  status text NOT NULL,
+  doc_date date NOT NULL,
+  lpo_number text NOT NULL DEFAULT '',
+  invoice_number text NOT NULL DEFAULT '',
+  recipient_name text NOT NULL DEFAULT '',
+  delivery_address text NOT NULL DEFAULT '',
+  lines_json text NOT NULL,
+  signature_data text NOT NULL DEFAULT '',
+  signed_name text NOT NULL DEFAULT '',
+  signed_at text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS dn_company_idx ON delivery_notes (company_id);
+
+CREATE TABLE IF NOT EXISTS invoices (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  number text NOT NULL DEFAULT '',
+  kind text NOT NULL,
+  status text NOT NULL,
+  division text NOT NULL,
+  client_id text NOT NULL,
+  contact_id text,
+  quote_id text,
+  job_id text,
+  project_title text NOT NULL DEFAULT '',
+  lpo_number text NOT NULL DEFAULT '',
+  delivery_note_number text NOT NULL DEFAULT '',
+  doc_date date,
+  due_date date,
+  vat_mode text NOT NULL,
+  discount_kind text NOT NULL DEFAULT 'none',
+  discount_value integer NOT NULL DEFAULT 0,
+  lines_json text NOT NULL,
+  totals_json text NOT NULL,
+  terms text NOT NULL DEFAULT '',
+  etims_control text NOT NULL DEFAULT '',
+  etims_qr text NOT NULL DEFAULT '',
+  etims_provider text NOT NULL DEFAULT '',
+  void_reason text NOT NULL DEFAULT '',
+  created_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS invoices_number_unique
+  ON invoices (company_id, number)
+  WHERE number <> '';
+
+CREATE INDEX IF NOT EXISTS invoices_company_idx ON invoices (company_id);
+
+CREATE TABLE IF NOT EXISTS credit_notes (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  number text NOT NULL,
+  invoice_id text NOT NULL,
+  client_id text NOT NULL,
+  reason text NOT NULL,
+  amount_cents bigint NOT NULL,
+  status text NOT NULL DEFAULT 'issued',
+  created_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS payments (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  client_id text NOT NULL,
+  invoice_id text,
+  amount_cents bigint NOT NULL,
+  method text NOT NULL,
+  reference text NOT NULL DEFAULT '',
+  paid_on date NOT NULL,
+  status text NOT NULL DEFAULT 'posted',
+  void_reason text NOT NULL DEFAULT '',
+  created_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS payments_invoice_idx ON payments (invoice_id);
+
+CREATE TABLE IF NOT EXISTS receipts (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  number text NOT NULL,
+  payment_id text NOT NULL,
+  client_id text NOT NULL,
+  invoice_id text,
+  amount_cents bigint NOT NULL,
+  status text NOT NULL DEFAULT 'issued',
+  snapshot_json text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+
+-- ------------------------------------------------------------------------------
+-- 8. REQUESTS, SUPPLIERS, PURCHASES & COMPLIANCE
+-- ------------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS requests (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  source text NOT NULL,
+  contact_name text NOT NULL DEFAULT '',
+  company_name text NOT NULL DEFAULT '',
+  phone text NOT NULL DEFAULT '',
+  email text NOT NULL DEFAULT '',
+  product text NOT NULL DEFAULT '',
+  quantity text NOT NULL DEFAULT '',
+  deadline text NOT NULL DEFAULT '',
+  message text NOT NULL DEFAULT '',
+  division text NOT NULL DEFAULT 'branding',
+  status text NOT NULL DEFAULT 'new',
+  quote_id text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS requests_company_idx ON requests (company_id);
+
+CREATE TABLE IF NOT EXISTS suppliers (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  name text NOT NULL,
+  phone text NOT NULL DEFAULT '',
+  email text NOT NULL DEFAULT '',
+  notes text NOT NULL DEFAULT '',
+  active boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE IF NOT EXISTS purchases (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  number text NOT NULL,
+  supplier_id text NOT NULL,
+  job_id text,
+  description text NOT NULL,
+  amount_cents bigint NOT NULL,
+  status text NOT NULL DEFAULT 'issued',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS expenses (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  job_id text NOT NULL,
+  category text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  amount_cents bigint NOT NULL,
+  spent_on date NOT NULL,
+  created_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS compliance_docs (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  name text NOT NULL,
+  reference text NOT NULL DEFAULT '',
+  expires_on date,
+  notes text NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS files (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  entity text NOT NULL,
+  entity_id text NOT NULL,
+  label text NOT NULL DEFAULT '',
+  filename text NOT NULL,
+  mime text NOT NULL,
+  data_base64 text NOT NULL,
+  created_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS files_entity_idx ON files (company_id, entity, entity_id);
+
+CREATE TABLE IF NOT EXISTS share_links (
+  token text PRIMARY KEY,
+  company_id text NOT NULL,
+  kind text NOT NULL,
+  doc_id text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Internal schema version tracking table
+CREATE TABLE IF NOT EXISTS _migrations (
+  name text PRIMARY KEY,
+  applied_at timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO _migrations (name)
+VALUES ('0001_auth.sql'), ('0002_touchline.sql')
+ON CONFLICT (name) DO NOTHING;
+
