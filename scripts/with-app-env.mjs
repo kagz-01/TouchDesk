@@ -1,68 +1,70 @@
 #!/usr/bin/env node
 /**
- * Run a command with `.grok/app-env.json` merged into its environment.
+ * Run a command with workspace `.env` values merged into its environment.
  *
  * `dev`, `build` and `preview` all route through this wrapper, so the dev
  * server, the built bundle and the preview server can never disagree about
  * `VITE_AUTH_ENABLED` — a divergence that only shows up as a built-output
  * mismatch long after the fact. Anything that starts Vite directly bypasses it.
  *
- * Only `VITE_`-prefixed keys are honored: the file is a build flag carrier, not
- * a secret store, and only `VITE_` vars reach the browser anyway. A real
- * `process.env` entry always wins, so an explicit override still works.
- *
- * That precedence also means the file governs this workspace only. A deployed
- * build runs with the provider's project env, where the deployer sets
- * `VITE_AUTH_ENABLED` itself (today unconditionally `"true"`), so the deployed
- * flag is the platform's, not this file's.
+ * Precedence: **process env > .env**. An explicit override (shell, CI, Vercel)
+ * always wins. Only `VITE_`-prefixed keys and non-secret operational keys are
+ * read from `.env`; database URLs are NEVER copied (the shell export remains
+ * the opt-in for pointing local dev at a real database).
  *
  * Vite picks the values up because `loadEnv` prefix-matches entries already in
  * `process.env`, which is why the merge has to happen before Vite starts.
  */
 import { spawn } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { constants as osConstants } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const APP_ENV_REL_PATH = ".grok/app-env.json";
+export const DOT_ENV_REL_PATH = ".env";
 
-const VITE_PREFIX = "VITE_";
+/** Keys never copied from `.env` — local shell export is the opt-in. */
+export const DOT_ENV_SKIP_KEYS = new Set(["DATABASE_URL", "DIRECT_DATABASE_URL"]);
 
 /**
- * Parse an app-env document, keeping only `VITE_`-prefixed string entries.
- * Anything unparseable is an empty environment — a workspace without the file
- * must behave exactly like today (auth on, no overrides).
+ * Parse a dotenv document (KEY=VALUE lines, `#` comments, optional quotes).
+ * Unparseable lines are skipped; missing file → `{}`.
  */
-export function parseAppEnv(text) {
-  let parsed;
+export function parseDotEnv(text) {
+  const out = {};
+  for (const rawLine of String(text ?? "").split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq <= 0) continue;
+    const key = line.slice(0, eq).trim();
+    if (!key || DOT_ENV_SKIP_KEYS.has(key)) continue;
+    let value = line.slice(eq + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
+      (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
+    ) {
+      value = value.slice(1, -1);
+    }
+    out[key] = value;
+  }
+  return out;
+}
+
+/** Workspace `.env` under `root`, or `{}` when absent / unreadable. */
+export function readDotEnv(root) {
   try {
-    parsed = JSON.parse(text);
+    const path = join(root, DOT_ENV_REL_PATH);
+    if (!existsSync(path)) return {};
+    return parseDotEnv(readFileSync(path, "utf8"));
   } catch {
     return {};
   }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-  const env = {};
-  for (const [key, value] of Object.entries(parsed)) {
-    if (!key.startsWith(VITE_PREFIX)) continue;
-    if (typeof value !== "string") continue;
-    env[key] = value;
-  }
-  return env;
 }
 
-/** The app env recorded under `root`, or `{}` when the file is absent. */
-export function readAppEnv(root) {
-  try {
-    return parseAppEnv(readFileSync(join(root, APP_ENV_REL_PATH), "utf8"));
-  } catch {
-    return {};
-  }
-}
-
-/** File values under the process environment: an explicit override wins. */
-export function mergeAppEnv(appEnv, processEnv) {
-  return { ...appEnv, ...processEnv };
+/** Dot-env values under the process environment: an explicit override wins. */
+export function mergeAppEnv(dotEnv, processEnv) {
+  return { ...dotEnv, ...processEnv };
 }
 
 /**
@@ -110,7 +112,7 @@ function main(argv) {
     console.error("usage: node scripts/with-app-env.mjs <command> [args…]");
     process.exit(2);
   }
-  const env = mergeAppEnv(readAppEnv(projectRoot()), process.env);
+  const env = mergeAppEnv(readDotEnv(projectRoot()), process.env);
   const child = spawn(command, args, { stdio: "inherit", env });
   // The dev server is long-running and is stopped by signalling this wrapper.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {

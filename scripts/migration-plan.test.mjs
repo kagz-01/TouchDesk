@@ -56,9 +56,11 @@ test("non-.sql entries are dropped (readdir also yields the auth/ directory)", (
   assert.deepEqual(pendingMigrations(["auth", "README.md"], []), []);
 });
 
-test("the auth schema ships outside the globbed directory", () => {
+test("the auth schema source ships outside the globbed directory", () => {
+  // Source of truth lives in migrations/auth/; the copy at migrations/0001_auth.sql
+  // (when sign-in is on) is checked byte-identical in the next test. Top-level
+  // app migrations (touchline, passkey, …) are expected to be globbed.
   const migrationsDir = join(projectRoot(), "migrations");
-  assert.deepEqual(pendingMigrations(readdirSync(migrationsDir), []), []);
   assert.ok(readdirSync(join(migrationsDir, "auth")).includes("0001_auth.sql"));
 });
 

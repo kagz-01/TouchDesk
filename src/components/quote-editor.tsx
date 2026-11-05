@@ -11,6 +11,8 @@ import {
   listClients,
   openJob,
   reviseQuote,
+  saveClient,
+  saveContact,
   saveQuote,
   setQuoteStatus,
 } from "@/lib/touchline/api";
@@ -139,6 +141,10 @@ export function QuoteEditor({ quoteId, company, role }: { quoteId: string; compa
   const [preview, setPreview] = useState(false);
   const [contactPhone, setContactPhone] = useState("");
   const [contactEmail, setContactEmail] = useState("");
+  const [showQuickClient, setShowQuickClient] = useState(false);
+  const [quickClientName, setQuickClientName] = useState("");
+  const [quickClientPhone, setQuickClientPhone] = useState("");
+  const [quickClientSaving, setQuickClientSaving] = useState(false);
 
   useEffect(() => {
     listClients({ data: "" }).then((rows) => setClients(rows)).catch(() => undefined);
@@ -221,6 +227,43 @@ export function QuoteEditor({ quoteId, company, role }: { quoteId: string; compa
     templateName: "",
     tender,
     updatedAt: new Date().toISOString(),
+  };
+
+  const handleQuickAddClient = async () => {
+    if (!quickClientName.trim()) return;
+    setQuickClientSaving(true);
+    try {
+      const res = await saveClient({
+        data: {
+          name: quickClientName.trim(),
+          town: "Nairobi",
+          clientType: "Direct",
+          flag: "active",
+          paymentTermsDays: 14,
+        },
+      });
+      if (res?.client) {
+        if (quickClientPhone.trim()) {
+          await saveContact({
+            data: {
+              clientId: res.client.id,
+              name: quickClientName.trim(),
+              phone: quickClientPhone.trim(),
+              whatsapp: quickClientPhone.trim(),
+              primaryQuotes: true,
+            },
+          }).catch(() => undefined);
+        }
+        setClients((prev) => [...prev, res.client]);
+        setClientId(res.client.id);
+        if (quickClientPhone.trim()) setContactPhone(quickClientPhone.trim());
+        setQuickClientName("");
+        setQuickClientPhone("");
+        setShowQuickClient(false);
+      }
+    } finally {
+      setQuickClientSaving(false);
+    }
   };
 
   const update = (id: string, patch: Partial<Draft>) => setLines((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
@@ -308,12 +351,46 @@ export function QuoteEditor({ quoteId, company, role }: { quoteId: string; compa
                   <option value="signage">Touchline Signage</option>
                 </Select>
               </Field>
-              <Field label="Client">
-                <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
-                  <option value="">Choose</option>
-                  {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
-                </Select>
-              </Field>
+              <div>
+                <div className="flex items-center justify-between pb-1">
+                  <label className="text-xs font-semibold text-muted">Client</label>
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickClient((v) => !v)}
+                    className="text-xs font-semibold text-action hover:underline"
+                  >
+                    {showQuickClient ? "Cancel" : "+ Quick Add"}
+                  </button>
+                </div>
+                {showQuickClient ? (
+                  <div className="rounded-xl border border-line bg-background/50 p-3 grid gap-2">
+                    <TextInput
+                      placeholder="Company or Client Name"
+                      value={quickClientName}
+                      onChange={(e) => setQuickClientName(e.target.value)}
+                    />
+                    <TextInput
+                      type="tel"
+                      placeholder="WhatsApp phone (e.g. 0712345678)"
+                      value={quickClientPhone}
+                      onChange={(e) => setQuickClientPhone(e.target.value)}
+                    />
+                    <Button
+                      type="button"
+                      disabled={quickClientSaving || !quickClientName.trim()}
+                      onClick={() => void handleQuickAddClient()}
+                      className="text-xs py-1.5 h-auto"
+                    >
+                      {quickClientSaving ? "Saving…" : "Save & Select Client"}
+                    </Button>
+                  </div>
+                ) : (
+                  <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
+                    <option value="">Choose</option>
+                    {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
+                  </Select>
+                )}
+              </div>
               <Field label="Project">
                 <TextInput value={projectTitle} onChange={(e) => setProjectTitle(e.target.value)} placeholder="Fascia signage for 5 branches" />
               </Field>
@@ -439,6 +516,33 @@ export function QuoteEditor({ quoteId, company, role }: { quoteId: string; compa
               </div>
             </Panel>
           ) : null}
+
+          {/* Sticky Mobile Summary & Action Bar */}
+          <div className="no-print fixed inset-x-0 bottom-14 z-30 flex items-center justify-between border-t border-line bg-card/95 px-4 py-3 shadow-lg backdrop-blur lg:hidden">
+            <div>
+              <p className="text-[11px] font-semibold text-muted uppercase tracking-wider">Total Amount</p>
+              <p className="font-display text-lg font-extrabold text-ink">
+                <Money cents={totals.grandCents} />
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                className="text-xs px-3 py-2 h-auto"
+                onClick={() => setPreview(true)}
+              >
+                Preview
+              </Button>
+              {!locked && role !== "viewer" ? (
+                <Button
+                  className="text-xs px-4 py-2 h-auto font-bold"
+                  onClick={() => void save()}
+                >
+                  Save
+                </Button>
+              ) : null}
+            </div>
+          </div>
         </>
       )}
     </div>

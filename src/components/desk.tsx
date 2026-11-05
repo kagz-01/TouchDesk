@@ -420,14 +420,27 @@ function SignPad({ onChange }: { onChange: (dataUrl: string) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const cb = useRef(onChange);
   cb.current = onChange;
+  const [hasDrawn, setHasDrawn] = useState(false);
+
+  const clear = () => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    setHasDrawn(false);
+    cb.current("");
+  };
+
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.strokeStyle = "#031bb8";
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.8;
     ctx.lineCap = "round";
+    ctx.lineJoin = "round";
     let drawing = false;
     const point = (event: PointerEvent) => {
       const box = canvas.getBoundingClientRect();
@@ -435,6 +448,7 @@ function SignPad({ onChange }: { onChange: (dataUrl: string) => void }) {
     };
     const down = (event: PointerEvent) => {
       drawing = true;
+      setHasDrawn(true);
       const p = point(event);
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
@@ -459,7 +473,35 @@ function SignPad({ onChange }: { onChange: (dataUrl: string) => void }) {
       window.removeEventListener("pointerup", up);
     };
   }, []);
-  return <canvas ref={ref} width={520} height={140} className="h-28 w-full max-w-md touch-none rounded-xl border border-line bg-white" />;
+
+  return (
+    <div className="grid gap-2">
+      <div className="relative">
+        <canvas
+          ref={ref}
+          width={600}
+          height={200}
+          className="h-40 w-full touch-none select-none rounded-2xl border-2 border-dashed border-line bg-white shadow-inner"
+        />
+        {!hasDrawn ? (
+          <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs font-medium text-slate-400">
+            ✍️ Sign here with your finger
+          </p>
+        ) : null}
+      </div>
+      {hasDrawn ? (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={clear}
+            className="text-xs font-semibold text-danger hover:underline"
+          >
+            Clear signature
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 export function DeliveryPage({ deliveryId }: { deliveryId: string }) {

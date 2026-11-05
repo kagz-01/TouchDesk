@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Download, Paperclip } from "lucide-react";
+import { Camera, Download, Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import { getFile, listFiles, uploadFile } from "@/lib/touchline/api";
 import type { FileMeta } from "@/lib/touchline/types";
@@ -76,7 +76,23 @@ export function AttachmentsPanel({ entity, entityId }: { entity: string; entityI
           No files yet. Attach artwork, LPOs or site photos.
         </p>
       )}
-      <div className="mt-3">
+      <div className="mt-3 flex flex-wrap gap-2">
+        <label className="inline-flex">
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="sr-only"
+            disabled={busy}
+            onChange={(e) => {
+              const input = e.currentTarget;
+              void pick(input);
+            }}
+          />
+          <span className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-line bg-card px-4 font-display text-sm font-semibold tracking-wide hover:opacity-90">
+            <Camera className="size-4 text-action" /> {busy ? "Uploading…" : "Take Photo"}
+          </span>
+        </label>
         <label className="inline-flex">
           <input
             type="file"
@@ -88,7 +104,7 @@ export function AttachmentsPanel({ entity, entityId }: { entity: string; entityI
             }}
           />
           <span className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-line bg-card px-4 font-display text-sm font-semibold tracking-wide hover:opacity-90">
-            <Paperclip className="size-4" /> {busy ? "Uploading…" : "Attach a file"}
+            <Paperclip className="size-4" /> Attach File
           </span>
         </label>
       </div>

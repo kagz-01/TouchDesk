@@ -25,3 +25,4 @@ jobs:
             echo "❌ Health check did not return expected response: $RESPONSE"
             exit 1
           fi
+

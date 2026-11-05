@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createShareLink, logSend, sendDocumentEmail } from "@/lib/touchline/api";
 import { Button, Field, Panel, TextInput } from "./ui";
 
@@ -32,6 +32,14 @@ export function SendDialog({
   const [email, setEmail] = useState(defaultEmail);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+
+  useEffect(() => {
+    if (defaultPhone) setPhone(defaultPhone);
+  }, [defaultPhone]);
+
+  useEffect(() => {
+    if (defaultEmail) setEmail(defaultEmail);
+  }, [defaultEmail]);
 
   const send = async (channel: "whatsapp" | "email") => {
     if (busy) return;
@@ -117,9 +125,14 @@ export function SendDialog({
               </Field>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button onClick={() => void send("whatsapp")} disabled={busy}>
-                Send on WhatsApp
-              </Button>
+              <button
+                type="button"
+                onClick={() => void send("whatsapp")}
+                disabled={busy}
+                className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500 active:scale-[0.98] disabled:opacity-50"
+              >
+                <span>💬 WhatsApp Share</span>
+              </button>
               <Button variant="ghost" onClick={() => void send("email")} disabled={busy}>
                 Send by email
               </Button>
