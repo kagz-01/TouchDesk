@@ -191,8 +191,8 @@ export const updateDeliveryDispatch = createServerFn({ method: "POST" })
   .handler(async ({ context, data: input }) => (await data()).updateDeliveryDispatch(context.userId, input));
 
 export const publicSignDelivery = createServerFn({ method: "POST" })
-  .validator((input: { shareToken: string; signedName: string; signatureData: string }) => input)
-  .handler(async ({ data: input }) => (await data()).publicSignDelivery(input.shareToken, input.signedName, input.signatureData));
+  .validator((input: { shareToken: string; signedName: string; signatureData: string; receiverTitle?: string; stampData?: string; goodsCondition?: string }) => input)
+  .handler(async ({ data: input }) => (await data()).publicSignDelivery(input.shareToken, input.signedName, input.signatureData, input.receiverTitle, input.stampData, input.goodsCondition));
 
 export const saveDelivery = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -201,9 +201,9 @@ export const saveDelivery = createServerFn({ method: "POST" })
 
 export const signDelivery = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { id: string; signedName: string; signatureData: string }) => input)
+  .validator((input: { id: string; signedName: string; signatureData: string; receiverTitle?: string; stampData?: string; goodsCondition?: string }) => input)
   .handler(async ({ context, data: input }) =>
-    (await data()).signDelivery(context.userId, input.id, input.signedName, input.signatureData),
+    (await data()).signDelivery(context.userId, input.id, input.signedName, input.signatureData, input.receiverTitle, input.stampData, input.goodsCondition),
   );
 
 export const listInvoices = createServerFn({ method: "GET" })

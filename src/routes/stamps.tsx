@@ -182,6 +182,9 @@ function StampDesk() {
     signatureData: "",
     signedName: "Received by Client",
     signedAt: day,
+    receiverTitle: "",
+    stampData: "",
+    goodsCondition: "",
     clientName: testClient,
   };
 

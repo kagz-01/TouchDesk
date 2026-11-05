@@ -1547,6 +1547,9 @@ function mapDelivery(row: Row): DeliveryNote {
     signatureData: s(row, "signature_data"),
     signedName: s(row, "signed_name"),
     signedAt: s(row, "signed_at"),
+    receiverTitle: s(row, "receiver_title"),
+    stampData: s(row, "stamp_data"),
+    goodsCondition: s(row, "goods_condition"),
     clientName: s(row, "client_name"),
   };
 }
@@ -1674,7 +1677,7 @@ export async function updateDeliveryDispatch(
   return getDelivery(userId, current.id);
 }
 
-export async function publicSignDelivery(shareToken: string, signedName: string, signatureData: string) {
+export async function publicSignDelivery(shareToken: string, signedName: string, signatureData: string, receiverTitle?: string, stampData?: string, goodsCondition?: string) {
   const sql = await getSql();
   const link = (await sql<Row>`select * from share_links where token = ${shareToken}`)[0];
   if (!link) throw new Error("This link is not valid or has expired.");
@@ -1685,10 +1688,18 @@ export async function publicSignDelivery(shareToken: string, signedName: string,
   if (s(row, "status") === "signed") throw new Error("This delivery note has already been signed.");
   if (!signatureData.startsWith("data:image/")) throw new Error("Please sign on screen first.");
   if (signatureData.length > 1_500_000) throw new Error("Signature data is too large.");
+  if (stampData && !stampData.startsWith("data:image/")) throw new Error("Invalid stamp image.");
+  if (stampData && stampData.length > 2_000_000) throw new Error("Stamp image is too large.");
 
   const when = new Date().toISOString();
-  await sql`update delivery_notes set status = 'signed', signed_name = ${must(signedName, "Received by", 160)},
-    signature_data = ${signatureData}, signed_at = ${when} where id = ${docId}`;
+  await sql`update delivery_notes set status = 'signed',
+    signed_name = ${must(signedName, "Received by", 160)},
+    signature_data = ${signatureData},
+    signed_at = ${when},
+    receiver_title = ${receiverTitle?.trim() ?? ""},
+    stamp_data = ${stampData ?? ""},
+    goods_condition = ${goodsCondition?.trim() ?? ""}
+    where id = ${docId}`;
 
   return loadPublic(shareToken);
 }
@@ -1718,15 +1729,23 @@ export async function saveDelivery(
   return getDelivery(userId, current.id);
 }
 
-export async function signDelivery(userId: string, deliveryId: string, signedName: string, signatureData: string) {
+export async function signDelivery(userId: string, deliveryId: string, signedName: string, signatureData: string, receiverTitle?: string, stampData?: string, goodsCondition?: string) {
   const c = await contextFor(userId);
   assertWrite(c.role);
   const current = await getDelivery(userId, deliveryId);
   if (!signatureData.startsWith("data:image/")) throw new Error("Add a signature first.");
   if (signatureData.length > 1_500_000) throw new Error("Signature is too large.");
+  if (stampData && !stampData.startsWith("data:image/")) throw new Error("Invalid stamp image.");
+  if (stampData && stampData.length > 2_000_000) throw new Error("Stamp image is too large.");
   const when = new Date().toISOString();
-  await c.sql`update delivery_notes set status = 'signed', signed_name = ${must(signedName, "Received by", 160)},
-    signature_data = ${signatureData}, signed_at = ${when} where id = ${current.id} and company_id = ${c.companyId}`;
+  await c.sql`update delivery_notes set status = 'signed',
+    signed_name = ${must(signedName, "Received by", 160)},
+    signature_data = ${signatureData},
+    signed_at = ${when},
+    receiver_title = ${receiverTitle?.trim() ?? ""},
+    stamp_data = ${stampData ?? ""},
+    goods_condition = ${goodsCondition?.trim() ?? ""}
+    where id = ${current.id} and company_id = ${c.companyId}`;
   await audit(c, "sign", "delivery", current.id, signedName);
   return getDelivery(userId, current.id);
 }

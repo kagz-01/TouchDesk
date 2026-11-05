@@ -210,6 +210,9 @@ export type DeliveryNote = {
   signatureData: string;
   signedName: string;
   signedAt: string;
+  receiverTitle: string;
+  stampData: string;
+  goodsCondition: string;
   clientName?: string;
 };
 

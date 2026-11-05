@@ -45,7 +45,7 @@ export function Letterhead({
         </div>
       </div>
       <div className="text-right">
-        <span className="inline-block rounded-lg bg-action/10 px-3 py-1 font-display text-sm font-black uppercase tracking-widest text-action border border-action/20">
+        <span className="inline-block rounded-lg bg-action px-4 py-1.5 font-display text-sm font-black uppercase tracking-widest text-white shadow-sm">
           {title}
         </span>
         <h1 className="mt-2 font-display text-2xl font-black tracking-tight text-ink sm:text-3xl">
@@ -376,64 +376,122 @@ export function DeliveryPaper({ company, note }: { company: Company; note: Deliv
     note.driverPhone ? `· Tel: ${note.driverPhone}` : "",
   ].filter(Boolean).join(" ");
 
+  const isPartial = note.lines.some(
+    (l) => l.orderedMilli > 0 && l.qtyMilli < l.orderedMilli,
+  );
+
   return (
     <article className="document-sheet mx-auto max-w-4xl rounded-2xl border border-line bg-card p-6 shadow-sm sm:p-8">
       <Letterhead company={company} division={note.division} title="DELIVERY NOTE" number={note.number || "DRAFT"} />
+
+      {/* Partial delivery warning */}
+      {isPartial && (
+        <div className="mt-4 rounded-lg border border-amber-400/60 bg-amber-50/80 dark:bg-amber-950/20 px-4 py-2 text-xs font-semibold text-amber-700 dark:text-amber-400">
+          ⚠ PARTIAL DELIVERY — not all ordered quantities have been fulfilled. Please verify items below.
+        </div>
+      )}
+
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
         <Meta rows={[
           { label: "Client", value: note.clientName || "" },
           { label: "Deliver to", value: note.deliveryAddress },
-          { label: "Recipient", value: note.recipientName },
-          { label: "LPO", value: note.lpoNumber },
+          { label: "Contact / Recipient", value: note.recipientName },
+          { label: "LPO No.", value: note.lpoNumber },
         ]} />
         <Meta rows={[
           { label: "Date", value: note.docDate },
-          { label: "Status", value: note.status.toUpperCase() },
-          { label: "Invoice", value: note.invoiceNumber },
-          { label: "Dispatched Driver", value: driverDetails },
+          { label: "DN Reference", value: note.number || "DRAFT" },
+          { label: "Linked Invoice", value: note.invoiceNumber },
+          { label: "Status", value: note.status.replace(/_/g, " ").toUpperCase() },
+          { label: "Driver / Vehicle", value: driverDetails },
         ]} />
       </div>
+
       <table className="mt-5 w-full border-collapse text-sm">
         <thead>
-          <tr className="bg-background/40">
+          <tr className="bg-action/10">
             <th className="border border-line px-3 py-2 text-left font-display text-xs uppercase tracking-wide">No.</th>
             <th className="border border-line px-3 py-2 text-left font-display text-xs uppercase tracking-wide">Item &amp; Description</th>
-            <th className="border border-line px-3 py-2 text-right font-display text-xs uppercase tracking-wide">Delivered</th>
-            <th className="border border-line px-3 py-2 text-right font-display text-xs uppercase tracking-wide">Ordered</th>
+            <th className="border border-line px-3 py-2 text-center font-display text-xs uppercase tracking-wide">Ordered</th>
+            <th className="border border-line px-3 py-2 text-center font-display text-xs font-black uppercase tracking-wide text-action">Delivered ✓</th>
           </tr>
         </thead>
         <tbody>
-          {note.lines.map((line, index) => (
-            <tr key={line.id}>
-              <td className="border border-line px-3 py-2.5 text-muted">{index + 1}</td>
-              <td className="border border-line px-3 py-2.5 font-medium">{line.description}</td>
-              <td className="border border-line px-3 py-2.5 text-right font-bold tabular-nums text-action">{formatMilli(line.qtyMilli)}</td>
-              <td className="border border-line px-3 py-2.5 text-right tabular-nums text-muted">{formatMilli(line.orderedMilli)}</td>
-            </tr>
-          ))}
+          {note.lines.map((line, index) => {
+            const deliveredQty = line.qtyMilli > 0 ? line.qtyMilli : line.orderedMilli;
+            const isShort = line.orderedMilli > 0 && deliveredQty < line.orderedMilli;
+            return (
+              <tr key={line.id} className={isShort ? "bg-amber-50/40 dark:bg-amber-950/10" : ""}>
+                <td className="border border-line px-3 py-2.5 text-muted">{index + 1}</td>
+                <td className="border border-line px-3 py-2.5 font-medium">{line.description}</td>
+                <td className="border border-line px-3 py-2.5 text-center tabular-nums text-muted">{formatMilli(line.orderedMilli)}</td>
+                <td className={`border border-line px-3 py-2.5 text-center font-bold tabular-nums ${isShort ? "text-amber-600" : "text-action"}`}>
+                  {formatMilli(deliveredQty)}
+                  {isShort ? " ⚠" : ""}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
-      <div className="mt-5 grid gap-4 rounded-xl border border-line bg-background/20 p-4 text-sm sm:grid-cols-2">
+
+      {/* Goods condition notes */}
+      {note.goodsCondition && (
+        <div className="mt-3 rounded-lg border border-line bg-background/40 px-4 py-2 text-sm">
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted">Condition Notes: </span>
+          <span className="text-ink">{note.goodsCondition}</span>
+        </div>
+      )}
+
+      {/* Customer acknowledgement + stamp */}
+      <div className="mt-5 grid gap-4 rounded-xl border-2 border-line bg-background/20 p-4 text-sm sm:grid-cols-2">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-muted">Customer Acknowledgement</p>
-          <p className="mt-2 text-xs text-muted">Goods/services received in good condition.</p>
-          <p className="mt-2 text-muted">Received by: <strong className="text-ink">{note.signedName || "____________________"}</strong></p>
-          <p className="mt-1 text-muted">Date: <strong className="text-ink">{note.signedAt || "__________"}</strong></p>
+          <p className="mt-2 text-xs text-muted">I confirm the goods/services listed above were received in good condition unless noted.</p>
+          <div className="mt-3 space-y-1">
+            <p className="text-muted">
+              Received by: <strong className="text-ink">{note.signedName || "____________________________"}</strong>
+            </p>
+            {note.receiverTitle && (
+              <p className="text-muted">
+                Designation: <strong className="text-ink">{note.receiverTitle}</strong>
+              </p>
+            )}
+            <p className="text-muted">
+              Date &amp; Time: <strong className="font-mono text-ink">{note.signedAt ? new Date(note.signedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) : "__________"}</strong>
+            </p>
+          </div>
           {note.signatureData ? (
             <div className="mt-3">
               <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Digital Signature</span>
               <img src={note.signatureData} alt="Client signature" className="mt-1 h-20 rounded border border-line bg-white p-1" />
             </div>
-          ) : null}
+          ) : (
+            <div className="mt-4 h-20 rounded border border-dashed border-line flex items-center justify-center">
+              <span className="text-xs text-muted">Signature box</span>
+            </div>
+          )}
         </div>
-        <div className="flex flex-col justify-between">
+        <div className="flex flex-col gap-3">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-muted">Official Stamp</p>
-            <CustomerStampBox />
+            <p className="text-xs font-bold uppercase tracking-wider text-muted">Official Company Stamp</p>
+            {note.stampData ? (
+              <img src={note.stampData} alt="Company stamp" className="mt-2 h-28 w-28 rounded border border-line bg-white object-contain p-1" />
+            ) : (
+              <div className="mt-2 h-28 w-28 rounded-lg border-2 border-dashed border-line flex items-center justify-center">
+                <span className="text-xs text-muted text-center px-2">Company stamp here</span>
+              </div>
+            )}
+          </div>
+          <div className="text-[10px] text-muted leading-relaxed">
+            <p className="font-semibold">For Touchline Branding Ltd:</p>
+            <p className="mt-1">Authorized by: ____________________</p>
+            <p className="mt-1">Designation: ____________________</p>
           </div>
         </div>
       </div>
-      <p className="mt-3 text-xs font-semibold text-muted">E&amp;OE</p>
+
+      <p className="mt-3 text-xs font-semibold text-muted">E&amp;OE — This document serves as official proof of delivery. Retain a copy for your records.</p>
       <Footer company={company} />
     </article>
   );

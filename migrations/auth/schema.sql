@@ -323,6 +323,9 @@ CREATE TABLE IF NOT EXISTS delivery_notes (
   signature_data text NOT NULL DEFAULT '',
   signed_name text NOT NULL DEFAULT '',
   signed_at text NOT NULL DEFAULT '',
+  receiver_title text NOT NULL DEFAULT '',
+  stamp_data text NOT NULL DEFAULT '',
+  goods_condition text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now()
 );
 

@@ -1736,12 +1736,13 @@ export function DeliveriesPage() {
               </Select>
             </Field>
 
-            <Field label="Client LPO / Tender #">
+            <Field label="LPO No. (Client's Purchase Order Ref)">
               <TextInput
                 value={lpoNumber}
                 onChange={(e) => setLpoNumber(e.target.value)}
                 placeholder="e.g. LPO-8924 / RFQ ref"
               />
+              <p className="text-[11px] text-muted mt-0.5">The client's internal Purchase Order number authorizing this delivery. Leave blank if not provided.</p>
             </Field>
 
             <Field label="Recipient / Attention Person">
@@ -5996,7 +5997,10 @@ export function PublicDoc({ token }: { token: string }) {
   const [doc, setDoc] = useState<Awaited<ReturnType<typeof loadPublic>> | null>(null);
   const [error, setError] = useState("");
   const [signerName, setSignerName] = useState("");
+  const [signerTitle, setSignerTitle] = useState("");
   const [signatureData, setSignatureData] = useState("");
+  const [stampData, setStampData] = useState("");
+  const [goodsCondition, setGoodsCondition] = useState("");
   const [signing, setSigning] = useState(false);
 
   useEffect(() => {
@@ -6022,6 +6026,9 @@ export function PublicDoc({ token }: { token: string }) {
           shareToken: token,
           signedName: signerName.trim(),
           signatureData,
+          receiverTitle: signerTitle.trim() || undefined,
+          stampData: stampData || undefined,
+          goodsCondition: goodsCondition.trim() || undefined,
         },
       });
       setDoc(updated);
@@ -6060,23 +6067,67 @@ export function PublicDoc({ token }: { token: string }) {
               </div>
 
               <div className="grid gap-3">
-                <Field label="Received &amp; Accepted by (Your Full Name &amp; Title) *">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Full Name of Receiver *">
+                    <TextInput
+                      value={signerName}
+                      onChange={(e) => setSignerName(e.target.value)}
+                      placeholder="e.g. Grace Wanjiku"
+                      autoFocus
+                    />
+                  </Field>
+                  <Field label="Designation / Title">
+                    <TextInput
+                      value={signerTitle}
+                      onChange={(e) => setSignerTitle(e.target.value)}
+                      placeholder="e.g. Procurement Officer"
+                    />
+                  </Field>
+                </div>
+
+                <Field label="Goods Condition Notes (optional)">
                   <TextInput
-                    value={signerName}
-                    onChange={(e) => setSignerName(e.target.value)}
-                    placeholder="e.g. Grace Wanjiku (Facilities / Procurement)"
-                    autoFocus
+                    value={goodsCondition}
+                    onChange={(e) => setGoodsCondition(e.target.value)}
+                    placeholder="e.g. All items received in good condition / Item 2 had minor packaging damage"
                   />
                 </Field>
 
                 <div>
                   <label className="block text-xs font-semibold text-muted mb-1">
-                    Your Signature (Sign with finger or stylus) *
+                    Your Signature — sign with finger or stylus *
                   </label>
                   <SignatureCanvas
                     value={signatureData}
                     onChange={setSignatureData}
                   />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-muted mb-1">
+                    Company Stamp — photograph or scan (optional)
+                  </label>
+                  <p className="text-[11px] text-muted mb-2">Take a photo of your company rubber stamp and upload it here for official confirmation.</p>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-line bg-background/40 px-4 py-3 text-sm font-medium text-muted hover:border-action/50 hover:text-ink transition-colors">
+                    <span className="text-xl">🖼</span>
+                    <span>{stampData ? "✅ Stamp uploaded — tap to replace" : "Tap to upload stamp photo"}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = (ev) => setStampData(ev.target?.result as string ?? "");
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
+                  {stampData && (
+                    <img src={stampData} alt="Stamp preview" className="mt-2 h-24 rounded border border-line bg-white object-contain p-1" />
+                  )}
                 </div>
 
                 <div className="pt-2">
@@ -6086,8 +6137,11 @@ export function PublicDoc({ token }: { token: string }) {
                     disabled={signing || !signerName.trim() || !signatureData}
                     className="w-full text-base py-3 shadow-md"
                   >
-                    {signing ? "Saving Signature…" : "✓ Confirm & Accept Delivery"}
+                    {signing ? "Saving…" : "✓ Confirm & Accept Delivery"}
                   </Button>
+                  <p className="mt-2 text-center text-[11px] text-muted">
+                    By confirming you certify the goods listed were received. A signed copy will be recorded and available to both parties.
+                  </p>
                 </div>
               </div>
             </div>
