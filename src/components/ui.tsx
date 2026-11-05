@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { toast } from "sonner";
 
 export async function run<T>(ok: string, action: () => Promise<T>): Promise<T | undefined> {
@@ -42,9 +42,11 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 
 const control = "min-h-11 w-full rounded-xl border border-line bg-card px-3 text-ink outline-none focus:border-gold";
 
-export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={`${control} ${props.className ?? ""}`} />;
-}
+export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
+  function TextInput(props, ref) {
+    return <input ref={ref} {...props} className={`${control} ${props.className ?? ""}`} />;
+  }
+);
 
 export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea {...props} className={`${control} min-h-28 py-2 ${props.className ?? ""}`} />;

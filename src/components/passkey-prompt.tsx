@@ -10,6 +10,7 @@ const PASSKEY_PROMPT_KEY = "tl-passkey-prompted";
 export function usePasskeyPrompt() {
   const [visible, setVisible] = useState(() => {
     if (typeof window === "undefined") return false;
+    if (!window.PublicKeyCredential) return false;
     return !localStorage.getItem(PASSKEY_PROMPT_KEY);
   });
 
@@ -30,8 +31,11 @@ export function PasskeySetupBanner({ onDismiss }: { onDismiss: () => void }) {
     setLoading(true);
     setError("");
     try {
+      const deviceLabel = typeof navigator !== "undefined" && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)
+        ? "TouchDesk Mobile Device"
+        : "TouchDesk Workstation";
       const result = await authClient.passkey.addPasskey({
-        name: "TouchDesk mobile",
+        name: deviceLabel,
       });
       if (result?.error) throw new Error(result.error.message || "Could not register passkey");
       setDone(true);
