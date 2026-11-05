@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Menu, Moon, Sun } from "lucide-react";
+import { Briefcase, Home, Menu, Moon, PlusCircle, Receipt, Sun, Users } from "lucide-react";
 import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { signOut } from "@/lib/auth/client";
@@ -156,11 +156,52 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="px-4 py-5 sm:px-6">{children}</div>
         </div>
       </div>
-      <nav className="no-print fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-card lg:hidden">
-        <Link to="/" className="grid min-h-14 place-items-center text-xs font-semibold">Home</Link>
-        <Link to="/quotes/new" className="grid min-h-14 place-items-center text-xs font-semibold">Quote</Link>
-        <Link to="/invoices" className="grid min-h-14 place-items-center text-xs font-semibold">Invoice</Link>
-        <Link to="/clients" className="grid min-h-14 place-items-center text-xs font-semibold">Clients</Link>
+      <nav className="no-print fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-card/95 backdrop-blur lg:hidden">
+        <Link
+          to="/"
+          className={`flex flex-col items-center justify-center gap-1 min-h-14 py-1 text-[11px] font-medium transition ${
+            path === "/" ? "text-action font-semibold" : "text-muted hover:text-ink"
+          }`}
+        >
+          <Home className="size-5" />
+          <span>Home</span>
+        </Link>
+        <Link
+          to="/quotes/new"
+          className={`flex flex-col items-center justify-center gap-1 min-h-14 py-1 text-[11px] font-medium transition ${
+            path.startsWith("/quotes") ? "text-action font-semibold" : "text-muted hover:text-ink"
+          }`}
+        >
+          <PlusCircle className="size-5 text-action" />
+          <span>+ Quote</span>
+        </Link>
+        <Link
+          to="/jobs"
+          className={`flex flex-col items-center justify-center gap-1 min-h-14 py-1 text-[11px] font-medium transition ${
+            path.startsWith("/jobs") ? "text-action font-semibold" : "text-muted hover:text-ink"
+          }`}
+        >
+          <Briefcase className="size-5" />
+          <span>Jobs</span>
+        </Link>
+        <Link
+          to="/invoices"
+          className={`flex flex-col items-center justify-center gap-1 min-h-14 py-1 text-[11px] font-medium transition ${
+            path.startsWith("/invoices") ? "text-action font-semibold" : "text-muted hover:text-ink"
+          }`}
+        >
+          <Receipt className="size-5" />
+          <span>Invoice</span>
+        </Link>
+        <Link
+          to="/clients"
+          className={`flex flex-col items-center justify-center gap-1 min-h-14 py-1 text-[11px] font-medium transition ${
+            path.startsWith("/clients") ? "text-action font-semibold" : "text-muted hover:text-ink"
+          }`}
+        >
+          <Users className="size-5" />
+          <span>Clients</span>
+        </Link>
       </nav>
     </div>
   );
