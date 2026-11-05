@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PageTitle } from "./shell";
 import { QuoteEditor } from "./quote-editor";
+import { AttachmentsPanel } from "./attachments-panel";
 import { DeliveryPaper, InvoicePaper, QuotePaper, ReceiptPaper, StatementPaper } from "./paper";
 import { CompanyAuthority } from "./stamps";
 import { SendDialog } from "./send-dialog";
@@ -55,7 +56,7 @@ import {
   updateJob,
   voidReceipt,
 } from "@/lib/touchline/api";
-import { parseKes, todayNairobi } from "@/lib/touchline/money";
+import { formatKes, parseKes, todayNairobi } from "@/lib/touchline/money";
 import type { Workspace, Invoice } from "@/lib/touchline/types";
 import { CLIENT_TYPES } from "@/lib/touchline/types";
 
@@ -317,10 +318,10 @@ export function QuotesPage() {
   );
 }
 
-export function QuotePage({ quoteId }: { quoteId: string }) {
+export function QuotePage({ quoteId, initialClientId }: { quoteId: string; initialClientId?: string }) {
   const { ws, error } = useWs();
   if (!ws) return <Wait error={error} text="Opening the quotation…" />;
-  return <QuoteEditor quoteId={quoteId} company={ws.company} role={ws.role} />;
+  return <QuoteEditor quoteId={quoteId} initialClientId={initialClientId} company={ws.company} role={ws.role} />;
 }
 
 const STAGES = ["Approved", "Artwork", "Production / Sourcing", "Ready", "Delivery / Installation", "Completed", "On Hold", "Cancelled"];
@@ -402,6 +403,7 @@ export function JobPage({ jobId }: { jobId: string }) {
           </div>
         </Panel>
       ) : null}
+      <AttachmentsPanel entity="job" entityId={jobId} />
     </div>
   );
 }
@@ -546,6 +548,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
           <Button className="mt-3" onClick={() => void run("Signed", () => signDelivery({ data: { id: note.id, signedName: name, signatureData: sig } }).then(setNote))}>Save signature</Button>
         </Panel>
       ) : null}
+      <AttachmentsPanel entity="delivery" entityId={note.id} />
     </div>
   );
 }
@@ -604,7 +607,21 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
       {invoice.status !== "draft" && invoice.status !== "void" && ws.role !== "viewer" ? (
         <Panel title="Payment">
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Amount"><TextInput value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" /></Field>
+            <div>
+              <div className="flex items-center justify-between pb-1">
+                <label className="text-xs font-semibold text-muted">Amount</label>
+                {(invoice.balanceCents ?? 0) > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setAmount(formatKes(invoice.balanceCents ?? 0))}
+                    className="text-xs font-semibold text-action hover:underline"
+                  >
+                    Pay full balance
+                  </button>
+                ) : null}
+              </div>
+              <TextInput value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
+            </div>
             <Field label="Method">
               <Select value={method} onChange={(e) => setMethod(e.target.value)}>
                 <option value="mpesa">M-Pesa</option>

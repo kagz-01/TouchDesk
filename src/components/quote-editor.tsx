@@ -117,13 +117,13 @@ function toDoc(draft: Draft): DocLine {
   };
 }
 
-export function QuoteEditor({ quoteId, company, role }: { quoteId: string; company: Company; role: string }) {
+export function QuoteEditor({ quoteId, initialClientId, company, role }: { quoteId: string; initialClientId?: string; company: Company; role: string }) {
   const navigate = useNavigate();
   const fresh = quoteId === "new";
   const [clients, setClients] = useState<Client[]>([]);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [division, setDivision] = useState<"branding" | "signage">("branding");
-  const [clientId, setClientId] = useState("");
+  const [clientId, setClientId] = useState(initialClientId || "");
   const [projectTitle, setProjectTitle] = useState("");
   const [clientRef, setClientRef] = useState("");
   const [vatMode, setVatMode] = useState<"exclusive" | "inclusive">("exclusive");

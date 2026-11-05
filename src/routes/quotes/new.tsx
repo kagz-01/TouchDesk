@@ -3,9 +3,15 @@ import { Shell } from "@/components/shell";
 import { QuotePage } from "@/components/desk";
 
 export const Route = createFileRoute("/quotes/new")({
-  component: () => (
-    <Shell>
-      <QuotePage quoteId="new" />
-    </Shell>
-  ),
+  validateSearch: (search: Record<string, unknown>): { clientId?: string } => ({
+    clientId: typeof search.clientId === "string" ? search.clientId : undefined,
+  }),
+  component: function RouteComponent() {
+    const search = Route.useSearch();
+    return (
+      <Shell>
+        <QuotePage quoteId="new" initialClientId={search?.clientId} />
+      </Shell>
+    );
+  },
 });
