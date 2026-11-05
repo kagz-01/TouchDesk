@@ -157,13 +157,14 @@ const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
 
 // ─── Line card helpers ────────────────────────────────────────────────────────
 
-/** Compute live line total cents from a draft line */
+/** Compute live line total cents from a draft line (mirrors calc.ts lineRawCents + setup) */
 function lineTotalCents(draft: Draft): number {
   const doc = toDoc(draft);
   const measure = measureMilli(doc);
   const price = parseKes(draft.price) ?? 0;
-  if (measure <= 0 || price <= 0) return 0;
-  return mulDivRound(measure, price, 1000);
+  const setup = parseKes(draft.setup) ?? 0;
+  const raw = measure > 0 && price > 0 ? mulDivRound(measure, price, 1000) : 0;
+  return Math.max(0, raw) + Math.max(0, setup);
 }
 
 /** Compute area in m² for sqm lines */
@@ -1208,12 +1209,15 @@ export function QuoteEditor({
             {/* Totals breakdown */}
             <div className="rounded-xl border border-line bg-background/50 overflow-hidden">
               <div className="divide-y divide-line/50">
+                {/* Subtotal (sum of all active line totals before discount) */}
                 <div className="flex items-center justify-between px-4 py-3 text-sm">
                   <span className="text-muted">Subtotal</span>
                   <span className="font-semibold tabular-nums">
                     <Money cents={totals.subtotalCents} />
                   </span>
                 </div>
+
+                {/* Discount row — only shown when a discount is applied */}
                 {totals.discountCents > 0 && (
                   <div className="flex items-center justify-between px-4 py-3 text-sm">
                     <span className="text-muted">
@@ -1224,25 +1228,37 @@ export function QuoteEditor({
                     </span>
                   </div>
                 )}
-                {totals.discountCents > 0 && (
+
+                {/* Net after discount — only shown when there IS a discount so the chain is clear */}
+                {totals.discountCents > 0 && vatMode === "exclusive" && (
                   <div className="flex items-center justify-between px-4 py-3 text-sm">
-                    <span className="text-muted">Taxable amount</span>
+                    <span className="text-muted">Net (after discount)</span>
                     <span className="font-semibold tabular-nums">
-                      <Money cents={totals.taxableNetCents} />
+                      <Money cents={totals.subtotalCents - totals.discountCents} />
                     </span>
                   </div>
                 )}
+
+                {/* VAT row */}
                 <div className="flex items-center justify-between px-4 py-3 text-sm">
                   <span className="text-muted">
                     VAT ({(company.vatRateBps / 100).toFixed(0)}%){" "}
                     <span className="text-[11px]">
-                      {vatMode === "inclusive" ? "inclusive" : "exclusive"}
+                      {vatMode === "inclusive" ? "inclusive" : "+ exclusive"}
                     </span>
                   </span>
                   <span className="font-semibold tabular-nums">
-                    <Money cents={totals.vatCents} />
+                    {vatMode === "inclusive" ? (
+                      <span className="text-muted/70">
+                        (incl. <Money cents={totals.vatCents} />)
+                      </span>
+                    ) : (
+                      <Money cents={totals.vatCents} />
+                    )}
                   </span>
                 </div>
+
+                {/* Grand Total */}
                 <div className="flex items-center justify-between bg-ink/5 px-4 py-4">
                   <div>
                     <p className="font-display text-xs font-bold uppercase tracking-widest text-muted">

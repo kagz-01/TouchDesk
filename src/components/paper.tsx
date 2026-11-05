@@ -93,13 +93,27 @@ export function QuotePaper({ company, quote, words, clientName }: { company: Com
         ]} />
       </div>
       <LineTable lines={quote.lines} vatMode={quote.vatMode} />
-      <Totals rows={[
-        ["Subtotal", quote.totals.subtotalCents],
-        ["Discount", quote.totals.discountCents],
-        ["Taxable amount", quote.totals.taxableNetCents],
-        [`VAT ${company.vatRateBps / 100}%`, quote.totals.vatCents],
-        ["Grand total", quote.totals.grandCents],
-      ]} grand />
+      <Totals
+        discount={quote.totals.discountCents}
+        vatMode={quote.vatMode}
+        rows={[
+          ["Subtotal", quote.totals.subtotalCents],
+          ...(quote.totals.discountCents > 0
+            ? [
+                ["Discount", -quote.totals.discountCents] as [string, number],
+                ["Net (after discount)", quote.totals.subtotalCents - quote.totals.discountCents] as [string, number],
+              ]
+            : []),
+          [
+            quote.vatMode === "inclusive"
+              ? `Of which VAT (${company.vatRateBps / 100}%)`
+              : `VAT ${company.vatRateBps / 100}%`,
+            quote.totals.vatCents,
+          ],
+          ["Grand total", quote.totals.grandCents],
+        ]}
+        grand
+      />
       <p className="mt-3 text-sm font-semibold text-ink">{words}</p>
       {quote.totals.byVat.exempt.netCents || quote.totals.byVat.zero.netCents ? (
         <p className="mt-1 text-xs text-muted">
@@ -150,17 +164,37 @@ export function InvoicePaper({ company, invoice, words }: { company: Company; in
         ]} />
       </div>
       <LineTable lines={invoice.lines} vatMode={invoice.vatMode} />
-      <Totals rows={[
-        ["Subtotal", invoice.totals.subtotalCents],
-        ["Discount", invoice.totals.discountCents],
-        ["Taxable amount", invoice.totals.taxableNetCents],
-        [`VAT ${company.vatRateBps / 100}%`, invoice.totals.vatCents],
-        ["Grand total", invoice.totals.grandCents],
-        ["Withholding", invoice.totals.withholdingCents + invoice.totals.withholdingVatCents],
-        ["Paid to date", invoice.paidCents ?? 0],
-        ["Credits / Adjustments", invoice.creditedCents ?? 0],
-        ["Balance due", invoice.balanceCents ?? invoice.totals.balanceCents],
-      ]} grand />
+      <Totals
+        discount={invoice.totals.discountCents}
+        vatMode={invoice.vatMode}
+        rows={[
+          ["Subtotal", invoice.totals.subtotalCents],
+          ...(invoice.totals.discountCents > 0
+            ? [
+                ["Discount", -invoice.totals.discountCents] as [string, number],
+                ["Net (after discount)", invoice.totals.subtotalCents - invoice.totals.discountCents] as [string, number],
+              ]
+            : []),
+          [
+            invoice.vatMode === "inclusive"
+              ? `Of which VAT (${company.vatRateBps / 100}%)`
+              : `VAT ${company.vatRateBps / 100}%`,
+            invoice.totals.vatCents,
+          ],
+          ["Grand total", invoice.totals.grandCents],
+          ...(invoice.totals.withholdingCents + invoice.totals.withholdingVatCents > 0
+            ? [["Withholding tax", -(invoice.totals.withholdingCents + invoice.totals.withholdingVatCents)] as [string, number]]
+            : []),
+          ...((invoice.paidCents ?? 0) > 0
+            ? [["Paid to date", -(invoice.paidCents ?? 0)] as [string, number]]
+            : []),
+          ...(((invoice.creditedCents ?? 0) > 0)
+            ? [["Credits / Adjustments", -(invoice.creditedCents ?? 0)] as [string, number]]
+            : []),
+          ["Balance due", invoice.balanceCents ?? invoice.totals.balanceCents],
+        ]}
+        grand
+      />
       <div className="mt-3 rounded-xl border border-line/60 bg-background/40 p-3">
         <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Amount in Words</span>
         <p className="text-sm font-bold text-ink">{words}</p>
@@ -412,24 +446,46 @@ function LineTable({ lines, vatMode }: { lines: DocLine[]; vatMode: string }) {
   );
 }
 
-function Totals({ rows, grand }: { rows: [string, number][]; grand?: boolean }) {
+function Totals({
+  rows,
+  grand,
+  discount: _discount,
+  vatMode: _vatMode,
+}: {
+  rows: [string, number][];
+  grand?: boolean;
+  discount?: number;
+  vatMode?: string;
+}) {
   return (
     <div className="mt-5 ml-auto w-full max-w-sm rounded-xl border border-line bg-background/20 p-3 text-sm">
       {rows.map(([label, value], index) => {
-        const isGrand = grand && index === rows.length - 1;
+        const isGrand = label.toLowerCase().includes("grand");
         const isBalance = label.toLowerCase().includes("balance");
+        const isDeduction = value < 0;
+        const isOFWhich = label.toLowerCase().startsWith("of which");
         return (
           <p
             key={label}
             className={[
               "flex justify-between gap-4 py-1",
               index > 0 ? "border-t border-line/40" : "",
-              isGrand ? "font-display text-base font-black text-ink py-2" : "",
+              isGrand && grand ? "font-display text-base font-black text-ink py-2" : "",
               isBalance && value > 0 ? "text-amber-700 dark:text-amber-400 font-bold" : "",
+              isOFWhich ? "text-muted/70" : "",
             ].join(" ")}
           >
-            <span className={isGrand ? "text-ink" : "text-muted"}>{label}</span>
-            <span className="tabular-nums font-semibold">{money(value)}</span>
+            <span className={isGrand && grand ? "text-ink" : "text-muted"}>
+              {isOFWhich ? <em>{label}</em> : label}
+            </span>
+            <span
+              className={[
+                "tabular-nums font-semibold",
+                isDeduction ? "text-emerald-700" : "",
+              ].join(" ")}
+            >
+              {isDeduction ? `− ${money(Math.abs(value))}` : money(value)}
+            </span>
           </p>
         );
       })}
