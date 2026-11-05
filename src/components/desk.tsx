@@ -2938,89 +2938,676 @@ export function CatalogPage() {
   );
 }
 
+// ─── Suppliers & Purchases Page ───────────────────────────────────────────────
+
 export function SuppliersPage() {
   const { ws } = useWs();
   const [data, setData] = useState<Awaited<ReturnType<typeof listSuppliers>> | null>(null);
+  const [search, setSearch] = useState("");
+  const [activeTab, setActiveTab] = useState<"suppliers" | "purchases">("suppliers");
+
+  // New supplier modal / form
+  const [showAddSupplier, setShowAddSupplier] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [description, setDescription] = useState("");
-  const [amount, setAmount] = useState("");
+  const [category, setCategory] = useState("Materials");
+  const [notes, setNotes] = useState("");
+
+  // New purchase modal / form
+  const [showAddPurchase, setShowAddPurchase] = useState(false);
   const [supplierId, setSupplierId] = useState("");
-  useEffect(() => { listSuppliers().then(setData).catch(() => undefined); }, []);
-  if (!data) return <Wait text="Opening suppliers…" />;
+  const [purchaseDesc, setPurchaseDesc] = useState("");
+  const [purchaseAmount, setPurchaseAmount] = useState("");
+
+  const refresh = () => {
+    listSuppliers().then(setData).catch(() => undefined);
+  };
+
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  const totalPurchases = useMemo(() => {
+    return data?.purchases?.reduce((acc, p) => acc + (p.amountCents || 0), 0) ?? 0;
+  }, [data]);
+
+  const filteredSuppliers = useMemo(() => {
+    if (!data?.suppliers) return [];
+    if (!search.trim()) return data.suppliers;
+    const q = search.toLowerCase();
+    return data.suppliers.filter(
+      (s) => s.name.toLowerCase().includes(q) || s.phone?.toLowerCase().includes(q)
+    );
+  }, [data, search]);
+
+  const filteredPurchases = useMemo(() => {
+    if (!data?.purchases) return [];
+    if (!search.trim()) return data.purchases;
+    const q = search.toLowerCase();
+    return data.purchases.filter(
+      (p) =>
+        p.supplierName?.toLowerCase().includes(q) ||
+        p.description?.toLowerCase().includes(q) ||
+        p.number?.toLowerCase().includes(q)
+    );
+  }, [data, search]);
+
+  if (!data) return <Wait text="Opening suppliers &amp; procurement…" />;
+
   return (
-    <div className="grid gap-4">
-      <PageTitle title="Suppliers" />
-      <Panel title="Add supplier">
-        <div className="flex flex-wrap gap-2">
-          <TextInput className="max-w-xs" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-          <TextInput className="max-w-xs" placeholder="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
-          <Button onClick={() => void run("Supplier saved", () => saveSupplier({ data: { name, phone, active: true } }).then((next) => { setData(next); setName(""); }))}>Save</Button>
+    <div className="grid gap-4 pb-8">
+      {/* ── Page Header ── */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold sm:text-3xl">Suppliers &amp; Procurement</h1>
+          <p className="text-sm text-muted">
+            Manage material vendors, workshop suppliers, and record purchase orders
+          </p>
         </div>
-      </Panel>
-      <Table>
-        <thead><tr><Th>Supplier</Th><Th>Phone</Th></tr></thead>
-        <tbody>{data.suppliers.map((s) => <tr key={s.id}><Td>{s.name}</Td><Td>{s.phone}</Td></tr>)}</tbody>
-      </Table>
-      {ws?.role === "boss" ? (
-        <Panel title="Purchase">
-          <div className="grid gap-2 sm:grid-cols-3">
-            <Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
-              <option value="">Supplier</option>
-              {data.suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </Select>
-            <TextInput placeholder="What was bought" value={description} onChange={(e) => setDescription(e.target.value)} />
-            <TextInput placeholder="Amount" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <div className="flex flex-wrap items-center gap-2">
+          {ws?.role !== "viewer" && (
+            <Button onClick={() => setShowAddSupplier(true)}>
+              <Plus className="size-4" /> Add Vendor
+            </Button>
+          )}
+          {ws?.role === "boss" && data.suppliers.length > 0 && (
+            <Button variant="ghost" onClick={() => setShowAddPurchase(true)}>
+              + Record Purchase
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* ── Top Metrics ── */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Active Suppliers</span>
+          <p className="font-display text-2xl font-black text-ink mt-0.5">
+            {data.suppliers.length}
+          </p>
+          <p className="text-xs text-muted">Approved vendor contacts</p>
+        </div>
+        <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Total Purchases Logged</span>
+          <p className="font-display text-2xl font-black text-ink mt-0.5">
+            {data.purchases?.length ?? 0}
+          </p>
+          <p className="text-xs text-muted">Procurement transactions</p>
+        </div>
+        {ws?.role === "boss" && (
+          <div className="rounded-2xl border border-amber-400/30 bg-amber-50/50 p-4 shadow-2xs dark:bg-amber-900/10">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Total Procurement Spend</span>
+            <p className="font-display text-2xl font-black text-ink mt-0.5">
+              <Money cents={totalPurchases} />
+            </p>
+            <p className="text-xs text-muted">Materials &amp; external supplies</p>
           </div>
-          <Button className="mt-3" variant="ghost" onClick={() => void run("Purchase recorded", () => savePurchase({ data: { supplierId, description, amountCents: parseKes(amount) ?? 0 } }).then(setData))}>Record</Button>
-          <div className="mt-3 grid gap-1 text-sm">
-            {data.purchases.map((p) => <p key={p.id}>{p.number} · {p.supplierName} · {p.description} · <Money cents={p.amountCents} /></p>)}
+        )}
+      </div>
+
+      {/* ── Navigation Tabs & Search ── */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-3 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex gap-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveTab("suppliers")}
+            className={[
+              "rounded-lg px-3 py-1.5 text-xs font-semibold transition-all",
+              activeTab === "suppliers"
+                ? "border border-action/60 bg-action/10 text-action"
+                : "border border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink",
+            ].join(" ")}
+          >
+            🏢 Suppliers ({data.suppliers.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("purchases")}
+            className={[
+              "rounded-lg px-3 py-1.5 text-xs font-semibold transition-all",
+              activeTab === "purchases"
+                ? "border border-action/60 bg-action/10 text-action"
+                : "border border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink",
+            ].join(" ")}
+          >
+            📦 Purchases ({data.purchases?.length ?? 0})
+          </button>
+        </div>
+
+        <div className="relative w-full sm:max-w-xs">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+          <TextInput
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={activeTab === "suppliers" ? "Search suppliers…" : "Search purchases…"}
+            className="pl-9 text-xs"
+          />
+        </div>
+      </div>
+
+      {/* ── Suppliers Tab ── */}
+      {activeTab === "suppliers" && (
+        <div className="grid gap-3">
+          {filteredSuppliers.length === 0 ? (
+            <Empty text="No suppliers found. Click '+ Add Vendor' to register your first supplier." />
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredSuppliers.map((s) => (
+                <div
+                  key={s.id}
+                  className="rounded-2xl border border-line bg-card p-4 shadow-2xs hover:border-action/40 transition-all flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="font-display text-base font-extrabold text-ink">{s.name}</h3>
+                      <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 border border-emerald-300/30">
+                        Active
+                      </span>
+                    </div>
+                    {s.phone ? (
+                      <p className="mt-2 text-xs font-medium text-muted flex items-center gap-1.5">
+                        <Phone className="size-3.5 text-action" />
+                        <a href={`tel:${s.phone}`} className="hover:underline text-ink">
+                          {s.phone}
+                        </a>
+                      </p>
+                    ) : (
+                      <p className="mt-2 text-xs text-muted">No phone on file</p>
+                    )}
+                  </div>
+
+                  {ws?.role === "boss" && (
+                    <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSupplierId(s.id);
+                          setShowAddPurchase(true);
+                        }}
+                        className="text-xs font-semibold text-action hover:underline"
+                      >
+                        + Log Purchase Order
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Purchases Tab ── */}
+      {activeTab === "purchases" && (
+        <div className="grid gap-3">
+          {filteredPurchases.length === 0 ? (
+            <Empty text="No purchases logged yet. Click '+ Record Purchase' to add one." />
+          ) : (
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Order No.</Th>
+                  <Th>Supplier</Th>
+                  <Th>Description</Th>
+                  <Th className="text-right">Amount</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredPurchases.map((p) => (
+                  <tr key={p.id} className="hover:bg-background/40 transition-colors">
+                    <Td className="font-bold text-action">{p.number || "PO"}</Td>
+                    <Td className="font-semibold text-ink">{p.supplierName}</Td>
+                    <Td className="text-muted text-xs">{p.description}</Td>
+                    <Td className="text-right font-bold text-ink">
+                      <Money cents={p.amountCents} />
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </div>
+      )}
+
+      {/* ── Add Supplier Modal ── */}
+      {showAddSupplier && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => setShowAddSupplier(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl border border-line bg-card p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-line/60 pb-3 mb-4">
+              <h2 className="font-display text-xl font-bold text-ink">Add New Supplier</h2>
+              <button
+                type="button"
+                onClick={() => setShowAddSupplier(false)}
+                className="text-muted hover:text-ink text-sm"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="grid gap-3">
+              <Field label="Supplier / Company Name">
+                <TextInput
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Nairobi Acrylics &amp; Plastics Ltd"
+                />
+              </Field>
+              <Field label="Contact Phone / WhatsApp">
+                <TextInput
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="e.g. 0712 345 678"
+                />
+              </Field>
+            </div>
+            <div className="mt-5 flex items-center justify-end gap-2 border-t border-line/60 pt-3">
+              <Button variant="ghost" onClick={() => setShowAddSupplier(false)}>
+                Cancel
+              </Button>
+              <Button
+                disabled={!name.trim()}
+                onClick={() =>
+                  void run("Supplier saved", () =>
+                    saveSupplier({ data: { name: name.trim(), phone: phone.trim(), active: true } }).then(
+                      (next) => {
+                        setData(next);
+                        setName("");
+                        setPhone("");
+                        setShowAddSupplier(false);
+                      }
+                    )
+                  )
+                }
+              >
+                Save Supplier
+              </Button>
+            </div>
           </div>
-        </Panel>
-      ) : null}
+        </div>
+      )}
+
+      {/* ── Add Purchase Modal ── */}
+      {showAddPurchase && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => setShowAddPurchase(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl border border-line bg-card p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-line/60 pb-3 mb-4">
+              <h2 className="font-display text-xl font-bold text-ink">Record Purchase Order</h2>
+              <button
+                type="button"
+                onClick={() => setShowAddPurchase(false)}
+                className="text-muted hover:text-ink text-sm"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="grid gap-3">
+              <Field label="Supplier">
+                <Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+                  <option value="">— Select Supplier —</option>
+                  {data.suppliers.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Items / Materials Description">
+                <TextInput
+                  value={purchaseDesc}
+                  onChange={(e) => setPurchaseDesc(e.target.value)}
+                  placeholder="e.g. 10 sheets 3mm ACM, 2 rolls vinyl"
+                />
+              </Field>
+              <Field label="Total Amount (KES)">
+                <TextInput
+                  value={purchaseAmount}
+                  inputMode="decimal"
+                  onChange={(e) => setPurchaseAmount(e.target.value)}
+                  placeholder="0.00"
+                />
+              </Field>
+            </div>
+            <div className="mt-5 flex items-center justify-end gap-2 border-t border-line/60 pt-3">
+              <Button variant="ghost" onClick={() => setShowAddPurchase(false)}>
+                Cancel
+              </Button>
+              <Button
+                disabled={!supplierId || !purchaseAmount}
+                onClick={() =>
+                  void run("Purchase recorded", () =>
+                    savePurchase({
+                      data: {
+                        supplierId,
+                        description: purchaseDesc.trim(),
+                        amountCents: parseKes(purchaseAmount) ?? 0,
+                      },
+                    }).then((next) => {
+                      setData(next);
+                      setPurchaseDesc("");
+                      setPurchaseAmount("");
+                      setShowAddPurchase(false);
+                    })
+                  )
+                }
+              >
+                Save Purchase
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
+// ─── Business Reports & Analytics Page ─────────────────────────────────────────
+
 export function ReportsPage() {
   const [data, setData] = useState<Awaited<ReturnType<typeof report>> | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => { report().then(setData).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load reports")); }, []);
-  if (!data) return <Wait error={error} text="Adding up the books…" />;
-  const max = Math.max(1, ...data.salesByMonth.map((m) => m.branding + m.signage));
+  const [reportTab, setReportTab] = useState<"sales" | "aging" | "clients" | "vat">("sales");
+
+  useEffect(() => {
+    report()
+      .then(setData)
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load reports"));
+  }, []);
+
+  if (!data) return <Wait error={error} text="Analyzing accounts and computing reports…" />;
+
+  const maxMonthSales = Math.max(1, ...data.salesByMonth.map((m) => m.branding + m.signage));
+  const totalSalesAll = data.salesByMonth.reduce((acc, m) => acc + m.branding + m.signage, 0);
+  const totalAgingOutstanding =
+    data.aging.current + data.aging.d30 + data.aging.d60 + data.aging.d90 + data.aging.d90plus;
+
+  const totalQuotes =
+    data.conversion.approved +
+    data.conversion.sent +
+    data.conversion.draft +
+    data.conversion.rejected +
+    data.conversion.expired;
+  const quoteWinRate =
+    totalQuotes > 0 ? Math.round((data.conversion.approved / totalQuotes) * 100) : 0;
+
   return (
-    <div className="grid gap-4">
-      <PageTitle title="Reports" />
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Panel><p className="text-sm text-muted">Taxable sales</p><p className="font-display text-xl font-bold"><Money cents={data.vat.taxableCents} /></p></Panel>
-        <Panel><p className="text-sm text-muted">Output VAT</p><p className="font-display text-xl font-bold"><Money cents={data.vat.outputVatCents} /></p></Panel>
-        <Panel><p className="text-sm text-muted">Quotations</p><p className="text-sm">Approved {data.conversion.approved} · Sent {data.conversion.sent} · Draft {data.conversion.draft}</p></Panel>
+    <div className="grid gap-5 pb-8">
+      {/* ── Header ── */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold sm:text-3xl">Financial &amp; Executive Reports</h1>
+          <p className="text-sm text-muted">
+            Revenue tracking, KRA VAT summary, quotation conversions, and aging receivables
+          </p>
+        </div>
+        <Button variant="ghost" onClick={() => window.print()}>
+          🖨 Print Reports
+        </Button>
       </div>
-      <Panel title="Sales by month">
-        {data.salesByMonth.length === 0 ? <Empty text="Issued invoices will show here." /> : data.salesByMonth.map((row) => (
-          <div key={row.month} className="grid grid-cols-[5rem_1fr] items-center gap-3 py-1 text-sm">
-            <span>{row.month}</span>
-            <div className="h-3 overflow-hidden rounded-full bg-paper">
-              <div className="h-full bg-gold" style={{ width: `${Math.round(((row.branding + row.signage) / max) * 100)}%` }} />
+
+      {/* ── Top Level KPIs ── */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Taxable Turnover</span>
+          <p className="font-display text-2xl font-black text-ink mt-0.5">
+            <Money cents={data.vat.taxableCents} />
+          </p>
+          <p className="text-xs text-muted">Net sales before output VAT</p>
+        </div>
+
+        <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-action">Output VAT (16%)</span>
+          <p className="font-display text-2xl font-black text-action mt-0.5">
+            <Money cents={data.vat.outputVatCents} />
+          </p>
+          <p className="text-xs text-muted">To declare for KRA returns</p>
+        </div>
+
+        <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Quote Win Rate</span>
+          <p className="font-display text-2xl font-black text-emerald-600 mt-0.5">
+            {quoteWinRate}%
+          </p>
+          <p className="text-xs text-muted">
+            {data.conversion.approved} of {totalQuotes} approved
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Uncollected Receivables</span>
+          <p className="font-display text-2xl font-black text-amber-700 dark:text-amber-400 mt-0.5">
+            <Money cents={totalAgingOutstanding} />
+          </p>
+          <p className="text-xs text-muted">Active client balances due</p>
+        </div>
+      </div>
+
+      {/* ── Report Tab Switcher ── */}
+      <div className="flex gap-1.5 flex-wrap border-b border-line/60 pb-2">
+        {[
+          { key: "sales", label: "📈 Sales by Month" },
+          { key: "aging", label: "⏳ Debt Aging (Who Owes)" },
+          { key: "clients", label: "👥 Top Clients by Revenue" },
+          { key: "vat", label: "🧾 VAT & Payment Channels" },
+        ].map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setReportTab(t.key as typeof reportTab)}
+            className={[
+              "rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all",
+              reportTab === t.key
+                ? "border-action bg-action/10 text-action"
+                : "border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink",
+            ].join(" ")}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* ── Tab 1: Sales By Month ── */}
+      {reportTab === "sales" && (
+        <div className="grid gap-4">
+          <Panel title="Monthly Invoiced Revenue Breakdown">
+            {data.salesByMonth.length === 0 ? (
+              <Empty text="No issued invoices yet to calculate sales history." />
+            ) : (
+              <div className="grid gap-3 pt-2">
+                {data.salesByMonth.map((row) => {
+                  const total = row.branding + row.signage;
+                  const pct = Math.round((total / maxMonthSales) * 100);
+                  const brandingPct = total > 0 ? Math.round((row.branding / total) * 100) : 0;
+                  const signagePct = total > 0 ? 100 - brandingPct : 0;
+                  return (
+                    <div key={row.month} className="rounded-xl border border-line/60 bg-background/40 p-3">
+                      <div className="flex items-center justify-between mb-1.5 text-xs">
+                        <span className="font-bold text-ink">{row.month}</span>
+                        <div className="flex items-center gap-3">
+                          <span className="text-muted">Branding: {brandingPct}%</span>
+                          <span className="text-muted">Signage: {signagePct}%</span>
+                          <span className="font-extrabold text-ink"><Money cents={total} /></span>
+                        </div>
+                      </div>
+                      <div className="h-3 w-full rounded-full bg-line/60 overflow-hidden flex">
+                        <div
+                          className="h-full bg-gold transition-all"
+                          style={{ width: `${(pct * brandingPct) / 100}%` }}
+                          title={`Branding: ${brandingPct}%`}
+                        />
+                        <div
+                          className="h-full bg-action transition-all"
+                          style={{ width: `${(pct * signagePct) / 100}%` }}
+                          title={`Signage: ${signagePct}%`}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Panel>
+
+          {/* Quotation Pipeline Conversion */}
+          <Panel title="Quotation Pipeline &amp; Win Rate">
+            <div className="grid gap-3 sm:grid-cols-5 text-center">
+              <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3">
+                <span className="text-xs font-bold uppercase text-emerald-700 dark:text-emerald-400">Approved</span>
+                <p className="font-display text-2xl font-black text-emerald-700 dark:text-emerald-400">{data.conversion.approved}</p>
+              </div>
+              <div className="rounded-xl border border-line bg-background/40 p-3">
+                <span className="text-xs font-bold uppercase text-muted">Sent &amp; Viewed</span>
+                <p className="font-display text-2xl font-black text-ink">{data.conversion.sent}</p>
+              </div>
+              <div className="rounded-xl border border-line bg-background/40 p-3">
+                <span className="text-xs font-bold uppercase text-muted">In Draft</span>
+                <p className="font-display text-2xl font-black text-muted">{data.conversion.draft}</p>
+              </div>
+              <div className="rounded-xl border border-line bg-background/40 p-3">
+                <span className="text-xs font-bold uppercase text-danger">Rejected</span>
+                <p className="font-display text-2xl font-black text-danger">{data.conversion.rejected}</p>
+              </div>
+              <div className="rounded-xl border border-line bg-background/40 p-3">
+                <span className="text-xs font-bold uppercase text-muted">Expired</span>
+                <p className="font-display text-2xl font-black text-muted">{data.conversion.expired}</p>
+              </div>
+            </div>
+          </Panel>
+        </div>
+      )}
+
+      {/* ── Tab 2: Aging Receivables ── */}
+      {reportTab === "aging" && (
+        <Panel title="Aging Receivables (Days Overdue)">
+          <div className="grid gap-3 sm:grid-cols-5 text-center mb-5">
+            <div className="rounded-2xl border border-line bg-background/40 p-4">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Not Yet Due</span>
+              <p className="font-display text-lg font-black text-ink mt-1"><Money cents={data.aging.current} /></p>
+            </div>
+            <div className="rounded-2xl border border-amber-300/40 bg-amber-500/5 p-4">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">1–30 Days</span>
+              <p className="font-display text-lg font-black text-amber-700 dark:text-amber-400 mt-1"><Money cents={data.aging.d30} /></p>
+            </div>
+            <div className="rounded-2xl border border-orange-300/40 bg-orange-500/5 p-4">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-orange-700 dark:text-orange-400">31–60 Days</span>
+              <p className="font-display text-lg font-black text-orange-700 dark:text-orange-400 mt-1"><Money cents={data.aging.d60} /></p>
+            </div>
+            <div className="rounded-2xl border border-red-300/40 bg-red-500/5 p-4">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-red-600">61–90 Days</span>
+              <p className="font-display text-lg font-black text-red-600 mt-1"><Money cents={data.aging.d90} /></p>
+            </div>
+            <div className="rounded-2xl border border-red-500/40 bg-red-500/10 p-4">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-red-700 font-extrabold">Over 90 Days</span>
+              <p className="font-display text-lg font-black text-red-700 mt-1"><Money cents={data.aging.d90plus} /></p>
             </div>
           </div>
-        ))}
-      </Panel>
-      <Panel title="Who still owes">
-        <p className="text-sm">Not yet due <Money cents={data.aging.current} /></p>
-        <p className="text-sm">1–30 days <Money cents={data.aging.d30} /></p>
-        <p className="text-sm">31–60 <Money cents={data.aging.d60} /></p>
-        <p className="text-sm">61–90 <Money cents={data.aging.d90} /></p>
-        <p className="text-sm">Over 90 <Money cents={data.aging.d90plus} /></p>
-      </Panel>
-      <Panel title="Clients">
-        {data.clients.map((client) => <p key={client.name} className="flex justify-between text-sm"><span>{client.name}</span><Money cents={client.balance} /></p>)}
-      </Panel>
-      {data.profit ? (
-        <Panel title="Job profit — boss only">
-          {data.profit.map((row) => <p key={row.job} className="flex justify-between gap-3 text-sm"><span>{row.job}</span><Money cents={row.profitCents} /></p>)}
+          <p className="text-xs text-muted">
+            Track unpaid balances to follow up with clients before payment grace periods expire.
+          </p>
         </Panel>
-      ) : null}
+      )}
+
+      {/* ── Tab 3: Top Clients by Revenue ── */}
+      {reportTab === "clients" && (
+        <Panel title="Top Clients by Cumulative Invoiced Billing">
+          {data.clients.length === 0 ? (
+            <Empty text="No client billing data recorded yet." />
+          ) : (
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Client Name</Th>
+                  <Th className="text-right">Total Billed</Th>
+                  <Th className="text-right">Outstanding Balance</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.clients.map((c) => (
+                  <tr key={c.name} className="hover:bg-background/40 transition-colors">
+                    <Td className="font-bold text-ink">{c.name}</Td>
+                    <Td className="text-right font-semibold"><Money cents={c.billed} /></Td>
+                    <Td className={["text-right font-bold", c.balance > 0 ? "text-amber-700 dark:text-amber-400" : "text-emerald-600"].join(" ")}>
+                      {c.balance > 0 ? <Money cents={c.balance} /> : "Settled ✓"}
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </Panel>
+      )}
+
+      {/* ── Tab 4: VAT & Payment Methods ── */}
+      {reportTab === "vat" && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Panel title="VAT Liability Summary">
+            <div className="grid gap-3">
+              <div className="flex justify-between border-b border-line/50 pb-2 text-sm">
+                <span className="text-muted">Standard Taxable Net:</span>
+                <span className="font-bold text-ink"><Money cents={data.vat.taxableCents} /></span>
+              </div>
+              <div className="flex justify-between border-b border-line/50 pb-2 text-sm">
+                <span className="text-muted">Output VAT (16%):</span>
+                <span className="font-bold text-action"><Money cents={data.vat.outputVatCents} /></span>
+              </div>
+              <p className="text-xs text-muted mt-1 leading-relaxed">
+                Use these values directly when preparing monthly KRA iTax VAT returns.
+              </p>
+            </div>
+          </Panel>
+
+          <Panel title="Collections by Payment Channel">
+            <div className="grid gap-2">
+              {data.payments.length === 0 ? (
+                <Empty text="No payments recorded yet." />
+              ) : (
+                data.payments.map((p) => (
+                  <div key={p.method} className="flex items-center justify-between rounded-xl border border-line bg-background/40 p-3 text-sm">
+                    <span className="font-bold uppercase text-ink flex items-center gap-2">
+                      {p.method === "mpesa" ? "📱 M-Pesa" : p.method === "bank" ? "🏛️ Bank Transfer" : p.method === "cheque" ? "📝 Cheque" : "💵 Cash"}
+                    </span>
+                    <span className="font-display font-black text-emerald-700 dark:text-emerald-400">
+                      <Money cents={p.amountCents} />
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </Panel>
+        </div>
+      )}
+
+      {/* ── Boss Only: Job Profitability ── */}
+      {data.profit && (
+        <Panel title="🔒 Job Profitability (Boss View)">
+          <div className="divide-y divide-line/60 rounded-xl border border-line overflow-hidden">
+            {data.profit.map((row) => (
+              <div key={row.job} className="flex flex-wrap items-center justify-between p-3.5 text-sm hover:bg-background/40 transition-colors">
+                <div>
+                  <p className="font-bold text-ink">{row.job}</p>
+                  <p className="text-xs text-muted">
+                    Billed: <Money cents={row.revenueCents} /> · Cost: <Money cents={row.costCents} />
+                  </p>
+                </div>
+                <div className="text-right">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted block">Net Profit</span>
+                  <span className={["font-display text-base font-black", row.profitCents >= 0 ? "text-emerald-600" : "text-danger"].join(" ")}>
+                    <Money cents={row.profitCents} />
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
     </div>
   );
 }
