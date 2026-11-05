@@ -2235,8 +2235,11 @@ export async function report(userId: string) {
 export async function listAudit(userId: string) {
   const c = await contextFor(userId);
   if (c.role === "viewer") throw new Error("The audit log is not available for this role.");
-  const rows = await c.sql<Row>`select action, entity, entity_id, detail, created_at, user_id from audit_log
-    where company_id = ${c.companyId} order by id desc limit 80`;
+  const rows = await c.sql<Row>`select a.action, a.entity, a.entity_id, a.detail, a.created_at, a.user_id,
+      coalesce(u.name, u.email, a.user_id) as user_name
+    from audit_log a
+    left join "user" u on u.id = a.user_id
+    where a.company_id = ${c.companyId} order by a.id desc limit 150`;
   return rows.map((row) => ({
     action: s(row, "action"),
     entity: s(row, "entity"),
@@ -2244,6 +2247,7 @@ export async function listAudit(userId: string) {
     detail: s(row, "detail"),
     at: s(row, "created_at"),
     userId: s(row, "user_id"),
+    userName: s(row, "user_name") || "System",
   }));
 }
 

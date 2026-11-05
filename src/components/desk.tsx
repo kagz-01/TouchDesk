@@ -1,19 +1,28 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
+  Activity,
   Briefcase,
+  Building,
   Camera,
   CheckCircle2,
   CreditCard,
   FileText,
+  Filter,
   HelpCircle,
+  KeyRound,
   PenTool,
   Receipt,
+  Search,
   Send,
+  Shield,
   ShieldCheck,
   Smartphone,
   Sparkles,
   Truck,
+  UserCheck,
+  UserPlus,
+  Users,
 } from "lucide-react";
 import { PageTitle } from "./shell";
 import { QuoteEditor } from "./quote-editor";
@@ -876,55 +885,455 @@ export function CompliancePage() {
   );
 }
 
+function formatAuditTime(iso: string): string {
+  try {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return iso;
+    return new Intl.DateTimeFormat("en-KE", {
+      timeZone: "Africa/Nairobi",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    }).format(d);
+  } catch {
+    return iso;
+  }
+}
+
+function auditIcon(entity: string, action: string) {
+  if (action === "login") return <Shield className="size-4 text-emerald-500" />;
+  if (entity === "quotation") return <FileText className="size-4 text-action" />;
+  if (entity === "job" || entity === "expense") return <Briefcase className="size-4 text-sky-500" />;
+  if (entity === "delivery") return <Truck className="size-4 text-amber-500" />;
+  if (entity === "invoice" || entity === "credit_note") return <Receipt className="size-4 text-indigo-500" />;
+  if (entity === "payment" || entity === "receipt") return <CreditCard className="size-4 text-emerald-600" />;
+  if (entity === "client" || entity === "contact" || entity === "site") return <Users className="size-4 text-teal-500" />;
+  return <Activity className="size-4 text-muted" />;
+}
+
+type SettingsTab = "company" | "team" | "audit" | "security";
+type AuditCategory = "all" | "login" | "quotation" | "job" | "invoice" | "payment" | "delivery" | "client";
+
 export function SettingsPage() {
   const { ws, error } = useWs();
+  const [activeTab, setActiveTab] = useState<SettingsTab>("company");
   const [team, setTeam] = useState<Awaited<ReturnType<typeof listTeam>> | null>(null);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"admin" | "viewer">("admin");
   const [form, setForm] = useState<Workspace["company"] | null>(null);
   const [audit, setAudit] = useState<Awaited<ReturnType<typeof listAudit>> | null>(null);
+  const [auditCategory, setAuditCategory] = useState<AuditCategory>("all");
+  const [auditSearch, setAuditSearch] = useState("");
+  const [passkeyLoading, setPasskeyLoading] = useState(false);
+  const [passkeyMsg, setPasskeyMsg] = useState("");
+
   useEffect(() => {
     if (!ws) return;
     setForm(ws.company);
     listTeam().then(setTeam).catch(() => undefined);
     if (ws.role !== "viewer") listAudit().then(setAudit).catch(() => undefined);
   }, [ws]);
+
   if (!ws || !form) return <Wait error={error} text="Opening settings…" />;
-  const set = (key: keyof typeof form, value: string) => setForm({ ...form, [key]: value });
+
+  const set = (key: keyof typeof form, value: unknown) => setForm({ ...form, [key]: value });
+
+  // Filter audit records by category & search query
+  const filteredAudit = (audit ?? []).filter((row) => {
+    if (auditCategory !== "all") {
+      if (auditCategory === "login" && row.action !== "login") return false;
+      if (auditCategory === "quotation" && row.entity !== "quotation") return false;
+      if (auditCategory === "job" && row.entity !== "job" && row.entity !== "expense") return false;
+      if (auditCategory === "invoice" && row.entity !== "invoice" && row.entity !== "credit_note") return false;
+      if (auditCategory === "payment" && row.entity !== "payment" && row.entity !== "receipt") return false;
+      if (auditCategory === "delivery" && row.entity !== "delivery") return false;
+      if (auditCategory === "client" && row.entity !== "client" && row.entity !== "contact" && row.entity !== "site") return false;
+    }
+    if (auditSearch.trim()) {
+      const q = auditSearch.toLowerCase();
+      const haystack = `${row.action} ${row.entity} ${row.entityId} ${row.detail} ${row.userName || ""}`.toLowerCase();
+      if (!haystack.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const handleRegisterPasskey = async () => {
+    setPasskeyLoading(true);
+    setPasskeyMsg("");
+    try {
+      const { authClient } = await import("@/lib/auth/client");
+      const res = await authClient.passkey.addPasskey({
+        name: `TouchDesk (${new Date().toLocaleDateString()})`,
+      });
+      if (res?.error) throw new Error(res.error.message || "Failed to register passkey");
+      setPasskeyMsg("✓ Passkey registered successfully on this device!");
+    } catch (e) {
+      setPasskeyMsg(e instanceof Error ? e.message : "Passkey registration failed");
+    } finally {
+      setPasskeyLoading(false);
+    }
+  };
+
   return (
-    <div className="grid gap-4">
-      <PageTitle title="Settings" />
-      {ws.role === "boss" ? (
-        <Panel title="Company">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Legal name"><TextInput value={form.legalName} onChange={(e) => set("legalName", e.target.value)} /></Field>
-            <Field label="KRA PIN"><TextInput value={form.kraPin} onChange={(e) => set("kraPin", e.target.value)} /></Field>
-            <Field label="Phones"><TextInput value={form.phones} onChange={(e) => set("phones", e.target.value)} /></Field>
-            <Field label="Email"><TextInput value={form.email} onChange={(e) => set("email", e.target.value)} /></Field>
-            <Field label="P.O. Box"><TextInput value={form.poBox} onChange={(e) => set("poBox", e.target.value)} /></Field>
-            <Field label="Bank account"><TextInput value={form.bankAccountNumber} onChange={(e) => set("bankAccountNumber", e.target.value)} /></Field>
-            <Field label="M-Pesa paybill"><TextInput value={form.mpesaPaybill} onChange={(e) => set("mpesaPaybill", e.target.value)} /></Field>
-            <Field label="M-Pesa account"><TextInput value={form.mpesaAccount} onChange={(e) => set("mpesaAccount", e.target.value)} /></Field>
-          </div>
-          <Field label="Default terms"><TextArea value={form.defaultTerms} onChange={(e) => set("defaultTerms", e.target.value)} /></Field>
-          <Button className="mt-3" onClick={() => void run("Settings saved", () => saveCompany({ data: form }))}>Save</Button>
-        </Panel>
-      ) : <p className="text-sm text-muted">Only the boss changes company settings.</p>}
-      <Panel title="Team">
-        {team?.members.map((m) => <p key={m.userId} className="text-sm">{m.name || m.email} · {m.role}</p>)}
-        {ws.role === "boss" ? (
-          <div className="mt-3 flex flex-wrap gap-2">
-            <TextInput className="max-w-xs" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <Select value={role} onChange={(e) => setRole(e.target.value === "viewer" ? "viewer" : "admin")}><option value="admin">Admin</option><option value="viewer">Viewer</option></Select>
-            <Button variant="ghost" onClick={() => void run("Person added", () => addTeammate({ data: { email, role } }).then(setTeam))}>Add</Button>
-          </div>
+    <div className="grid gap-6">
+      <PageTitle title="Settings &amp; Administration" />
+
+      {/* Settings Navigation Tabs */}
+      <div className="no-print flex flex-wrap gap-2 border-b border-line pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab("company")}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+            activeTab === "company" ? "bg-action text-on-action" : "text-muted hover:bg-paper hover:text-ink"
+          }`}
+        >
+          <Building className="size-4" />
+          <span>Company Profile</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("team")}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+            activeTab === "team" ? "bg-action text-on-action" : "text-muted hover:bg-paper hover:text-ink"
+          }`}
+        >
+          <Users className="size-4" />
+          <span>Team &amp; Access</span>
+        </button>
+        {ws.role !== "viewer" ? (
+          <button
+            type="button"
+            onClick={() => setActiveTab("audit")}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              activeTab === "audit" ? "bg-action text-on-action" : "text-muted hover:bg-paper hover:text-ink"
+            }`}
+          >
+            <Activity className="size-4" />
+            <span>Activity Log</span>
+          </button>
         ) : null}
-      </Panel>
-      {audit ? (
-        <Panel title="Recent activity">
-          {audit.slice(0, 12).map((row, i) => <p key={`${row.at}-${i}`} className="text-sm text-muted">{row.action} {row.entity} {row.detail}</p>)}
-        </Panel>
-      ) : null}
+        <button
+          type="button"
+          onClick={() => setActiveTab("security")}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+            activeTab === "security" ? "bg-action text-on-action" : "text-muted hover:bg-paper hover:text-ink"
+          }`}
+        >
+          <KeyRound className="size-4" />
+          <span>Security &amp; Passkeys</span>
+        </button>
+      </div>
+
+      {/* ── 1. Company Profile ────────────────────────────────────────────── */}
+      {activeTab === "company" && (
+        <div className="grid gap-4">
+          {ws.role === "boss" ? (
+            <Panel title="Company Information">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <Field label="Legal name">
+                  <TextInput value={form.legalName} onChange={(e) => set("legalName", e.target.value)} />
+                </Field>
+                <Field label="Trading name">
+                  <TextInput value={form.tradingName} onChange={(e) => set("tradingName", e.target.value)} />
+                </Field>
+                <Field label="Slogan">
+                  <TextInput value={form.slogan} onChange={(e) => set("slogan", e.target.value)} />
+                </Field>
+                <Field label="KRA PIN">
+                  <TextInput value={form.kraPin} onChange={(e) => set("kraPin", e.target.value)} />
+                </Field>
+                <Field label="VAT Number">
+                  <TextInput value={form.vatNumber} onChange={(e) => set("vatNumber", e.target.value)} />
+                </Field>
+                <Field label="Phones">
+                  <TextInput value={form.phones} onChange={(e) => set("phones", e.target.value)} />
+                </Field>
+                <Field label="Official Email">
+                  <TextInput type="email" value={form.email} onChange={(e) => set("email", e.target.value)} />
+                </Field>
+                <Field label="Website">
+                  <TextInput value={form.website} onChange={(e) => set("website", e.target.value)} />
+                </Field>
+                <Field label="P.O. Box">
+                  <TextInput value={form.poBox} onChange={(e) => set("poBox", e.target.value)} />
+                </Field>
+              </div>
+
+              <h3 className="mt-6 font-display text-sm font-bold tracking-wide text-ink">Banking &amp; M-Pesa Accounts</h3>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <Field label="Bank Name">
+                  <TextInput value={form.bankName} onChange={(e) => set("bankName", e.target.value)} />
+                </Field>
+                <Field label="Branch">
+                  <TextInput value={form.bankBranch} onChange={(e) => set("bankBranch", e.target.value)} />
+                </Field>
+                <Field label="Account Name">
+                  <TextInput value={form.bankAccountName} onChange={(e) => set("bankAccountName", e.target.value)} />
+                </Field>
+                <Field label="Account Number">
+                  <TextInput value={form.bankAccountNumber} onChange={(e) => set("bankAccountNumber", e.target.value)} />
+                </Field>
+                <Field label="M-Pesa Paybill">
+                  <TextInput value={form.mpesaPaybill} onChange={(e) => set("mpesaPaybill", e.target.value)} />
+                </Field>
+                <Field label="M-Pesa Account No.">
+                  <TextInput value={form.mpesaAccount} onChange={(e) => set("mpesaAccount", e.target.value)} />
+                </Field>
+                <Field label="M-Pesa Business Name">
+                  <TextInput value={form.mpesaBusinessName} onChange={(e) => set("mpesaBusinessName", e.target.value)} />
+                </Field>
+                <Field label="M-Pesa Notification Phone">
+                  <TextInput value={form.mpesaContact} onChange={(e) => set("mpesaContact", e.target.value)} />
+                </Field>
+              </div>
+
+              <h3 className="mt-6 font-display text-sm font-bold tracking-wide text-ink">Document Numbering Prefixes</h3>
+              <div className="mt-2 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                <Field label="Branding Quote">
+                  <TextInput value={form.quotePrefixBranding} onChange={(e) => set("quotePrefixBranding", e.target.value)} />
+                </Field>
+                <Field label="Signage Quote">
+                  <TextInput value={form.quotePrefixSignage} onChange={(e) => set("quotePrefixSignage", e.target.value)} />
+                </Field>
+                <Field label="Job Prefix">
+                  <TextInput value={form.jobPrefix} onChange={(e) => set("jobPrefix", e.target.value)} />
+                </Field>
+                <Field label="Delivery Note">
+                  <TextInput value={form.dnPrefix} onChange={(e) => set("dnPrefix", e.target.value)} />
+                </Field>
+                <Field label="Invoice Prefix">
+                  <TextInput value={form.invPrefix} onChange={(e) => set("invPrefix", e.target.value)} />
+                </Field>
+                <Field label="Receipt Prefix">
+                  <TextInput value={form.rctPrefix} onChange={(e) => set("rctPrefix", e.target.value)} />
+                </Field>
+              </div>
+
+              <div className="mt-6">
+                <Field label="Default Terms &amp; Conditions (printed on all quotes)">
+                  <TextArea rows={5} value={form.defaultTerms} onChange={(e) => set("defaultTerms", e.target.value)} />
+                </Field>
+              </div>
+
+              <Button className="mt-5" onClick={() => void run("Settings saved", () => saveCompany({ data: form }))}>
+                Save Company Settings
+              </Button>
+            </Panel>
+          ) : (
+            <Panel title="Company Settings">
+              <p className="text-sm text-muted">
+                You have <strong>{ws.role}</strong> access. Only the boss can edit official company details and bank accounts.
+              </p>
+            </Panel>
+          )}
+        </div>
+      )}
+
+      {/* ── 2. Team & Staff Management ───────────────────────────────────── */}
+      {activeTab === "team" && (
+        <div className="grid gap-4">
+          <Panel title="Team Members">
+            <div className="grid gap-2">
+              {team?.members.map((m) => (
+                <div
+                  key={m.userId}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card p-3 sm:px-4"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="flex size-9 items-center justify-center rounded-full bg-paper font-bold text-xs uppercase text-ink">
+                      {(m.name || m.email).slice(0, 2)}
+                    </div>
+                    <div>
+                      <p className="font-semibold text-sm text-ink">{m.name || "Team Member"}</p>
+                      <p className="text-xs text-muted">{m.email}</p>
+                    </div>
+                  </div>
+                  <Pill tone={m.role === "boss" ? "gold" : m.role === "admin" ? "ok" : "muted"}>
+                    {m.role === "boss" ? "Boss" : m.role === "admin" ? "Admin" : "Viewer"}
+                  </Pill>
+                </div>
+              ))}
+            </div>
+
+            {ws.role === "boss" ? (
+              <div className="mt-6 rounded-2xl border border-line bg-background/50 p-4">
+                <h4 className="font-display text-sm font-bold text-ink">Add Staff Member</h4>
+                <p className="mt-0.5 text-xs text-muted">
+                  Allowed emails can sign in with Google or Email and are granted their role automatically.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <TextInput
+                    type="email"
+                    className="max-w-xs"
+                    placeholder="colleague@touchlineltd.co.ke"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                  <Select value={role} onChange={(e) => setRole(e.target.value as "admin" | "viewer")}>
+                    <option value="admin">Admin (Quotes, Invoices, Jobs)</option>
+                    <option value="viewer">Viewer (Read-only)</option>
+                  </Select>
+                  <Button
+                    onClick={() =>
+                      void run("Person added", () =>
+                        addTeammate({ data: { email, role } }).then((next) => {
+                          setTeam(next);
+                          setEmail("");
+                        })
+                      )
+                    }
+                  >
+                    Add to Team
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </Panel>
+        </div>
+      )}
+
+      {/* ── 3. Categorized Activity Log ──────────────────────────────────── */}
+      {activeTab === "audit" && ws.role !== "viewer" && (
+        <div className="grid gap-4">
+          <Panel title="Audit Trail &amp; Activity Log">
+            {/* Filter Pills */}
+            <div className="flex flex-wrap items-center gap-1.5 pb-2">
+              <span className="text-xs font-semibold text-muted mr-1">Filter:</span>
+              {(
+                [
+                  ["all", "All"],
+                  ["login", "Logins"],
+                  ["quotation", "Quotations"],
+                  ["job", "Jobs"],
+                  ["invoice", "Invoices"],
+                  ["payment", "Payments & Receipts"],
+                  ["delivery", "Deliveries"],
+                  ["client", "Clients"],
+                ] as const
+              ).map(([cat, label]) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setAuditCategory(cat)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-medium transition ${
+                    auditCategory === cat ? "bg-action text-on-action" : "border border-line bg-card text-muted hover:text-ink"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {/* Live Search Input */}
+            <div className="relative mt-2">
+              <TextInput
+                placeholder="Search activity by quote no, invoice no, user or detail…"
+                value={auditSearch}
+                onChange={(e) => setAuditSearch(e.target.value)}
+              />
+            </div>
+
+            {/* Activity Stream */}
+            <div className="mt-4 grid gap-2">
+              {filteredAudit.length === 0 ? (
+                <Empty text="No activity found matching the selected filter." />
+              ) : (
+                filteredAudit.map((row, i) => {
+                  let linkHref = "";
+                  if (row.entity === "quotation" && row.entityId) linkHref = `/quotes/${row.entityId}`;
+                  if (row.entity === "job" && row.entityId) linkHref = `/jobs/${row.entityId}`;
+                  if (row.entity === "invoice" && row.entityId) linkHref = `/invoices/${row.entityId}`;
+                  if (row.entity === "delivery" && row.entityId) linkHref = `/deliveries/${row.entityId}`;
+                  if (row.entity === "receipt" && row.entityId) linkHref = `/payments/${row.entityId}`;
+                  if (row.entity === "client" && row.entityId) linkHref = `/clients/${row.entityId}`;
+
+                  return (
+                    <div
+                      key={`${row.at}-${i}`}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card px-4 py-3 text-xs sm:text-sm hover:bg-paper/40 transition"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-paper">
+                          {auditIcon(row.entity, row.action)}
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-ink">{row.userName || "Staff"}</span>
+                            <span className="rounded-md bg-paper px-2 py-0.5 text-[11px] font-medium text-muted uppercase">
+                              {row.action} {row.entity}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-muted">
+                            {row.detail || row.entityId || "Action completed"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 ml-auto sm:ml-0">
+                        {linkHref ? (
+                          <Link
+                            to={linkHref}
+                            className="text-xs font-semibold text-action hover:underline"
+                          >
+                            Open &rarr;
+                          </Link>
+                        ) : null}
+                        <span className="text-[11px] text-muted whitespace-nowrap">
+                          {formatAuditTime(row.at)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </Panel>
+        </div>
+      )}
+
+      {/* ── 4. Security & Passkeys ───────────────────────────────────────── */}
+      {activeTab === "security" && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Panel title="Passkey &amp; Biometrics">
+            <p className="text-xs text-muted sm:text-sm">
+              Register this device's fingerprint or Face ID to sign in instantly with one tap without entering passwords.
+            </p>
+            {passkeyMsg ? (
+              <p
+                className={`mt-3 text-xs font-semibold ${
+                  passkeyMsg.startsWith("✓") ? "text-emerald-600 dark:text-emerald-400" : "text-danger"
+                }`}
+              >
+                {passkeyMsg}
+              </p>
+            ) : null}
+            <div className="mt-4">
+              <Button onClick={() => void handleRegisterPasskey()} disabled={passkeyLoading}>
+                {passkeyLoading ? "Prompting device…" : "Register Fingerprint / Face ID"}
+              </Button>
+            </div>
+          </Panel>
+
+          <Panel title="Active Session">
+            <div className="grid gap-2 text-xs sm:text-sm">
+              <p>
+                <span className="text-muted">Signed in as: </span>
+                <strong className="text-ink">{ws.userName || ws.email}</strong>
+              </p>
+              <p>
+                <span className="text-muted">Role: </span>
+                <Pill tone={ws.role === "boss" ? "gold" : "ok"}>{ws.role.toUpperCase()}</Pill>
+              </p>
+              <p>
+                <span className="text-muted">Session Timeout: </span>
+                <span className="text-ink">{form.sessionIdleMinutes} minutes of inactivity</span>
+              </p>
+            </div>
+          </Panel>
+        </div>
+      )}
     </div>
   );
 }
