@@ -5,7 +5,7 @@ import { CompanyAuthority, CustomerStampBox } from "./stamps";
 
 function logoFor(company: Company, division: Division) {
   if (division === "branding") return company.logoBranding || "/brand/branding-dark.png";
-  return company.logoSignage || "";
+  return company.logoSignage || "/brand/signage-dark.png";
 }
 
 export function Letterhead({ company, division, title, number }: { company: Company; division: Division; title: string; number: string }) {
@@ -13,14 +13,11 @@ export function Letterhead({ company, division, title, number }: { company: Comp
   return (
     <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-4">
       <div>
-        {division === "signage" && !uploaded ? (
-          <div className="flex items-end gap-2">
-            <img src="/brand/touchline-dark.png" alt="Touchline" className="h-12 w-auto max-w-64 object-contain" />
-            <span className="font-script text-5xl leading-none text-gold">Signage</span>
-          </div>
-        ) : (
-          <img src={uploaded || "/brand/branding-dark.png"} alt={division === "signage" ? "Touchline Signage" : "Touchline Branding"} className="h-16 w-auto max-w-72 object-contain" />
-        )}
+        <img
+          src={uploaded}
+          alt={division === "signage" ? "Touchline Signage" : "Touchline Branding"}
+          className="h-16 w-auto max-w-72 object-contain"
+        />
         <p className="mt-2 text-xs font-semibold uppercase tracking-widest">{company.legalName}</p>
         <p className="text-xs text-muted">{company.poBox}, {company.city}, {company.country}</p>
         <p className="text-xs text-muted">Tel: {company.phones}</p>

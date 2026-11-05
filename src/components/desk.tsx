@@ -687,7 +687,28 @@ export function JobPage({ jobId }: { jobId: string }) {
           <Field label="LPO"><TextInput defaultValue={job.lpoNumber} onBlur={(e) => void run("", () => updateJob({ data: { ...job, lpoNumber: e.target.value } }).then(setData))} /></Field>
           <Field label="Who is on it"><TextInput defaultValue={job.assignee} onBlur={(e) => void run("", () => updateJob({ data: { ...job, assignee: e.target.value } }).then(setData))} /></Field>
         </div>
-        <p className="mt-3 text-sm text-muted">{job.clientName} · Quote {job.quoteNumber}</p>
+        <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
+          <div className="flex items-center gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1 shadow-2xs">
+              <img
+                src={job.division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
+                alt={job.division}
+                className="theme-light-only max-h-full max-w-full object-contain"
+              />
+              <img
+                src={job.division === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
+                alt={job.division}
+                className="theme-dark-only max-h-full max-w-full object-contain"
+              />
+            </div>
+            <div>
+              <span className="text-xs font-semibold uppercase tracking-wider text-gold-deep">
+                {job.division === "signage" ? "Touchline Signage" : "Touchline Branding"}
+              </span>
+              <p className="text-xs text-muted sm:text-sm">{job.clientName} · Quote {job.quoteNumber}</p>
+            </div>
+          </div>
+        </div>
       </Panel>
       {data.profit && ws?.role === "boss" ? (
         <Panel title="Money on this job">

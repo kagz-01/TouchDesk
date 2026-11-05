@@ -405,11 +405,29 @@ export function QuoteEditor({ quoteId, initialClientId, company, role }: { quote
         <>
           <Panel>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Division">
-                <Select value={division} onChange={(e) => setDivision(e.target.value === "signage" ? "signage" : "branding")}>
-                  <option value="branding">Touchline Branding</option>
-                  <option value="signage">Touchline Signage</option>
-                </Select>
+              <Field label="Division / Brand">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
+                    <img
+                      src={division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
+                      alt={division}
+                      className="theme-light-only max-h-full max-w-full object-contain"
+                    />
+                    <img
+                      src={division === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
+                      alt={division}
+                      className="theme-dark-only max-h-full max-w-full object-contain"
+                    />
+                  </div>
+                  <Select
+                    className="flex-1"
+                    value={division}
+                    onChange={(e) => setDivision(e.target.value === "signage" ? "signage" : "branding")}
+                  >
+                    <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
+                    <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
+                  </Select>
+                </div>
               </Field>
               <div>
                 <div className="flex items-center justify-between pb-1">
