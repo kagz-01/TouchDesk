@@ -71,6 +71,7 @@ import {
   issueInvoice,
   listAudit,
   listCatalog,
+  listCatalogThumbnails,
   listClients,
   listCompliance,
   listDeliveries,
@@ -1093,10 +1094,10 @@ export function QuotesPage() {
   );
 }
 
-export function QuotePage({ quoteId, initialClientId }: { quoteId: string; initialClientId?: string }) {
+export function QuotePage({ quoteId, initialClientId, initialCatalogItemId }: { quoteId: string; initialClientId?: string; initialCatalogItemId?: string }) {
   const { ws, error } = useWs();
   if (!ws) return <Wait error={error} text="Opening the quotation…" />;
-  return <QuoteEditor quoteId={quoteId} initialClientId={initialClientId} company={ws.company} role={ws.role} />;
+  return <QuoteEditor quoteId={quoteId} initialClientId={initialClientId} initialCatalogItemId={initialCatalogItemId} company={ws.company} role={ws.role} />;
 }
 
 // ─── Job stage config ─────────────────────────────────────────────────────────
@@ -2431,6 +2432,7 @@ export function CatalogPage() {
   const { ws } = useWs();
   const navigate = useNavigate();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listCatalog>> | null>(null);
+  const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
   const [search, setSearch] = useState("");
   const [divisionFilter, setDivisionFilter] = useState<"all" | "branding" | "signage">("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -2448,8 +2450,13 @@ export function CatalogPage() {
   const [division, setDivision] = useState<"branding" | "signage">("branding");
   const [pricingType, setPricingType] = useState<"piece" | "sqm" | "letter" | "linear" | "lump" | "apparel">("piece");
 
+  // Photos state for new item modal
+  const [newItemPhotos, setNewItemPhotos] = useState<{ base64: string; filename: string; preview: string }[]>([]);
+  const [convertingPhoto, setConvertingPhoto] = useState(false);
+
   const refreshCatalog = () => {
     listCatalog().then(setRows).catch(() => setRows([]));
+    listCatalogThumbnails().then(setThumbnails).catch(() => setThumbnails({}));
   };
 
   useEffect(() => {
@@ -2481,10 +2488,39 @@ export function CatalogPage() {
     });
   }, [rows, divisionFilter, categoryFilter, search]);
 
+  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    if (newItemPhotos.length >= 4) {
+      alert("Maximum 4 photos allowed per catalog item.");
+      return;
+    }
+    setConvertingPhoto(true);
+    try {
+      const added: { base64: string; filename: string; preview: string }[] = [];
+      for (let i = 0; i < files.length && newItemPhotos.length + added.length < 4; i++) {
+        const file = files[i];
+        if (!file) continue;
+        const { base64, filename } = await convertFileToWebp(file);
+        added.push({
+          base64,
+          filename,
+          preview: `data:image/webp;base64,${base64}`,
+        });
+      }
+      setNewItemPhotos((prev) => [...prev, ...added]);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to process photo.");
+    } finally {
+      setConvertingPhoto(false);
+      e.target.value = "";
+    }
+  };
+
   const handleSaveItem = async () => {
     if (!name.trim()) return;
-    await run("Item added to catalog", () =>
-      saveCatalogItem({
+    await run("Item added to catalog", async () => {
+      const res = await saveCatalogItem({
         data: {
           name: name.trim(),
           description: description.trim(),
@@ -2497,16 +2533,36 @@ export function CatalogPage() {
           vatCategory: "standard",
           active: true,
         },
-      }).then((next) => {
-        setRows(next);
-        setName("");
-        setDescription("");
-        setCategory("");
-        setPrice("");
-        setCost("");
-        setShowAddModal(false);
-      }),
-    );
+      });
+
+      const nextRows = res?.items ?? res;
+      const createdId = res?.id;
+
+      // Upload any attached photos for this item
+      if (createdId && newItemPhotos.length > 0) {
+        for (const p of newItemPhotos) {
+          await uploadFile({
+            data: {
+              entity: "catalog",
+              entityId: createdId,
+              filename: p.filename,
+              mime: "image/webp",
+              dataBase64: p.base64,
+            },
+          }).catch(() => undefined);
+        }
+      }
+
+      setRows(nextRows);
+      setName("");
+      setDescription("");
+      setCategory("");
+      setPrice("");
+      setCost("");
+      setNewItemPhotos([]);
+      setShowAddModal(false);
+      refreshCatalog();
+    });
   };
 
   return (
@@ -2627,50 +2683,76 @@ export function CatalogPage() {
         <Empty text="No catalog items match your search or filters." />
       ) : viewMode === "grid" ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((item) => (
-            <div
-              key={item.id}
-              onClick={() => setSelectedItem(item)}
-              className="group flex flex-col justify-between rounded-2xl border border-line bg-card p-4 shadow-2xs hover:border-action/40 hover:shadow-sm transition-all cursor-pointer"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <span className="flex items-center gap-1 rounded-full border border-line bg-background/60 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted">
-                    {item.division === "signage" ? "📐 Signage" : "👕 Branding"}
-                  </span>
-                  <span className="rounded-lg bg-action/10 px-2 py-0.5 text-[11px] font-bold text-action capitalize">
-                    {item.pricingType}
-                  </span>
-                </div>
-
-                <h3 className="font-display text-base font-extrabold text-ink group-hover:text-action transition-colors">
-                  {item.name}
-                </h3>
-                {item.category && (
-                  <p className="mt-0.5 text-xs font-semibold text-muted/80">{item.category}</p>
+          {filtered.map((item) => {
+            const thumb = thumbnails[item.id];
+            return (
+              <div
+                key={item.id}
+                onClick={() => setSelectedItem(item)}
+                className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-line bg-card shadow-2xs hover:border-action/40 hover:shadow-sm transition-all cursor-pointer"
+              >
+                {/* Product Thumbnail / Hero */}
+                {thumb ? (
+                  <div className="relative aspect-video w-full overflow-hidden bg-background/50 border-b border-line/60">
+                    <img
+                      src={thumb}
+                      alt={item.name}
+                      className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                    <div className="absolute top-2 left-2 flex items-center gap-1">
+                      <span className="flex items-center gap-1 rounded-full bg-black/70 backdrop-blur-xs px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                        {item.division === "signage" ? "📐 Signage" : "👕 Branding"}
+                      </span>
+                    </div>
+                    <div className="absolute top-2 right-2">
+                      <span className="rounded-lg bg-black/70 backdrop-blur-xs px-2 py-0.5 text-[11px] font-bold text-amber-400 capitalize">
+                        {item.pricingType}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-start justify-between gap-2 p-4 pb-0 mb-2">
+                    <span className="flex items-center gap-1 rounded-full border border-line bg-background/60 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted">
+                      {item.division === "signage" ? "📐 Signage" : "👕 Branding"}
+                    </span>
+                    <span className="rounded-lg bg-action/10 px-2 py-0.5 text-[11px] font-bold text-action capitalize">
+                      {item.pricingType}
+                    </span>
+                  </div>
                 )}
-                {item.description && (
-                  <p className="mt-1 line-clamp-2 text-xs text-muted leading-relaxed">
-                    {item.description}
-                  </p>
-                )}
-              </div>
 
-              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-muted">Price / {item.unit}</span>
-                  <p className="font-display text-lg font-black text-ink">
-                    <Money cents={item.defaultPriceCents} />
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-semibold text-action opacity-0 group-hover:opacity-100 transition-opacity">
-                    View Photos &amp; Details →
-                  </span>
+                <div className="p-4 flex-1 flex flex-col justify-between">
+                  <div>
+                    <h3 className="font-display text-base font-extrabold text-ink group-hover:text-action transition-colors">
+                      {item.name}
+                    </h3>
+                    {item.category && (
+                      <p className="mt-0.5 text-xs font-semibold text-muted/80">{item.category}</p>
+                    )}
+                    {item.description && (
+                      <p className="mt-1 line-clamp-2 text-xs text-muted leading-relaxed">
+                        {item.description}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold tracking-wider text-muted">Price / {item.unit}</span>
+                      <p className="font-display text-lg font-black text-ink">
+                        <Money cents={item.defaultPriceCents} />
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-semibold text-action opacity-0 group-hover:opacity-100 transition-opacity">
+                        View Photos &amp; Details →
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         /* Table View */
@@ -2686,31 +2768,49 @@ export function CatalogPage() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((item) => (
-              <tr
-                key={item.id}
-                onClick={() => setSelectedItem(item)}
-                className="cursor-pointer hover:bg-background/40 transition-colors"
-              >
-                <Td className="font-semibold text-ink">
-                  {item.name}
-                  {item.description && <span className="block text-xs font-normal text-muted truncate max-w-xs">{item.description}</span>}
-                </Td>
-                <Td>
-                  <span className="text-xs font-medium capitalize">{item.division}</span>
-                </Td>
-                <Td>{item.category || "—"}</Td>
-                <Td>
-                  <span className="text-xs text-muted capitalize">{item.pricingType} · {item.unit}</span>
-                </Td>
-                <Td className="text-right font-bold text-ink">
-                  <Money cents={item.defaultPriceCents} />
-                </Td>
-                <Td className="text-right">
-                  <span className="text-xs font-semibold text-action">Inspect →</span>
-                </Td>
-              </tr>
-            ))}
+            {filtered.map((item) => {
+              const thumb = thumbnails[item.id];
+              return (
+                <tr
+                  key={item.id}
+                  onClick={() => setSelectedItem(item)}
+                  className="cursor-pointer hover:bg-background/40 transition-colors"
+                >
+                  <Td className="font-semibold text-ink">
+                    <div className="flex items-center gap-2.5">
+                      {thumb ? (
+                        <img
+                          src={thumb}
+                          alt={item.name}
+                          className="size-8 rounded-lg object-cover border border-line shrink-0"
+                        />
+                      ) : (
+                        <div className="size-8 rounded-lg bg-background/60 border border-line shrink-0 flex items-center justify-center text-xs text-muted">
+                          {item.division === "signage" ? "📐" : "👕"}
+                        </div>
+                      )}
+                      <div>
+                        <span>{item.name}</span>
+                        {item.description && <span className="block text-xs font-normal text-muted truncate max-w-xs">{item.description}</span>}
+                      </div>
+                    </div>
+                  </Td>
+                  <Td>
+                    <span className="text-xs font-medium capitalize">{item.division}</span>
+                  </Td>
+                  <Td>{item.category || "—"}</Td>
+                  <Td>
+                    <span className="text-xs text-muted capitalize">{item.pricingType} · {item.unit}</span>
+                  </Td>
+                  <Td className="text-right font-bold text-ink">
+                    <Money cents={item.defaultPriceCents} />
+                  </Td>
+                  <Td className="text-right">
+                    <span className="text-xs font-semibold text-action">Inspect →</span>
+                  </Td>
+                </tr>
+              );
+            })}
           </tbody>
         </Table>
       )}
@@ -2809,8 +2909,9 @@ export function CatalogPage() {
               </Button>
               <Button
                 onClick={() => {
+                  const itemId = selectedItem.id;
                   setSelectedItem(null);
-                  navigate({ to: "/quotes/new" });
+                  navigate({ to: "/quotes/new", search: { catalogItemId: itemId } });
                 }}
               >
                 + Start Quotation with this item
@@ -2921,6 +3022,78 @@ export function CatalogPage() {
                     rows={3}
                   />
                 </Field>
+              </div>
+
+              {/* Photos uploader & live capture */}
+              <div className="sm:col-span-2">
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
+                    Product Photos ({newItemPhotos.length}/4)
+                  </span>
+                  {newItemPhotos.length < 4 && (
+                    <div className="flex items-center gap-2">
+                      <label className="inline-flex items-center gap-1 rounded-lg bg-action/10 px-2.5 py-1 text-xs font-semibold text-action cursor-pointer hover:bg-action/20 transition-colors">
+                        <Camera className="size-3.5" />
+                        Take Live Photo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          className="sr-only"
+                          disabled={convertingPhoto}
+                          onChange={handlePhotoSelect}
+                        />
+                      </label>
+                      <label className="inline-flex items-center gap-1 rounded-lg border border-line bg-background/50 px-2.5 py-1 text-xs font-semibold text-ink cursor-pointer hover:bg-background/80 transition-colors">
+                        Browse Files
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          className="sr-only"
+                          disabled={convertingPhoto}
+                          onChange={handlePhotoSelect}
+                        />
+                      </label>
+                    </div>
+                  )}
+                </div>
+
+                {convertingPhoto && (
+                  <p className="text-xs text-action font-semibold animate-pulse mb-2">
+                    Processing photo to high-efficiency WebP…
+                  </p>
+                )}
+
+                {newItemPhotos.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-line/70 p-4 text-center">
+                    <Camera className="mx-auto size-6 text-muted/40 mb-1" />
+                    <p className="text-xs text-muted">Add product images to show in the catalog and client preview</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-4 gap-2">
+                    {newItemPhotos.map((p, idx) => (
+                      <div
+                        key={idx}
+                        className="group relative aspect-square overflow-hidden rounded-xl border border-line bg-background shadow-2xs"
+                      >
+                        <img
+                          src={p.preview}
+                          alt={p.filename}
+                          className="h-full w-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setNewItemPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                          className="absolute right-1 top-1 flex size-5 items-center justify-center rounded-full bg-black/70 text-white hover:bg-red-600 transition-colors"
+                          title="Remove photo"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 

@@ -258,6 +258,10 @@ export const listFiles = createServerFn({ method: "GET" })
   .validator((input: { entity: string; entityId: string }) => input)
   .handler(async ({ context, data: input }) => (await data()).listFiles(context.userId, input.entity, input.entityId));
 
+export const listCatalogThumbnails = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listCatalogThumbnails(context.userId));
+
 export const uploadFile = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)

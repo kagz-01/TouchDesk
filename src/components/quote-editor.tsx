@@ -580,11 +580,13 @@ function LineCard({
 export function QuoteEditor({
   quoteId,
   initialClientId,
+  initialCatalogItemId,
   company,
   role,
 }: {
   quoteId: string;
   initialClientId?: string;
+  initialCatalogItemId?: string;
   company: Company;
   role: string;
 }) {
@@ -629,13 +631,31 @@ export function QuoteEditor({
 
   useEffect(() => {
     listClients({ data: "" }).then((rows) => setClients(rows)).catch(() => undefined);
-    listCatalog().then(setCatalog).catch(() => undefined);
+    listCatalog().then((items) => {
+      setCatalog(items);
+      if (fresh && initialCatalogItemId) {
+        const item = items.find((entry) => entry.id === initialCatalogItemId);
+        if (item) {
+          const row = blank();
+          row.description = item.name;
+          row.spec = item.description || "";
+          row.pricingType = item.pricingType;
+          row.unit = item.unit;
+          row.price = formatKes(item.defaultPriceCents);
+          row.cost = item.defaultCostCents ? formatKes(item.defaultCostCents) : "";
+          row.setup = item.setupFeeCents ? formatKes(item.setupFeeCents) : "";
+          row.vatCategory = item.vatCategory;
+          setLines([row]);
+          setDivision(item.division);
+        }
+      }
+    }).catch(() => undefined);
     if (fresh) {
       listQuotes()
         .then((rows) => setPastQuotes(rows.filter((q) => !q.isTemplate)))
         .catch(() => undefined);
     }
-  }, [fresh]);
+  }, [fresh, initialCatalogItemId]);
 
   useEffect(() => {
     if (!clientId) {

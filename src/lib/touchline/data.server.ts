@@ -1042,7 +1042,7 @@ export async function saveCatalogItem(userId: string, input: Partial<CatalogItem
     default_cost_cents = ${cost}, vat_category = ${vat}, setup_fee_cents = ${Math.max(0, int(input.setupFeeCents))},
     breaks_json = ${JSON.stringify(asBreaks(input.priceBreaks ?? []))}, active = ${input.active !== false}`;
   await audit(c, "update", "catalog", itemId, name);
-  return listCatalog(userId);
+  return { items: await listCatalog(userId), id: itemId };
 }
 
 async function quoteById(c: Ctx, quoteId: string): Promise<Quotation> {
@@ -2036,6 +2036,26 @@ export async function listFiles(userId: string, entity: string, entityId: string
   const rows = await c.sql<Row>`select id, entity, entity_id, label, filename, mime, created_at from files
     where company_id = ${c.companyId} and entity = ${clip(entity, 40)} and entity_id = ${clip(entityId, 80)} order by created_at desc`;
   return rows.map((row): FileMeta => ({ id: s(row, "id"), entity: s(row, "entity"), entityId: s(row, "entity_id"), label: s(row, "label"), filename: s(row, "filename"), mime: s(row, "mime"), createdAt: s(row, "created_at") }));
+}
+
+export async function listCatalogThumbnails(userId: string): Promise<Record<string, string>> {
+  const c = await contextFor(userId);
+  const rows = await c.sql<Row>`
+    select distinct on (entity_id) entity_id, mime, data_base64
+    from files
+    where company_id = ${c.companyId} and entity = 'catalog'
+    order by entity_id, created_at asc
+  `;
+  const result: Record<string, string> = {};
+  for (const row of rows) {
+    const entityId = s(row, "entity_id");
+    const mime = s(row, "mime");
+    const base64 = s(row, "data_base64");
+    if (entityId && base64) {
+      result[entityId] = `data:${mime || "image/webp"};base64,${base64}`;
+    }
+  }
+  return result;
 }
 
 export async function uploadFile(userId: string, input: { entity: string; entityId: string; filename: string; mime: string; dataBase64: string; label?: string }) {
