@@ -1,8 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { calculate, emptyLine } from "@/lib/touchline/calc";
+import { calculate, emptyLine, measureMilli } from "@/lib/touchline/calc";
 import type { PricingType, VatCategory } from "@/lib/touchline/calc";
-import { amountInWords, dimensionToMm, formatKes, formatMilli, parseKes, parseMilli, type DimUnit } from "@/lib/touchline/money";
+import {
+  amountInWords,
+  dimensionToMm,
+  formatKes,
+  formatMilli,
+  mulDivRound,
+  parseKes,
+  parseMilli,
+  type DimUnit,
+} from "@/lib/touchline/money";
 import {
   createInvoice,
   duplicateQuote,
@@ -22,6 +31,8 @@ import type { CatalogItem, Client, Company, DocLine, Quotation } from "@/lib/tou
 import { QuotePaper } from "./paper";
 import { SendDialog } from "./send-dialog";
 import { Button, Field, Money, Panel, Select, TextArea, TextInput, run } from "./ui";
+
+// ─── Draft type ──────────────────────────────────────────────────────────────
 
 type Draft = {
   id: string;
@@ -92,9 +103,14 @@ function fromDoc(line: DocLine): Draft {
 
 function toDoc(draft: Draft): DocLine {
   const qty = parseMilli(draft.qty) ?? 0;
-  const width = draft.pricingType === "sqm" ? dimensionToMm(draft.width || "0", draft.dimUnit) ?? 0 : 0;
-  const height = draft.pricingType === "sqm" ? dimensionToMm(draft.height || "0", draft.dimUnit) ?? 0 : 0;
-  const length = draft.pricingType === "linear" ? dimensionToMm(draft.length || "0", draft.dimUnit) ?? 0 : 0;
+  const width =
+    draft.pricingType === "sqm" ? (dimensionToMm(draft.width || "0", draft.dimUnit) ?? 0) : 0;
+  const height =
+    draft.pricingType === "sqm" ? (dimensionToMm(draft.height || "0", draft.dimUnit) ?? 0) : 0;
+  const length =
+    draft.pricingType === "linear"
+      ? (dimensionToMm(draft.length || "0", draft.dimUnit) ?? 0)
+      : 0;
   return {
     ...emptyLine(draft.id),
     description: draft.description,
@@ -118,7 +134,447 @@ function toDoc(draft: Draft): DocLine {
   };
 }
 
-export function QuoteEditor({ quoteId, initialClientId, company, role }: { quoteId: string; initialClientId?: string; company: Company; role: string }) {
+// ─── Pricing type config ──────────────────────────────────────────────────────
+
+const PRICING_TYPES: { value: PricingType; label: string; icon: string; hint: string }[] = [
+  { value: "piece", label: "Per Piece / Set", icon: "📦", hint: "Quantity × unit price" },
+  { value: "sqm", label: "Per m² (Area)", icon: "📐", hint: "Width × Height × Qty × unit price" },
+  { value: "letter", label: "Per Letter / Character", icon: "🔤", hint: "Letter count × Qty × unit price" },
+  { value: "linear", label: "Per Metre (Linear)", icon: "📏", hint: "Length × Qty × unit price" },
+  { value: "lump", label: "Lump Sum", icon: "💰", hint: "Fixed total amount" },
+  { value: "apparel", label: "Apparel / Uniforms", icon: "👕", hint: "Qty × unit price (sizes tracked separately)" },
+];
+
+// Status config
+const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
+  draft:    { label: "Draft",    color: "bg-zinc-500/15 text-zinc-600 dark:text-zinc-400 border-zinc-300/40" },
+  sent:     { label: "Sent",     color: "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-300/40" },
+  viewed:   { label: "Viewed",   color: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border-indigo-300/40" },
+  approved: { label: "Approved", color: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-300/40" },
+  rejected: { label: "Rejected", color: "bg-red-500/15 text-red-700 dark:text-red-400 border-red-300/40" },
+  expired:  { label: "Expired",  color: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-300/40" },
+};
+
+// ─── Line card helpers ────────────────────────────────────────────────────────
+
+/** Compute live line total cents from a draft line */
+function lineTotalCents(draft: Draft): number {
+  const doc = toDoc(draft);
+  const measure = measureMilli(doc);
+  const price = parseKes(draft.price) ?? 0;
+  if (measure <= 0 || price <= 0) return 0;
+  return mulDivRound(measure, price, 1000);
+}
+
+/** Compute area in m² for sqm lines */
+function computeAreaM2(draft: Draft): number | null {
+  if (draft.pricingType !== "sqm") return null;
+  const w = dimensionToMm(draft.width || "0", draft.dimUnit) ?? 0;
+  const h = dimensionToMm(draft.height || "0", draft.dimUnit) ?? 0;
+  if (w <= 0 || h <= 0) return null;
+  return (w * h) / 1_000_000;
+}
+
+/** Compute linear metres for linear lines */
+function computeLinearM(draft: Draft): number | null {
+  if (draft.pricingType !== "linear") return null;
+  const l = dimensionToMm(draft.length || "0", draft.dimUnit) ?? 0;
+  if (l <= 0) return null;
+  return l / 1_000;
+}
+
+function fmt2(n: number): string {
+  return n % 1 === 0 ? n.toFixed(0) : n.toFixed(2).replace(/\.?0+$/, "");
+}
+
+// ─── Line Card Component ──────────────────────────────────────────────────────
+
+function LineCard({
+  line,
+  index,
+  role,
+  onChange,
+  onRemove,
+}: {
+  line: Draft;
+  index: number;
+  role: string;
+  onChange: (patch: Partial<Draft>) => void;
+  onRemove: () => void;
+}) {
+  const [showBoss, setShowBoss] = useState(false);
+  const [showSite, setShowSite] = useState(!!line.siteName);
+  const [showOption, setShowOption] = useState(!!line.optionGroup || line.optional);
+
+  const pricingConfig = PRICING_TYPES.find((p) => p.value === line.pricingType) ?? PRICING_TYPES[0]!;
+  const lineTotal = lineTotalCents(line);
+  const areaM2 = computeAreaM2(line);
+  const linearM = computeLinearM(line);
+  const qty = parseMilli(line.qty) ?? 0;
+
+  const totalQtyArea = areaM2 != null && qty > 0 ? areaM2 * (qty / 1000) : null;
+
+  return (
+    <div
+      className={[
+        "rounded-2xl border bg-card shadow-2xs transition-all",
+        line.optional
+          ? "border-dashed border-line/60 opacity-80"
+          : "border-line",
+      ].join(" ")}
+    >
+      {/* Card header */}
+      <div className="flex items-center justify-between gap-2 border-b border-line/50 px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-action/15 text-[11px] font-extrabold text-action">
+            {index + 1}
+          </span>
+          <span className="text-lg">{pricingConfig.icon}</span>
+          <TextInput
+            value={line.description}
+            placeholder="Item name / description"
+            onChange={(e) => onChange({ description: e.target.value })}
+            className="border-0 bg-transparent p-0 text-sm font-semibold text-ink shadow-none focus:ring-0 placeholder:text-muted/50"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={onRemove}
+          className="text-xs font-semibold text-danger hover:text-danger/70 transition-colors"
+          aria-label="Remove line"
+        >
+          ✕ Remove
+        </button>
+      </div>
+
+      <div className="grid gap-4 p-4">
+        {/* Pricing type selector — pill buttons */}
+        <div>
+          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+            Pricing type
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {PRICING_TYPES.map((pt) => (
+              <button
+                key={pt.value}
+                type="button"
+                onClick={() => onChange({ pricingType: pt.value })}
+                className={[
+                  "flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all",
+                  line.pricingType === pt.value
+                    ? "border-action/60 bg-action/10 text-action"
+                    : "border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink",
+                ].join(" ")}
+              >
+                <span>{pt.icon}</span>
+                <span>{pt.label}</span>
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-[11px] text-muted/70">{pricingConfig.hint}</p>
+        </div>
+
+        {/* Dimension inputs — sqm */}
+        {line.pricingType === "sqm" && (
+          <div>
+            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+              Dimensions
+            </p>
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="flex-1 min-w-20">
+                <label className="mb-0.5 block text-[11px] text-muted">Width</label>
+                <TextInput
+                  value={line.width}
+                  inputMode="decimal"
+                  placeholder="e.g. 1.2"
+                  onChange={(e) => onChange({ width: e.target.value })}
+                />
+              </div>
+              <span className="pb-2 text-muted font-bold">×</span>
+              <div className="flex-1 min-w-20">
+                <label className="mb-0.5 block text-[11px] text-muted">Height</label>
+                <TextInput
+                  value={line.height}
+                  inputMode="decimal"
+                  placeholder="e.g. 0.8"
+                  onChange={(e) => onChange({ height: e.target.value })}
+                />
+              </div>
+              <div className="w-24">
+                <label className="mb-0.5 block text-[11px] text-muted">Unit</label>
+                <Select
+                  value={line.dimUnit}
+                  onChange={(e) => onChange({ dimUnit: e.target.value as DimUnit })}
+                >
+                  <option value="mm">mm</option>
+                  <option value="cm">cm</option>
+                  <option value="m">m</option>
+                  <option value="ft">ft</option>
+                </Select>
+              </div>
+              {areaM2 != null && (
+                <div className="pb-2 rounded-lg bg-action/10 px-3 py-1.5 text-xs font-bold text-action border border-action/20">
+                  = {fmt2(areaM2)} m² each
+                  {totalQtyArea != null && qty !== 1000 && (
+                    <span className="ml-2 opacity-70">/ {fmt2(totalQtyArea)} m² total</span>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Dimension inputs — linear */}
+        {line.pricingType === "linear" && (
+          <div>
+            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+              Length
+            </p>
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="flex-1 min-w-28">
+                <TextInput
+                  value={line.length}
+                  inputMode="decimal"
+                  placeholder="e.g. 3.5"
+                  onChange={(e) => onChange({ length: e.target.value })}
+                />
+              </div>
+              <div className="w-24">
+                <Select
+                  value={line.dimUnit}
+                  onChange={(e) => onChange({ dimUnit: e.target.value as DimUnit })}
+                >
+                  <option value="mm">mm</option>
+                  <option value="cm">cm</option>
+                  <option value="m">m</option>
+                  <option value="ft">ft</option>
+                </Select>
+              </div>
+              {linearM != null && (
+                <div className="pb-2 rounded-lg bg-action/10 px-3 py-1.5 text-xs font-bold text-action border border-action/20">
+                  = {fmt2(linearM)} m each
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Letter count */}
+        {line.pricingType === "letter" && (
+          <div>
+            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+              Number of letters / characters
+            </label>
+            <TextInput
+              value={line.letters}
+              inputMode="numeric"
+              placeholder="e.g. 12"
+              onChange={(e) => onChange({ letters: e.target.value })}
+              className="max-w-32"
+            />
+          </div>
+        )}
+
+        {/* Quantity + Price + Unit row */}
+        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+          <div>
+            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+              {line.pricingType === "lump" ? "Sets / items" : "Quantity"}
+            </label>
+            <div className="flex gap-1.5">
+              <TextInput
+                value={line.qty}
+                inputMode="decimal"
+                placeholder="1"
+                onChange={(e) => onChange({ qty: e.target.value })}
+                className="flex-1"
+              />
+              <TextInput
+                value={line.unit}
+                placeholder="pcs"
+                onChange={(e) => onChange({ unit: e.target.value })}
+                className="w-16 text-center text-xs"
+                title="Unit label (pcs, sets, m², etc.)"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+              Unit price (KES)
+            </label>
+            <TextInput
+              value={line.price}
+              inputMode="decimal"
+              placeholder="0.00"
+              onChange={(e) => onChange({ price: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+              VAT
+            </label>
+            <Select
+              value={line.vatCategory}
+              onChange={(e) => onChange({ vatCategory: e.target.value as VatCategory })}
+            >
+              <option value="standard">VAT 16%</option>
+              <option value="zero">Zero-rated</option>
+              <option value="exempt">Exempt</option>
+            </Select>
+          </div>
+          {/* Live line total */}
+          <div className="flex flex-col items-end justify-end sm:min-w-28">
+            <p className="mb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+              Line total
+            </p>
+            <p
+              className={[
+                "font-display text-base font-extrabold tabular-nums",
+                lineTotal > 0 ? "text-ink" : "text-muted/40",
+              ].join(" ")}
+            >
+              {lineTotal > 0 ? (
+                <Money cents={lineTotal} />
+              ) : (
+                <span>—</span>
+              )}
+            </p>
+          </div>
+        </div>
+
+        {/* Spec / description row */}
+        <div>
+          <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+            Spec / size details
+            <span className="ml-1 normal-case font-normal opacity-60">(printed on quote)</span>
+          </label>
+          <TextInput
+            value={line.spec}
+            placeholder="e.g. 5mm aluminium composite, vinyl wrap, full colour"
+            onChange={(e) => onChange({ spec: e.target.value })}
+          />
+        </div>
+
+        {/* Toggleable rows */}
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShowSite((v) => !v)}
+            className="text-xs font-semibold text-muted hover:text-action transition-colors"
+          >
+            {showSite ? "− Site/Branch" : "+ Site / Branch"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowOption((v) => !v)}
+            className="text-xs font-semibold text-muted hover:text-action transition-colors"
+          >
+            {showOption ? "− Optional / Group" : "+ Optional / Group"}
+          </button>
+          {role === "boss" && (
+            <button
+              type="button"
+              onClick={() => setShowBoss((v) => !v)}
+              className="text-xs font-semibold text-muted hover:text-amber-600 transition-colors"
+            >
+              {showBoss ? "− Cost (private)" : "+ Cost (boss only)"}
+            </button>
+          )}
+        </div>
+
+        {showSite && (
+          <div>
+            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+              Site / Branch
+            </label>
+            <TextInput
+              value={line.siteName}
+              placeholder="e.g. Westlands Branch, Thika Road"
+              onChange={(e) => onChange({ siteName: e.target.value })}
+            />
+          </div>
+        )}
+
+        {showOption && (
+          <div className="rounded-xl border border-dashed border-line bg-background/50 p-3 grid gap-2.5">
+            <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={line.optional}
+                onChange={(e) => onChange({ optional: e.target.checked })}
+                className="rounded"
+              />
+              <span className="font-medium">Optional line</span>
+              <span className="text-xs text-muted">(shown on quote but excluded from total)</span>
+            </label>
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Option group (A / B / C)
+              </label>
+              <TextInput
+                value={line.optionGroup}
+                placeholder="A — or leave blank"
+                onChange={(e) => onChange({ optionGroup: e.target.value })}
+                className="max-w-28"
+              />
+              {line.optionGroup && (
+                <p className="mt-1 text-[11px] text-muted">
+                  Only one option group is selected on the final document
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {role === "boss" && showBoss && (
+          <div className="rounded-xl border border-amber-400/30 bg-amber-50/50 dark:bg-amber-900/10 p-3 grid gap-2">
+            <p className="text-[11px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
+              🔒 Private — not visible to staff or clients
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Unit cost (KES)
+                </label>
+                <TextInput
+                  value={line.cost}
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  onChange={(e) => onChange({ cost: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Setup / once-off (KES)
+                </label>
+                <TextInput
+                  value={line.setup}
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  onChange={(e) => onChange({ setup: e.target.value })}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Main editor ──────────────────────────────────────────────────────────────
+
+export function QuoteEditor({
+  quoteId,
+  initialClientId,
+  company,
+  role,
+}: {
+  quoteId: string;
+  initialClientId?: string;
+  company: Company;
+  role: string;
+}) {
   const navigate = useNavigate();
   const fresh = quoteId === "new";
   const [clients, setClients] = useState<Client[]>([]);
@@ -149,11 +605,15 @@ export function QuoteEditor({ quoteId, initialClientId, company, role }: { quote
   const [quickClientSaving, setQuickClientSaving] = useState(false);
   const [pastQuotes, setPastQuotes] = useState<Awaited<ReturnType<typeof listQuotes>>>([]);
 
+  // ── Data loading ──────────────────────────────────────────────────────────
+
   useEffect(() => {
     listClients({ data: "" }).then((rows) => setClients(rows)).catch(() => undefined);
     listCatalog().then(setCatalog).catch(() => undefined);
     if (fresh) {
-      listQuotes().then((rows) => setPastQuotes(rows.filter((q) => !q.isTemplate))).catch(() => undefined);
+      listQuotes()
+        .then((rows) => setPastQuotes(rows.filter((q) => !q.isTemplate)))
+        .catch(() => undefined);
     }
   }, [fresh]);
 
@@ -165,7 +625,9 @@ export function QuoteEditor({ quoteId, initialClientId, company, role }: { quote
     }
     getClient({ data: clientId })
       .then((payload) => {
-        const primary = payload.client.contacts?.find((c) => c.primaryQuotes) || payload.client.contacts?.[0];
+        const primary =
+          payload.client.contacts?.find((c) => c.primaryQuotes) ||
+          payload.client.contacts?.[0];
         if (primary) {
           setContactPhone(primary.phone || primary.whatsapp || "");
           setContactEmail(primary.email || "");
@@ -176,37 +638,49 @@ export function QuoteEditor({ quoteId, initialClientId, company, role }: { quote
 
   useEffect(() => {
     if (fresh) return;
-    getQuote({ data: quoteId }).then((payload) => {
-      const quote = payload.quote;
-      setDivision(quote.division);
-      setClientId(quote.clientId);
-      setProjectTitle(quote.projectTitle);
-      setClientRef(quote.clientRef);
-      setVatMode(quote.vatMode);
-      setDiscountKind(quote.discountKind);
-      setDiscountValue(quote.discountKind === "percent" ? String(quote.discountValue / 100) : formatKes(quote.discountValue));
-      setValidity(quote.validityUntil);
-      setTerms(quote.terms);
-      setNotes(quote.internalNotes);
-      setCostNotes(quote.costNotes);
-      setTender(quote.tender);
-      setLines(quote.lines.map(fromDoc));
-      setStatus(quote.status);
-      setNumber(quote.number);
-      setRevision(quote.revision);
-      setLocked(!quote.isTemplate && !["draft", "rejected"].includes(quote.status));
-    }).catch(() => undefined);
+    getQuote({ data: quoteId })
+      .then((payload) => {
+        const quote = payload.quote;
+        setDivision(quote.division);
+        setClientId(quote.clientId);
+        setProjectTitle(quote.projectTitle);
+        setClientRef(quote.clientRef);
+        setVatMode(quote.vatMode);
+        setDiscountKind(quote.discountKind);
+        setDiscountValue(
+          quote.discountKind === "percent"
+            ? String(quote.discountValue / 100)
+            : formatKes(quote.discountValue),
+        );
+        setValidity(quote.validityUntil);
+        setTerms(quote.terms);
+        setNotes(quote.internalNotes);
+        setCostNotes(quote.costNotes);
+        setTender(quote.tender);
+        setLines(quote.lines.map(fromDoc));
+        setStatus(quote.status);
+        setNumber(quote.number);
+        setRevision(quote.revision);
+        setLocked(!quote.isTemplate && !["draft", "rejected"].includes(quote.status));
+      })
+      .catch(() => undefined);
   }, [fresh, quoteId]);
 
   useEffect(() => {
     const client = clients.find((item) => item.id === clientId);
-    const contact = client?.contacts?.find((item) => item.primaryQuotes) ?? client?.contacts?.[0];
+    const contact =
+      client?.contacts?.find((item) => item.primaryQuotes) ?? client?.contacts?.[0];
     setContactPhone(contact?.whatsapp || contact?.phone || "");
     setContactEmail(contact?.email || "");
   }, [clients, clientId]);
 
+  // ── Computed totals ───────────────────────────────────────────────────────
+
   const docs = useMemo(() => lines.map(toDoc), [lines]);
-  const discount = discountKind === "percent" ? Math.round((Number(discountValue) || 0) * 100) : parseKes(discountValue) ?? 0;
+  const discount =
+    discountKind === "percent"
+      ? Math.round((Number(discountValue) || 0) * 100)
+      : (parseKes(discountValue) ?? 0);
   const totals = useMemo(
     () =>
       calculate({
@@ -251,6 +725,8 @@ export function QuoteEditor({ quoteId, initialClientId, company, role }: { quote
     tender,
     updatedAt: new Date().toISOString(),
   };
+
+  // ── Handlers ──────────────────────────────────────────────────────────────
 
   const handleQuickAddClient = async () => {
     if (!quickClientName.trim()) return;
@@ -299,17 +775,26 @@ export function QuoteEditor({ quoteId, initialClientId, company, role }: { quote
       setClientRef(q.clientRef);
       setVatMode(q.vatMode);
       setDiscountKind(q.discountKind);
-      setDiscountValue(q.discountKind === "percent" ? String(q.discountValue / 100) : formatKes(q.discountValue));
+      setDiscountValue(
+        q.discountKind === "percent"
+          ? String(q.discountValue / 100)
+          : formatKes(q.discountValue),
+      );
       setTerms(q.terms);
       setNotes(q.internalNotes);
       setCostNotes(q.costNotes);
-      setLines(q.lines.map(fromDoc).map((l) => ({ ...l, id: Math.random().toString(36).slice(2) })));
+      setLines(
+        q.lines
+          .map(fromDoc)
+          .map((l) => ({ ...l, id: Math.random().toString(36).slice(2) })),
+      );
     } catch {
       /* ignore */
     }
   };
 
-  const update = (id: string, patch: Partial<Draft>) => setLines((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+  const update = (id: string, patch: Partial<Draft>) =>
+    setLines((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
 
   const addFromCatalog = (itemId: string) => {
     const item = catalog.find((entry) => entry.id === itemId);
@@ -347,27 +832,79 @@ export function QuoteEditor({ quoteId, initialClientId, company, role }: { quote
           lines: docs,
         },
       });
-      if (saved && fresh) navigate({ to: "/quotes/$quoteId", params: { quoteId: saved.quote.id } });
+      if (saved && fresh)
+        navigate({ to: "/quotes/$quoteId", params: { quoteId: saved.quote.id } });
       return saved;
     });
 
+  const selectedClient = clients.find((c) => c.id === clientId);
+  const statusCfg = STATUS_CONFIG[status] ?? STATUS_CONFIG["draft"]!;
+
+  // ── Render ────────────────────────────────────────────────────────────────
+
   return (
-    <div className="grid gap-4">
-      <div className="no-print flex flex-wrap items-center justify-between gap-2">
+    <div className="grid gap-4 pb-28 lg:pb-4">
+      {/* ── Page header ── */}
+      <div className="no-print flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl font-extrabold">{fresh ? "New quotation" : number || "Quotation"}{revision > 1 ? ` Rev ${revision}` : ""}</h1>
-          <p className="text-sm text-muted">{status} · {division === "signage" ? "Touchline Signage" : "Touchline Branding"}</p>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="font-display text-2xl font-extrabold sm:text-3xl">
+              {fresh ? "New Quotation" : number || "Quotation"}
+              {revision > 1 ? (
+                <span className="ml-2 text-base font-semibold text-muted">Rev {revision}</span>
+              ) : null}
+            </h1>
+            {!fresh && (
+              <span
+                className={[
+                  "rounded-full border px-3 py-0.5 text-xs font-bold capitalize",
+                  statusCfg.color,
+                ].join(" ")}
+              >
+                {statusCfg.label}
+              </span>
+            )}
+            {tender && (
+              <span className="rounded-full border border-amber-400/40 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
+                Tender
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 text-sm text-muted">
+            {division === "signage" ? "Touchline Signage" : "Touchline Branding"}
+            {selectedClient ? ` · ${selectedClient.name}` : ""}
+            {projectTitle ? ` · ${projectTitle}` : ""}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" onClick={() => setPreview((v) => !v)}>{preview ? "Edit" : "Preview"}</Button>
-          {!locked && role !== "viewer" ? <Button onClick={() => void save()}>Save</Button> : null}
-          {!fresh && locked && role !== "viewer" ? <Button variant="ghost" onClick={() => void run("Revision created", () => reviseQuote({ data: quoteId }).then((q) => navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } })))}>Revise</Button> : null}
+          <Button variant="ghost" onClick={() => setPreview((v) => !v)}>
+            {preview ? "✏️ Edit" : "👁 Preview"}
+          </Button>
+          {!locked && role !== "viewer" ? (
+            <Button onClick={() => void save()}>💾 Save</Button>
+          ) : null}
+          {!fresh && locked && role !== "viewer" ? (
+            <Button
+              variant="ghost"
+              onClick={() =>
+                void run("Revision created", () =>
+                  reviseQuote({ data: quoteId }).then((q) =>
+                    navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } }),
+                  ),
+                )
+              }
+            >
+              🔄 Revise
+            </Button>
+          ) : null}
           {!fresh ? (
             <Button
               variant="ghost"
               onClick={() =>
                 void run("Template copied to new quote", () =>
-                  duplicateQuote({ data: quoteId }).then((q) => navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } }))
+                  duplicateQuote({ data: quoteId }).then((q) =>
+                    navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } }),
+                  ),
                 )
               }
             >
@@ -377,11 +914,14 @@ export function QuoteEditor({ quoteId, initialClientId, company, role }: { quote
         </div>
       </div>
 
+      {/* ── Past quote template picker (new quotes only) ── */}
       {fresh && pastQuotes.length > 0 && !preview ? (
-        <div className="rounded-2xl border border-line bg-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="rounded-2xl border border-action/30 bg-action/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold text-action">⚡ Speed up with a past quote</p>
-            <p className="text-xs text-muted">Copy lines, dimensions &amp; specs from a previous quote</p>
+            <p className="text-xs font-bold text-action">⚡ Speed up — start from a past quote</p>
+            <p className="text-xs text-muted">
+              Copy all lines, dimensions &amp; specs from any previous quotation
+            </p>
           </div>
           <Select
             className="w-full sm:max-w-xs text-xs"
@@ -391,20 +931,24 @@ export function QuoteEditor({ quoteId, initialClientId, company, role }: { quote
               e.target.value = "";
             }}
           >
-            <option value="">Choose past quote to copy…</option>
+            <option value="">Choose a past quote to copy from…</option>
             {pastQuotes.map((item) => (
               <option key={item.id} value={item.id}>
-                {item.number || "Draft"} · {item.clientName || "Client"} · {item.projectTitle || "Project"}
+                {item.number || "Draft"} · {item.clientName || "Client"} ·{" "}
+                {item.projectTitle || "Project"}
               </option>
             ))}
           </Select>
         </div>
       ) : null}
 
+      {/* ── Preview mode ── */}
       {preview ? (
         <div>
-          <div className="no-print mb-3 flex flex-wrap items-center gap-2">
-            <Button variant="gold" onClick={() => window.print()}>Print or save PDF</Button>
+          <div className="no-print mb-4 flex flex-wrap items-center gap-2">
+            <Button variant="gold" onClick={() => window.print()}>
+              🖨 Print or save PDF
+            </Button>
             {!fresh ? (
               <SendDialog
                 kind="quote"
@@ -417,15 +961,24 @@ export function QuoteEditor({ quoteId, initialClientId, company, role }: { quote
               />
             ) : null}
           </div>
-          <QuotePaper company={company} quote={quoteView} words={amountInWords(totals.grandCents)} clientName={clients.find((c) => c.id === clientId)?.name || "Client"} />
+          <QuotePaper
+            company={company}
+            quote={quoteView}
+            words={amountInWords(totals.grandCents)}
+            clientName={clients.find((c) => c.id === clientId)?.name || "Client"}
+          />
         </div>
       ) : (
         <>
+          {/* ════════════════════════════════════════
+              PANEL 1: Header details
+              ════════════════════════════════════════ */}
           <Panel>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
+              {/* Division / Brand */}
               <Field label="Division / Brand">
                 <div className="flex items-center gap-2.5">
-                  <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
                     <img
                       src={division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
                       alt={division}
@@ -440,16 +993,22 @@ export function QuoteEditor({ quoteId, initialClientId, company, role }: { quote
                   <Select
                     className="flex-1"
                     value={division}
-                    onChange={(e) => setDivision(e.target.value === "signage" ? "signage" : "branding")}
+                    onChange={(e) =>
+                      setDivision(e.target.value === "signage" ? "signage" : "branding")
+                    }
                   >
                     <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
                     <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
                   </Select>
                 </div>
               </Field>
+
+              {/* Client picker */}
               <div>
-                <div className="flex items-center justify-between pb-1">
-                  <label className="text-xs font-semibold text-muted">Client</label>
+                <div className="flex items-center justify-between pb-1.5">
+                  <label className="text-xs font-semibold text-muted uppercase tracking-wider">
+                    Client
+                  </label>
                   <button
                     type="button"
                     onClick={() => setShowQuickClient((v) => !v)}
@@ -461,13 +1020,13 @@ export function QuoteEditor({ quoteId, initialClientId, company, role }: { quote
                 {showQuickClient ? (
                   <div className="rounded-xl border border-line bg-background/50 p-3 grid gap-2">
                     <TextInput
-                      placeholder="Company or Client Name"
+                      placeholder="Company or client name"
                       value={quickClientName}
                       onChange={(e) => setQuickClientName(e.target.value)}
                     />
                     <TextInput
                       type="tel"
-                      placeholder="WhatsApp phone (e.g. 0712345678)"
+                      placeholder="WhatsApp / phone (e.g. 0712 345 678)"
                       value={quickClientPhone}
                       onChange={(e) => setQuickClientPhone(e.target.value)}
                     />
@@ -482,165 +1041,386 @@ export function QuoteEditor({ quoteId, initialClientId, company, role }: { quote
                   </div>
                 ) : (
                   <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
-                    <option value="">Choose</option>
-                    {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
+                    <option value="">— Choose client —</option>
+                    {clients.map((client) => (
+                      <option key={client.id} value={client.id}>
+                        {client.name}
+                      </option>
+                    ))}
                   </Select>
                 )}
+                {selectedClient && (
+                  <p className="mt-1.5 text-[11px] text-muted">
+                    📞 {contactPhone || "No phone"} · ✉ {contactEmail || "No email"}
+                  </p>
+                )}
               </div>
-              <Field label="Project">
-                <TextInput value={projectTitle} onChange={(e) => setProjectTitle(e.target.value)} placeholder="Fascia signage for 5 branches" />
+
+              {/* Project title */}
+              <Field label="Project / job title">
+                <TextInput
+                  value={projectTitle}
+                  onChange={(e) => setProjectTitle(e.target.value)}
+                  placeholder="e.g. Fascia signage for 5 branches"
+                />
               </Field>
-              <Field label="Client reference / tender">
-                <TextInput value={clientRef} onChange={(e) => setClientRef(e.target.value)} />
+
+              {/* Client reference */}
+              <Field label="Client reference / LPO / tender #">
+                <TextInput
+                  value={clientRef}
+                  onChange={(e) => setClientRef(e.target.value)}
+                  placeholder="Optional"
+                />
               </Field>
-              <Field label="Prices">
-                <Select value={vatMode} onChange={(e) => setVatMode(e.target.value === "inclusive" ? "inclusive" : "exclusive")}>
-                  <option value="exclusive">VAT exclusive</option>
-                  <option value="inclusive">VAT inclusive</option>
+
+              {/* VAT mode */}
+              <Field label="Price display mode">
+                <Select
+                  value={vatMode}
+                  onChange={(e) =>
+                    setVatMode(e.target.value === "inclusive" ? "inclusive" : "exclusive")
+                  }
+                >
+                  <option value="exclusive">VAT exclusive (prices shown without VAT)</option>
+                  <option value="inclusive">VAT inclusive (VAT already in prices)</option>
                 </Select>
               </Field>
+
+              {/* Valid until */}
               <Field label="Valid until">
-                <TextInput type="date" value={validity} onChange={(e) => setValidity(e.target.value)} />
+                <TextInput
+                  type="date"
+                  value={validity}
+                  onChange={(e) => setValidity(e.target.value)}
+                />
               </Field>
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={tender} onChange={(e) => setTender(e.target.checked)} /> Tender</label>
+
+              {/* Tender flag */}
+              <div className="sm:col-span-2">
+                <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={tender}
+                    onChange={(e) => setTender(e.target.checked)}
+                    className="rounded"
+                  />
+                  <span className="font-medium">This is a tender / RFQ response</span>
+                </label>
+              </div>
             </div>
           </Panel>
 
-          <Panel title="Lines" action={
-            <Select className="max-w-64" value="" onChange={(e) => { addFromCatalog(e.target.value); e.target.value = ""; }}>
-              <option value="">Add from catalog</option>
-              {catalog.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.division === "signage" ? "Signage" : "Branding"} · {item.name}</option>)}
-            </Select>
-          }>
+          {/* ════════════════════════════════════════
+              PANEL 2: Line items
+              ════════════════════════════════════════ */}
+          <div>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-lg font-bold">Line Items</h2>
+                <p className="text-xs text-muted">
+                  {lines.filter((l) => !l.optional).length} active ·{" "}
+                  {lines.filter((l) => l.optional).length > 0 &&
+                    `${lines.filter((l) => l.optional).length} optional`}
+                </p>
+              </div>
+              {catalog.filter((item) => item.active).length > 0 && (
+                <Select
+                  className="max-w-64 text-xs"
+                  value=""
+                  onChange={(e) => {
+                    addFromCatalog(e.target.value);
+                    e.target.value = "";
+                  }}
+                >
+                  <option value="">📋 Add from catalog…</option>
+                  {catalog
+                    .filter((item) => item.active)
+                    .map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.division === "signage" ? "Signage" : "Branding"} · {item.name}
+                      </option>
+                    ))}
+                </Select>
+              )}
+            </div>
+
             <div className="grid gap-3">
               {lines.map((line, index) => (
-                <div key={line.id} className="grid gap-2 rounded-xl border border-line p-3">
-                  <div className="flex items-center justify-between">
-                    <p className="font-display text-sm font-bold">Line {index + 1}</p>
-                    <button type="button" className="text-sm text-danger" onClick={() => setLines((rows) => rows.filter((row) => row.id !== line.id))}>Remove</button>
-                  </div>
-                  <TextInput value={line.description} placeholder="Description" onChange={(e) => update(line.id, { description: e.target.value })} />
-                  <div className="grid gap-2 sm:grid-cols-4">
-                    <Select value={line.pricingType} onChange={(e) => update(line.id, { pricingType: e.target.value as PricingType })}>
-                      <option value="piece">Per piece</option>
-                      <option value="sqm">Per sqm</option>
-                      <option value="letter">Per letter</option>
-                      <option value="linear">Per metre</option>
-                      <option value="lump">Lump sum</option>
-                      <option value="apparel">Apparel</option>
-                    </Select>
-                    <TextInput value={line.qty} inputMode="decimal" placeholder="Qty" onChange={(e) => update(line.id, { qty: e.target.value })} />
-                    <TextInput value={line.price} inputMode="decimal" placeholder="Unit price KES" onChange={(e) => update(line.id, { price: e.target.value })} />
-                    <Select value={line.vatCategory} onChange={(e) => update(line.id, { vatCategory: e.target.value as VatCategory })}>
-                      <option value="standard">VAT 16%</option>
-                      <option value="zero">Zero-rated</option>
-                      <option value="exempt">Exempt</option>
-                    </Select>
-                  </div>
-                  {(line.pricingType === "sqm" || line.pricingType === "linear") && (
-                    <div className="grid gap-2 sm:grid-cols-4">
-                      {line.pricingType === "sqm" ? <TextInput value={line.width} placeholder="Width" onChange={(e) => update(line.id, { width: e.target.value })} /> : null}
-                      {line.pricingType === "sqm" ? <TextInput value={line.height} placeholder="Height" onChange={(e) => update(line.id, { height: e.target.value })} /> : null}
-                      {line.pricingType === "linear" ? <TextInput value={line.length} placeholder="Length" onChange={(e) => update(line.id, { length: e.target.value })} /> : null}
-                      <Select value={line.dimUnit} onChange={(e) => update(line.id, { dimUnit: e.target.value as DimUnit })}>
-                        <option value="mm">mm</option>
-                        <option value="cm">cm</option>
-                        <option value="m">m</option>
-                        <option value="ft">ft</option>
-                      </Select>
-                    </div>
-                  )}
-                  {line.pricingType === "letter" ? <TextInput value={line.letters} placeholder="Number of letters" onChange={(e) => update(line.id, { letters: e.target.value })} /> : null}
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    <TextInput value={line.spec} placeholder="Size or spec" onChange={(e) => update(line.id, { spec: e.target.value })} />
-                    <TextInput value={line.siteName} placeholder="Site / branch" onChange={(e) => update(line.id, { siteName: e.target.value })} />
-                    <TextInput value={line.optionGroup} placeholder="Option A or B" onChange={(e) => update(line.id, { optionGroup: e.target.value })} />
-                  </div>
-                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={line.optional} onChange={(e) => update(line.id, { optional: e.target.checked })} /> Optional, not in the total</label>
-                  {role === "boss" ? <TextInput value={line.cost} placeholder="Private unit cost KES" onChange={(e) => update(line.id, { cost: e.target.value })} /> : null}
-                </div>
+                <LineCard
+                  key={line.id}
+                  line={line}
+                  index={index}
+                  role={role}
+                  onChange={(patch) => update(line.id, patch)}
+                  onRemove={() => setLines((rows) => rows.filter((row) => row.id !== line.id))}
+                />
               ))}
-              <Button variant="ghost" onClick={() => setLines((rows) => [...rows, blank()])}>Add line</Button>
-            </div>
-          </Panel>
 
-          <Panel title="Totals">
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Discount">
-                <Select value={discountKind} onChange={(e) => setDiscountKind(e.target.value as typeof discountKind)}>
-                  <option value="none">None</option>
-                  <option value="percent">Percent</option>
-                  <option value="fixed">Fixed KES</option>
+              <button
+                type="button"
+                onClick={() => setLines((rows) => [...rows, blank()])}
+                className="flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line py-4 text-sm font-semibold text-muted transition-colors hover:border-action/50 hover:text-action"
+              >
+                <span className="text-lg">+</span> Add Line Item
+              </button>
+            </div>
+          </div>
+
+          {/* ════════════════════════════════════════
+              PANEL 3: Discount + Totals
+              ════════════════════════════════════════ */}
+          <Panel title="Pricing Summary">
+            {/* Discount row */}
+            <div className="mb-4 flex flex-wrap items-end gap-3">
+              <div className="min-w-40">
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Discount
+                </label>
+                <Select
+                  value={discountKind}
+                  onChange={(e) => setDiscountKind(e.target.value as typeof discountKind)}
+                >
+                  <option value="none">No discount</option>
+                  <option value="percent">Percentage (%)</option>
+                  <option value="fixed">Fixed amount (KES)</option>
                 </Select>
-              </Field>
-              {discountKind !== "none" ? <Field label={discountKind === "percent" ? "Percent" : "Amount"}><TextInput value={discountValue} onChange={(e) => setDiscountValue(e.target.value)} /></Field> : null}
+              </div>
+              {discountKind !== "none" ? (
+                <div className="min-w-32">
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                    {discountKind === "percent" ? "Percent off (%)" : "Discount amount (KES)"}
+                  </label>
+                  <TextInput
+                    value={discountValue}
+                    inputMode="decimal"
+                    onChange={(e) => setDiscountValue(e.target.value)}
+                  />
+                </div>
+              ) : null}
             </div>
-            <div className="mt-4 grid gap-1 text-sm">
-              <p className="flex justify-between"><span>Subtotal</span><Money cents={totals.subtotalCents} /></p>
-              <p className="flex justify-between"><span>Discount</span><Money cents={totals.discountCents} /></p>
-              <p className="flex justify-between"><span>VAT</span><Money cents={totals.vatCents} /></p>
-              <p className="flex justify-between font-display text-lg font-bold"><span>Total</span><Money cents={totals.grandCents} /></p>
-              <p className="text-pretty text-muted">{amountInWords(totals.grandCents)}</p>
-              {role === "boss" ? <p className="text-muted">Margin {(totals.marginBps / 100).toFixed(1)}% · profit <Money cents={totals.profitCents} /></p> : null}
+
+            {/* Totals breakdown */}
+            <div className="rounded-xl border border-line bg-background/50 overflow-hidden">
+              <div className="divide-y divide-line/50">
+                <div className="flex items-center justify-between px-4 py-3 text-sm">
+                  <span className="text-muted">Subtotal</span>
+                  <span className="font-semibold tabular-nums">
+                    <Money cents={totals.subtotalCents} />
+                  </span>
+                </div>
+                {totals.discountCents > 0 && (
+                  <div className="flex items-center justify-between px-4 py-3 text-sm">
+                    <span className="text-muted">
+                      Discount{discountKind === "percent" ? ` (${discountValue}%)` : ""}
+                    </span>
+                    <span className="font-semibold text-emerald-600 tabular-nums">
+                      − <Money cents={totals.discountCents} />
+                    </span>
+                  </div>
+                )}
+                {totals.discountCents > 0 && (
+                  <div className="flex items-center justify-between px-4 py-3 text-sm">
+                    <span className="text-muted">Taxable amount</span>
+                    <span className="font-semibold tabular-nums">
+                      <Money cents={totals.taxableNetCents} />
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between px-4 py-3 text-sm">
+                  <span className="text-muted">
+                    VAT ({(company.vatRateBps / 100).toFixed(0)}%){" "}
+                    <span className="text-[11px]">
+                      {vatMode === "inclusive" ? "inclusive" : "exclusive"}
+                    </span>
+                  </span>
+                  <span className="font-semibold tabular-nums">
+                    <Money cents={totals.vatCents} />
+                  </span>
+                </div>
+                <div className="flex items-center justify-between bg-ink/5 px-4 py-4">
+                  <div>
+                    <p className="font-display text-xs font-bold uppercase tracking-widest text-muted">
+                      Grand Total
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted/70 italic max-w-56 leading-tight">
+                      {amountInWords(totals.grandCents)}
+                    </p>
+                  </div>
+                  <p className="font-display text-2xl font-extrabold text-ink tabular-nums">
+                    <Money cents={totals.grandCents} />
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Boss margin row */}
+            {role === "boss" && (
+              <div className="mt-3 flex flex-wrap items-center gap-4 rounded-xl border border-amber-400/30 bg-amber-50/50 px-4 py-3 dark:bg-amber-900/10">
+                <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
+                  🔒 Profitability
+                </p>
+                <p className="text-xs text-muted">
+                  Margin{" "}
+                  <span className="font-bold text-ink">
+                    {(totals.marginBps / 100).toFixed(1)}%
+                  </span>
+                </p>
+                <p className="text-xs text-muted">
+                  Profit{" "}
+                  <span className="font-bold text-ink">
+                    <Money cents={totals.profitCents} />
+                  </span>
+                </p>
+                <p className="text-xs text-muted">
+                  Cost{" "}
+                  <span className="font-bold text-ink">
+                    <Money cents={totals.costCents} />
+                  </span>
+                </p>
+              </div>
+            )}
+          </Panel>
+
+          {/* ════════════════════════════════════════
+              PANEL 4: Terms & notes
+              ════════════════════════════════════════ */}
+          <Panel title="Terms & Notes">
+            <div className="grid gap-4">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Terms &amp; conditions
+                  <span className="ml-1 normal-case font-normal opacity-60">(printed on quote)</span>
+                </label>
+                <TextArea value={terms} onChange={(e) => setTerms(e.target.value)} rows={5} />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Internal note
+                  <span className="ml-1 normal-case font-normal opacity-60">(not printed)</span>
+                </label>
+                <TextArea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Notes for the team — not visible to the client"
+                />
+              </div>
+              {role === "boss" && (
+                <div className="rounded-xl border border-amber-400/30 bg-amber-50/50 p-3 dark:bg-amber-900/10">
+                  <label className="mb-1.5 block text-[11px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
+                    🔒 Cost build-up (boss only)
+                  </label>
+                  <TextArea
+                    value={costNotes}
+                    onChange={(e) => setCostNotes(e.target.value)}
+                    placeholder="Supplier costs, production notes, margins…"
+                  />
+                </div>
+              )}
             </div>
           </Panel>
 
-          <Panel title="Terms and notes">
-            <TextArea value={terms} onChange={(e) => setTerms(e.target.value)} />
-            <div className="mt-3">
-              <Field label="Internal note (not printed)"><TextArea value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
-            </div>
-            {role === "boss" ? <div className="mt-3"><Field label="Cost build-up (boss only)"><TextArea value={costNotes} onChange={(e) => setCostNotes(e.target.value)} /></Field></div> : null}
-          </Panel>
-
+          {/* ════════════════════════════════════════
+              PANEL 5: Status workflow (existing quotes)
+              ════════════════════════════════════════ */}
           {!fresh && role !== "viewer" ? (
-            <Panel title="Status">
-              <div className="flex flex-wrap gap-2">
-                {["draft", "sent", "viewed", "approved", "rejected", "expired"].map((item) => (
-                  <Button key={item} variant={status === item ? "gold" : "ghost"} onClick={() => void run("Status updated", () => setQuoteStatus({ data: { id: quoteId, status: item } }).then(() => setStatus(item)))}>{item}</Button>
-                ))}
-                {status === "approved" ? (
-                  <Button onClick={() => void run("Job opened", async () => {
-                    const lpo = window.prompt("Client LPO number", "") ?? "";
-                    const job = await openJob({ data: { quoteId, lpoNumber: lpo } });
-                    navigate({ to: "/jobs/$jobId", params: { jobId: job.job.id } });
-                  })}>Open job</Button>
-                ) : null}
-                {status === "approved" ? (
-                  <Button variant="ghost" onClick={() => void run("Invoice draft created", () => createInvoice({ data: { quoteId, kind: "full" } }).then((inv) => navigate({ to: "/invoices/$invoiceId", params: { invoiceId: inv.invoice.id } })))}>Invoice</Button>
-                ) : null}
+            <Panel title="Quotation Status">
+              <div className="grid gap-4">
+                {/* Status flow explanation */}
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                  {["draft", "sent", "viewed", "approved", "rejected", "expired"].map(
+                    (s, i, arr) => (
+                      <span key={s} className="flex items-center gap-1.5">
+                        <span
+                          className={[
+                            "rounded-full border px-2.5 py-0.5 font-semibold capitalize cursor-pointer transition-all",
+                            status === s
+                              ? (STATUS_CONFIG[s]?.color ?? "") + " ring-2 ring-action/40 ring-offset-1"
+                              : (STATUS_CONFIG[s]?.color ?? "") + " opacity-60 hover:opacity-100",
+                          ].join(" ")}
+                          onClick={() =>
+                            void run("Status updated", () =>
+                              setQuoteStatus({ data: { id: quoteId, status: s } }).then(() =>
+                                setStatus(s),
+                              ),
+                            )
+                          }
+                        >
+                          {s}
+                        </span>
+                        {i < arr.length - 1 && <span className="text-line">→</span>}
+                      </span>
+                    ),
+                  )}
+                </div>
+
+                {/* Approved actions */}
+                {status === "approved" && (
+                  <div className="rounded-xl border border-emerald-400/30 bg-emerald-50/60 p-4 dark:bg-emerald-900/10">
+                    <p className="mb-3 text-sm font-bold text-emerald-700 dark:text-emerald-400">
+                      ✅ Quote approved — what would you like to do next?
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        onClick={() =>
+                          void run("Job opened", async () => {
+                            const lpo = window.prompt("Client LPO number (optional)", "") ?? "";
+                            const job = await openJob({ data: { quoteId, lpoNumber: lpo } });
+                            navigate({ to: "/jobs/$jobId", params: { jobId: job.job.id } });
+                          })
+                        }
+                      >
+                        🗂 Open Production Job
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        onClick={() =>
+                          void run("Invoice draft created", () =>
+                            createInvoice({ data: { quoteId, kind: "full" } }).then((inv) =>
+                              navigate({
+                                to: "/invoices/$invoiceId",
+                                params: { invoiceId: inv.invoice.id },
+                              }),
+                            ),
+                          )
+                        }
+                      >
+                        🧾 Create Invoice
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
             </Panel>
           ) : null}
-
-          {/* Sticky Mobile Summary & Action Bar */}
-          <div className="no-print fixed inset-x-0 bottom-14 z-30 flex items-center justify-between border-t border-line bg-card/95 px-4 py-3 shadow-lg backdrop-blur lg:hidden">
-            <div>
-              <p className="text-[11px] font-semibold text-muted uppercase tracking-wider">Total Amount</p>
-              <p className="font-display text-lg font-extrabold text-ink">
-                <Money cents={totals.grandCents} />
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                className="text-xs px-3 py-2 h-auto"
-                onClick={() => setPreview(true)}
-              >
-                Preview
-              </Button>
-              {!locked && role !== "viewer" ? (
-                <Button
-                  className="text-xs px-4 py-2 h-auto font-bold"
-                  onClick={() => void save()}
-                >
-                  Save
-                </Button>
-              ) : null}
-            </div>
-          </div>
         </>
       )}
+
+      {/* ════════════════════════════════════════
+          Sticky mobile action bar
+          ════════════════════════════════════════ */}
+      <div className="no-print fixed inset-x-0 bottom-14 z-30 flex items-center justify-between border-t border-line bg-card/95 px-4 py-3 shadow-lg backdrop-blur lg:hidden">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Total</p>
+          <p className="font-display text-lg font-extrabold text-ink">
+            <Money cents={totals.grandCents} />
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            className="text-xs px-3 py-2 h-auto"
+            onClick={() => setPreview(true)}
+          >
+            Preview
+          </Button>
+          {!locked && role !== "viewer" ? (
+            <Button className="text-xs px-4 py-2 h-auto font-bold" onClick={() => void save()}>
+              Save
+            </Button>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }
