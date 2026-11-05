@@ -2,16 +2,22 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Activity,
+  AlertTriangle,
+  ArrowRight,
   Briefcase,
   Building,
+  Calendar,
   Camera,
   CheckCircle2,
+  ChevronRight,
+  Clock,
   CreditCard,
   FileText,
   Filter,
   HelpCircle,
   KeyRound,
   PenTool,
+  Plus,
   Receipt,
   Search,
   Send,
@@ -19,6 +25,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  TrendingUp,
   Truck,
   UserCheck,
   UserPlus,
@@ -117,38 +124,313 @@ export function DashboardPage() {
     dashboard().then(setData).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load the desk"));
   }, []);
   if (!data) return <Wait error={error} text="Opening the desk…" />;
-  const cards = [
-    ["Quotations this month", String(data.quotesThisMonth)],
-    ["Waiting for a reply", String(data.awaiting)],
-    ["Jobs due this week", String(data.jobsDue)],
-    ["Still to collect", ""],
-  ] as const;
+
+  const winRate = Math.round(data.winRateBps / 100);
+
   return (
-    <div className="grid gap-4">
-      <PageTitle title="Desk">
-        <Link to="/quotes/new"><Button>New quotation</Button></Link>
-        <Link to="/clients"><Button variant="ghost">Clients</Button></Link>
+    <div className="grid gap-6">
+      {/* Header with Quick Shortcuts */}
+      <PageTitle title="Overview">
+        <Link to="/quotes/new">
+          <Button variant="gold" className="shadow-xs">
+            <Plus className="size-4" /> New Quotation
+          </Button>
+        </Link>
+        <Link to="/clients">
+          <Button variant="ghost">
+            <Users className="size-4 text-muted" /> Clients
+          </Button>
+        </Link>
+        <Link to="/jobs">
+          <Button variant="ghost">
+            <Briefcase className="size-4 text-muted" /> Jobs
+          </Button>
+        </Link>
+        <Link to="/invoices">
+          <Button variant="ghost">
+            <Receipt className="size-4 text-muted" /> Invoices
+          </Button>
+        </Link>
+        <Link to="/deliveries">
+          <Button variant="ghost">
+            <Truck className="size-4 text-muted" /> Deliveries
+          </Button>
+        </Link>
       </PageTitle>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {cards.slice(0, 3).map(([label, value]) => (
-          <Panel key={label}><p className="text-sm text-muted">{label}</p><p className="mt-1 font-display text-3xl font-extrabold">{value}</p></Panel>
-        ))}
-        <Panel>
-          <p className="text-sm text-muted">Still to collect</p>
-          <p className="mt-1 font-display text-2xl font-extrabold"><Money cents={data.owedCents} /></p>
-          {data.overdueCents > 0 ? <p className="mt-1 text-sm text-danger">Overdue <Money cents={data.overdueCents} /></p> : null}
-        </Panel>
+
+      {/* Primary Stat Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="group rounded-2xl border border-line bg-card p-5 shadow-xs transition hover:border-gold/50">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted">Quotes This Month</span>
+            <div className="flex size-9 items-center justify-center rounded-xl bg-gold/15 text-gold-deep">
+              <FileText className="size-5" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="font-display text-3xl font-extrabold text-ink">{data.quotesThisMonth}</span>
+            <span className="text-xs text-muted">created</span>
+          </div>
+          <div className="mt-2 flex items-center gap-1.5 text-xs text-muted">
+            <TrendingUp className="size-3.5 text-ok" />
+            <span><strong className="font-semibold text-ink">{winRate}%</strong> win rate on closed</span>
+          </div>
+        </div>
+
+        <div className="group rounded-2xl border border-line bg-card p-5 shadow-xs transition hover:border-gold/50">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted">Awaiting Reply</span>
+            <div className="flex size-9 items-center justify-center rounded-xl bg-gold/15 text-gold-deep">
+              <Clock className="size-5" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="font-display text-3xl font-extrabold text-ink">{data.awaiting}</span>
+            <span className="text-xs text-muted">proposals sent</span>
+          </div>
+          <div className="mt-2 text-xs text-muted">
+            {data.awaiting > 0 ? (
+              <span className="font-medium text-gold-deep">Pending client decision</span>
+            ) : (
+              <span>All sent quotes replied</span>
+            )}
+          </div>
+        </div>
+
+        <div className="group rounded-2xl border border-line bg-card p-5 shadow-xs transition hover:border-gold/50">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted">Jobs Due This Week</span>
+            <div className="flex size-9 items-center justify-center rounded-xl bg-action/10 text-action">
+              <Briefcase className="size-5" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="font-display text-3xl font-extrabold text-ink">{data.jobsDue}</span>
+            <span className="text-xs text-muted">deadlines</span>
+          </div>
+          <div className="mt-2 text-xs text-muted">
+            <span>In production or branding queue</span>
+          </div>
+        </div>
+
+        <div className="group rounded-2xl border border-line bg-card p-5 shadow-xs transition hover:border-gold/50">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted">Still To Collect</span>
+            <div className="flex size-9 items-center justify-center rounded-xl bg-ok/10 text-ok">
+              <CreditCard className="size-5" />
+            </div>
+          </div>
+          <div className="mt-3 font-display text-2xl font-extrabold text-ink">
+            <Money cents={data.owedCents} />
+          </div>
+          <div className="mt-2 flex items-center gap-1.5 text-xs">
+            {data.overdueCents > 0 ? (
+              <span className="inline-flex items-center gap-1 font-medium text-danger">
+                <AlertTriangle className="size-3.5" /> Overdue: <Money cents={data.overdueCents} />
+              </span>
+            ) : (
+              <span className="font-medium text-ok">No overdue balances</span>
+            )}
+          </div>
+        </div>
       </div>
-      <Panel title="Needs you">
-        {data.reminders.length === 0 ? <Empty text="Nothing waiting. Raise a quotation when the next job comes in." /> : (
-          <ul className="grid gap-2">
-            {data.reminders.map((item) => (
-              <li key={item.text}><a href={item.href} className="block rounded-xl px-3 py-2 hover:bg-paper">{item.text}</a></li>
+
+      {/* Action Items / Reminders */}
+      {data.reminders.length > 0 && (
+        <section className="rounded-2xl border border-gold/30 bg-gold/5 p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="size-2 rounded-full bg-gold animate-pulse" />
+              <h2 className="font-display text-base font-semibold text-ink">Needs Attention</h2>
+              <span className="rounded-full bg-gold/20 px-2 py-0.5 text-xs font-semibold text-gold-deep">
+                {data.reminders.length}
+              </span>
+            </div>
+          </div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {data.reminders.map((item, idx) => (
+              <a
+                key={idx}
+                href={item.href}
+                className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-card px-3.5 py-2.5 shadow-xs transition hover:border-gold hover:shadow-sm"
+              >
+                <div className="flex items-center gap-2.5 overflow-hidden">
+                  <span
+                    className={`size-2 shrink-0 rounded-full ${
+                      item.tone === "danger"
+                        ? "bg-danger"
+                        : item.tone === "gold"
+                          ? "bg-gold"
+                          : "bg-muted"
+                    }`}
+                  />
+                  <p className="truncate text-xs font-medium text-ink group-hover:text-gold-deep sm:text-sm">
+                    {item.text}
+                  </p>
+                </div>
+                <ChevronRight className="size-4 shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-ink" />
+              </a>
             ))}
-          </ul>
-        )}
-      </Panel>
-      <p className="text-sm text-muted">Win rate on closed quotations: {Math.round(data.winRateBps / 100)}%.</p>
+          </div>
+        </section>
+      )}
+
+      {/* 3-Column Operational Hub */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        {/* Recent Quotations */}
+        <section className="flex flex-col rounded-2xl border border-line bg-card shadow-xs">
+          <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
+            <div className="flex items-center gap-2">
+              <FileText className="size-4 text-gold-deep" />
+              <h3 className="font-display text-sm font-semibold text-ink">Recent Quotations</h3>
+            </div>
+            <Link to="/quotes" className="flex items-center gap-1 text-xs font-semibold text-gold-deep hover:underline">
+              View all <ChevronRight className="size-3" />
+            </Link>
+          </div>
+          <div className="flex-1 divide-y divide-line">
+            {data.recentQuotes.length === 0 ? (
+              <div className="p-6 text-center text-xs text-muted">No recent quotations</div>
+            ) : (
+              data.recentQuotes.map((q) => (
+                <Link
+                  key={q.id}
+                  to="/quotes/$quoteId"
+                  params={{ quoteId: q.id }}
+                  className="group flex items-center justify-between gap-3 p-3.5 transition hover:bg-paper"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-ink">{q.number}</span>
+                      <Pill tone={statusTone(q.status)}>{q.status}</Pill>
+                    </div>
+                    <p className="mt-1 truncate text-xs font-medium text-ink">{q.projectTitle || "Quotation"}</p>
+                    <p className="truncate text-xs text-muted">{q.clientName}</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-display text-xs font-bold text-ink">
+                      <Money cents={q.grandCents} />
+                    </p>
+                    <span className="text-[11px] text-muted group-hover:text-gold-deep">Open →</span>
+                  </div>
+                </Link>
+              ))
+            )}
+          </div>
+          <div className="border-t border-line p-2.5">
+            <Link to="/quotes/new">
+              <Button variant="ghost" className="w-full min-h-9 text-xs">
+                + New Quotation
+              </Button>
+            </Link>
+          </div>
+        </section>
+
+        {/* Active Production Jobs */}
+        <section className="flex flex-col rounded-2xl border border-line bg-card shadow-xs">
+          <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
+            <div className="flex items-center gap-2">
+              <Briefcase className="size-4 text-action" />
+              <h3 className="font-display text-sm font-semibold text-ink">Active Jobs</h3>
+            </div>
+            <Link to="/jobs" className="flex items-center gap-1 text-xs font-semibold text-gold-deep hover:underline">
+              View all <ChevronRight className="size-3" />
+            </Link>
+          </div>
+          <div className="flex-1 divide-y divide-line">
+            {data.recentJobs.length === 0 ? (
+              <div className="p-6 text-center text-xs text-muted">No active production jobs</div>
+            ) : (
+              data.recentJobs.map((j) => (
+                <Link
+                  key={j.id}
+                  to="/jobs/$jobId"
+                  params={{ jobId: j.id }}
+                  className="group flex items-center justify-between gap-3 p-3.5 transition hover:bg-paper"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-ink">{j.number}</span>
+                      <Pill tone={statusTone(j.stage)}>{j.stage}</Pill>
+                    </div>
+                    <p className="mt-1 truncate text-xs font-medium text-ink">{j.title}</p>
+                    <p className="truncate text-xs text-muted">{j.clientName}</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    {j.deadline ? (
+                      <div className="flex items-center justify-end gap-1 text-[11px] text-muted">
+                        <Calendar className="size-3" />
+                        <span>{j.deadline}</span>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-muted">Ongoing</span>
+                    )}
+                    <span className="block text-[11px] text-muted group-hover:text-gold-deep">Job Details →</span>
+                  </div>
+                </Link>
+              ))
+            )}
+          </div>
+          <div className="border-t border-line p-2.5">
+            <Link to="/jobs">
+              <Button variant="ghost" className="w-full min-h-9 text-xs">
+                View All Jobs
+              </Button>
+            </Link>
+          </div>
+        </section>
+
+        {/* Pending Invoices / Collections */}
+        <section className="flex flex-col rounded-2xl border border-line bg-card shadow-xs">
+          <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
+            <div className="flex items-center gap-2">
+              <CreditCard className="size-4 text-ok" />
+              <h3 className="font-display text-sm font-semibold text-ink">Pending Invoices</h3>
+            </div>
+            <Link to="/invoices" className="flex items-center gap-1 text-xs font-semibold text-gold-deep hover:underline">
+              View all <ChevronRight className="size-3" />
+            </Link>
+          </div>
+          <div className="flex-1 divide-y divide-line">
+            {data.pendingInvoices.length === 0 ? (
+              <div className="p-6 text-center text-xs text-muted">All invoice balances cleared!</div>
+            ) : (
+              data.pendingInvoices.map((inv) => (
+                <Link
+                  key={inv.id}
+                  to="/invoices/$invoiceId"
+                  params={{ invoiceId: inv.id }}
+                  className="group flex items-center justify-between gap-3 p-3.5 transition hover:bg-paper"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-ink">{inv.number}</span>
+                      <Pill tone={statusTone(inv.status)}>{inv.status}</Pill>
+                    </div>
+                    <p className="mt-1 truncate text-xs font-medium text-ink">{inv.clientName}</p>
+                    {inv.dueDate ? (
+                      <p className="text-[11px] text-muted">Due {inv.dueDate}</p>
+                    ) : null}
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-display text-xs font-bold text-danger">
+                      <Money cents={inv.balanceCents} />
+                    </p>
+                    <span className="text-[11px] text-muted">due of <Money cents={inv.grandCents} /></span>
+                  </div>
+                </Link>
+              ))
+            )}
+          </div>
+          <div className="border-t border-line p-2.5">
+            <Link to="/invoices">
+              <Button variant="ghost" className="w-full min-h-9 text-xs">
+                Manage Invoices & Payments
+              </Button>
+            </Link>
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

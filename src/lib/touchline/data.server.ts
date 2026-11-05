@@ -2117,9 +2117,18 @@ export async function dashboard(userId: string) {
   const c = await contextFor(userId);
   const today = todayNairobi();
   const month = today.slice(0, 7);
-  const quotes = await c.sql<Row>`select status, totals_json, validity_until, project_title, number, id, updated_at from quotations
-    where company_id = ${c.companyId} and is_template = false`;
-  const jobs = await c.sql<Row>`select id, number, title, stage, deadline from jobs where company_id = ${c.companyId}`;
+  const quotes = await c.sql<Row>`select q.status, q.totals_json, q.validity_until, q.project_title, q.number, q.id, q.updated_at,
+      cl.name as client_name
+    from quotations q
+    left join clients cl on cl.id = q.client_id
+    where q.company_id = ${c.companyId} and q.is_template = false
+    order by q.updated_at desc`;
+  const jobs = await c.sql<Row>`select j.id, j.number, j.title, j.stage, j.deadline,
+      cl.name as client_name
+    from jobs j
+    left join clients cl on cl.id = j.client_id
+    where j.company_id = ${c.companyId}
+    order by j.updated_at desc`;
   const invoices = await listInvoices(userId);
   const sentish = quotes.filter((q) => ["sent", "viewed", "approved", "rejected", "expired"].includes(s(q, "status")));
   const approved = quotes.filter((q) => s(q, "status") === "approved").length;
@@ -2131,17 +2140,17 @@ export async function dashboard(userId: string) {
   const reminders: { tone: string; text: string; href: string }[] = [];
   for (const quote of quotes) {
     if (["sent", "viewed"].includes(s(quote, "status"))) {
-      reminders.push({ tone: "gold", text: `${s(quote, "number")} is waiting for a reply.`, href: `/quotes/${s(quote, "id")}` });
+      reminders.push({ tone: "gold", text: `${s(quote, "number")} (${s(quote, "client_name") || "Client"}) is waiting for a reply.`, href: `/quotes/${s(quote, "id")}` });
     }
   }
   for (const job of jobs) {
     const deadline = s(job, "deadline");
     if (deadline && deadline <= addDays(today, 7) && !["Completed", "Cancelled"].includes(s(job, "stage"))) {
-      reminders.push({ tone: "ink", text: `${s(job, "number")} is due ${deadline}.`, href: `/jobs/${s(job, "id")}` });
+      reminders.push({ tone: "ink", text: `${s(job, "number")} (${s(job, "title")}) is due ${deadline}.`, href: `/jobs/${s(job, "id")}` });
     }
   }
   for (const invoice of invoices) {
-    if (invoice.status === "overdue") reminders.push({ tone: "danger", text: `${invoice.number} is overdue.`, href: `/invoices/${invoice.id}` });
+    if (invoice.status === "overdue") reminders.push({ tone: "danger", text: `${invoice.number} (${invoice.clientName}) is overdue.`, href: `/invoices/${invoice.id}` });
   }
   for (const doc of compliance) {
     if (doc.expiresOn && doc.expiresOn <= soon) {
@@ -2158,6 +2167,34 @@ export async function dashboard(userId: string) {
     overdueCents: overdue,
     sentCount: sentish.length,
     reminders: reminders.slice(0, 8),
+    recentQuotes: quotes.slice(0, 5).map((q) => ({
+      id: s(q, "id"),
+      number: s(q, "number") || "Draft",
+      projectTitle: s(q, "project_title"),
+      clientName: s(q, "client_name") || "Client",
+      status: s(q, "status"),
+      grandCents: asTotals(s(q, "totals_json")).grandCents,
+    })),
+    recentJobs: jobs.slice(0, 5).map((j) => ({
+      id: s(j, "id"),
+      number: s(j, "number"),
+      title: s(j, "title"),
+      clientName: s(j, "client_name") || "Client",
+      stage: s(j, "stage"),
+      deadline: s(j, "deadline"),
+    })),
+    pendingInvoices: invoices
+      .filter((i) => i.kind !== "proforma" && i.balanceCents > 0)
+      .slice(0, 5)
+      .map((i) => ({
+        id: i.id,
+        number: i.number,
+        clientName: i.clientName,
+        grandCents: i.grandCents,
+        balanceCents: i.balanceCents,
+        dueDate: i.dueDate,
+        status: i.status,
+      })),
   };
 }
 
