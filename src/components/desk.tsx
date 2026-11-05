@@ -1088,137 +1088,382 @@ export function QuotePage({ quoteId, initialClientId }: { quoteId: string; initi
   return <QuoteEditor quoteId={quoteId} initialClientId={initialClientId} company={ws.company} role={ws.role} />;
 }
 
-const STAGES = ["Approved", "Artwork", "Production / Sourcing", "Ready", "Delivery / Installation", "Completed", "On Hold", "Cancelled"];
+// ─── Job stage config ─────────────────────────────────────────────────────────
+
+const STAGES = [
+  "Approved",
+  "Artwork",
+  "Production / Sourcing",
+  "Ready",
+  "Delivery / Installation",
+  "Completed",
+  "On Hold",
+  "Cancelled",
+];
+
+const STAGE_CFG: Record<string, { icon: string; color: string; desc: string }> = {
+  "Approved":               { icon: "✅", color: "bg-emerald-500/15 text-emerald-700 border-emerald-300/40 dark:text-emerald-400", desc: "Quote approved, job opened" },
+  "Artwork":                { icon: "🎨", color: "bg-indigo-500/15 text-indigo-700 border-indigo-300/40 dark:text-indigo-400", desc: "Artwork / design in progress" },
+  "Production / Sourcing":  { icon: "⚙️", color: "bg-blue-500/15 text-blue-700 border-blue-300/40 dark:text-blue-400", desc: "Being produced or sourced" },
+  "Ready":                  { icon: "📦", color: "bg-teal-500/15 text-teal-700 border-teal-300/40 dark:text-teal-400", desc: "Ready for delivery or installation" },
+  "Delivery / Installation":{ icon: "🚚", color: "bg-amber-500/15 text-amber-700 border-amber-300/40 dark:text-amber-400", desc: "Being delivered or installed" },
+  "Completed":              { icon: "🏁", color: "bg-zinc-500/15 text-zinc-500 border-zinc-300/40", desc: "Job complete" },
+  "On Hold":                { icon: "⏸️", color: "bg-orange-500/15 text-orange-700 border-orange-300/40 dark:text-orange-400", desc: "Paused — waiting on client or materials" },
+  "Cancelled":              { icon: "✕", color: "bg-red-500/15 text-red-700 border-red-300/40 dark:text-red-400", desc: "Cancelled" },
+};
+
+function StagePill({ stage }: { stage: string }) {
+  const cfg = STAGE_CFG[stage];
+  if (!cfg) return <span className="text-xs text-muted">{stage}</span>;
+  return (
+    <span className={["inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold", cfg.color].join(" ")}>
+      {cfg.icon} {stage}
+    </span>
+  );
+}
+
+// ─── Jobs list page ───────────────────────────────────────────────────────────
 
 export function JobsPage() {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listJobs>> | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => { listJobs().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load jobs")); }, []);
+  const [stageFilter, setStageFilter] = useState("active");
+
+  useEffect(() => {
+    listJobs()
+      .then(setRows)
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load jobs"));
+  }, []);
+
+  const filtered = rows?.filter((j) => {
+    if (stageFilter === "active") return !["Completed", "Cancelled"].includes(j.stage);
+    if (stageFilter === "done") return ["Completed", "Cancelled"].includes(j.stage);
+    return true;
+  }) ?? [];
+
   return (
     <div className="grid gap-4">
-      <PageTitle title="Jobs" />
-      {!rows ? <Wait error={error} text="Loading jobs…" /> : rows.length === 0 ? <Empty text="Approve a quotation, then open a job from it." /> : (
-        <Table>
-          <thead><tr><Th>Job</Th><Th>Client</Th><Th>Stage</Th><Th>Deadline</Th><Th>LPO</Th></tr></thead>
-          <tbody>
-            {rows.map((job) => (
-              <tr key={job.id}>
-                <Td><Link to="/jobs/$jobId" params={{ jobId: job.id }} className="font-semibold">{job.number}</Link><span className="block text-muted">{job.title}</span></Td>
-                <Td>{job.clientName}</Td>
-                <Td><Pill tone={statusTone(job.stage)}>{job.stage}</Pill></Td>
-                <Td>{job.deadline || "—"}</Td>
-                <Td>{job.lpoNumber}</Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold sm:text-3xl">Production Jobs</h1>
+          <p className="text-sm text-muted">Jobs are opened from approved quotations and track production through to delivery</p>
+        </div>
+      </div>
+      <div className="flex gap-1.5 flex-wrap">
+        {[{ key: "active", label: "🔥 Active" }, { key: "all", label: "All" }, { key: "done", label: "✅ Done" }].map((f) => (
+          <button key={f.key} type="button" onClick={() => setStageFilter(f.key)}
+            className={["rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all", stageFilter === f.key ? "border-action/60 bg-action/10 text-action" : "border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink"].join(" ")}>
+            {f.label}
+          </button>
+        ))}
+        {rows && <span className="ml-2 self-center text-xs text-muted">{filtered.length} job{filtered.length !== 1 ? "s" : ""}</span>}
+      </div>
+      {!rows ? (
+        <Wait error={error} text="Loading jobs…" />
+      ) : filtered.length === 0 ? (
+        <Empty text={stageFilter === "active" ? "No active jobs. Approve a quotation to open one." : "No jobs match this filter."} />
+      ) : (
+        <div className="grid gap-3">
+          {filtered.map((job) => {
+            const cfg = STAGE_CFG[job.stage];
+            const isUrgent = !!job.deadline && new Date(job.deadline) <= new Date(Date.now() + 2 * 86400000);
+            return (
+              <Link key={job.id} to="/jobs/$jobId" params={{ jobId: job.id }}
+                className="group block rounded-2xl border border-line bg-card p-4 shadow-2xs transition-all hover:border-action/40 hover:shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-display text-sm font-extrabold text-ink group-hover:text-action">{job.number}</span>
+                      <StagePill stage={job.stage} />
+                    </div>
+                    <p className="mt-0.5 truncate text-sm font-medium text-ink/80">{job.title}</p>
+                    <p className="text-xs text-muted">{job.clientName}</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    {job.deadline ? (
+                      <p className={["text-xs font-semibold", isUrgent ? "text-red-600" : "text-muted"].join(" ")}>
+                        {isUrgent ? "⚠️ " : ""}Due {job.deadline}
+                      </p>
+                    ) : <p className="text-xs text-muted">No deadline</p>}
+                    {job.lpoNumber && <p className="mt-0.5 text-[11px] text-muted">LPO: {job.lpoNumber}</p>}
+                  </div>
+                </div>
+                {cfg && <p className="mt-1.5 text-[11px] text-muted/70">{cfg.desc}</p>}
+              </Link>
+            );
+          })}
+        </div>
       )}
     </div>
   );
 }
+
+// ─── Job detail page ──────────────────────────────────────────────────────────
 
 export function JobPage({ jobId }: { jobId: string }) {
   const { ws } = useWs();
   const [data, setData] = useState<Awaited<ReturnType<typeof getJob>> | null>(null);
   const [error, setError] = useState("");
   const [cost, setCost] = useState("");
+  const [costDesc, setCostDesc] = useState("");
   const [category, setCategory] = useState("Materials");
   const navigate = useNavigate();
   const load = () => getJob({ data: jobId }).then(setData).catch((err: unknown) => setError(err instanceof Error ? err.message : "Job not found"));
   useEffect(() => { void load(); }, [jobId]);
   if (!data) return <Wait error={error} text="Opening the job…" />;
   const job = data.job;
+  const isCompleted = ["Completed", "Cancelled"].includes(job.stage);
+  const isDeliverable = ["Ready", "Delivery / Installation"].includes(job.stage);
+  const pipelineStages = ["Approved", "Artwork", "Production / Sourcing", "Ready", "Delivery / Installation", "Completed"];
+  const currentStep = pipelineStages.indexOf(job.stage);
+
   return (
-    <div className="grid gap-4">
-      <PageTitle title={`${job.number} · ${job.title}`}>
-        <Button onClick={() => void run("Delivery note ready", () => createDelivery({ data: jobId }).then((note) => navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: note.id } })))}>Delivery note</Button>
-        <Button variant="ghost" onClick={() => void run("Invoice draft created", () => createInvoice({ data: { jobId, kind: "full" } }).then((inv) => navigate({ to: "/invoices/$invoiceId", params: { invoiceId: inv.invoice.id } })))}>Invoice</Button>
-      </PageTitle>
+    <div className="grid gap-4 pb-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="font-display text-2xl font-extrabold sm:text-3xl">{job.number}</h1>
+            <StagePill stage={job.stage} />
+          </div>
+          <p className="mt-0.5 text-sm font-medium text-ink/80">{job.title}</p>
+          <p className="text-sm text-muted">{job.clientName} · Quote {job.quoteNumber}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {!isCompleted && (
+            <Button onClick={() => void run("Delivery note ready", () => createDelivery({ data: jobId }).then((note) => navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: note.id } })))}>
+              🚚 Delivery Note
+            </Button>
+          )}
+          <Button variant="ghost" onClick={() => void run("Invoice draft created", () => createInvoice({ data: { jobId, kind: "full" } }).then((inv) => navigate({ to: "/invoices/$invoiceId", params: { invoiceId: inv.invoice.id } })))}>
+            🧾 Invoice
+          </Button>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs overflow-hidden">
+        <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-muted">Production Pipeline</p>
+        <div className="flex items-center overflow-x-auto pb-1">
+          {pipelineStages.map((s, i) => {
+            const done = currentStep > i;
+            const active = currentStep === i;
+            const sCfg = STAGE_CFG[s];
+            return (
+              <div key={s} className="flex shrink-0 items-center">
+                <div className={["flex flex-col items-center gap-1 px-2", active ? "opacity-100" : done ? "opacity-70" : "opacity-30"].join(" ")}>
+                  <span className={["flex size-7 items-center justify-center rounded-full text-sm font-bold", active ? "bg-action text-white shadow-md" : done ? "bg-emerald-500 text-white" : "border border-line bg-card text-muted"].join(" ")}>
+                    {done ? "✓" : sCfg?.icon ?? (i + 1)}
+                  </span>
+                  <span className={["text-center text-[10px] font-semibold leading-tight max-w-14", active ? "text-action" : "text-muted"].join(" ")}>
+                    {s.split(" / ")[0]}
+                  </span>
+                </div>
+                {i < pipelineStages.length - 1 && (
+                  <div className={["h-0.5 w-6 shrink-0", done ? "bg-emerald-400" : "bg-line"].join(" ")} />
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {job.stage === "On Hold" && <p className="mt-2 text-xs font-semibold text-orange-600">⏸ On Hold</p>}
+        {job.stage === "Cancelled" && <p className="mt-2 text-xs font-semibold text-red-600">✕ Cancelled</p>}
+      </div>
+
       <Panel>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Stage">
-            <Select value={job.stage} onChange={(e) => void run("Job updated", () => updateJob({ data: { ...job, stage: e.target.value } }).then(setData))}>
-              {STAGES.map((stage) => <option key={stage}>{stage}</option>)}
-            </Select>
-          </Field>
-          <Field label="Deadline"><TextInput type="date" defaultValue={job.deadline} onBlur={(e) => void run("", () => updateJob({ data: { ...job, deadline: e.target.value } }).then(setData))} /></Field>
-          <Field label="LPO"><TextInput defaultValue={job.lpoNumber} onBlur={(e) => void run("", () => updateJob({ data: { ...job, lpoNumber: e.target.value } }).then(setData))} /></Field>
-          <Field label="Who is on it"><TextInput defaultValue={job.assignee} onBlur={(e) => void run("", () => updateJob({ data: { ...job, assignee: e.target.value } }).then(setData))} /></Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted">Stage</label>
+            <div className="flex flex-wrap gap-1.5">
+              {STAGES.map((s) => (
+                <button key={s} type="button"
+                  onClick={() => void run("Stage updated", () => updateJob({ data: { ...job, stage: s } }).then(setData))}
+                  className={["rounded-lg border px-2.5 py-1 text-xs font-semibold transition-all", job.stage === s ? (STAGE_CFG[s]?.color ?? "") + " ring-2 ring-action/30 ring-offset-1" : "border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink"].join(" ")}>
+                  {STAGE_CFG[s]?.icon ?? ""} {s}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid gap-3">
+            <Field label="Deadline">
+              <TextInput type="date" defaultValue={job.deadline} onBlur={(e) => void run("", () => updateJob({ data: { ...job, deadline: e.target.value } }).then(setData))} />
+            </Field>
+            <Field label="LPO / Order #">
+              <TextInput defaultValue={job.lpoNumber} placeholder="Client LPO number" onBlur={(e) => void run("", () => updateJob({ data: { ...job, lpoNumber: e.target.value } }).then(setData))} />
+            </Field>
+            <Field label="Assigned to">
+              <TextInput defaultValue={job.assignee} placeholder="e.g. James, Workshop team" onBlur={(e) => void run("", () => updateJob({ data: { ...job, assignee: e.target.value } }).then(setData))} />
+            </Field>
+          </div>
         </div>
-        <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
-          <div className="flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1 shadow-2xs">
-              <img
-                src={job.division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
-                alt={job.division}
-                className="theme-light-only max-h-full max-w-full object-contain"
-              />
-              <img
-                src={job.division === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
-                alt={job.division}
-                className="theme-dark-only max-h-full max-w-full object-contain"
-              />
-            </div>
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-gold-deep">
-                {job.division === "signage" ? "Touchline Signage" : "Touchline Branding"}
-              </span>
-              <p className="text-xs text-muted sm:text-sm">{job.clientName} · Quote {job.quoteNumber}</p>
-            </div>
+        <div className="mt-4">
+          <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted">
+            Job notes <span className="normal-case font-normal opacity-60">(internal)</span>
+          </label>
+          <TextArea defaultValue={job.notes} placeholder="Production instructions, materials needed, client requests…"
+            onBlur={(e) => void run("", () => updateJob({ data: { ...job, notes: e.target.value } }).then(setData))} />
+        </div>
+        <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1 shadow-2xs">
+            <img src={job.division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"} alt={job.division} className="theme-light-only max-h-full max-w-full object-contain" />
+            <img src={job.division === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"} alt={job.division} className="theme-dark-only max-h-full max-w-full object-contain" />
+          </div>
+          <div>
+            <span className="text-xs font-bold uppercase tracking-wider text-gold-deep">{job.division === "signage" ? "Touchline Signage" : "Touchline Branding"}</span>
+            <p className="text-xs text-muted">{job.clientName} · Quote {job.quoteNumber}</p>
           </div>
         </div>
       </Panel>
+
+      <Panel title="Delivery Notes" action={
+        !isCompleted ? (
+          <Button className="text-xs py-1 h-auto"
+            onClick={() => void run("Delivery note ready", () => createDelivery({ data: jobId }).then((note) => navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: note.id } })))}>
+            + New
+          </Button>
+        ) : undefined
+      }>
+        {data.deliveries.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-line py-6 text-center">
+            <p className="text-sm font-medium text-muted">No delivery notes yet</p>
+            <p className="text-xs text-muted/60">{isDeliverable ? "Create a delivery note to dispatch goods or confirm installation" : "Delivery notes can be raised once the job is ready"}</p>
+          </div>
+        ) : (
+          <div className="grid gap-2">
+            {data.deliveries.map((note) => (
+              <Link key={note.id} to="/deliveries/$deliveryId" params={{ deliveryId: note.id }}
+                className="flex items-center justify-between rounded-xl border border-line bg-background/50 px-4 py-3 text-sm hover:border-action/40 transition-colors">
+                <div className="flex items-center gap-2">
+                  <span className="text-lg">🚚</span>
+                  <div>
+                    <p className="font-semibold text-ink">{note.number}</p>
+                    <p className="text-xs text-muted">{note.docDate}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Pill tone={statusTone(note.status)}>{note.status}</Pill>
+                  <span className="text-muted">→</span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </Panel>
+
       {data.profit && ws?.role === "boss" ? (
-        <Panel title="Money on this job">
-          <p className="text-sm">Billed net <Money cents={data.profit.revenueCents} /> · Cost <Money cents={data.profit.costCents} /> · Left <Money cents={data.profit.profitCents} /></p>
-        </Panel>
-      ) : null}
-      <Panel title="Deliveries">
-        {data.deliveries.length === 0 ? <Empty text="Nothing delivered yet." /> : data.deliveries.map((note) => (
-          <p key={note.id}><Link to="/deliveries/$deliveryId" params={{ deliveryId: note.id }} className="font-semibold">{note.number}</Link> · {note.status} · {note.docDate}</p>
-        ))}
-      </Panel>
-      {ws?.role === "boss" ? (
-        <Panel title="Costs">
-          {data.expenses.map((item) => <p key={item.id} className="text-sm">{item.category} · {item.description} · <Money cents={item.amountCents} /></p>)}
-          <div className="mt-3 flex flex-wrap gap-2">
-            <TextInput className="max-w-48" placeholder="Category" value={category} onChange={(e) => setCategory(e.target.value)} />
-            <TextInput className="max-w-48" placeholder="Amount" value={cost} onChange={(e) => setCost(e.target.value)} />
-            <Button variant="ghost" onClick={() => void run("Cost saved", () => addExpense({ data: { jobId, category, amountCents: parseKes(cost) ?? 0, spentOn: todayNairobi() } }).then((next) => { setData(next); setCost(""); }))}>Add cost</Button>
+        <Panel title="💰 Financials (boss only)">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-line bg-background/50 p-3 text-center">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Billed</p>
+              <p className="font-display text-lg font-extrabold text-ink"><Money cents={data.profit.revenueCents} /></p>
+            </div>
+            <div className="rounded-xl border border-line bg-background/50 p-3 text-center">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Cost</p>
+              <p className="font-display text-lg font-extrabold text-ink"><Money cents={data.profit.costCents} /></p>
+            </div>
+            <div className="rounded-xl border border-emerald-400/30 bg-emerald-50/60 p-3 text-center dark:bg-emerald-900/10">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Profit</p>
+              <p className="font-display text-lg font-extrabold text-emerald-700 dark:text-emerald-400"><Money cents={data.profit.profitCents} /></p>
+            </div>
           </div>
         </Panel>
       ) : null}
+
+      {ws?.role === "boss" ? (
+        <Panel title="🔒 Costs / Expenses (boss only)">
+          {data.expenses.length > 0 && (
+            <div className="mb-4 divide-y divide-line/50 rounded-xl border border-line overflow-hidden">
+              {data.expenses.map((item) => (
+                <div key={item.id} className="flex items-center justify-between px-4 py-3 text-sm">
+                  <div>
+                    <p className="font-medium text-ink">{item.category}</p>
+                    {item.description && <p className="text-xs text-muted">{item.description}</p>}
+                    <p className="text-xs text-muted">{item.spentOn}</p>
+                  </div>
+                  <span className="font-semibold tabular-nums"><Money cents={item.amountCents} /></span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="rounded-xl border border-dashed border-line p-3 grid gap-2">
+            <p className="text-xs font-semibold text-muted">Log an expense</p>
+            <div className="flex flex-wrap gap-2">
+              <TextInput className="min-w-32 flex-1" placeholder="Category (e.g. Materials, Labour)" value={category} onChange={(e) => setCategory(e.target.value)} />
+              <TextInput className="min-w-32 flex-1" placeholder="Description (optional)" value={costDesc} onChange={(e) => setCostDesc(e.target.value)} />
+              <TextInput className="max-w-36" placeholder="Amount KES" value={cost} onChange={(e) => setCost(e.target.value)} inputMode="decimal" />
+              <Button variant="ghost"
+                onClick={() => void run("Cost saved", () => addExpense({ data: { jobId, category, amountCents: parseKes(cost) ?? 0, spentOn: todayNairobi() } }).then((next) => { setData(next); setCost(""); setCostDesc(""); }))}>
+                Add cost
+              </Button>
+            </div>
+          </div>
+        </Panel>
+      ) : null}
+
       <AttachmentsPanel entity="job" entityId={jobId} />
     </div>
   );
 }
 
+// ─── Deliveries list page ─────────────────────────────────────────────────────
+
 export function DeliveriesPage() {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listDeliveries>> | null>(null);
   const [error, setError] = useState("");
+  const [statusFilter, setStatusFilter] = useState("open");
   useEffect(() => { listDeliveries().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load deliveries")); }, []);
+
+  const filtered = rows?.filter((n) => {
+    if (statusFilter === "open") return !["signed", "void"].includes(n.status);
+    if (statusFilter === "signed") return n.status === "signed";
+    return true;
+  }) ?? [];
+
   return (
     <div className="grid gap-4">
-      <PageTitle title="Deliveries" />
-      {!rows ? <Wait error={error} text="Loading delivery notes…" /> : rows.length === 0 ? <Empty text="Delivery notes are raised from a job." /> : (
-        <Table>
-          <thead><tr><Th>Note</Th><Th>Client</Th><Th>Job</Th><Th>Date</Th><Th>Status</Th></tr></thead>
-          <tbody>
-            {rows.map((note) => (
-              <tr key={note.id}>
-                <Td><Link to="/deliveries/$deliveryId" params={{ deliveryId: note.id }} className="font-semibold">{note.number}</Link></Td>
-                <Td>{note.clientName}</Td>
-                <Td>{note.jobNumber}</Td>
-                <Td>{note.docDate}</Td>
-                <Td><Pill tone={statusTone(note.status)}>{note.status}</Pill></Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+      <div>
+        <h1 className="font-display text-2xl font-extrabold sm:text-3xl">Delivery Notes</h1>
+        <p className="text-sm text-muted">Issued from jobs — track what has been delivered and collect client signatures</p>
+      </div>
+      <div className="flex gap-1.5 flex-wrap">
+        {[{ key: "open", label: "📋 Open" }, { key: "signed", label: "✅ Signed" }, { key: "all", label: "All" }].map((f) => (
+          <button key={f.key} type="button" onClick={() => setStatusFilter(f.key)}
+            className={["rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all", statusFilter === f.key ? "border-action/60 bg-action/10 text-action" : "border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink"].join(" ")}>
+            {f.label}
+          </button>
+        ))}
+        {rows && <span className="ml-2 self-center text-xs text-muted">{filtered.length} note{filtered.length !== 1 ? "s" : ""}</span>}
+      </div>
+      {!rows ? (
+        <Wait error={error} text="Loading delivery notes…" />
+      ) : filtered.length === 0 ? (
+        <Empty text={statusFilter === "open" ? "No open delivery notes. Create one from a job." : "No delivery notes match this filter."} />
+      ) : (
+        <div className="grid gap-3">
+          {filtered.map((note) => (
+            <Link key={note.id} to="/deliveries/$deliveryId" params={{ deliveryId: note.id }}
+              className="group block rounded-2xl border border-line bg-card p-4 shadow-2xs transition-all hover:border-action/40 hover:shadow-sm">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-lg">🚚</span>
+                    <span className="font-display text-sm font-extrabold text-ink group-hover:text-action">{note.number}</span>
+                    <Pill tone={statusTone(note.status)}>{note.status}</Pill>
+                  </div>
+                  <p className="mt-0.5 text-sm text-ink/80">{note.clientName}</p>
+                  <p className="text-xs text-muted">Job: {note.jobNumber} · {note.docDate}</p>
+                </div>
+                <span className="text-muted text-sm">→</span>
+              </div>
+              {note.status === "signed" && <p className="mt-1.5 text-[11px] text-emerald-600 font-semibold">✅ Signed &amp; confirmed</p>}
+              {note.status === "issued" && <p className="mt-1.5 text-[11px] text-amber-600 font-semibold">⏳ Issued — awaiting signature</p>}
+              {note.status === "draft" && <p className="mt-1.5 text-[11px] text-muted/70">Draft — not yet issued to client</p>}
+            </Link>
+          ))}
+        </div>
       )}
     </div>
   );
 }
+
 
 function SignPad({ onChange }: { onChange: (dataUrl: string) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
