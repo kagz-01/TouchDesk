@@ -58,6 +58,7 @@ import {
   createInvoice,
   createShareLink,
   dashboard,
+  deleteCompliance,
   deleteFile,
   duplicateQuote,
   getFile,
@@ -3612,29 +3613,529 @@ export function ReportsPage() {
   );
 }
 
+const KENYAN_COMPLIANCE_PRESETS = [
+  {
+    name: "KRA Tax Compliance Certificate (TCC)",
+    notes: "Mandatory for corporate quotations and tenders. Valid for 12 months.",
+    validityMonths: 12,
+    permanent: false,
+  },
+  {
+    name: "Nairobi County Single Business Permit (SBP)",
+    notes: "Unified Nairobi City County commercial licence. Renew before March 31st annually.",
+    validityMonths: 12,
+    permanent: false,
+  },
+  {
+    name: "NCA Signage & Construction Licence",
+    notes: "National Construction Authority contractor registration for outdoor signage & billboards.",
+    validityMonths: 12,
+    permanent: false,
+  },
+  {
+    name: "WIBA & Public Liability Insurance",
+    notes: "Work Injury Benefits Act policy covering technicians during installations & site works.",
+    validityMonths: 12,
+    permanent: false,
+  },
+  {
+    name: "CR12 Official Shareholding Extract",
+    notes: "Business Registration Service list of directors & shareholders for tender qualification.",
+    validityMonths: 3,
+    permanent: false,
+  },
+  {
+    name: "KRA PIN Certificate",
+    notes: "Touchline Branding Limited corporate tax identification document.",
+    validityMonths: 0,
+    permanent: true,
+  },
+  {
+    name: "County Signage & Advertisement Licence",
+    notes: "Nairobi County advertising fees permit for external building signage & pylons.",
+    validityMonths: 12,
+    permanent: false,
+  },
+  {
+    name: "Fire Safety Clearance Certificate",
+    notes: "County fire & emergency inspection certificate for workshop facilities.",
+    validityMonths: 12,
+    permanent: false,
+  },
+] as const;
+
+function computeComplianceHealth(expiresOn?: string | null) {
+  if (!expiresOn || !expiresOn.trim()) {
+    return { status: "permanent", label: "Permanent", tone: "muted" as const, days: Infinity };
+  }
+  const exp = new Date(expiresOn + "T23:59:59+03:00").getTime();
+  const now = new Date().getTime();
+  const diffDays = Math.ceil((exp - now) / (1000 * 60 * 60 * 24));
+
+  if (diffDays < 0) {
+    return {
+      status: "expired",
+      label: `Expired ${Math.abs(diffDays)}d ago`,
+      tone: "danger" as const,
+      days: diffDays,
+    };
+  }
+  if (diffDays <= 30) {
+    return {
+      status: "expiring",
+      label: `Expires in ${diffDays}d`,
+      tone: "gold" as const,
+      days: diffDays,
+    };
+  }
+  return {
+    status: "valid",
+    label: `Valid (${diffDays}d left)`,
+    tone: "ok" as const,
+    days: diffDays,
+  };
+}
+
 export function CompliancePage() {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listCompliance>> | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [reference, setReference] = useState("");
   const [expiresOn, setExpiresOn] = useState("");
-  useEffect(() => { listCompliance().then(setRows).catch(() => setRows([])); }, []);
+  const [notes, setNotes] = useState("");
+  const [isPermanent, setIsPermanent] = useState(false);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "valid" | "expiring" | "expired" | "permanent">("all");
+  const [copiedRef, setCopiedRef] = useState<string | null>(null);
+  const [showAddForm, setShowAddForm] = useState(false);
+
+  useEffect(() => {
+    listCompliance().then(setRows).catch(() => setRows([]));
+  }, []);
+
+  const handleApplyPreset = (preset: typeof KENYAN_COMPLIANCE_PRESETS[number]) => {
+    setName(preset.name);
+    setNotes(preset.notes);
+    setShowAddForm(true);
+    if (preset.permanent) {
+      setIsPermanent(true);
+      setExpiresOn("");
+    } else {
+      setIsPermanent(false);
+      const d = new Date();
+      d.setMonth(d.getMonth() + preset.validityMonths);
+      setExpiresOn(d.toISOString().slice(0, 10));
+    }
+  };
+
+  const handleResetForm = () => {
+    setEditingId(null);
+    setName("");
+    setReference("");
+    setExpiresOn("");
+    setNotes("");
+    setIsPermanent(false);
+    setShowAddForm(false);
+  };
+
+  const handleStartEdit = (doc: NonNullable<typeof rows>[number]) => {
+    setEditingId(doc.id);
+    setName(doc.name);
+    setReference(doc.reference || "");
+    setExpiresOn(doc.expiresOn || "");
+    setNotes(doc.notes || "");
+    setIsPermanent(!doc.expiresOn);
+    setShowAddForm(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleSave = async () => {
+    if (!name.trim()) return;
+    const finalExpiresOn = isPermanent ? "" : expiresOn;
+    await run("Document saved", async () => {
+      const next = await saveCompliance({
+        data: {
+          id: editingId || undefined,
+          name: name.trim(),
+          reference: reference.trim(),
+          expiresOn: finalExpiresOn,
+          notes: notes.trim(),
+        },
+      });
+      setRows(next);
+      handleResetForm();
+    });
+  };
+
+  const handleDelete = async (docId: string, docName: string) => {
+    if (!confirm(`Are you sure you want to remove "${docName}" from compliance records?`)) return;
+    await run("Document removed", async () => {
+      const next = await deleteCompliance({ data: docId });
+      setRows(next);
+      if (editingId === docId) handleResetForm();
+    });
+  };
+
+  const handleCopyRef = (refStr: string) => {
+    navigator.clipboard.writeText(refStr);
+    setCopiedRef(refStr);
+    setTimeout(() => setCopiedRef(null), 2000);
+  };
+
+  // Metrics computation
+  const metrics = useMemo(() => {
+    if (!rows) return { total: 0, valid: 0, expiring: 0, expired: 0, permanent: 0 };
+    let valid = 0;
+    let expiring = 0;
+    let expired = 0;
+    let permanent = 0;
+
+    for (const row of rows) {
+      const health = computeComplianceHealth(row.expiresOn);
+      if (health.status === "valid") valid++;
+      else if (health.status === "expiring") expiring++;
+      else if (health.status === "expired") expired++;
+      else if (health.status === "permanent") permanent++;
+    }
+
+    return { total: rows.length, valid, expiring, expired, permanent };
+  }, [rows]);
+
+  // Filtered rows
+  const filteredRows = useMemo(() => {
+    if (!rows) return [];
+    return rows.filter((row) => {
+      const health = computeComplianceHealth(row.expiresOn);
+      if (statusFilter !== "all" && health.status !== statusFilter) return false;
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const haystack = `${row.name} ${row.reference || ""} ${row.notes || ""}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [rows, statusFilter, search]);
+
   return (
-    <div className="grid gap-4">
-      <PageTitle title="Compliance" />
-      <Panel title="Add a document">
-        <div className="grid gap-2 sm:grid-cols-3">
-          <TextInput placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-          <TextInput placeholder="Reference" value={reference} onChange={(e) => setReference(e.target.value)} />
-          <TextInput type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
+    <div className="grid gap-5">
+      {/* ── Page Header ── */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PageTitle title="Company Compliance &amp; Licences" />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="ghost"
+            onClick={() => window.print()}
+            className="text-xs font-semibold"
+          >
+            Print Compliance Statement
+          </Button>
+          <Button
+            variant={showAddForm ? "ghost" : "primary"}
+            onClick={() => {
+              if (showAddForm) handleResetForm();
+              else setShowAddForm(true);
+            }}
+            className="gap-1.5 text-xs font-semibold"
+          >
+            <Plus className="size-4" />
+            <span>{showAddForm ? "Cancel" : "Add Certificate"}</span>
+          </Button>
         </div>
-        <Button className="mt-3" onClick={() => void run("Saved", () => saveCompliance({ data: { name, reference, expiresOn } }).then((next) => { setRows(next); setName(""); }))}>Save</Button>
-      </Panel>
-      {!rows ? <Wait text="Loading…" /> : rows.length === 0 ? <Empty text="PIN, county licence, insurance — keep the expiry dates here." /> : (
-        <Table>
-          <thead><tr><Th>Document</Th><Th>Reference</Th><Th>Expires</Th></tr></thead>
-          <tbody>{rows.map((doc) => <tr key={doc.id}><Td>{doc.name}</Td><Td>{doc.reference}</Td><Td>{doc.expiresOn || "—"}</Td></tr>)}</tbody>
-        </Table>
+      </div>
+
+      {/* ── KPI Metric Cards ── */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
+          <p className="text-xs font-semibold text-muted uppercase tracking-wider">Total Tracked</p>
+          <p className="mt-1 font-display text-2xl font-black text-ink">{metrics.total}</p>
+          <p className="text-[11px] text-muted">Certificates &amp; permits</p>
+        </div>
+        <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-4 shadow-2xs">
+          <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="size-4" />
+            <p className="text-xs font-bold uppercase tracking-wider">Active &amp; Valid</p>
+          </div>
+          <p className="mt-1 font-display text-2xl font-black text-emerald-700 dark:text-emerald-300">
+            {metrics.valid + metrics.permanent}
+          </p>
+          <p className="text-[11px] text-muted">{metrics.permanent} permanent, {metrics.valid} renewable</p>
+        </div>
+        <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 shadow-2xs">
+          <div className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
+            <Clock className="size-4" />
+            <p className="text-xs font-bold uppercase tracking-wider">Expiring &le; 30d</p>
+          </div>
+          <p className="mt-1 font-display text-2xl font-black text-amber-700 dark:text-amber-300">
+            {metrics.expiring}
+          </p>
+          <p className="text-[11px] text-muted">Action needed soon</p>
+        </div>
+        <div className="rounded-2xl border border-rose-500/20 bg-rose-500/5 p-4 shadow-2xs">
+          <div className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400">
+            <AlertTriangle className="size-4" />
+            <p className="text-xs font-bold uppercase tracking-wider">Expired</p>
+          </div>
+          <p className="mt-1 font-display text-2xl font-black text-rose-700 dark:text-rose-300">
+            {metrics.expired}
+          </p>
+          <p className="text-[11px] text-muted">Requires immediate renewal</p>
+        </div>
+      </div>
+
+      {/* ── Quick-Add Kenyan Presets ── */}
+      <div className="no-print rounded-2xl border border-line bg-card p-4">
+        <div className="flex items-center gap-2 mb-2.5">
+          <Sparkles className="size-4 text-action" />
+          <h2 className="font-display text-xs font-bold uppercase tracking-wider text-muted">
+            Quick-Add Kenyan Statutory &amp; Tender Requirements
+          </h2>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {KENYAN_COMPLIANCE_PRESETS.map((preset) => (
+            <button
+              key={preset.name}
+              type="button"
+              onClick={() => handleApplyPreset(preset)}
+              className="inline-flex items-center gap-1 rounded-xl border border-line/80 bg-background/60 px-2.5 py-1 text-xs font-medium text-ink transition hover:border-action hover:bg-action/5 active:scale-[0.98]"
+            >
+              <Plus className="size-3 text-action" />
+              <span>{preset.name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Add / Edit Form Drawer ── */}
+      {showAddForm && (
+        <Panel title={editingId ? "Edit Compliance Document" : "Register Compliance Document"}>
+          <div className="grid gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Document / Certificate Name">
+                <TextInput
+                  placeholder="e.g. KRA Tax Compliance Certificate"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                />
+              </Field>
+              <Field label="Reference / Certificate Number">
+                <TextInput
+                  placeholder="e.g. KRA0029482910"
+                  value={reference}
+                  onChange={(e) => setReference(e.target.value)}
+                />
+              </Field>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 sm:items-center">
+              <div>
+                <Field label="Expiry Date">
+                  <TextInput
+                    type="date"
+                    value={expiresOn}
+                    onChange={(e) => setExpiresOn(e.target.value)}
+                    disabled={isPermanent}
+                    className={isPermanent ? "opacity-40 cursor-not-allowed" : ""}
+                  />
+                </Field>
+              </div>
+
+              <div className="pt-2 sm:pt-6">
+                <label className="flex items-center gap-2.5 cursor-pointer text-xs font-semibold text-ink">
+                  <input
+                    type="checkbox"
+                    checked={isPermanent}
+                    onChange={(e) => {
+                      setIsPermanent(e.target.checked);
+                      if (e.target.checked) setExpiresOn("");
+                    }}
+                    className="size-4 rounded border-line text-action focus:ring-action"
+                  />
+                  <span>Permanent Document (Never expires — e.g. KRA PIN, Incorporation)</span>
+                </label>
+              </div>
+            </div>
+
+            <Field label="Notes / Renewal Details / Authority Contacts">
+              <TextInput
+                placeholder="e.g. Renewed via KRA iTax portal; contact agent Peter 0722..."
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </Field>
+
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button onClick={() => void handleSave()} className="text-xs font-bold">
+                {editingId ? "Save Changes" : "Register Document"}
+              </Button>
+              <Button variant="ghost" onClick={handleResetForm} className="text-xs">
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </Panel>
       )}
+
+      {/* ── Search & Filter Controls ── */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              ["all", "All Docs"],
+              ["valid", "Active"],
+              ["expiring", "Expiring Soon"],
+              ["expired", "Expired"],
+              ["permanent", "Permanent"],
+            ] as const
+          ).map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              onClick={() => setStatusFilter(val)}
+              className={[
+                "rounded-xl px-3 py-1.5 text-xs font-semibold transition",
+                statusFilter === val
+                  ? "bg-action text-on-action shadow-2xs"
+                  : "border border-line bg-card text-muted hover:text-ink",
+              ].join(" ")}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative min-w-[220px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted pointer-events-none" />
+          <TextInput
+            placeholder="Search documents or numbers…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9 py-1.5 text-xs"
+          />
+        </div>
+      </div>
+
+      {/* ── Document List ── */}
+      {!rows ? (
+        <Wait text="Loading compliance records…" />
+      ) : rows.length === 0 ? (
+        <Empty text="No compliance documents registered yet. Click 'Add Certificate' or pick a statutory preset above." />
+      ) : filteredRows.length === 0 ? (
+        <div className="rounded-2xl border border-line bg-card p-8 text-center text-xs text-muted">
+          No compliance documents match your search or filter.
+        </div>
+      ) : (
+        <div className="grid gap-3">
+          {filteredRows.map((doc) => {
+            const health = computeComplianceHealth(doc.expiresOn);
+            return (
+              <div
+                key={doc.id}
+                className="group relative rounded-2xl border border-line bg-card p-4 shadow-2xs transition hover:border-line/80 sm:p-5"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-display text-base font-bold text-ink">
+                        {doc.name}
+                      </h3>
+                      <Pill tone={health.tone}>{health.label}</Pill>
+                    </div>
+
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+                      {doc.reference ? (
+                        <div className="flex items-center gap-1.5">
+                          <span>Ref:</span>
+                          <strong className="font-mono text-ink">{doc.reference}</strong>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyRef(doc.reference)}
+                            className="text-[10px] text-action hover:underline"
+                            title="Copy reference number"
+                          >
+                            {copiedRef === doc.reference ? "Copied!" : "Copy"}
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="italic">No reference number</span>
+                      )}
+
+                      <div>
+                        <span>Expires: </span>
+                        <strong className="text-ink">
+                          {doc.expiresOn
+                            ? new Date(doc.expiresOn).toLocaleDateString("en-KE", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                              })
+                            : "Permanent (No Expiry)"}
+                        </strong>
+                      </div>
+                    </div>
+
+                    {doc.notes && (
+                      <p className="mt-2 text-xs text-muted bg-background/50 rounded-xl p-2.5 border border-line/60">
+                        {doc.notes}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Actions */}
+                  <div className="no-print flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleStartEdit(doc)}
+                      className="rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-muted hover:text-ink hover:bg-muted/10 transition"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete(doc.id, doc.name)}
+                      className="rounded-lg border border-line p-1.5 text-danger hover:bg-danger/10 transition"
+                      title="Remove document"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ── Printable Tender Compliance Statement Table ── */}
+      <div className="only-print mt-6 border-t border-line pt-4">
+        <h2 className="font-display text-xl font-black">Touchline Branding Limited — Statutory Compliance Summary</h2>
+        <p className="text-xs text-muted mt-1">
+          Valid corporate documents, certificates, and county licences as of {new Date().toLocaleDateString("en-KE")}.
+        </p>
+        <table className="w-full mt-4 text-xs border border-line border-collapse">
+          <thead>
+            <tr className="bg-muted/10 text-left">
+              <th className="p-2 border border-line">Document</th>
+              <th className="p-2 border border-line">Certificate / Reference</th>
+              <th className="p-2 border border-line">Expiry Date</th>
+              <th className="p-2 border border-line">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(rows || []).map((doc) => {
+              const h = computeComplianceHealth(doc.expiresOn);
+              return (
+                <tr key={doc.id}>
+                  <td className="p-2 border border-line font-bold">{doc.name}</td>
+                  <td className="p-2 border border-line font-mono">{doc.reference || "—"}</td>
+                  <td className="p-2 border border-line">{doc.expiresOn || "Permanent"}</td>
+                  <td className="p-2 border border-line uppercase font-bold">{h.status}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

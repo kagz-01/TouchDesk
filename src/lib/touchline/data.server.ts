@@ -2023,6 +2023,14 @@ export async function saveCompliance(userId: string, input: Partial<ComplianceDo
   return listCompliance(userId);
 }
 
+export async function deleteCompliance(userId: string, id: string) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  await c.sql`delete from compliance_docs where company_id = ${c.companyId} and id = ${clip(id, 80)}`;
+  await audit(c, "delete", "compliance", id, "Document removed");
+  return listCompliance(userId);
+}
+
 export async function listFiles(userId: string, entity: string, entityId: string) {
   const c = await contextFor(userId);
   const rows = await c.sql<Row>`select id, entity, entity_id, label, filename, mime, created_at from files

@@ -248,6 +248,11 @@ export const saveCompliance = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) => (await data()).saveCompliance(context.userId, input as never));
 
+export const deleteCompliance = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).deleteCompliance(context.userId, id));
+
 export const listFiles = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: { entity: string; entityId: string }) => input)
