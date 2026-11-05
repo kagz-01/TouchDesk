@@ -206,6 +206,7 @@ function LineCard({
   const [showBoss, setShowBoss] = useState(false);
   const [showSite, setShowSite] = useState(!!line.siteName);
   const [showOption, setShowOption] = useState(!!line.optionGroup || line.optional);
+  const [showVatSpecial, setShowVatSpecial] = useState(line.vatCategory !== "standard");
 
   const pricingConfig = PRICING_TYPES.find((p) => p.value === line.pricingType) ?? PRICING_TYPES[0]!;
   const lineTotal = lineTotalCents(line);
@@ -381,13 +382,13 @@ function LineCard({
           </div>
         )}
 
-        {/* Quantity + Price + Unit row */}
-        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+        {/* Quantity + Price row */}
+        <div className="grid gap-3 sm:grid-cols-[1.2fr_1.5fr_auto]">
           <div>
             <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
               {line.pricingType === "lump" ? "Sets / items" : "Quantity"}
             </label>
-            <div className="flex overflow-hidden rounded-lg border border-line shadow-xs focus-within:ring-1 focus-within:ring-action/50">
+            <div className="flex overflow-hidden rounded-xl border border-line bg-card shadow-xs focus-within:ring-1 focus-within:ring-action/50">
               <input
                 type="text"
                 inputMode="decimal"
@@ -400,7 +401,7 @@ function LineCard({
                 value={line.unit}
                 onChange={(e) => onChange({ unit: e.target.value })}
                 title="Unit"
-                className="border-l border-line bg-background/60 px-2 py-2 text-xs font-semibold text-muted outline-none hover:text-ink cursor-pointer"
+                className="border-l border-line bg-background/60 px-2.5 py-2 text-xs font-semibold text-muted outline-none hover:text-ink cursor-pointer"
               >
                 {["pcs", "sets", "pairs", "rolls", "sheets", "boxes", "kg", "m", "m²", "hrs"].map((u) => (
                   <option key={u} value={u}>{u}</option>
@@ -411,10 +412,18 @@ function LineCard({
               </select>
             </div>
           </div>
+
           <div>
-            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
-              Unit price (KES)
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Unit price (KES)
+              </label>
+              {line.vatCategory !== "standard" && (
+                <span className="rounded-full bg-amber-500/10 px-2 py-0.2 text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 border border-amber-500/20">
+                  {line.vatCategory === "zero" ? "Zero-rated" : "Exempt"}
+                </span>
+              )}
+            </div>
             <TextInput
               value={line.price}
               inputMode="decimal"
@@ -422,27 +431,15 @@ function LineCard({
               onChange={(e) => onChange({ price: e.target.value })}
             />
           </div>
-          <div>
-            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
-              VAT
-            </label>
-            <Select
-              value={line.vatCategory}
-              onChange={(e) => onChange({ vatCategory: e.target.value as VatCategory })}
-            >
-              <option value="standard">VAT 16%</option>
-              <option value="zero">Zero-rated</option>
-              <option value="exempt">Exempt</option>
-            </Select>
-          </div>
+
           {/* Live line total */}
-          <div className="flex flex-col items-end justify-end sm:min-w-28">
+          <div className="flex flex-col items-end justify-end sm:min-w-32">
             <p className="mb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
               Line total
             </p>
             <p
               className={[
-                "font-display text-base font-extrabold tabular-nums",
+                "font-display text-lg font-black tabular-nums",
                 lineTotal > 0 ? "text-ink" : "text-muted/40",
               ].join(" ")}
             >
@@ -469,18 +466,30 @@ function LineCard({
         </div>
 
         {/* Toggleable rows */}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-line/40">
+          <button
+            type="button"
+            onClick={() => setShowVatSpecial((v) => !v)}
+            className={[
+              "text-xs font-semibold px-2 py-1 rounded-lg transition-colors border",
+              line.vatCategory !== "standard" || showVatSpecial
+                ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                : "border-line/60 text-muted hover:text-ink hover:border-line",
+            ].join(" ")}
+          >
+            {showVatSpecial ? "− VAT Exemption / Zero-rate" : "+ Special VAT (Zero / Exempt)"}
+          </button>
           <button
             type="button"
             onClick={() => setShowSite((v) => !v)}
-            className="text-xs font-semibold text-muted hover:text-action transition-colors"
+            className="text-xs font-semibold text-muted hover:text-action transition-colors px-2 py-1 rounded-lg border border-line/60 hover:border-line"
           >
             {showSite ? "− Site/Branch" : "+ Site / Branch"}
           </button>
           <button
             type="button"
             onClick={() => setShowOption((v) => !v)}
-            className="text-xs font-semibold text-muted hover:text-action transition-colors"
+            className="text-xs font-semibold text-muted hover:text-action transition-colors px-2 py-1 rounded-lg border border-line/60 hover:border-line"
           >
             {showOption ? "− Optional / Group" : "+ Optional / Group"}
           </button>
@@ -488,12 +497,48 @@ function LineCard({
             <button
               type="button"
               onClick={() => setShowBoss((v) => !v)}
-              className="text-xs font-semibold text-muted hover:text-amber-600 transition-colors"
+              className="text-xs font-semibold text-muted hover:text-amber-600 transition-colors px-2 py-1 rounded-lg border border-line/60 hover:border-line"
             >
               {showBoss ? "− Cost (private)" : "+ Cost (boss only)"}
             </button>
           )}
         </div>
+
+        {showVatSpecial && (
+          <div className="rounded-xl border border-dashed border-amber-400/40 bg-amber-50/40 dark:bg-amber-900/10 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
+                  Special Tax Category for this item
+                </p>
+                <p className="text-[11px] text-muted leading-tight">
+                  By default, standard 16% VAT applies according to the document mode (inclusive / exclusive).
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {[
+                  { value: "standard", label: "Standard (16%)" },
+                  { value: "zero", label: "Zero-Rated (0%)" },
+                  { value: "exempt", label: "VAT Exempt" },
+                ].map((cat) => (
+                  <button
+                    key={cat.value}
+                    type="button"
+                    onClick={() => onChange({ vatCategory: cat.value as VatCategory })}
+                    className={[
+                      "rounded-lg px-2.5 py-1 text-xs font-semibold border transition-all",
+                      line.vatCategory === cat.value
+                        ? "bg-amber-600 text-white border-amber-700 shadow-xs"
+                        : "bg-background/80 text-muted border-line hover:text-ink",
+                    ].join(" ")}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
 
         {showSite && (
           <div>
