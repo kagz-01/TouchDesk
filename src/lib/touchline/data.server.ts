@@ -939,6 +939,31 @@ export async function saveClient(
   return getClient(userId, clientId);
 }
 
+export async function deleteClient(userId: string, clientId: string) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const clientRow = (await c.sql<Row>`select name from clients where id = ${clientId} and company_id = ${c.companyId}`)[0];
+  if (!clientRow) throw new Error("Client not found.");
+
+  // Check dependencies: quotations, invoices, jobs
+  const quotesCount = n((await c.sql<Row>`select count(*) as c from quotations where client_id = ${clientId} and company_id = ${c.companyId}`)[0], "c");
+  const invoicesCount = n((await c.sql<Row>`select count(*) as c from invoices where client_id = ${clientId} and company_id = ${c.companyId}`)[0], "c");
+  const jobsCount = n((await c.sql<Row>`select count(*) as c from jobs where client_id = ${clientId} and company_id = ${c.companyId}`)[0], "c");
+
+  if (quotesCount > 0 || invoicesCount > 0 || jobsCount > 0) {
+    throw new Error(
+      `Cannot delete client "${s(clientRow, "name")}". It has ${quotesCount} quotation(s), ${invoicesCount} invoice(s), and ${jobsCount} production job(s). Archive or reassign them first.`
+    );
+  }
+
+  // Remove contacts and sites for this client
+  await c.sql`delete from contacts where client_id = ${clientId} and company_id = ${c.companyId}`;
+  await c.sql`delete from sites where client_id = ${clientId} and company_id = ${c.companyId}`;
+  await c.sql`delete from clients where id = ${clientId} and company_id = ${c.companyId}`;
+  await audit(c, "delete", "client", clientId, s(clientRow, "name"));
+  return listClients(userId, "");
+}
+
 export async function saveContact(userId: string, input: Partial<Contact> & { clientId: string }) {
   const c = await contextFor(userId);
   assertWrite(c.role);
@@ -1043,6 +1068,19 @@ export async function saveCatalogItem(userId: string, input: Partial<CatalogItem
     breaks_json = ${JSON.stringify(asBreaks(input.priceBreaks ?? []))}, active = ${input.active !== false}`;
   await audit(c, "update", "catalog", itemId, name);
   return { items: await listCatalog(userId), id: itemId };
+}
+
+export async function deleteCatalogItem(userId: string, itemId: string) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const row = (await c.sql<Row>`select name from catalog_items where id = ${itemId} and company_id = ${c.companyId}`)[0];
+  if (!row) throw new Error("Catalog item not found.");
+
+  // Delete product photos from files storage
+  await c.sql`delete from files where entity = 'catalog' and entity_id = ${itemId} and company_id = ${c.companyId}`;
+  await c.sql`delete from catalog_items where id = ${itemId} and company_id = ${c.companyId}`;
+  await audit(c, "delete", "catalog", itemId, s(row, "name"));
+  return listCatalog(userId);
 }
 
 async function quoteById(c: Ctx, quoteId: string): Promise<Quotation> {
@@ -1186,6 +1224,27 @@ export async function setQuoteStatus(userId: string, quoteId: string, status: st
   await c.sql`update quotations set status = ${status}, updated_at = now() where id = ${quoteId} and company_id = ${c.companyId}`;
   await audit(c, "update", "quotation", quoteId, status);
   return getQuote(userId, quoteId);
+}
+
+export async function deleteQuote(userId: string, quoteId: string) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const current = await quoteById(c, quoteId);
+
+  // Check if active jobs or invoices reference this quote
+  const jobsCount = n((await c.sql<Row>`select count(*) as c from jobs where quote_id = ${quoteId} and company_id = ${c.companyId}`)[0], "c");
+  const invoicesCount = n((await c.sql<Row>`select count(*) as c from invoices where quote_id = ${quoteId} and company_id = ${c.companyId}`)[0], "c");
+
+  if (jobsCount > 0 || invoicesCount > 0) {
+    throw new Error(
+      `Cannot delete quotation ${current.number || "draft"}. It is linked to ${jobsCount} production job(s) and ${invoicesCount} invoice(s).`
+    );
+  }
+
+  // Delete quote
+  await c.sql`delete from quotations where id = ${quoteId} and company_id = ${c.companyId}`;
+  await audit(c, "delete", "quotation", quoteId, current.number || "draft");
+  return listQuotes(userId);
 }
 
 export async function reviseQuote(userId: string, quoteId: string) {
@@ -1989,6 +2048,23 @@ export async function saveSupplier(userId: string, input: Partial<Supplier>) {
     on conflict (id) do update set name = ${name}, phone = ${clip(input.phone, 40)}, email = ${clip(input.email, 160)},
       notes = ${clip(input.notes, 500)}, active = ${input.active !== false}`;
   await audit(c, "update", "supplier", supplierId, name);
+  return listSuppliers(userId);
+}
+
+export async function deleteSupplier(userId: string, supplierId: string) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const row = (await c.sql<Row>`select name from suppliers where id = ${supplierId} and company_id = ${c.companyId}`)[0];
+  if (!row) throw new Error("Supplier not found.");
+
+  // Check if purchases exist
+  const purchaseCount = n((await c.sql<Row>`select count(*) as c from purchases where supplier_id = ${supplierId} and company_id = ${c.companyId}`)[0], "c");
+  if (purchaseCount > 0) {
+    throw new Error(`Cannot delete supplier "${s(row, "name")}". There are ${purchaseCount} purchase order record(s) attached.`);
+  }
+
+  await c.sql`delete from suppliers where id = ${supplierId} and company_id = ${c.companyId}`;
+  await audit(c, "delete", "supplier", supplierId, s(row, "name"));
   return listSuppliers(userId);
 }
 

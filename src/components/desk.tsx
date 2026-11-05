@@ -46,6 +46,7 @@ import { AttachmentsPanel } from "./attachments-panel";
 import { DeliveryPaper, InvoicePaper, QuotePaper, ReceiptPaper, StatementPaper } from "./paper";
 import { CompanyAuthority } from "./stamps";
 import { SendDialog } from "./send-dialog";
+import { ConfirmDeleteDialog } from "./confirm-delete";
 import { Button, Empty, Field, Money, Panel, Pill, Select, TextArea, TextInput, run, statusTone } from "./ui";
 import {
   addExpense,
@@ -58,8 +59,12 @@ import {
   createInvoice,
   createShareLink,
   dashboard,
+  deleteCatalogItem,
+  deleteClient,
   deleteCompliance,
   deleteFile,
+  deleteQuote,
+  deleteSupplier,
   duplicateQuote,
   getFile,
   getClient,
@@ -750,12 +755,16 @@ export function ClientsPage() {
 }
 
 export function ClientPage({ clientId }: { clientId: string }) {
+  const navigate = useNavigate();
+  const { ws } = useWs();
   const [data, setData] = useState<Awaited<ReturnType<typeof getClient>> | null>(null);
   const [error, setError] = useState("");
   const [contact, setContact] = useState({ name: "", phone: "", email: "" });
   const [site, setSite] = useState({ name: "", address: "" });
   const [kraPinInput, setKraPinInput] = useState("");
   const [savingPin, setSavingPin] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteLoading, setDeleteLoading] = useState(false);
 
   const load = () =>
     getClient({ data: clientId })
@@ -797,6 +806,15 @@ export function ClientPage({ clientId }: { clientId: string }) {
           </Button>
         </Link>
         <StatementButton clientId={clientId} />
+        {ws?.role !== "viewer" && (
+          <Button
+            variant="ghost"
+            className="text-red-600 hover:text-red-700 hover:bg-red-500/10"
+            onClick={() => setShowDeleteModal(true)}
+          >
+            <Trash2 className="size-4" /> Delete Client
+          </Button>
+        )}
       </PageTitle>
 
       <div className="grid gap-5 lg:grid-cols-2">
@@ -1047,6 +1065,34 @@ export function ClientPage({ clientId }: { clientId: string }) {
           )}
         </Panel>
       </div>
+
+      {/* Confirmation modal for client deletion */}
+      <ConfirmDeleteDialog
+        isOpen={showDeleteModal}
+        title={`Delete Client "${client.name}"?`}
+        message="This client will be permanently removed from the system. This cannot be undone."
+        confirmWord={client.name}
+        warningDetails={[
+          `${data.quotes.length} linked quotation(s)`,
+          `${data.invoices.length} linked invoice(s)`,
+          `${data.payments?.length ?? 0} linked payment(s)`,
+          "All contacts and delivery site records will be permanently removed.",
+          "If active financial records exist, deletion will be blocked to maintain audit compliance.",
+        ]}
+        loading={deleteLoading}
+        onConfirm={async () => {
+          setDeleteLoading(true);
+          try {
+            await run("Client deleted", async () => {
+              await deleteClient({ data: clientId });
+              navigate({ to: "/clients" });
+            });
+          } finally {
+            setDeleteLoading(false);
+          }
+        }}
+        onCancel={() => setShowDeleteModal(false)}
+      />
     </div>
   );
 }
@@ -1055,13 +1101,15 @@ export function QuotesPage() {
   const navigate = useNavigate();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listQuotes>> | null>(null);
   const [error, setError] = useState("");
+  const [deletingQuote, setDeletingQuote] = useState<Awaited<ReturnType<typeof listQuotes>>[number] | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
   useEffect(() => { listQuotes().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load quotations")); }, []);
   return (
     <div className="grid gap-4">
       <PageTitle title="Quotations"><Link to="/quotes/new"><Button>New quotation</Button></Link></PageTitle>
       {!rows ? <Wait error={error} text="Loading quotations…" /> : rows.filter((q) => !q.isTemplate).length === 0 ? <Empty text="No quotations yet. Start one for the next job." /> : (
         <Table>
-          <thead><tr><Th>Number</Th><Th>Client</Th><Th>Project</Th><Th>Status</Th><Th>Total</Th><Th>Action</Th></tr></thead>
+          <thead><tr><Th>Number</Th><Th>Client</Th><Th>Project</Th><Th>Status</Th><Th>Total</Th><Th className="text-right">Action</Th></tr></thead>
           <tbody>
             {rows.filter((q) => !q.isTemplate).map((quote) => (
               <tr key={quote.id}>
@@ -1071,24 +1119,65 @@ export function QuotesPage() {
                 <Td><Pill tone={statusTone(quote.status)}>{quote.status}</Pill></Td>
                 <Td><Money cents={quote.grandCents} /></Td>
                 <Td className="text-right">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void run("Creating draft from template", () =>
-                        duplicateQuote({ data: quote.id }).then((res) =>
-                          navigate({ to: "/quotes/$quoteId", params: { quoteId: res.quote.id } })
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void run("Creating draft from template", () =>
+                          duplicateQuote({ data: quote.id }).then((res) =>
+                            navigate({ to: "/quotes/$quoteId", params: { quoteId: res.quote.id } })
+                          )
                         )
-                      )
-                    }
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-action hover:underline"
-                  >
-                    <span>📄 Use as template</span>
-                  </button>
+                      }
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-action hover:underline"
+                    >
+                      <span>📄 Use as template</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeletingQuote(quote)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-danger transition-colors p-1"
+                      title="Delete quote"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
                 </Td>
               </tr>
             ))}
           </tbody>
         </Table>
+      )}
+
+      {deletingQuote && (
+        <ConfirmDeleteDialog
+          isOpen={!!deletingQuote}
+          title={`Delete Quotation ${deletingQuote.number || "Draft"}?`}
+          message={
+            deletingQuote.status === "draft"
+              ? "This draft quotation will be permanently removed. This cannot be undone."
+              : `This quotation is currently "${deletingQuote.status}". Deleting it will permanently erase the record.`
+          }
+          confirmWord={deletingQuote.status !== "draft" ? deletingQuote.number || "DELETE" : undefined}
+          warningDetails={[
+            "All line items, specifications, and client-specific pricing will be wiped.",
+            "If an invoice or job was already generated from this quote, deletion will be blocked.",
+          ]}
+          loading={deleteLoading}
+          onConfirm={async () => {
+            setDeleteLoading(true);
+            try {
+              await run("Quotation deleted", async () => {
+                await deleteQuote({ data: deletingQuote.id });
+                setDeletingQuote(null);
+                setRows((prev) => prev?.filter((q) => q.id !== deletingQuote.id) ?? null);
+              });
+            } finally {
+              setDeleteLoading(false);
+            }
+          }}
+          onCancel={() => setDeletingQuote(null)}
+        />
       )}
     </div>
   );
@@ -2439,6 +2528,8 @@ export function CatalogPage() {
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
   const [selectedItem, setSelectedItem] = useState<Awaited<ReturnType<typeof listCatalog>>[number] | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [deletingItem, setDeletingItem] = useState<Awaited<ReturnType<typeof listCatalog>>[number] | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
 
   // New item form state
   const [name, setName] = useState("");
@@ -2900,13 +2991,25 @@ export function CatalogPage() {
             </div>
 
             <div className="flex items-center justify-between border-t border-line/60 pt-4">
-              <Button
-                variant="ghost"
-                type="button"
-                onClick={() => setSelectedItem(null)}
-              >
-                Close
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  type="button"
+                  onClick={() => setSelectedItem(null)}
+                >
+                  Close
+                </Button>
+                {ws?.role !== "viewer" && (
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    className="text-red-600 hover:text-red-700 hover:bg-red-500/10"
+                    onClick={() => setDeletingItem(selectedItem)}
+                  >
+                    <Trash2 className="size-4" /> Delete Item
+                  </Button>
+                )}
+              </div>
               <Button
                 onClick={() => {
                   const itemId = selectedItem.id;
@@ -3108,6 +3211,34 @@ export function CatalogPage() {
           </div>
         </div>
       )}
+
+      {/* Confirmation modal for catalog item deletion */}
+      {deletingItem && (
+        <ConfirmDeleteDialog
+          isOpen={!!deletingItem}
+          title={`Delete "${deletingItem.name}"?`}
+          message="Are you sure you want to remove this item from the product catalog? This cannot be undone."
+          warningDetails={[
+            "All product photos uploaded for this item will be cleaned up.",
+            "Past quotations and invoices that used this item will preserve their historical numbers.",
+          ]}
+          loading={deleteLoading}
+          onConfirm={async () => {
+            setDeleteLoading(true);
+            try {
+              await run("Product removed from catalog", async () => {
+                await deleteCatalogItem({ data: deletingItem.id });
+                setDeletingItem(null);
+                setSelectedItem(null);
+                refreshCatalog();
+              });
+            } finally {
+              setDeleteLoading(false);
+            }
+          }}
+          onCancel={() => setDeletingItem(null)}
+        />
+      )}
     </div>
   );
 }
@@ -3132,6 +3263,10 @@ export function SuppliersPage() {
   const [supplierId, setSupplierId] = useState("");
   const [purchaseDesc, setPurchaseDesc] = useState("");
   const [purchaseAmount, setPurchaseAmount] = useState("");
+
+  // Deletion modal state
+  const [deletingSupplier, setDeletingSupplier] = useState<Awaited<ReturnType<typeof listSuppliers>>["suppliers"][number] | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
 
   const refresh = () => {
     listSuppliers().then(setData).catch(() => undefined);
@@ -3290,8 +3425,8 @@ export function SuppliersPage() {
                     )}
                   </div>
 
-                  {ws?.role === "boss" && (
-                    <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between">
+                  <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between gap-2">
+                    {ws?.role === "boss" ? (
                       <button
                         type="button"
                         onClick={() => {
@@ -3302,8 +3437,18 @@ export function SuppliersPage() {
                       >
                         + Log Purchase Order
                       </button>
-                    </div>
-                  )}
+                    ) : <span />}
+                    {ws?.role !== "viewer" && (
+                      <button
+                        type="button"
+                        onClick={() => setDeletingSupplier(s)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-danger transition-colors p-1"
+                        title="Delete vendor"
+                      >
+                        <Trash2 className="size-3.5" /> Delete
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -3478,6 +3623,33 @@ export function SuppliersPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ── Confirm Delete Supplier Modal ── */}
+      {deletingSupplier && (
+        <ConfirmDeleteDialog
+          isOpen={!!deletingSupplier}
+          title={`Delete Vendor "${deletingSupplier.name}"?`}
+          message="Are you sure you want to remove this vendor? This action cannot be undone."
+          warningDetails={[
+            "Vendor contact details and procurement logs will be permanently removed.",
+            "If this vendor has linked purchase orders, deletion will be blocked to maintain financial audit integrity.",
+          ]}
+          loading={deleteLoading}
+          onConfirm={async () => {
+            setDeleteLoading(true);
+            try {
+              await run("Vendor deleted", async () => {
+                await deleteSupplier({ data: deletingSupplier.id });
+                setDeletingSupplier(null);
+                refresh();
+              });
+            } finally {
+              setDeleteLoading(false);
+            }
+          }}
+          onCancel={() => setDeletingSupplier(null)}
+        />
       )}
     </div>
   );

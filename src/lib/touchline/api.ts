@@ -48,6 +48,11 @@ export const saveClient = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) => (await data()).saveClient(context.userId, input as never));
 
+export const deleteClient = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((clientId: string) => clientId)
+  .handler(async ({ context, data: clientId }) => (await data()).deleteClient(context.userId, clientId));
+
 export const saveContact = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)
@@ -77,6 +82,11 @@ export const saveCatalogItem = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) => (await data()).saveCatalogItem(context.userId, input as never));
 
+export const deleteCatalogItem = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((itemId: string) => itemId)
+  .handler(async ({ context, data: itemId }) => (await data()).deleteCatalogItem(context.userId, itemId));
+
 export const listQuotes = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => (await data()).listQuotes(context.userId));
@@ -105,6 +115,11 @@ export const duplicateQuote = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((id: string) => id)
   .handler(async ({ context, data: id }) => (await data()).duplicateQuote(context.userId, id));
+
+export const deleteQuote = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((quoteId: string) => quoteId)
+  .handler(async ({ context, data: quoteId }) => (await data()).deleteQuote(context.userId, quoteId));
 
 export const listJobs = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -233,6 +248,11 @@ export const saveSupplier = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) => (await data()).saveSupplier(context.userId, input as never));
+
+export const deleteSupplier = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((supplierId: string) => supplierId)
+  .handler(async ({ context, data: supplierId }) => (await data()).deleteSupplier(context.userId, supplierId));
 
 export const savePurchase = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
