@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { calculate, emptyLine, measureMilli } from "@/lib/touchline/calc";
 import type { PricingType, VatCategory } from "@/lib/touchline/calc";
 import {
@@ -618,6 +618,13 @@ export function QuoteEditor({
   const [quickClientSaving, setQuickClientSaving] = useState(false);
   const [pastQuotes, setPastQuotes] = useState<Awaited<ReturnType<typeof listQuotes>>>([]);
 
+  // ── Dirty / save tracking ─────────────────────────────────────────────────
+  // loadedRef becomes true after the initial server data populates the form,
+  // so that loading a quote doesn't immediately mark the form dirty.
+  const loadedRef = useRef(false);
+  const [dirty, setDirty] = useState(false);
+  const savedRef = useRef(false);
+
   // ── Data loading ──────────────────────────────────────────────────────────
 
   useEffect(() => {
@@ -686,6 +693,22 @@ export function QuoteEditor({
     setContactPhone(contact?.whatsapp || contact?.phone || "");
     setContactEmail(contact?.email || "");
   }, [clients, clientId]);
+
+  // Mark form as "loaded" one tick after data settles, then track dirty state
+  useEffect(() => {
+    const t = setTimeout(() => { loadedRef.current = true; }, 50);
+    return () => clearTimeout(t);
+  // Run once on mount
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!loadedRef.current) return;
+    setDirty(true);
+    savedRef.current = false;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectTitle, clientId, clientRef, vatMode, discountKind, discountValue,
+      validity, terms, notes, costNotes, tender, division, lines]);
 
   // ── Computed totals ───────────────────────────────────────────────────────
 
@@ -847,8 +870,48 @@ export function QuoteEditor({
       });
       if (saved && fresh)
         navigate({ to: "/quotes/$quoteId", params: { quoteId: saved.quote.id } });
+      savedRef.current = true;
       return saved;
     });
+
+  // Auto-save silently when navigating away with unsaved changes
+  useBlocker({
+    condition: dirty && !savedRef.current && !locked,
+    blockerFn: async () => {
+      try {
+        const saved = await saveQuote({
+          data: {
+            id: fresh ? undefined : quoteId,
+            division,
+            clientId,
+            projectTitle,
+            clientRef,
+            vatMode,
+            discountKind,
+            discountValue: discount,
+            selectedOptions: ["A"],
+            validityUntil: validity,
+            terms,
+            internalNotes: notes,
+            costNotes,
+            tender,
+            lines: docs,
+          },
+        });
+        // If it was a new quote, update the URL so back-nav lands on the saved quote
+        if (saved && fresh) {
+          navigate({ to: "/quotes/$quoteId", params: { quoteId: saved.quote.id } });
+        }
+        savedRef.current = true;
+        return false; // allow navigation
+      } catch {
+        // Auto-save failed — ask the user
+        return !window.confirm(
+          "Auto-save failed. Leave without saving?\n\nPress OK to leave, Cancel to stay.",
+        );
+      }
+    },
+  });
 
   const selectedClient = clients.find((c) => c.id === clientId);
   const statusCfg = STATUS_CONFIG[status] ?? STATUS_CONFIG["draft"]!;
