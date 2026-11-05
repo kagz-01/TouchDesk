@@ -1,5 +1,20 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import {
+  Briefcase,
+  Camera,
+  CheckCircle2,
+  CreditCard,
+  FileText,
+  HelpCircle,
+  PenTool,
+  Receipt,
+  Send,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Truck,
+} from "lucide-react";
 import { PageTitle } from "./shell";
 import { QuoteEditor } from "./quote-editor";
 import { AttachmentsPanel } from "./attachments-panel";
@@ -916,20 +931,228 @@ export function SettingsPage() {
 
 export function GuidePage() {
   return (
-    <div className="grid gap-4">
-      <PageTitle title="How the office runs" />
-      <Panel>
-        <ol className="grid list-decimal gap-2 pl-5 text-sm">
-          <li>A request or a phone call becomes a client.</li>
-          <li>You write a quotation. The totals, VAT and amount in words are calculated for you. Print it or send it on WhatsApp.</li>
-          <li>When they accept, mark it approved and open a job. Put the LPO on the job.</li>
-          <li>Raise a delivery note when the goods leave. The customer signs on the phone. Our stamps stay on our side.</li>
-          <li>Issue the invoice. Record M-Pesa, bank, cheque or cash. The receipt is written with that day’s date on the boss’s stamp.</li>
-        </ol>
+    <div className="grid gap-6">
+      <PageTitle title="TouchDesk Operations Guide">
+        <Link to="/quotes/new">
+          <Button>Start a Quotation</Button>
+        </Link>
+      </PageTitle>
+
+      {/* Visual Pipeline Banner */}
+      <div className="rounded-3xl border border-line bg-gradient-to-r from-card via-card to-paper p-5 sm:p-6 shadow-sm">
+        <h2 className="font-display text-lg font-bold">The Touchline Standard Operating Procedure</h2>
+        <p className="mt-1 text-xs text-muted sm:text-sm">
+          Every job follows this exact 5-step lifecycle from client inquiry to payment collection:
+        </p>
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5 text-center text-xs">
+          <div className="rounded-xl border border-line bg-background/60 p-3">
+            <span className="text-action font-bold block mb-1">Step 1</span>
+            <FileText className="size-5 mx-auto mb-1 text-ink" />
+            <span className="font-semibold text-ink">Quotation</span>
+            <span className="block text-[10px] text-muted">Field / Office</span>
+          </div>
+          <div className="rounded-xl border border-line bg-background/60 p-3">
+            <span className="text-action font-bold block mb-1">Step 2</span>
+            <CheckCircle2 className="size-5 mx-auto mb-1 text-emerald-500" />
+            <span className="font-semibold text-ink">Approval &amp; LPO</span>
+            <span className="block text-[10px] text-muted">Client confirms</span>
+          </div>
+          <div className="rounded-xl border border-line bg-background/60 p-3">
+            <span className="text-action font-bold block mb-1">Step 3</span>
+            <Briefcase className="size-5 mx-auto mb-1 text-sky-500" />
+            <span className="font-semibold text-ink">Open Job</span>
+            <span className="block text-[10px] text-muted">Production &amp; Sourcing</span>
+          </div>
+          <div className="rounded-xl border border-line bg-background/60 p-3">
+            <span className="text-action font-bold block mb-1">Step 4</span>
+            <Truck className="size-5 mx-auto mb-1 text-amber-500" />
+            <span className="font-semibold text-ink">Delivery Note</span>
+            <span className="block text-[10px] text-muted">Customer signs on glass</span>
+          </div>
+          <div className="rounded-xl border border-line bg-background/60 p-3 col-span-2 sm:col-span-1">
+            <span className="text-action font-bold block mb-1">Step 5</span>
+            <Receipt className="size-5 mx-auto mb-1 text-emerald-600" />
+            <span className="font-semibold text-ink">Invoice &amp; Receipt</span>
+            <span className="block text-[10px] text-muted">Stamped with date</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Guide Cards Grid */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {/* 1. Mobile Quoting */}
+        <Panel
+          title="1. Making Quotations on the Phone"
+          action={<Smartphone className="size-5 text-action" />}
+        >
+          <ul className="grid gap-2 text-xs sm:text-sm text-pretty text-muted">
+            <li>
+              <strong className="text-ink">Walk-in or New Clients:</strong> You don't have to leave the page. Tap <em>+ Quick Add</em> in the client picker, enter their name and WhatsApp number, and proceed immediately.
+            </li>
+            <li>
+              <strong className="text-ink">Signage Measurements:</strong> Choose <em>Per sqm</em> for fascia boards or vehicle wraps. Enter Width and Height (in mm, cm, or metres) — the area and price multiply automatically.
+            </li>
+            <li>
+              <strong className="text-ink">Instant WhatsApp Sharing:</strong> Tap <em>Preview</em> then the green <em>WhatsApp Share</em> button. The client's phone number is already typed in with a link to their branded quotation document.
+            </li>
+            <li>
+              <strong className="text-ink">Live Mobile Summary:</strong> While scrolling through items, the bottom bar always displays the live total in KES with 1-tap Save.
+            </li>
+          </ul>
+        </Panel>
+
+        {/* 2. Using Past Quotes as Templates */}
+        <Panel
+          title="2. Reusing Quotations as Templates"
+          action={<Sparkles className="size-5 text-action" />}
+        >
+          <ul className="grid gap-2 text-xs sm:text-sm text-pretty text-muted">
+            <li>
+              <strong className="text-ink">From the Quotations List:</strong> Click the <em>📄 Use as template</em> button beside any quotation. A fresh draft is made instantly with all lines and pricing intact with today's date.
+            </li>
+            <li>
+              <strong className="text-ink">From Inside an Existing Quote:</strong> When viewing any quote, tap <em>📄 Use as Template</em> in the header to create a new quote copy.
+            </li>
+            <li>
+              <strong className="text-ink">Starting a New Quote:</strong> At the top of <em>/quotes/new</em>, select any past quote from the dropdown to automatically prefill all lines and specs.
+            </li>
+            <li>
+              <strong className="text-ink">Revisions vs. Templates:</strong> If a client requests price tweaks to an existing quote, use <em>Revise</em> to create Rev 2, Rev 3 preserving the quote number.
+            </li>
+          </ul>
+        </Panel>
+
+        {/* 3. Production Jobs & Site Photos */}
+        <Panel
+          title="3. Jobs &amp; Site Photo Documentation"
+          action={<Camera className="size-5 text-action" />}
+        >
+          <ul className="grid gap-2 text-xs sm:text-sm text-pretty text-muted">
+            <li>
+              <strong className="text-ink">Opening a Job:</strong> Once a quote is marked <em>Approved</em>, tap <em>Open job</em> and input the client's LPO number.
+            </li>
+            <li>
+              <strong className="text-ink">Taking Site Photos:</strong> Use the <em>📷 Take Photo</em> button in the job's Attachments panel. On phones, this opens the rear camera directly to capture measurements, before/after site conditions, or artwork proofs.
+            </li>
+            <li>
+              <strong className="text-ink">Tracking Stages:</strong> Update stages from <em>Artwork</em> to <em>Production / Sourcing</em> to <em>Ready</em> so everyone knows progress.
+            </li>
+            <li>
+              <strong className="text-ink">Job Expenses:</strong> Log material purchases or transport costs to track net profit per job (boss view).
+            </li>
+          </ul>
+        </Panel>
+
+        {/* 4. Customer Signature on Delivery Glass */}
+        <Panel
+          title="4. Deliveries &amp; Digital Finger Signing"
+          action={<PenTool className="size-5 text-action" />}
+        >
+          <ul className="grid gap-2 text-xs sm:text-sm text-pretty text-muted">
+            <li>
+              <strong className="text-ink">Generating Delivery Notes:</strong> From any Job, tap <em>Delivery note</em>. All items are pulled directly into the note.
+            </li>
+            <li>
+              <strong className="text-ink">Signing on Glass:</strong> Hand the phone to the receiving client. They enter their name and sign with their finger on the digital signature pad.
+            </li>
+            <li>
+              <strong className="text-ink">Mistake Correction:</strong> If the client slips, tap <em>Clear signature</em> to reset the canvas without reloading the page.
+            </li>
+            <li>
+              <strong className="text-ink">Delivery Handover Photos:</strong> Use the <em>Take Photo</em> button on the delivery note to photograph the installed sign or delivered items as proof.
+            </li>
+          </ul>
+        </Panel>
+
+        {/* 5. Invoicing & Recording Payments */}
+        <Panel
+          title="5. Invoicing &amp; Official Receipts"
+          action={<CreditCard className="size-5 text-action" />}
+        >
+          <ul className="grid gap-2 text-xs sm:text-sm text-pretty text-muted">
+            <li>
+              <strong className="text-ink">Issuing Invoices:</strong> Raise full or partial deposit invoices from approved quotes or jobs. Terms are set to 30 days by default.
+            </li>
+            <li>
+              <strong className="text-ink">1-Tap Balance Payment:</strong> When entering payment, click <em>Pay full balance</em> to fill in the exact remaining amount automatically.
+            </li>
+            <li>
+              <strong className="text-ink">Automatic Official Receipt:</strong> Once payment is saved, TouchDesk automatically generates a numbered receipt stamped with the boss's signature chop and today's date in Nairobi time.
+            </li>
+            <li>
+              <strong className="text-ink">M-Pesa Verification:</strong> For M-Pesa payments, use <em>Check code shape</em> to verify valid 10-character transaction reference formats.
+            </li>
+          </ul>
+        </Panel>
+
+        {/* 6. Company Banking & Accounts */}
+        <Panel
+          title="6. Official Touchline Payment Channels"
+          action={<ShieldCheck className="size-5 text-action" />}
+        >
+          <div className="grid gap-2 text-xs sm:text-sm">
+            <div className="rounded-xl border border-line bg-card p-3">
+              <span className="font-semibold text-ink block">M-Pesa Paybill</span>
+              <span className="text-muted">Business Number: </span><strong className="text-ink">222111</strong><br />
+              <span className="text-muted">Account Number: </span><strong className="text-ink">2058527</strong> (or Job/Invoice Number)<br />
+              <span className="text-muted">Account Name: </span><strong className="text-ink">TOUCHLINE BRANDING</strong>
+            </div>
+            <div className="rounded-xl border border-line bg-card p-3">
+              <span className="font-semibold text-ink block">Bank Details</span>
+              <span className="text-muted">Bank: </span><strong className="text-ink">Family Bank</strong><br />
+              <span className="text-muted">Branch: </span><strong className="text-ink">Donholm Branch (70-033)</strong><br />
+              <span className="text-muted">Account Name: </span><strong className="text-ink">TOUCHLINE BRANDING LIMITED</strong><br />
+              <span className="text-muted">Account Number: </span><strong className="text-ink">033000036952</strong>
+            </div>
+            <p className="text-xs text-muted">
+              KRA PIN: <strong className="text-ink">P051549952X</strong>
+            </p>
+          </div>
+        </Panel>
+      </div>
+
+      {/* Official Stamps Rules & Preview */}
+      <Panel title="7. Company Authority Stamps &amp; Seal Rules">
+        <div className="grid gap-4 lg:grid-cols-[1fr_auto]">
+          <div className="grid gap-2 text-xs sm:text-sm text-pretty text-muted">
+            <p>
+              <strong className="text-ink">The Rectangular Signature Stamp:</strong> Contains the boss's authentic signature. The date inside the stamp fills itself automatically from the document date (or today's Nairobi date in <code className="text-action">DD-MM-YYYY</code> format).
+            </p>
+            <p>
+              <strong className="text-ink">The Circular Corporate Seal:</strong> Sits directly beside the signature stamp to certify company authenticity on quotations, invoices, delivery notes, and receipts.
+            </p>
+            <p>
+              <strong className="text-danger font-semibold">Strict Rule:</strong> Touchline stamps only appear on our side of the document. They are <em>never</em> placed inside the customer's acceptance or received-by box.
+            </p>
+          </div>
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-line bg-paper p-4">
+            <CompanyAuthority date={todayNairobi()} caption="Live Sample Authority" />
+          </div>
+        </div>
       </Panel>
-      <Panel title="Stamps">
-        <p className="text-sm text-pretty">The rectangular stamp carries the boss’s signature. The date fills itself from the document date. The round seal sits beside it. Neither stamp goes in the customer’s box. A cheque is not stamped until you send a photo of the Family Bank cheque.</p>
-        <div className="mt-4"><CompanyAuthority date={todayNairobi()} /></div>
+
+      {/* Team Roles & Permissions */}
+      <Panel title="8. User Roles &amp; Access Controls">
+        <div className="grid gap-3 sm:grid-cols-3 text-xs sm:text-sm">
+          <div className="rounded-xl border border-line p-3">
+            <span className="font-bold text-action block">👑 Boss</span>
+            <p className="mt-1 text-muted">
+              Full access. Views profit margins, costs build-up, audit logs, team settings, bank configuration, and voids receipts.
+            </p>
+          </div>
+          <div className="rounded-xl border border-line p-3">
+            <span className="font-bold text-ink block">🛠️ Admin / Office</span>
+            <p className="mt-1 text-muted">
+              Creates and manages quotes, jobs, delivery notes, invoices, and records payments. Private costs and profit margins are hidden.
+            </p>
+          </div>
+          <div className="rounded-xl border border-line p-3">
+            <span className="font-bold text-muted block">👁️ Viewer / Field Crew</span>
+            <p className="mt-1 text-muted">
+              Read-only access for technicians and installers to view job details, drawings, and delivery addresses on-site.
+            </p>
+          </div>
+        </div>
       </Panel>
     </div>
   );
