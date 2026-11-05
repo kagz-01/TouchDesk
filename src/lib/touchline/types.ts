@@ -95,6 +95,9 @@ export type Client = {
   whtVatRateBps: number;
   flag: ClientFlag;
   outstandingCents?: number;
+  primaryContactName?: string;
+  primaryPhone?: string;
+  primaryEmail?: string;
   contacts?: Contact[];
   sites?: Site[];
 };

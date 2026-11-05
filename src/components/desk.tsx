@@ -16,7 +16,10 @@ import {
   Filter,
   HelpCircle,
   KeyRound,
+  Mail,
+  MapPin,
   PenTool,
+  Phone,
   Plus,
   Receipt,
   Search,
@@ -109,8 +112,8 @@ function Table({ children }: { children: ReactNode }) {
   return <div className="overflow-x-auto rounded-2xl border border-line bg-card"><table className="w-full min-w-[640px] text-left text-sm">{children}</table></div>;
 }
 
-function Th({ children }: { children: ReactNode }) {
-  return <th className="px-3 py-2 font-display text-xs uppercase tracking-wide text-muted">{children}</th>;
+function Th({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <th className={`px-3 py-2 font-display text-xs uppercase tracking-wide text-muted ${className}`}>{children}</th>;
 }
 
 function Td({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -471,40 +474,260 @@ export function ClientsPage() {
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listClients>> | null>(null);
   const [error, setError] = useState("");
+  const [showAdd, setShowAdd] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  // Form fields
   const [name, setName] = useState("");
+  const [clientType, setClientType] = useState<string>("Corporate");
+  const [contactName, setContactName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [town, setTown] = useState("Nairobi");
-  const [clientType, setClientType] = useState<string>(CLIENT_TYPES[1]);
-  const load = (query: string) => listClients({ data: query }).then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load clients"));
-  useEffect(() => { void load(""); }, []);
+  const [physicalAddress, setPhysicalAddress] = useState("");
+  const [kraPin, setKraPin] = useState("");
+  const [paymentTermsDays, setPaymentTermsDays] = useState(30);
+
+  const load = (query: string) =>
+    listClients({ data: query })
+      .then(setRows)
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load clients"));
+
+  useEffect(() => {
+    void load("");
+  }, []);
+
   const navigate = useNavigate();
+
+  const handleSave = async () => {
+    if (!name.trim()) return;
+    setSaving(true);
+    await run("Client saved", async () => {
+      const saved = await saveClient({
+        data: {
+          name: name.trim(),
+          clientType,
+          contactName: contactName.trim(),
+          phone: phone.trim(),
+          email: email.trim(),
+          town: town.trim() || "Nairobi",
+          physicalAddress: physicalAddress.trim(),
+          kraPin: kraPin.trim().toUpperCase(),
+          paymentTermsDays,
+          flag: "active",
+        },
+      });
+      navigate({ to: "/clients/$clientId", params: { clientId: saved.client.id } });
+    });
+    setSaving(false);
+  };
+
   return (
-    <div className="grid gap-4">
-      <PageTitle title="Clients" />
-      <Panel title="New client">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Name"><TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Company or person" /></Field>
-          <Field label="Town"><TextInput value={town} onChange={(e) => setTown(e.target.value)} /></Field>
-          <Field label="Type">
-            <Select value={clientType} onChange={(e) => setClientType(e.target.value)}>{CLIENT_TYPES.map((item) => <option key={item}>{item}</option>)}</Select>
-          </Field>
+    <div className="grid gap-6">
+      <PageTitle title="Clients">
+        <Button variant={showAdd ? "ghost" : "gold"} onClick={() => setShowAdd((v) => !v)}>
+          <Plus className="size-4" /> {showAdd ? "Close Form" : "Add Client"}
+        </Button>
+      </PageTitle>
+
+      {/* New Client Form */}
+      {showAdd && (
+        <Panel title="Add New Client">
+          <div className="grid gap-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Field label="Client / Company Name *">
+                <TextInput
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Safaricom PLC or Walk-in Customer"
+                  required
+                />
+              </Field>
+              <Field label="Client Category">
+                <Select value={clientType} onChange={(e) => setClientType(e.target.value)}>
+                  {CLIENT_TYPES.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Payment Terms">
+                <Select value={paymentTermsDays} onChange={(e) => setPaymentTermsDays(Number(e.target.value))}>
+                  <option value={0}>Immediate / Cash on Delivery</option>
+                  <option value={14}>14 Days</option>
+                  <option value={30}>30 Days (Standard Corporate)</option>
+                  <option value={60}>60 Days</option>
+                </Select>
+              </Field>
+            </div>
+
+            <div className="border-t border-line pt-3">
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Primary Contact Person</h4>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Contact Person Name">
+                  <TextInput
+                    value={contactName}
+                    onChange={(e) => setContactName(e.target.value)}
+                    placeholder="e.g. Sarah Mwangi (Procurement)"
+                  />
+                </Field>
+                <Field label="Phone / WhatsApp">
+                  <TextInput
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="e.g. 0722 000 111"
+                  />
+                </Field>
+                <Field label="Email Address">
+                  <TextInput
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="e.g. sarah@example.co.ke"
+                  />
+                </Field>
+              </div>
+            </div>
+
+            <div className="border-t border-line pt-3">
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Location &amp; Tax (KRA)</h4>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Town / City">
+                  <TextInput value={town} onChange={(e) => setTown(e.target.value)} placeholder="Nairobi" />
+                </Field>
+                <Field label="Physical / Delivery Address">
+                  <TextInput
+                    value={physicalAddress}
+                    onChange={(e) => setPhysicalAddress(e.target.value)}
+                    placeholder="Building, Street, Floor"
+                  />
+                </Field>
+                <Field label="KRA PIN (Optional)">
+                  <TextInput
+                    value={kraPin}
+                    onChange={(e) => setKraPin(e.target.value)}
+                    placeholder="P05... (Leave blank if none)"
+                  />
+                </Field>
+              </div>
+              <p className="mt-1.5 text-xs text-muted">
+                💡 <strong>KRA PIN is optional.</strong> Leave blank for walk-ins or unregistered clients. Fill in if they need an official eTIMS tax invoice.
+              </p>
+            </div>
+
+            <div className="mt-2 flex items-center justify-end gap-2">
+              <Button variant="ghost" onClick={() => setShowAdd(false)}>
+                Cancel
+              </Button>
+              <Button variant="gold" disabled={saving || !name.trim()} onClick={() => void handleSave()}>
+                {saving ? "Saving…" : "Save & View Client"}
+              </Button>
+            </div>
+          </div>
+        </Panel>
+      )}
+
+      {/* Search and Filters */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
+          <TextInput
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              void load(e.target.value);
+            }}
+            placeholder="Search by company name, contact, phone, town or KRA PIN…"
+            className="pl-10"
+          />
         </div>
-        <Button className="mt-3" onClick={() => void run("Client saved", () => saveClient({ data: { name, town, clientType, flag: "active", paymentTermsDays: 30 } }).then((saved) => navigate({ to: "/clients/$clientId", params: { clientId: saved.client.id } })))}>Save client</Button>
-      </Panel>
-      <div className="flex gap-2">
-        <TextInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, town or KRA PIN" />
-        <Button variant="ghost" onClick={() => void load(q)}>Search</Button>
       </div>
+
       {error ? <p className="text-sm text-danger">{error}</p> : null}
-      {!rows ? <Wait text="Loading clients…" /> : rows.length === 0 ? <Empty text="No clients yet." /> : (
+
+      {!rows ? (
+        <Wait text="Loading clients…" />
+      ) : rows.length === 0 ? (
+        <Empty text={q ? "No clients matching your search." : "No clients yet. Add your first client above."} />
+      ) : (
         <Table>
-          <thead><tr><Th>Name</Th><Th>Town</Th><Th>Type</Th><Th>Owing</Th></tr></thead>
+          <thead>
+            <tr>
+              <Th>Client &amp; Category</Th>
+              <Th>Primary Contact</Th>
+              <Th>Location</Th>
+              <Th>KRA PIN</Th>
+              <Th>Balance</Th>
+              <Th className="text-right">Actions</Th>
+            </tr>
+          </thead>
           <tbody>
             {rows.map((client) => (
-              <tr key={client.id}>
-                <Td><Link to="/clients/$clientId" params={{ clientId: client.id }} className="font-semibold">{client.name}</Link>{client.flag !== "active" ? <span className="ml-2"><Pill tone={client.flag === "hold" ? "danger" : "gold"}>{client.flag}</Pill></span> : null}</Td>
-                <Td>{client.town}</Td>
-                <Td>{client.clientType}</Td>
-                <Td><Money cents={client.outstandingCents ?? 0} /></Td>
+              <tr key={client.id} className="transition hover:bg-paper/60">
+                <Td>
+                  <Link to="/clients/$clientId" params={{ clientId: client.id }} className="font-semibold text-ink hover:text-gold-deep">
+                    {client.name}
+                  </Link>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-medium text-muted">{client.clientType}</span>
+                    {client.flag !== "active" ? (
+                      <Pill tone={client.flag === "hold" ? "danger" : "gold"}>{client.flag}</Pill>
+                    ) : null}
+                  </div>
+                </Td>
+                <Td>
+                  {client.primaryContactName || client.primaryPhone ? (
+                    <div>
+                      {client.primaryContactName ? (
+                        <p className="text-xs font-medium text-ink">{client.primaryContactName}</p>
+                      ) : null}
+                      {client.primaryPhone ? (
+                        <a
+                          href={`tel:${client.primaryPhone}`}
+                          className="flex items-center gap-1 text-xs text-muted hover:text-gold-deep"
+                        >
+                          <Phone className="size-3" /> {client.primaryPhone}
+                        </a>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <span className="text-xs text-muted">—</span>
+                  )}
+                </Td>
+                <Td>
+                  <p className="text-xs font-medium text-ink">{client.town || "Nairobi"}</p>
+                  {client.physicalAddress ? (
+                    <p className="max-w-48 truncate text-[11px] text-muted">{client.physicalAddress}</p>
+                  ) : null}
+                </Td>
+                <Td>
+                  {client.kraPin ? (
+                    <span className="font-mono text-xs font-semibold text-ink">{client.kraPin}</span>
+                  ) : (
+                    <span className="text-xs text-muted">None (Walk-in)</span>
+                  )}
+                </Td>
+                <Td>
+                  <span className={(client.outstandingCents ?? 0) > 0 ? "font-semibold text-danger" : "text-ink"}>
+                    <Money cents={client.outstandingCents ?? 0} />
+                  </span>
+                </Td>
+                <Td className="text-right">
+                  <div className="flex items-center justify-end gap-2">
+                    <Link to="/quotes/new" search={{ clientId: client.id }}>
+                      <Button variant="gold" className="min-h-8 px-2.5 py-1 text-xs shadow-2xs">
+                        <Plus className="size-3.5" /> Quote
+                      </Button>
+                    </Link>
+                    <Link to="/clients/$clientId" params={{ clientId: client.id }}>
+                      <Button variant="ghost" className="min-h-8 px-2.5 py-1 text-xs">
+                        View
+                      </Button>
+                    </Link>
+                  </div>
+                </Td>
               </tr>
             ))}
           </tbody>
@@ -519,64 +742,299 @@ export function ClientPage({ clientId }: { clientId: string }) {
   const [error, setError] = useState("");
   const [contact, setContact] = useState({ name: "", phone: "", email: "" });
   const [site, setSite] = useState({ name: "", address: "" });
-  const load = () => getClient({ data: clientId }).then(setData).catch((err: unknown) => setError(err instanceof Error ? err.message : "Client not found"));
-  useEffect(() => { void load(); }, [clientId]);
+  const [kraPinInput, setKraPinInput] = useState("");
+  const [savingPin, setSavingPin] = useState(false);
+
+  const load = () =>
+    getClient({ data: clientId })
+      .then((res) => {
+        setData(res);
+        setKraPinInput(res.client.kraPin || "");
+      })
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Client not found"));
+
+  useEffect(() => {
+    void load();
+  }, [clientId]);
+
   if (!data) return <Wait error={error} text="Opening the client…" />;
   const client = data.client;
+
+  const handleSavePin = async () => {
+    setSavingPin(true);
+    await run("KRA PIN saved", () =>
+      saveClient({
+        data: {
+          ...client,
+          kraPin: kraPinInput.trim().toUpperCase(),
+        },
+      }).then((updated) => {
+        setData(updated);
+        setKraPinInput(updated.client.kraPin || "");
+      }),
+    );
+    setSavingPin(false);
+  };
+
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-6">
       <PageTitle title={client.name}>
+        <Link to="/quotes/new" search={{ clientId }}>
+          <Button variant="gold" className="shadow-xs">
+            <Plus className="size-4" /> New Quotation
+          </Button>
+        </Link>
         <StatementButton clientId={clientId} />
-        <Link to="/quotes/new"><Button>New quotation</Button></Link>
       </PageTitle>
-      <div className="grid gap-3 lg:grid-cols-2">
-        <Panel title="Details">
-          <p className="text-sm">{client.town} · {client.clientType}</p>
-          <p className="text-sm">KRA PIN {client.kraPin || "not on file"}</p>
-          <p className="text-sm">{client.physicalAddress}</p>
-          <p className="mt-2 text-sm">Payment terms {client.paymentTermsDays} days · Owing <Money cents={client.outstandingCents ?? 0} /></p>
-          <div className="mt-3 grid gap-2">
-            <TextInput defaultValue={client.kraPin} placeholder="KRA PIN" id="pin" />
-            <Button variant="ghost" onClick={() => {
-              const pin = (document.getElementById("pin") as HTMLInputElement | null)?.value ?? "";
-              void run("Saved", () => saveClient({ data: { ...client, kraPin: pin } }).then(setData));
-            }}>Save PIN</Button>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        {/* Billing & Tax Profile */}
+        <Panel title="Client Profile &amp; Billing">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <p className="text-xs text-muted">Category</p>
+              <p className="text-sm font-semibold text-ink">{client.clientType}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted">Town / City</p>
+              <p className="text-sm font-semibold text-ink">{client.town || "Nairobi"}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted">Payment Terms</p>
+              <p className="text-sm font-semibold text-ink">
+                {client.paymentTermsDays === 0 ? "Immediate / Cash" : `${client.paymentTermsDays} Days`}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted">Current Balance</p>
+              <p className={`font-display text-sm font-bold ${(client.outstandingCents ?? 0) > 0 ? "text-danger" : "text-ok"}`}>
+                <Money cents={client.outstandingCents ?? 0} />
+              </p>
+            </div>
+          </div>
+
+          {client.physicalAddress ? (
+            <div className="mt-3 border-t border-line pt-2 text-xs text-muted">
+              <span className="font-medium text-ink">Delivery / Physical: </span>
+              {client.physicalAddress}
+            </div>
+          ) : null}
+
+          {/* KRA PIN Section */}
+          <div className="mt-4 rounded-xl border border-line bg-paper p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-ink">KRA PIN (eTIMS)</span>
+              {client.kraPin ? (
+                <span className="font-mono text-xs font-bold text-ok">{client.kraPin}</span>
+              ) : (
+                <span className="text-xs text-muted">Not registered / Walk-in</span>
+              )}
+            </div>
+            <p className="mt-1 text-[11px] text-muted">
+              A KRA PIN is required only if the client requests an official eTIMS VAT invoice. Walk-in customers and individuals can remain blank.
+            </p>
+            <div className="mt-3 flex gap-2">
+              <TextInput
+                value={kraPinInput}
+                onChange={(e) => setKraPinInput(e.target.value.toUpperCase())}
+                placeholder="e.g. P051549952X"
+                className="font-mono text-xs"
+              />
+              <Button variant="ghost" disabled={savingPin} onClick={() => void handleSavePin()} className="text-xs min-h-9">
+                {savingPin ? "Saving…" : "Update PIN"}
+              </Button>
+            </div>
           </div>
         </Panel>
-        <Panel title="People">
-          {client.contacts?.length ? client.contacts.map((item) => <p key={item.id} className="text-sm">{item.name} · {item.phone} · {item.email}</p>) : <p className="text-sm text-muted">No contact yet.</p>}
-          <div className="mt-3 grid gap-2">
-            <TextInput placeholder="Name" value={contact.name} onChange={(e) => setContact({ ...contact, name: e.target.value })} />
-            <TextInput placeholder="Phone / WhatsApp" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} />
-            <TextInput placeholder="Email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} />
-            <Button variant="ghost" onClick={() => void run("Contact saved", () => saveContact({ data: { clientId, ...contact, whatsapp: contact.phone, primaryQuotes: true } }).then((next) => { setData(next); setContact({ name: "", phone: "", email: "" }); }))}>Add contact</Button>
+
+        {/* Contacts Panel */}
+        <Panel title="Contact Persons">
+          {client.contacts?.length ? (
+            <div className="grid gap-2">
+              {client.contacts.map((item) => (
+                <div key={item.id} className="flex items-center justify-between rounded-xl border border-line bg-paper p-3 text-sm">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-ink">{item.name}</span>
+                      {item.primaryQuotes ? <Pill tone="gold">Quotes</Pill> : null}
+                    </div>
+                    {item.jobTitle ? <p className="text-xs text-muted">{item.jobTitle}</p> : null}
+                    <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted">
+                      {item.phone ? (
+                        <a href={`tel:${item.phone}`} className="flex items-center gap-1 hover:text-gold-deep">
+                          <Phone className="size-3" /> {item.phone}
+                        </a>
+                      ) : null}
+                      {item.email ? (
+                        <a href={`mailto:${item.email}`} className="flex items-center gap-1 hover:text-gold-deep">
+                          <Mail className="size-3" /> {item.email}
+                        </a>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted">No contacts recorded yet.</p>
+          )}
+
+          <div className="mt-4 border-t border-line pt-3">
+            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">+ Add Another Contact</h4>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <TextInput
+                placeholder="Contact Name"
+                value={contact.name}
+                onChange={(e) => setContact({ ...contact, name: e.target.value })}
+              />
+              <TextInput
+                placeholder="Phone / WhatsApp"
+                value={contact.phone}
+                onChange={(e) => setContact({ ...contact, phone: e.target.value })}
+              />
+              <TextInput
+                placeholder="Email"
+                type="email"
+                value={contact.email}
+                onChange={(e) => setContact({ ...contact, email: e.target.value })}
+              />
+            </div>
+            <Button
+              variant="ghost"
+              className="mt-2 text-xs"
+              disabled={!contact.name.trim()}
+              onClick={() =>
+                void run("Contact saved", () =>
+                  saveContact({
+                    data: { clientId, ...contact, whatsapp: contact.phone, primaryQuotes: !client.contacts?.length },
+                  }).then((next) => {
+                    setData(next);
+                    setContact({ name: "", phone: "", email: "" });
+                  }),
+                )
+              }
+            >
+              Add Contact
+            </Button>
           </div>
         </Panel>
       </div>
-      <Panel title="Sites">
-        {client.sites?.map((item) => <p key={item.id} className="text-sm">{item.name} — {item.address}</p>)}
+
+      {/* Sites */}
+      <Panel title="Delivery &amp; Installation Sites">
+        {client.sites?.length ? (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {client.sites.map((item) => (
+              <div key={item.id} className="flex items-center gap-2 rounded-xl border border-line bg-paper p-3 text-sm">
+                <MapPin className="size-4 shrink-0 text-muted" />
+                <div>
+                  <p className="font-semibold text-ink">{item.name}</p>
+                  <p className="text-xs text-muted">{item.address}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted">No installation sites recorded. Helpful for multi-branch signage contracts.</p>
+        )}
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          <TextInput placeholder="Site name" value={site.name} onChange={(e) => setSite({ ...site, name: e.target.value })} />
-          <TextInput placeholder="Address" value={site.address} onChange={(e) => setSite({ ...site, address: e.target.value })} />
+          <TextInput
+            placeholder="Site / Branch name (e.g. Westlands Branch)"
+            value={site.name}
+            onChange={(e) => setSite({ ...site, name: e.target.value })}
+          />
+          <TextInput
+            placeholder="Physical Address / Landmark"
+            value={site.address}
+            onChange={(e) => setSite({ ...site, address: e.target.value })}
+          />
         </div>
-        <Button className="mt-2" variant="ghost" onClick={() => void run("Site saved", () => saveSite({ data: { clientId, ...site } }).then((next) => { setData(next); setSite({ name: "", address: "" }); }))}>Add site</Button>
+        <Button
+          className="mt-2 text-xs"
+          variant="ghost"
+          disabled={!site.name.trim()}
+          onClick={() =>
+            void run("Site saved", () =>
+              saveSite({ data: { clientId, ...site } }).then((next) => {
+                setData(next);
+                setSite({ name: "", address: "" });
+              }),
+            )
+          }
+        >
+          Add Site
+        </Button>
       </Panel>
-      <Panel title="Quotations">
-        {data.quotes.length === 0 ? <Empty text="No quotations for this client." /> : data.quotes.map((quote) => (
-          <p key={quote.id} className="flex items-center justify-between gap-3 py-1 text-sm">
-            <Link to="/quotes/$quoteId" params={{ quoteId: quote.id }} className="font-semibold">{quote.number || "Draft"} · {quote.projectTitle}</Link>
-            <Pill tone={statusTone(quote.status)}>{quote.status}</Pill>
-          </p>
-        ))}
-      </Panel>
-      <Panel title="Invoices">
-        {data.invoices.length === 0 ? <Empty text="No invoices yet." /> : data.invoices.map((invoice) => (
-          <p key={invoice.id} className="flex items-center justify-between gap-3 py-1 text-sm">
-            <Link to="/invoices/$invoiceId" params={{ invoiceId: invoice.id }} className="font-semibold">{invoice.number}</Link>
-            <span><Money cents={invoice.grandCents} /></span>
-          </p>
-        ))}
-      </Panel>
+
+      {/* History */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Panel
+          title="Quotations"
+          action={
+            <Link to="/quotes/new" search={{ clientId }}>
+              <Button variant="ghost" className="min-h-8 text-xs">
+                + New Quote
+              </Button>
+            </Link>
+          }
+        >
+          {data.quotes.length === 0 ? (
+            <Empty text="No quotations for this client yet." />
+          ) : (
+            <div className="divide-y divide-line">
+              {data.quotes.map((quote) => (
+                <div key={quote.id} className="flex items-center justify-between py-2 text-sm">
+                  <div>
+                    <Link
+                      to="/quotes/$quoteId"
+                      params={{ quoteId: quote.id }}
+                      className="font-semibold text-ink hover:text-gold-deep"
+                    >
+                      {quote.number || "Draft"}
+                    </Link>
+                    <p className="truncate text-xs text-muted">{quote.projectTitle || "Quotation"}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-display text-xs font-bold text-ink">
+                      <Money cents={quote.grandCents} />
+                    </p>
+                    <Pill tone={statusTone(quote.status)}>{quote.status}</Pill>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Invoices">
+          {data.invoices.length === 0 ? (
+            <Empty text="No invoices issued for this client yet." />
+          ) : (
+            <div className="divide-y divide-line">
+              {data.invoices.map((invoice) => (
+                <div key={invoice.id} className="flex items-center justify-between py-2 text-sm">
+                  <div>
+                    <Link
+                      to="/invoices/$invoiceId"
+                      params={{ invoiceId: invoice.id }}
+                      className="font-semibold text-ink hover:text-gold-deep"
+                    >
+                      {invoice.number}
+                    </Link>
+                    {invoice.docDate ? <p className="text-xs text-muted">Date: {invoice.docDate}</p> : null}
+                  </div>
+                  <div className="text-right">
+                    <p className="font-display text-xs font-bold text-ink">
+                      <Money cents={invoice.grandCents} />
+                    </p>
+                    <Pill tone={statusTone(invoice.status)}>{invoice.status}</Pill>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </div>
     </div>
   );
 }

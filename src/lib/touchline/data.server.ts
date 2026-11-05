@@ -799,11 +799,23 @@ async function outstandingMap(c: Ctx): Promise<Map<string, number>> {
 export async function listClients(userId: string, query: string) {
   const c = await contextFor(userId);
   const q = clip(query, 80).toLowerCase();
-  const rows = await c.sql<Row>`select * from clients where company_id = ${c.companyId} order by name`;
+  const rows = await c.sql<Row>`select cl.*,
+      (select name from contacts where client_id = cl.id order by primary_quotes desc, id asc limit 1) as contact_name,
+      (select phone from contacts where client_id = cl.id order by primary_quotes desc, id asc limit 1) as contact_phone,
+      (select email from contacts where client_id = cl.id order by primary_quotes desc, id asc limit 1) as contact_email
+    from clients cl
+    where cl.company_id = ${c.companyId}
+    order by cl.name`;
   const owing = await outstandingMap(c);
   return rows
-    .map((row) => ({ ...mapClient(row), outstandingCents: owing.get(s(row, "id")) ?? 0 }))
-    .filter((client) => !q || `${client.name} ${client.town} ${client.kraPin} ${client.clientType}`.toLowerCase().includes(q));
+    .map((row) => ({
+      ...mapClient(row),
+      primaryContactName: s(row, "contact_name") || undefined,
+      primaryPhone: s(row, "contact_phone") || undefined,
+      primaryEmail: s(row, "contact_email") || undefined,
+      outstandingCents: owing.get(s(row, "id")) ?? 0,
+    }))
+    .filter((client) => !q || `${client.name} ${client.town} ${client.kraPin} ${client.clientType} ${client.primaryContactName || ""} ${client.primaryPhone || ""}`.toLowerCase().includes(q));
 }
 
 export async function getClient(userId: string, clientId: string) {
@@ -850,7 +862,15 @@ export async function getClient(userId: string, clientId: string) {
   };
 }
 
-export async function saveClient(userId: string, input: Partial<Client> & { id?: string }) {
+export async function saveClient(
+  userId: string,
+  input: Partial<Client> & {
+    id?: string;
+    contactName?: string;
+    phone?: string;
+    email?: string;
+  },
+) {
   const c = await contextFor(userId);
   assertWrite(c.role);
   const name = must(input.name, "Company name");
@@ -858,11 +878,11 @@ export async function saveClient(userId: string, input: Partial<Client> & { id?:
   const payload = {
     tradingName: clip(input.tradingName, 200),
     kraPin: clip(input.kraPin, 40),
-    vatStatus: clip(input.vatStatus, 40) || "unknown",
+    vatStatus: clip(input.vatStatus, 40) || (input.kraPin ? "registered" : "unknown"),
     clientType: clip(input.clientType, 80) || "Corporate",
     physicalAddress: clip(input.physicalAddress, 300),
     postalAddress: clip(input.postalAddress, 300),
-    town: clip(input.town, 80),
+    town: clip(input.town, 80) || "Nairobi",
     industry: clip(input.industry, 80),
     notes: clip(input.notes, 2000),
     paymentTermsDays: Math.max(0, int(input.paymentTermsDays, 30)),
@@ -884,6 +904,20 @@ export async function saveClient(userId: string, input: Partial<Client> & { id?:
       wht_enabled = ${payload.whtEnabled}, wht_rate_bps = ${payload.whtRateBps},
       wht_vat_enabled = ${payload.whtVatEnabled}, wht_vat_rate_bps = ${payload.whtVatRateBps},
       flag = ${payload.flag}, updated_at = now() where id = ${clientId}`;
+    if (input.contactName || input.phone || input.email) {
+      const existing = await c.sql<Row>`select id from contacts where client_id = ${clientId} and company_id = ${c.companyId} order by primary_quotes desc, id asc limit 1`;
+      if (existing[0]) {
+        await c.sql`update contacts set
+          name = coalesce(nullif(${clip(input.contactName, 160)}, ''), name),
+          phone = coalesce(nullif(${clip(input.phone, 40)}, ''), phone),
+          whatsapp = coalesce(nullif(${clip(input.phone, 40)}, ''), whatsapp),
+          email = coalesce(nullif(${clip(input.email, 160)}, ''), email)
+          where id = ${s(existing[0], "id")}`;
+      } else {
+        await c.sql`insert into contacts (id, company_id, client_id, name, job_title, phone, whatsapp, email, primary_quotes, primary_invoices)
+          values (${id()}, ${c.companyId}, ${clientId}, ${clip(input.contactName, 160) || name}, '', ${clip(input.phone, 40)}, ${clip(input.phone, 40)}, ${clip(input.email, 160)}, true, true)`;
+      }
+    }
     await audit(c, "update", "client", clientId, name);
   } else {
     clientId = id();
@@ -896,6 +930,10 @@ export async function saveClient(userId: string, input: Partial<Client> & { id?:
       ${payload.paymentTermsDays}, ${payload.creditLimitCents}, ${payload.whtEnabled}, ${payload.whtRateBps},
       ${payload.whtVatEnabled}, ${payload.whtVatRateBps}, ${payload.flag}
     )`;
+    if (input.contactName || input.phone || input.email) {
+      await c.sql`insert into contacts (id, company_id, client_id, name, job_title, phone, whatsapp, email, primary_quotes, primary_invoices)
+        values (${id()}, ${c.companyId}, ${clientId}, ${clip(input.contactName, 160) || name}, '', ${clip(input.phone, 40)}, ${clip(input.phone, 40)}, ${clip(input.email, 160)}, true, true)`;
+    }
     await audit(c, "create", "client", clientId, name);
   }
   return getClient(userId, clientId);

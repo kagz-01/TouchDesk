@@ -6,6 +6,7 @@ import { amountInWords, dimensionToMm, formatKes, formatMilli, parseKes, parseMi
 import {
   createInvoice,
   duplicateQuote,
+  getClient,
   getQuote,
   listCatalog,
   listClients,
@@ -155,6 +156,23 @@ export function QuoteEditor({ quoteId, initialClientId, company, role }: { quote
       listQuotes().then((rows) => setPastQuotes(rows.filter((q) => !q.isTemplate))).catch(() => undefined);
     }
   }, [fresh]);
+
+  useEffect(() => {
+    if (!clientId) {
+      setContactPhone("");
+      setContactEmail("");
+      return;
+    }
+    getClient({ data: clientId })
+      .then((payload) => {
+        const primary = payload.client.contacts?.find((c) => c.primaryQuotes) || payload.client.contacts?.[0];
+        if (primary) {
+          setContactPhone(primary.phone || primary.whatsapp || "");
+          setContactEmail(primary.email || "");
+        }
+      })
+      .catch(() => undefined);
+  }, [clientId]);
 
   useEffect(() => {
     if (fresh) return;
