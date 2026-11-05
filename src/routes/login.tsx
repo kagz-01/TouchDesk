@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { authClient, signIn } from "@/lib/auth/client";
+import { authClient } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { Splash } from "@/components/shell";
 import { Button, Field, TextInput } from "@/components/ui";
@@ -9,7 +9,7 @@ export const Route = createFileRoute("/login")({ component: Login });
 
 function GoogleIcon() {
   return (
-    <svg className="h-4 w-4" viewBox="0 0 24 24">
+    <svg className="h-5 w-5" viewBox="0 0 24 24">
       <path
         fill="#4285F4"
         d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -30,25 +30,86 @@ function GoogleIcon() {
   );
 }
 
+function FingerprintIcon() {
+  return (
+    <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
+      <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
+      <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" />
+      <path d="M2 12a10 10 0 0 1 18-6" />
+      <path d="M2 16h.01" />
+      <path d="M21.8 16c.2-2 .131-5.354 0-6" />
+      <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" />
+      <path d="M8.65 22c.21-.66.45-1.32.57-2" />
+      <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
+    </svg>
+  );
+}
+
+type AuthTab = "quick" | "password" | "magic";
+
 function Login() {
   const { user, isPending } = useCurrentUserState();
-  const [authMethod, setAuthMethod] = useState<"magic" | "password">("magic");
+  const [tab, setTab] = useState<AuthTab>("quick");
   const [mode, setMode] = useState<"in" | "up">("in");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [loadingAction, setLoadingAction] = useState<"none" | "google" | "magic" | "password">("none");
+  const [loading, setLoading] = useState<"none" | "google" | "passkey" | "password" | "magic">("none");
   const [magicSent, setMagicSent] = useState(false);
 
   if (isPending) return <Splash />;
   if (user) return <Navigate to="/" />;
 
-  const isBusy = loadingAction !== "none";
+  const isBusy = loading !== "none";
 
-  // Magic Link handler (Passwordless email login)
+  // ── Handlers ───────────────────────────────────────────────────────────────
+
+  const handleGoogle = async () => {
+    setLoading("google");
+    setError("");
+    try {
+      await authClient.signIn.social({ provider: "google", callbackURL: "/" });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Google sign-in failed");
+      setLoading("none");
+    }
+  };
+
+  const handlePasskey = async () => {
+    setLoading("passkey");
+    setError("");
+    try {
+      const result = await authClient.signIn.passkey();
+      if (result?.error) throw new Error(result.error.message || "Passkey sign-in failed");
+      window.location.href = "/";
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Passkey sign-in failed");
+      setLoading("none");
+    }
+  };
+
+  const submitPassword = async () => {
+    setLoading("password");
+    setError("");
+    try {
+      if (mode === "up") {
+        const result = await authClient.signUp.email({ email, password, name: name || email });
+        if (result.error) throw new Error(result.error.message || "Could not create the account");
+      } else {
+        const result = await authClient.signIn.email({ email, password });
+        if (result.error) throw new Error(result.error.message || "Could not sign in");
+      }
+      window.location.href = "/";
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not sign in");
+      setLoading("none");
+    }
+  };
+
   const submitMagicLink = async () => {
-    setLoadingAction("magic");
+    setLoading("magic");
     setError("");
     setMagicSent(false);
     try {
@@ -63,137 +124,91 @@ function Login() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send login link");
     } finally {
-      setLoadingAction("none");
+      setLoading("none");
     }
   };
 
-  // Password sign-in / sign-up handler
-  const submitPassword = async () => {
-    setLoadingAction("password");
-    setError("");
-    try {
-      if (mode === "up") {
-        const result = await authClient.signUp.email({ email, password, name: name || email });
-        if (result.error) throw new Error(result.error.message || "Could not create the account");
-      } else {
-        const result = await authClient.signIn.email({ email, password });
-        if (result.error) throw new Error(result.error.message || "Could not sign in");
-      }
-      window.location.href = "/";
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not sign in");
-    } finally {
-      setLoadingAction("none");
-    }
-  };
-
-  const handleGoogle = async () => {
-    setLoadingAction("google");
-    setError("");
-    try {
-      await authClient.signIn.social({ provider: "google", callbackURL: "/" });
-    } catch {
-      try {
-        await signIn("grok-google", { callbackURL: "/" });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Google sign-in failed");
-        setLoadingAction("none");
-      }
-    }
-  };
+  // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
-    <main className="grid min-h-screen place-items-center px-4 py-10">
-      <div className="w-full max-w-md rounded-3xl border border-line bg-card p-6 shadow-sm sm:p-8">
-        <img src="/brand/touchline-dark.png" alt="Touchline" className="theme-light-only mx-auto h-14 w-auto" />
-        <img src="/brand/touchline-light.png" alt="Touchline" className="theme-dark-only mx-auto h-14 w-auto" />
-        <p className="mt-3 text-center text-xs tracking-[0.28em] text-muted">YOUR IMAGE . YOUR SUCCESS</p>
-        <h1 className="mt-6 text-center font-display text-2xl font-extrabold">
+    <main className="grid min-h-screen place-items-center px-4 py-8">
+      <div className="w-full max-w-sm rounded-3xl border border-line bg-card p-5 shadow-sm sm:max-w-md sm:p-8">
+
+        {/* Brand */}
+        <img src="/brand/touchline-dark.png" alt="Touchline" className="theme-light-only mx-auto h-12 w-auto sm:h-14" />
+        <img src="/brand/touchline-light.png" alt="Touchline" className="theme-dark-only mx-auto h-12 w-auto sm:h-14" />
+        <p className="mt-2 text-center text-[10px] tracking-[0.28em] text-muted sm:text-xs">YOUR IMAGE . YOUR SUCCESS</p>
+        <h1 className="mt-4 text-center font-display text-xl font-extrabold sm:text-2xl">
           Welcome to TouchDesk
         </h1>
-        <p className="mt-2 text-center text-sm text-pretty text-muted">
-          Quotations, invoices, jobs, and deliveries for Touchline Branding &amp; Signage.
+        <p className="mt-1 text-center text-xs text-pretty text-muted sm:text-sm">
+          Quotations, invoices, jobs &amp; deliveries
         </p>
 
-        {/* 1. Google 1-Click Sign-In */}
-        <div className="mt-6">
-          <button
-            type="button"
-            onClick={() => void handleGoogle()}
-            disabled={isBusy}
-            className="flex w-full items-center justify-center gap-3 rounded-xl border border-line bg-background px-4 py-2.5 font-medium text-sm transition hover:bg-muted/10 active:scale-[0.99] disabled:opacity-50"
-          >
-            <GoogleIcon />
-            <span>{loadingAction === "google" ? "Connecting to Google…" : "Continue with Google"}</span>
-          </button>
-        </div>
-
-        {/* Divider */}
-        <div className="my-6 flex items-center gap-3">
-          <div className="h-px flex-1 bg-line" />
-          <span className="text-xs text-muted uppercase tracking-wider">or with email</span>
-          <div className="h-px flex-1 bg-line" />
-        </div>
-
-        {/* 2. Email Section: Magic Link Mode vs Password Mode */}
-        {authMethod === "magic" ? (
-          <div>
-            {magicSent ? (
-              <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-center">
-                <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
-                  ✓
-                </div>
-                <h3 className="font-semibold text-sm">Login link sent!</h3>
-                <p className="mt-1 text-xs text-muted">
-                  We sent a secure sign-in link to <strong>{email}</strong>. Check your inbox and click the link to log in.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setMagicSent(false)}
-                  className="mt-3 text-xs text-muted hover:underline"
-                >
-                  Did not receive it? Try again
-                </button>
-              </div>
-            ) : (
-              <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); void submitMagicLink(); }}>
-                <Field label="Your Email Address">
-                  <TextInput
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    autoComplete="email"
-                    placeholder="name@touchlineltd.co.ke"
-                    required
-                  />
-                </Field>
-                {error ? <p className="text-sm text-danger">{error}</p> : null}
-                <Button type="submit" disabled={isBusy}>
-                  {loadingAction === "magic" ? "Sending login link…" : "Send Login Link to Email"}
-                </Button>
-              </form>
-            )}
-
+        {/* ── Quick sign-in (default view) ──────────────────────────────── */}
+        {tab === "quick" && (
+          <div className="mt-6 grid gap-3">
+            {/* Google */}
             <button
               type="button"
-              className="mt-4 w-full text-center text-xs text-muted hover:underline"
-              onClick={() => {
-                setError("");
-                setAuthMethod("password");
-              }}
+              onClick={() => void handleGoogle()}
+              disabled={isBusy}
+              className="flex w-full items-center justify-center gap-3 rounded-xl border border-line bg-background px-4 py-3 text-sm font-medium transition hover:bg-muted/10 active:scale-[0.98] disabled:opacity-50"
             >
-              Prefer to sign in with password?
+              <GoogleIcon />
+              <span>{loading === "google" ? "Connecting…" : "Continue with Google"}</span>
             </button>
+
+            {/* Passkey / Fingerprint */}
+            <button
+              type="button"
+              onClick={() => void handlePasskey()}
+              disabled={isBusy}
+              className="flex w-full items-center justify-center gap-3 rounded-xl border border-line bg-background px-4 py-3 text-sm font-medium transition hover:bg-muted/10 active:scale-[0.98] disabled:opacity-50"
+            >
+              <FingerprintIcon />
+              <span>{loading === "passkey" ? "Verifying…" : "Sign in with Fingerprint"}</span>
+            </button>
+
+            {error ? <p className="text-center text-xs text-danger">{error}</p> : null}
+
+            {/* Divider */}
+            <div className="flex items-center gap-3 pt-1">
+              <div className="h-px flex-1 bg-line" />
+              <span className="text-[10px] text-muted uppercase tracking-wider">or</span>
+              <div className="h-px flex-1 bg-line" />
+            </div>
+
+            {/* Secondary methods */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => { setError(""); setTab("password"); }}
+                className="rounded-xl border border-line px-3 py-2.5 text-xs font-medium text-muted transition hover:bg-muted/10 active:scale-[0.98]"
+              >
+                Email &amp; Password
+              </button>
+              <button
+                type="button"
+                onClick={() => { setError(""); setTab("magic"); }}
+                className="rounded-xl border border-line px-3 py-2.5 text-xs font-medium text-muted transition hover:bg-muted/10 active:scale-[0.98]"
+              >
+                Email Login Link
+              </button>
+            </div>
           </div>
-        ) : (
-          <div>
+        )}
+
+        {/* ── Email + Password ──────────────────────────────────────────── */}
+        {tab === "password" && (
+          <div className="mt-6">
             <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); void submitPassword(); }}>
               {mode === "up" ? (
                 <Field label="Your Name">
                   <TextInput value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="John Doe" />
                 </Field>
               ) : null}
-              <Field label="Email Address">
+              <Field label="Email">
                 <TextInput
                   type="email"
                   value={email}
@@ -216,7 +231,9 @@ function Login() {
               </Field>
               {error ? <p className="text-sm text-danger">{error}</p> : null}
               <Button type="submit" disabled={isBusy}>
-                {loadingAction === "password" ? (mode === "in" ? "Signing in…" : "Creating account…") : mode === "in" ? "Sign in" : "Create account"}
+                {loading === "password"
+                  ? mode === "in" ? "Signing in…" : "Creating account…"
+                  : mode === "in" ? "Sign in" : "Create account"}
               </Button>
             </form>
 
@@ -224,27 +241,67 @@ function Login() {
               <button
                 type="button"
                 className="text-xs text-muted hover:underline"
-                onClick={() => {
-                  setError("");
-                  setMode(mode === "in" ? "up" : "in");
-                }}
+                onClick={() => { setError(""); setMode(mode === "in" ? "up" : "in"); }}
               >
                 {mode === "in" ? "Need a new account? Sign up" : "Already have an account? Sign in"}
               </button>
-              <button
-                type="button"
-                className="text-xs text-muted hover:underline"
-                onClick={() => {
-                  setError("");
-                  setAuthMethod("magic");
-                }}
-              >
-                ← Back to send login link to email
-              </button>
+              <BackButton onBack={() => { setError(""); setTab("quick"); }} />
+            </div>
+          </div>
+        )}
+
+        {/* ── Magic Link ────────────────────────────────────────────────── */}
+        {tab === "magic" && (
+          <div className="mt-6">
+            {magicSent ? (
+              <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-center">
+                <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
+                  ✓
+                </div>
+                <h3 className="font-semibold text-sm">Login link sent!</h3>
+                <p className="mt-1 text-xs text-muted">
+                  We sent a secure link to <strong>{email}</strong>. Check your inbox and tap the link.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setMagicSent(false)}
+                  className="mt-3 text-xs text-muted hover:underline"
+                >
+                  Didn't get it? Try again
+                </button>
+              </div>
+            ) : (
+              <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); void submitMagicLink(); }}>
+                <Field label="Your Email">
+                  <TextInput
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                    placeholder="name@touchlineltd.co.ke"
+                    required
+                  />
+                </Field>
+                {error ? <p className="text-sm text-danger">{error}</p> : null}
+                <Button type="submit" disabled={isBusy}>
+                  {loading === "magic" ? "Sending…" : "Send Login Link"}
+                </Button>
+              </form>
+            )}
+            <div className="mt-4 flex justify-center">
+              <BackButton onBack={() => { setError(""); setMagicSent(false); setTab("quick"); }} />
             </div>
           </div>
         )}
       </div>
     </main>
+  );
+}
+
+function BackButton({ onBack }: { onBack: () => void }) {
+  return (
+    <button type="button" className="text-xs text-muted hover:underline" onClick={onBack}>
+      ← Back to all sign-in options
+    </button>
   );
 }

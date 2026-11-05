@@ -5,6 +5,7 @@ import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { signOut } from "@/lib/auth/client";
 import { getWorkspace, noteLogin } from "@/lib/touchline/api";
+import { usePasskeyPrompt, PasskeySetupBanner } from "@/components/passkey-prompt";
 import type { Workspace } from "@/lib/touchline/types";
 
 const LINKS = [
@@ -44,6 +45,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const path = useRouterState({ select: (s) => s.location.pathname });
   const hasLoadedOnce = useRef(false);
+  const { showPasskeyPrompt, dismissPasskeyPrompt } = usePasskeyPrompt();
 
   useEffect(() => {
     if (!user?.id) return;
@@ -146,6 +148,11 @@ export function Shell({ children }: { children: ReactNode }) {
               <UserButton />
             </div>
           </header>
+          {showPasskeyPrompt ? (
+            <div className="pt-4">
+              <PasskeySetupBanner onDismiss={dismissPasskeyPrompt} />
+            </div>
+          ) : null}
           <div className="px-4 py-5 sm:px-6">{children}</div>
         </div>
       </div>
