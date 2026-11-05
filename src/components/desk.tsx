@@ -46,6 +46,7 @@ import { AttachmentsPanel } from "./attachments-panel";
 import { DeliveryPaper, InvoicePaper, QuotePaper, ReceiptPaper, StatementPaper } from "./paper";
 import { CompanyAuthority } from "./stamps";
 import { SendDialog } from "./send-dialog";
+import { MobileShareButton } from "./mobile-share-button";
 import { ConfirmDeleteDialog } from "./confirm-delete";
 import { Button, BottomSheet, Empty, Field, Money, Panel, Pill, Select, Spinner, TextArea, TextInput, run, statusTone } from "./ui";
 import { useFormDraft } from "@/lib/use-form-draft";
@@ -545,7 +546,7 @@ export function ClientsPage() {
 
   return (
     <div className="grid gap-6">
-      <PageTitle title="Clients">
+      <PageTitle title="Clients" onRefresh={() => load(q)}>
         <Button variant="gold" onClick={() => setShowAdd(true)}>
           <Plus className="size-4" /> Add Client
         </Button>
@@ -1128,10 +1129,13 @@ export function QuotesPage() {
   const [error, setError] = useState("");
   const [deletingQuote, setDeletingQuote] = useState<Awaited<ReturnType<typeof listQuotes>>[number] | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
-  useEffect(() => { listQuotes().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load quotations")); }, []);
+  const refreshQuotes = () => {
+    listQuotes().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load quotations"));
+  };
+  useEffect(() => { refreshQuotes(); }, []);
   return (
     <div className="grid gap-4">
-      <PageTitle title="Quotations"><Link to="/quotes/new"><Button>New quotation</Button></Link></PageTitle>
+      <PageTitle title="Quotations" onRefresh={refreshQuotes}><Link to="/quotes/new"><Button>New quotation</Button></Link></PageTitle>
       {!rows ? <Wait error={error} text="Loading quotations…" /> : rows.filter((q) => !q.isTemplate).length === 0 ? <Empty text="No quotations yet. Start one for the next job." /> : (
         <Table>
           <thead><tr><Th>Number</Th><Th>Client</Th><Th>Project</Th><Th>Status</Th><Th>Total</Th><Th className="text-right">Action</Th></tr></thead>
@@ -1693,6 +1697,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
     <div className="grid gap-4">
       <div className="no-print flex flex-wrap gap-2">
         <Button variant="gold" onClick={() => window.print()}>Print or save PDF</Button>
+        <MobileShareButton kind="delivery" docId={note.id} title={`Delivery ${note.number}`} />
         <SendDialog kind="delivery" entity="delivery" docId={note.id} title={`Delivery ${note.number}`} />
         {note.status === "draft" ? <Button onClick={() => void run("Issued", () => saveDelivery({ data: { ...note, issue: true } }).then(setNote))}>Issue</Button> : null}
       </div>
@@ -1896,6 +1901,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           <Button variant="gold" onClick={() => window.print()}>
             🖨 Print or save PDF
           </Button>
+          <MobileShareButton kind="invoice" docId={invoice.id} title={`Invoice ${invoice.number}`} />
           <SendDialog
             kind="invoice"
             entity="invoice"
@@ -2292,6 +2298,7 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
           <Button variant="gold" onClick={() => window.print()}>
             🖨 Print or save PDF
           </Button>
+          <MobileShareButton kind="receipt" docId={receipt.id} title={`Receipt ${receipt.number}`} />
           <SendDialog
             kind="receipt"
             entity="receipt"
@@ -2556,15 +2563,22 @@ export function CatalogPage() {
   const [deletingItem, setDeletingItem] = useState<Awaited<ReturnType<typeof listCatalog>>[number] | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
-  // New item form state
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [category, setCategory] = useState("");
-  const [price, setPrice] = useState("");
-  const [cost, setCost] = useState("");
-  const [unit, setUnit] = useState("pcs");
-  const [division, setDivision] = useState<"branding" | "signage">("branding");
-  const [pricingType, setPricingType] = useState<"piece" | "sqm" | "letter" | "linear" | "lump" | "apparel">("piece");
+  // New item form draft state
+  const {
+    state: catalogDraft,
+    updateField: updateCatalogField,
+    clearDraft: clearCatalogDraft,
+    hasDraft: hasCatalogDraft,
+  } = useFormDraft("new-catalog-item", {
+    name: "",
+    description: "",
+    category: "",
+    price: "",
+    cost: "",
+    unit: "pcs",
+    division: "branding" as "branding" | "signage",
+    pricingType: "piece" as "piece" | "sqm" | "letter" | "linear" | "lump" | "apparel",
+  });
 
   // Photos state for new item modal
   const [newItemPhotos, setNewItemPhotos] = useState<{ base64: string; filename: string; preview: string }[]>([]);
@@ -2634,18 +2648,18 @@ export function CatalogPage() {
   };
 
   const handleSaveItem = async () => {
-    if (!name.trim()) return;
+    if (!catalogDraft.name.trim()) return;
     await run("Item added to catalog", async () => {
       const res = await saveCatalogItem({
         data: {
-          name: name.trim(),
-          description: description.trim(),
-          category: category.trim(),
-          division,
-          pricingType,
-          unit: unit.trim() || "pcs",
-          defaultPriceCents: parseKes(price) ?? 0,
-          defaultCostCents: parseKes(cost) ?? 0,
+          name: catalogDraft.name.trim(),
+          description: catalogDraft.description.trim(),
+          category: catalogDraft.category.trim(),
+          division: catalogDraft.division,
+          pricingType: catalogDraft.pricingType,
+          unit: catalogDraft.unit.trim() || "pcs",
+          defaultPriceCents: parseKes(catalogDraft.price) ?? 0,
+          defaultCostCents: parseKes(catalogDraft.cost) ?? 0,
           vatCategory: "standard",
           active: true,
         },
@@ -2670,11 +2684,7 @@ export function CatalogPage() {
       }
 
       setRows(nextRows);
-      setName("");
-      setDescription("");
-      setCategory("");
-      setPrice("");
-      setCost("");
+      clearCatalogDraft();
       setNewItemPhotos([]);
       setShowAddModal(false);
       refreshCatalog();
@@ -3039,11 +3049,17 @@ export function CatalogPage() {
         title="Add New Catalog Product"
       >
             <div className="grid gap-3 sm:grid-cols-2 max-h-[70vh] overflow-y-auto pr-1">
+              {hasCatalogDraft && (
+                <div className="sm:col-span-2 flex items-center gap-2 rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-400">
+                  <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
+                  Restored unsaved draft from your device
+                </div>
+              )}
               <div className="sm:col-span-2">
                 <Field label="Product / Material Name">
                   <TextInput
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    value={catalogDraft.name}
+                    onChange={(e) => updateCatalogField("name", e.target.value)}
                     placeholder="e.g. 3D Illuminated Channel Letters"
                   />
                 </Field>
@@ -3051,8 +3067,8 @@ export function CatalogPage() {
 
               <Field label="Division">
                 <Select
-                  value={division}
-                  onChange={(e) => setDivision(e.target.value as typeof division)}
+                  value={catalogDraft.division}
+                  onChange={(e) => updateCatalogField("division", e.target.value as "branding" | "signage")}
                 >
                   <option value="branding">Touchline Branding</option>
                   <option value="signage">Touchline Signage</option>
@@ -3061,16 +3077,16 @@ export function CatalogPage() {
 
               <Field label="Category">
                 <TextInput
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
+                  value={catalogDraft.category}
+                  onChange={(e) => updateCatalogField("category", e.target.value)}
                   placeholder="e.g. Outdoor Signs, Polos, Vinyl"
                 />
               </Field>
 
               <Field label="Pricing Formula">
                 <Select
-                  value={pricingType}
-                  onChange={(e) => setPricingType(e.target.value as typeof pricingType)}
+                  value={catalogDraft.pricingType}
+                  onChange={(e) => updateCatalogField("pricingType", e.target.value as "piece" | "sqm" | "letter" | "linear" | "lump" | "apparel")}
                 >
                   <option value="piece">Per Piece / Set</option>
                   <option value="sqm">Per m² (Area)</option>
@@ -3083,17 +3099,17 @@ export function CatalogPage() {
 
               <Field label="Unit Label">
                 <TextInput
-                  value={unit}
-                  onChange={(e) => setUnit(e.target.value)}
+                  value={catalogDraft.unit}
+                  onChange={(e) => updateCatalogField("unit", e.target.value)}
                   placeholder="pcs, sets, m², lm"
                 />
               </Field>
 
               <Field label="Default Selling Price (KES)">
                 <TextInput
-                  value={price}
+                  value={catalogDraft.price}
                   inputMode="decimal"
-                  onChange={(e) => setPrice(e.target.value)}
+                  onChange={(e) => updateCatalogField("price", e.target.value)}
                   placeholder="0.00"
                 />
               </Field>
@@ -3101,9 +3117,9 @@ export function CatalogPage() {
               {ws?.role === "boss" ? (
                 <Field label="Base Cost KES (Boss only)">
                   <TextInput
-                    value={cost}
+                    value={catalogDraft.cost}
                     inputMode="decimal"
-                    onChange={(e) => setCost(e.target.value)}
+                    onChange={(e) => updateCatalogField("cost", e.target.value)}
                     placeholder="0.00"
                   />
                 </Field>
@@ -3112,8 +3128,8 @@ export function CatalogPage() {
               <div className="sm:col-span-2">
                 <Field label="Description / Specification Notes">
                   <TextArea
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
+                    value={catalogDraft.description}
+                    onChange={(e) => updateCatalogField("description", e.target.value)}
                     placeholder="Material specs, thickness, finish options, installation notes…"
                     rows={3}
                   />
@@ -3200,7 +3216,7 @@ export function CatalogPage() {
               <Button variant="ghost" onClick={() => setShowAddModal(false)} className="w-full sm:w-auto">
                 Cancel
               </Button>
-              <Button onClick={() => void handleSaveItem()} disabled={!name.trim()} className="w-full sm:w-auto">
+              <Button onClick={() => void handleSaveItem()} disabled={!catalogDraft.name.trim()} className="w-full sm:w-auto">
                 Save Product
               </Button>
             </div>
@@ -3245,18 +3261,33 @@ export function SuppliersPage() {
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<"suppliers" | "purchases">("suppliers");
 
-  // New supplier modal / form
-  const [showAddSupplier, setShowAddSupplier] = useState(false);
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [category, setCategory] = useState("Materials");
-  const [notes, setNotes] = useState("");
+  // New supplier modal / form draft
+  const {
+    state: supplierDraft,
+    updateField: updateSupplierField,
+    clearDraft: clearSupplierDraft,
+    hasDraft: hasSupplierDraft,
+  } = useFormDraft("new-supplier", {
+    name: "",
+    phone: "",
+    category: "Materials",
+    notes: "",
+  });
 
-  // New purchase modal / form
+  // New purchase modal / form draft
+  const {
+    state: purchaseDraft,
+    updateField: updatePurchaseField,
+    clearDraft: clearPurchaseDraft,
+    hasDraft: hasPurchaseDraft,
+  } = useFormDraft("new-purchase", {
+    supplierId: "",
+    purchaseDesc: "",
+    purchaseAmount: "",
+  });
+
+  const [showAddSupplier, setShowAddSupplier] = useState(false);
   const [showAddPurchase, setShowAddPurchase] = useState(false);
-  const [supplierId, setSupplierId] = useState("");
-  const [purchaseDesc, setPurchaseDesc] = useState("");
-  const [purchaseAmount, setPurchaseAmount] = useState("");
 
   // Deletion modal state
   const [deletingSupplier, setDeletingSupplier] = useState<Awaited<ReturnType<typeof listSuppliers>>["suppliers"][number] | null>(null);
@@ -3437,7 +3468,7 @@ export function SuppliersPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          setSupplierId(s.id);
+                          updatePurchaseField("supplierId", s.id);
                           setShowAddPurchase(true);
                         }}
                         className="text-xs font-semibold text-action hover:underline"
@@ -3495,7 +3526,6 @@ export function SuppliersPage() {
         </div>
       )}
 
-      {/* ── Add Supplier Modal ── */}
       {/* ── Add Supplier ── */}
       <BottomSheet
         isOpen={showAddSupplier}
@@ -3503,18 +3533,24 @@ export function SuppliersPage() {
         title="Add New Supplier"
       >
         <div className="grid gap-3">
+          {hasSupplierDraft && (
+            <div className="flex items-center gap-2 rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-400">
+              <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
+              Restored unsaved draft from your device
+            </div>
+          )}
           <Field label="Supplier / Company Name">
             <TextInput
-              value={name}
-              onChange={(e) => setName(e.target.value)}
+              value={supplierDraft.name}
+              onChange={(e) => updateSupplierField("name", e.target.value)}
               placeholder="e.g. Nairobi Acrylics &amp; Plastics Ltd"
               autoFocus
             />
           </Field>
           <Field label="Contact Phone / WhatsApp">
             <TextInput
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              value={supplierDraft.phone}
+              onChange={(e) => updateSupplierField("phone", e.target.value)}
               placeholder="e.g. 0712 345 678"
               inputMode="tel"
             />
@@ -3525,15 +3561,14 @@ export function SuppliersPage() {
             Cancel
           </Button>
           <Button
-            disabled={!name.trim()}
+            disabled={!supplierDraft.name.trim()}
             className="w-full sm:w-auto"
             onClick={() =>
               void run("Supplier saved", () =>
-                saveSupplier({ data: { name: name.trim(), phone: phone.trim(), active: true } }).then(
+                saveSupplier({ data: { name: supplierDraft.name.trim(), phone: supplierDraft.phone.trim(), active: true } }).then(
                   (next) => {
                     setData(next);
-                    setName("");
-                    setPhone("");
+                    clearSupplierDraft();
                     setShowAddSupplier(false);
                   }
                 )
@@ -3552,8 +3587,14 @@ export function SuppliersPage() {
         title="Record Purchase Order"
       >
         <div className="grid gap-3">
+          {hasPurchaseDraft && (
+            <div className="flex items-center gap-2 rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-400">
+              <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
+              Restored unsaved draft from your device
+            </div>
+          )}
           <Field label="Supplier">
-            <Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+            <Select value={purchaseDraft.supplierId} onChange={(e) => updatePurchaseField("supplierId", e.target.value)}>
               <option value="">— Select Supplier —</option>
               {data.suppliers.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
@@ -3562,16 +3603,16 @@ export function SuppliersPage() {
           </Field>
           <Field label="Items / Materials Description">
             <TextInput
-              value={purchaseDesc}
-              onChange={(e) => setPurchaseDesc(e.target.value)}
+              value={purchaseDraft.purchaseDesc}
+              onChange={(e) => updatePurchaseField("purchaseDesc", e.target.value)}
               placeholder="e.g. 10 sheets 3mm ACM, 2 rolls vinyl"
             />
           </Field>
           <Field label="Total Amount (KES)">
             <TextInput
-              value={purchaseAmount}
+              value={purchaseDraft.purchaseAmount}
               inputMode="decimal"
-              onChange={(e) => setPurchaseAmount(e.target.value)}
+              onChange={(e) => updatePurchaseField("purchaseAmount", e.target.value)}
               placeholder="0.00"
             />
           </Field>
@@ -3581,20 +3622,19 @@ export function SuppliersPage() {
             Cancel
           </Button>
           <Button
-            disabled={!supplierId || !purchaseAmount}
+            disabled={!purchaseDraft.supplierId || !purchaseDraft.purchaseAmount}
             className="w-full sm:w-auto"
             onClick={() =>
               void run("Purchase recorded", () =>
                 savePurchase({
                   data: {
-                    supplierId,
-                    description: purchaseDesc.trim(),
-                    amountCents: parseKes(purchaseAmount) ?? 0,
+                    supplierId: purchaseDraft.supplierId,
+                    description: purchaseDraft.purchaseDesc.trim(),
+                    amountCents: parseKes(purchaseDraft.purchaseAmount) ?? 0,
                   },
                 }).then((next) => {
                   setData(next);
-                  setPurchaseDesc("");
-                  setPurchaseAmount("");
+                  clearPurchaseDraft();
                   setShowAddPurchase(false);
                 })
               )

@@ -20,6 +20,7 @@ import {
   Users,
   Wallet,
   X,
+  RotateCw,
 } from "lucide-react";
 import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -337,10 +338,43 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-export function PageTitle({ title, children }: { title: string; children?: ReactNode }) {
+export function PageTitle({
+  title,
+  children,
+  onRefresh,
+}: {
+  title: string;
+  children?: ReactNode;
+  onRefresh?: () => void | Promise<void>;
+}) {
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    if (!onRefresh || refreshing) return;
+    setRefreshing(true);
+    try {
+      await onRefresh();
+    } finally {
+      setTimeout(() => setRefreshing(false), 400);
+    }
+  };
+
   return (
     <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
-      <h1 className="font-display text-2xl font-extrabold tracking-tight text-balance sm:text-3xl">{title}</h1>
+      <div className="flex items-center gap-2">
+        <h1 className="font-display text-2xl font-extrabold tracking-tight text-balance sm:text-3xl">{title}</h1>
+        {onRefresh && (
+          <button
+            type="button"
+            onClick={() => void handleRefresh()}
+            className="flex size-9 items-center justify-center rounded-xl border border-line text-muted hover:text-ink hover:border-action/40 transition active:scale-95"
+            aria-label={`Refresh ${title}`}
+            title="Refresh list"
+          >
+            <RotateCw className={`size-4 ${refreshing ? "animate-spin text-action" : ""}`} />
+          </button>
+        )}
+      </div>
       {children && (
         <div className="flex flex-wrap gap-2">{children}</div>
       )}
