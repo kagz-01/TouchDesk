@@ -224,18 +224,23 @@ function LineCard({
       ].join(" ")}
     >
       {/* Card header */}
-      <div className="flex items-center justify-between gap-2 border-b border-line/50 px-4 py-3">
-        <div className="flex items-center gap-2.5">
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-action/15 text-[11px] font-extrabold text-action">
+      <div className="flex items-start justify-between gap-2 border-b border-line/50 px-4 py-3">
+        <div className="flex items-start gap-2.5 flex-1 min-w-0">
+          <span className="flex size-6 mt-0.5 shrink-0 items-center justify-center rounded-full bg-action/15 text-[11px] font-extrabold text-action">
             {index + 1}
           </span>
-          <span className="text-lg">{pricingConfig.icon}</span>
-          <TextInput
-            value={line.description}
-            placeholder="Item name / description"
-            onChange={(e) => onChange({ description: e.target.value })}
-            className="border-0 bg-transparent p-0 text-sm font-semibold text-ink shadow-none focus:ring-0 placeholder:text-muted/50"
-          />
+          <span className="text-lg mt-0.5">{pricingConfig.icon}</span>
+          <div className="flex-1 min-w-0">
+            <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted/70">
+              Item Name
+            </p>
+            <TextInput
+              value={line.description}
+              placeholder="e.g. Dustcoats, 3D Sign, Vehicle Wrap"
+              onChange={(e) => onChange({ description: e.target.value })}
+              className="border-0 bg-transparent p-0 text-sm font-semibold text-ink shadow-none focus:ring-0 placeholder:text-muted/50"
+            />
+          </div>
         </div>
         <button
           type="button"
@@ -442,15 +447,15 @@ function LineCard({
           </div>
         </div>
 
-        {/* Spec / description row */}
+        {/* Variant / description row */}
         <div>
           <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
-            Spec / size details
-            <span className="ml-1 normal-case font-normal opacity-60">(printed on quote)</span>
+            Description / Variant
+            <span className="ml-1 normal-case font-normal opacity-60">— colour, size, material (printed on quote)</span>
           </label>
           <TextInput
             value={line.spec}
-            placeholder="e.g. 5mm aluminium composite, vinyl wrap, full colour"
+            placeholder="e.g. Red / XL / Small, Full colour, 2.4m × 1.2m"
             onChange={(e) => onChange({ spec: e.target.value })}
           />
         </div>
