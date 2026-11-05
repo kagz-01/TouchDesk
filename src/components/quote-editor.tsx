@@ -9,6 +9,7 @@ import {
   getQuote,
   listCatalog,
   listClients,
+  listQuotes,
   openJob,
   reviseQuote,
   saveClient,
@@ -145,11 +146,15 @@ export function QuoteEditor({ quoteId, company, role }: { quoteId: string; compa
   const [quickClientName, setQuickClientName] = useState("");
   const [quickClientPhone, setQuickClientPhone] = useState("");
   const [quickClientSaving, setQuickClientSaving] = useState(false);
+  const [pastQuotes, setPastQuotes] = useState<Awaited<ReturnType<typeof listQuotes>>>([]);
 
   useEffect(() => {
     listClients({ data: "" }).then((rows) => setClients(rows)).catch(() => undefined);
     listCatalog().then(setCatalog).catch(() => undefined);
-  }, []);
+    if (fresh) {
+      listQuotes().then((rows) => setPastQuotes(rows.filter((q) => !q.isTemplate))).catch(() => undefined);
+    }
+  }, [fresh]);
 
   useEffect(() => {
     if (fresh) return;
@@ -266,6 +271,26 @@ export function QuoteEditor({ quoteId, company, role }: { quoteId: string; compa
     }
   };
 
+  const loadFromPastQuote = async (pastId: string) => {
+    if (!pastId) return;
+    try {
+      const payload = await getQuote({ data: pastId });
+      const q = payload.quote;
+      setDivision(q.division);
+      setProjectTitle(q.projectTitle ? `${q.projectTitle} (copy)` : "");
+      setClientRef(q.clientRef);
+      setVatMode(q.vatMode);
+      setDiscountKind(q.discountKind);
+      setDiscountValue(q.discountKind === "percent" ? String(q.discountValue / 100) : formatKes(q.discountValue));
+      setTerms(q.terms);
+      setNotes(q.internalNotes);
+      setCostNotes(q.costNotes);
+      setLines(q.lines.map(fromDoc).map((l) => ({ ...l, id: Math.random().toString(36).slice(2) })));
+    } catch {
+      /* ignore */
+    }
+  };
+
   const update = (id: string, patch: Partial<Draft>) => setLines((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
 
   const addFromCatalog = (itemId: string) => {
@@ -319,9 +344,44 @@ export function QuoteEditor({ quoteId, company, role }: { quoteId: string; compa
           <Button variant="ghost" onClick={() => setPreview((v) => !v)}>{preview ? "Edit" : "Preview"}</Button>
           {!locked && role !== "viewer" ? <Button onClick={() => void save()}>Save</Button> : null}
           {!fresh && locked && role !== "viewer" ? <Button variant="ghost" onClick={() => void run("Revision created", () => reviseQuote({ data: quoteId }).then((q) => navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } })))}>Revise</Button> : null}
-          {!fresh ? <Button variant="ghost" onClick={() => void run("Copied", () => duplicateQuote({ data: quoteId }).then((q) => navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } })))}>Duplicate</Button> : null}
+          {!fresh ? (
+            <Button
+              variant="ghost"
+              onClick={() =>
+                void run("Template copied to new quote", () =>
+                  duplicateQuote({ data: quoteId }).then((q) => navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } }))
+                )
+              }
+            >
+              📄 Use as Template
+            </Button>
+          ) : null}
         </div>
       </div>
+
+      {fresh && pastQuotes.length > 0 && !preview ? (
+        <div className="rounded-2xl border border-line bg-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-action">⚡ Speed up with a past quote</p>
+            <p className="text-xs text-muted">Copy lines, dimensions &amp; specs from a previous quote</p>
+          </div>
+          <Select
+            className="w-full sm:max-w-xs text-xs"
+            value=""
+            onChange={(e) => {
+              void loadFromPastQuote(e.target.value);
+              e.target.value = "";
+            }}
+          >
+            <option value="">Choose past quote to copy…</option>
+            {pastQuotes.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.number || "Draft"} · {item.clientName || "Client"} · {item.projectTitle || "Project"}
+              </option>
+            ))}
+          </Select>
+        </div>
+      ) : null}
 
       {preview ? (
         <div>

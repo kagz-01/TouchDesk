@@ -17,6 +17,7 @@ import {
   createInvoice,
   createShareLink,
   dashboard,
+  duplicateQuote,
   getClient,
   getDelivery,
   getInvoice,
@@ -274,6 +275,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
 }
 
 export function QuotesPage() {
+  const navigate = useNavigate();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listQuotes>> | null>(null);
   const [error, setError] = useState("");
   useEffect(() => { listQuotes().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load quotations")); }, []);
@@ -282,7 +284,7 @@ export function QuotesPage() {
       <PageTitle title="Quotations"><Link to="/quotes/new"><Button>New quotation</Button></Link></PageTitle>
       {!rows ? <Wait error={error} text="Loading quotations…" /> : rows.filter((q) => !q.isTemplate).length === 0 ? <Empty text="No quotations yet. Start one for the next job." /> : (
         <Table>
-          <thead><tr><Th>Number</Th><Th>Client</Th><Th>Project</Th><Th>Status</Th><Th>Total</Th></tr></thead>
+          <thead><tr><Th>Number</Th><Th>Client</Th><Th>Project</Th><Th>Status</Th><Th>Total</Th><Th>Action</Th></tr></thead>
           <tbody>
             {rows.filter((q) => !q.isTemplate).map((quote) => (
               <tr key={quote.id}>
@@ -291,6 +293,21 @@ export function QuotesPage() {
                 <Td>{quote.projectTitle}</Td>
                 <Td><Pill tone={statusTone(quote.status)}>{quote.status}</Pill></Td>
                 <Td><Money cents={quote.grandCents} /></Td>
+                <Td className="text-right">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void run("Creating draft from template", () =>
+                        duplicateQuote({ data: quote.id }).then((res) =>
+                          navigate({ to: "/quotes/$quoteId", params: { quoteId: res.quote.id } })
+                        )
+                      )
+                    }
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-action hover:underline"
+                  >
+                    <span>📄 Use as template</span>
+                  </button>
+                </Td>
               </tr>
             ))}
           </tbody>
