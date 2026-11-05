@@ -622,11 +622,21 @@ export async function contextFor(userId: string): Promise<Ctx> {
       const companyId = id();
       try {
         await insertCompany(sql, companyId);
-        await seed(sql, companyId, userName);
       } catch {
-        // If raced by a concurrent request, ignore singleton conflict
+        // Singleton constraint — another request already created the company
       }
       existing = (await sql<Row>`select id from companies limit 1`)[0];
+      if (existing) {
+        try {
+          // Seed only if we actually created the company (check if seed data exists)
+          const hasClients = (await sql<Row>`select id from clients where company_id = ${s(existing, "id")} limit 1`)[0];
+          if (!hasClients) {
+            await seed(sql, s(existing, "id"), userName);
+          }
+        } catch {
+          // Seed may fail on race — safe to skip, data will exist from the winner
+        }
+      }
     }
     if (!existing) {
       throw new Error("Company initialization failed.");

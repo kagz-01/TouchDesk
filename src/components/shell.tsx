@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Menu, Moon, Sun } from "lucide-react";
 import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
@@ -43,13 +43,17 @@ export function Shell({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const hasLoadedOnce = useRef(false);
 
   useEffect(() => {
     if (!user?.id) return;
     let gone = false;
     getWorkspace()
       .then((next) => {
-        if (!gone) setWs(next);
+        if (!gone) {
+          setWs(next);
+          hasLoadedOnce.current = true;
+        }
       })
       .catch((err: unknown) => {
         if (!gone) setError(err instanceof Error ? err.message : "Could not open Touchline");
@@ -81,7 +85,9 @@ export function Shell({ children }: { children: ReactNode }) {
     };
   }, [ws]);
 
-  if (isPending || (user && !ws && !error)) return <Splash />;
+  // Only show splash on the very first load, not on subsequent navigations
+  const isInitialLoad = !hasLoadedOnce.current;
+  if (isInitialLoad && (isPending || (user && !ws && !error))) return <Splash />;
   if (!user) return <RedirectToSignIn />;
   if (error) {
     return (
