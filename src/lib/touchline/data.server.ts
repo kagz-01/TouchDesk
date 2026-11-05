@@ -2049,6 +2049,16 @@ export async function getFile(userId: string, fileId: string) {
   return { filename: s(row, "filename"), mime: s(row, "mime"), dataBase64: s(row, "data_base64") };
 }
 
+export async function deleteFile(userId: string, fileId: string) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const row = (await c.sql<Row>`select entity, entity_id, filename from files where id = ${fileId} and company_id = ${c.companyId}`)[0];
+  if (!row) throw new Error("File not found.");
+  await c.sql`delete from files where id = ${fileId} and company_id = ${c.companyId}`;
+  await audit(c, "delete", s(row, "entity"), s(row, "entity_id"), s(row, "filename"));
+  return listFiles(userId, s(row, "entity"), s(row, "entity_id"));
+}
+
 export async function createShareLink(userId: string, kind: string, docId: string) {
   const c = await contextFor(userId);
   assertWrite(c.role);

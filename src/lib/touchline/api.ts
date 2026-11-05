@@ -263,6 +263,11 @@ export const getFile = createServerFn({ method: "GET" })
   .validator((id: string) => id)
   .handler(async ({ context, data: id }) => (await data()).getFile(context.userId, id));
 
+export const deleteFile = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((fileId: string) => fileId)
+  .handler(async ({ context, data: fileId }) => (await data()).deleteFile(context.userId, fileId));
+
 export const createShareLink = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { kind: string; docId: string }) => input)

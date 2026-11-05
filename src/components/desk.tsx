@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Activity,
@@ -14,10 +14,14 @@ import {
   CreditCard,
   FileText,
   Filter,
+  Grid,
   HelpCircle,
+  Image as ImageIcon,
   KeyRound,
+  List,
   Mail,
   MapPin,
+  Package,
   PenTool,
   Phone,
   Plus,
@@ -28,6 +32,8 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Tag,
+  Trash2,
   TrendingUp,
   Truck,
   UserCheck,
@@ -52,7 +58,9 @@ import {
   createInvoice,
   createShareLink,
   dashboard,
+  deleteFile,
   duplicateQuote,
+  getFile,
   getClient,
   getDelivery,
   getInvoice,
@@ -65,6 +73,7 @@ import {
   listClients,
   listCompliance,
   listDeliveries,
+  listFiles,
   listInvoices,
   listJobs,
   listPayments,
@@ -88,6 +97,7 @@ import {
   setRequestStatus,
   signDelivery,
   updateJob,
+  uploadFile,
   voidReceipt,
 } from "@/lib/touchline/api";
 import { formatKes, parseKes, todayNairobi } from "@/lib/touchline/money";
@@ -2205,55 +2215,724 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
   );
 }
 
+// ─── Catalog Item Photos Manager ──────────────────────────────────────────────
+
+// ─── Client-side WebP image compressor & converter ──────────────────────────
+
+async function convertFileToWebp(file: File, maxDimension = 1600, quality = 0.85): Promise<{ base64: string; filename: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Failed to read file"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Failed to load image"));
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+        if (width > maxDimension || height > maxDimension) {
+          if (width > height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Canvas context unavailable"));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+
+        // Convert to WebP format
+        const dataUrl = canvas.toDataURL("image/webp", quality);
+        const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+        const baseName = file.name.replace(/\.[^/.]+$/, "");
+        resolve({
+          base64,
+          filename: `${baseName}.webp`,
+        });
+      };
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function ItemPhotos({ itemId, canEdit }: { itemId: string; canEdit: boolean }) {
+  const [photos, setPhotos] = useState<Awaited<ReturnType<typeof listFiles>>>([]);
+  const [photoData, setPhotoData] = useState<Record<string, string>>({});
+  const [uploading, setUploading] = useState(false);
+  const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
+
+  const loadPhotos = useCallback(() => {
+    listFiles({ data: { entity: "catalog", entityId: itemId } })
+      .then((files) => {
+        setPhotos(files);
+        // Load data urls for image previews
+        files.forEach((file) => {
+          if (!photoData[file.id]) {
+            getFile({ data: file.id })
+              .then((res) => {
+                setPhotoData((prev) => ({ ...prev, [file.id]: `data:${res.mime};base64,${res.dataBase64}` }));
+              })
+              .catch(() => undefined);
+          }
+        });
+      })
+      .catch(() => setPhotos([]));
+  }, [itemId]);
+
+  useEffect(() => {
+    loadPhotos();
+  }, [loadPhotos]);
+
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (photos.length >= 4) {
+      alert("Maximum 4 photos allowed per catalog item.");
+      return;
+    }
+    setUploading(true);
+    try {
+      // Automatically convert & compress image to high-efficiency WebP before upload
+      const { base64, filename } = await convertFileToWebp(file);
+      await uploadFile({
+        data: {
+          entity: "catalog",
+          entityId: itemId,
+          filename,
+          mime: "image/webp",
+          dataBase64: base64,
+        },
+      });
+      loadPhotos();
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to convert or upload image.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleDelete = async (fileId: string) => {
+    if (!confirm("Remove this photo?")) return;
+    await deleteFile({ data: fileId });
+    setPhotos((prev) => prev.filter((p) => p.id !== fileId));
+    if (selectedPhoto && photoData[fileId] === selectedPhoto) {
+      setSelectedPhoto(null);
+    }
+  };
+
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
+          Product Photos ({photos.length}/4)
+        </span>
+        {canEdit && photos.length < 4 && (
+          <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-action cursor-pointer hover:underline">
+            <Camera className="size-3.5" />
+            {uploading ? "Uploading…" : "+ Add Photo"}
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              disabled={uploading}
+              onChange={handleUpload}
+            />
+          </label>
+        )}
+      </div>
+
+      {photos.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-line/70 p-4 text-center">
+          <Camera className="mx-auto size-6 text-muted/40 mb-1" />
+          <p className="text-xs text-muted">No photos yet for this product</p>
+          {canEdit && (
+            <label className="mt-2 inline-block rounded-lg bg-action/10 px-3 py-1 text-xs font-semibold text-action cursor-pointer hover:bg-action/20">
+              📸 Take or Upload Photo
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="sr-only"
+                onChange={handleUpload}
+              />
+            </label>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-4 gap-2">
+          {photos.map((photo) => {
+            const src = photoData[photo.id];
+            return (
+              <div
+                key={photo.id}
+                className="group relative aspect-square overflow-hidden rounded-xl border border-line bg-background shadow-2xs"
+              >
+                {src ? (
+                  <img
+                    src={src}
+                    alt={photo.filename}
+                    onClick={() => setSelectedPhoto(src)}
+                    className="h-full w-full object-cover cursor-pointer hover:scale-105 transition-transform"
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center text-xs text-muted">…</div>
+                )}
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(photo.id)}
+                    className="absolute right-1 top-1 flex size-5 items-center justify-center rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-600"
+                    title="Delete photo"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Lightbox Modal */}
+      {selectedPhoto && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+          onClick={() => setSelectedPhoto(null)}
+        >
+          <div className="relative max-h-[90vh] max-w-2xl overflow-hidden rounded-2xl bg-card p-2 shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setSelectedPhoto(null)}
+              className="absolute right-4 top-4 flex size-8 items-center justify-center rounded-full bg-black/70 text-white font-bold hover:bg-black"
+            >
+              ✕
+            </button>
+            <img src={selectedPhoto} alt="Product view" className="max-h-[80vh] w-auto rounded-xl object-contain" />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Catalog Page ─────────────────────────────────────────────────────────────
+
 export function CatalogPage() {
   const { ws } = useWs();
+  const navigate = useNavigate();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listCatalog>> | null>(null);
+  const [search, setSearch] = useState("");
+  const [divisionFilter, setDivisionFilter] = useState<"all" | "branding" | "signage">("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
+  const [selectedItem, setSelectedItem] = useState<Awaited<ReturnType<typeof listCatalog>>[number] | null>(null);
+  const [showAddModal, setShowAddModal] = useState(false);
+
+  // New item form state
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("");
   const [price, setPrice] = useState("");
+  const [cost, setCost] = useState("");
   const [unit, setUnit] = useState("pcs");
-  const [division, setDivision] = useState("branding");
-  const [pricingType, setPricingType] = useState("piece");
-  useEffect(() => { listCatalog().then(setRows).catch(() => setRows([])); }, []);
+  const [division, setDivision] = useState<"branding" | "signage">("branding");
+  const [pricingType, setPricingType] = useState<"piece" | "sqm" | "letter" | "linear" | "lump" | "apparel">("piece");
+
+  const refreshCatalog = () => {
+    listCatalog().then(setRows).catch(() => setRows([]));
+  };
+
+  useEffect(() => {
+    refreshCatalog();
+  }, []);
+
+  const categories = useMemo(() => {
+    if (!rows) return [];
+    const set = new Set<string>();
+    rows.forEach((r) => {
+      if (r.category?.trim()) set.add(r.category.trim());
+    });
+    return Array.from(set).sort();
+  }, [rows]);
+
+  const filtered = useMemo(() => {
+    if (!rows) return [];
+    return rows.filter((item) => {
+      if (divisionFilter !== "all" && item.division !== divisionFilter) return false;
+      if (categoryFilter !== "all" && item.category !== categoryFilter) return false;
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const matchName = item.name.toLowerCase().includes(q);
+        const matchCat = item.category?.toLowerCase().includes(q);
+        const matchDesc = item.description?.toLowerCase().includes(q);
+        if (!matchName && !matchCat && !matchDesc) return false;
+      }
+      return true;
+    });
+  }, [rows, divisionFilter, categoryFilter, search]);
+
+  const handleSaveItem = async () => {
+    if (!name.trim()) return;
+    await run("Item added to catalog", () =>
+      saveCatalogItem({
+        data: {
+          name: name.trim(),
+          description: description.trim(),
+          category: category.trim(),
+          division,
+          pricingType,
+          unit: unit.trim() || "pcs",
+          defaultPriceCents: parseKes(price) ?? 0,
+          defaultCostCents: parseKes(cost) ?? 0,
+          vatCategory: "standard",
+          active: true,
+        },
+      }).then((next) => {
+        setRows(next);
+        setName("");
+        setDescription("");
+        setCategory("");
+        setPrice("");
+        setCost("");
+        setShowAddModal(false);
+      }),
+    );
+  };
+
   return (
-    <div className="grid gap-4">
-      <PageTitle title="Catalog" />
-      {ws?.role !== "viewer" ? (
-        <Panel title="New item">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Name"><TextInput value={name} onChange={(e) => setName(e.target.value)} /></Field>
-            <Field label="Price"><TextInput value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0.00" /></Field>
-            <Field label="Division">
-              <Select value={division} onChange={(e) => setDivision(e.target.value)}><option value="branding">Branding</option><option value="signage">Signage</option></Select>
-            </Field>
-            <Field label="Priced">
-              <Select value={pricingType} onChange={(e) => setPricingType(e.target.value)}>
-                <option value="piece">Per piece</option>
-                <option value="sqm">Per square metre</option>
-                <option value="letter">Per letter</option>
-                <option value="linear">Per metre</option>
-                <option value="lump">Lump sum</option>
-                <option value="apparel">Apparel</option>
-              </Select>
-            </Field>
-            <Field label="Unit"><TextInput value={unit} onChange={(e) => setUnit(e.target.value)} /></Field>
+    <div className="grid gap-4 pb-8">
+      {/* ── Page Header ── */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold sm:text-3xl">Product &amp; Material Catalog</h1>
+          <p className="text-sm text-muted">
+            Touchline standard products, pricing units, specs, and gallery
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {/* View toggle */}
+          <div className="flex rounded-xl border border-line bg-card p-1 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => setViewMode("grid")}
+              className={[
+                "flex size-8 items-center justify-center rounded-lg transition-all",
+                viewMode === "grid" ? "bg-action/10 text-action font-bold" : "text-muted hover:text-ink",
+              ].join(" ")}
+              title="Grid View"
+            >
+              <Grid className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              className={[
+                "flex size-8 items-center justify-center rounded-lg transition-all",
+                viewMode === "table" ? "bg-action/10 text-action font-bold" : "text-muted hover:text-ink",
+              ].join(" ")}
+              title="Table View"
+            >
+              <List className="size-4" />
+            </button>
           </div>
-          <Button className="mt-3" onClick={() => void run("Item saved", () => saveCatalogItem({ data: { name, division: division as "branding", pricingType: pricingType as "piece", unit, defaultPriceCents: parseKes(price) ?? 0, vatCategory: "standard", active: true } }).then((next) => { setRows(next); setName(""); setPrice(""); }))}>Save item</Button>
-        </Panel>
-      ) : null}
-      {!rows ? <Wait text="Loading the catalog…" /> : (
+
+          {ws?.role !== "viewer" && (
+            <Button onClick={() => setShowAddModal(true)}>
+              <Plus className="size-4" /> New Item
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* ── Search & Filter Controls ── */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-3 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+          <TextInput
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search products by name, specs or category…"
+            className="pl-9"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Division Filter */}
+          <div className="flex rounded-xl border border-line bg-background/50 p-1 text-xs">
+            {[
+              { key: "all", label: "All Divisions" },
+              { key: "branding", label: "Touchline Branding" },
+              { key: "signage", label: "Touchline Signage" },
+            ].map((d) => (
+              <button
+                key={d.key}
+                type="button"
+                onClick={() => setDivisionFilter(d.key as typeof divisionFilter)}
+                className={[
+                  "rounded-lg px-2.5 py-1 font-semibold transition-all",
+                  divisionFilter === d.key
+                    ? "bg-action text-white shadow-xs"
+                    : "text-muted hover:text-ink",
+                ].join(" ")}
+              >
+                {d.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Category Dropdown */}
+          {categories.length > 0 && (
+            <Select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="text-xs max-w-44"
+            >
+              <option value="all">All Categories</option>
+              {categories.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </Select>
+          )}
+        </div>
+      </div>
+
+      {/* ── Results Count ── */}
+      <div className="flex items-center justify-between text-xs text-muted px-1">
+        <span>Showing {filtered.length} of {rows?.length ?? 0} items</span>
+        {search && (
+          <button
+            type="button"
+            onClick={() => setSearch("")}
+            className="text-action hover:underline font-semibold"
+          >
+            Clear search
+          </button>
+        )}
+      </div>
+
+      {/* ── Main Catalog Display ── */}
+      {!rows ? (
+        <Wait text="Loading catalog items…" />
+      ) : filtered.length === 0 ? (
+        <Empty text="No catalog items match your search or filters." />
+      ) : viewMode === "grid" ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {filtered.map((item) => (
+            <div
+              key={item.id}
+              onClick={() => setSelectedItem(item)}
+              className="group flex flex-col justify-between rounded-2xl border border-line bg-card p-4 shadow-2xs hover:border-action/40 hover:shadow-sm transition-all cursor-pointer"
+            >
+              <div>
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <span className="flex items-center gap-1 rounded-full border border-line bg-background/60 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted">
+                    {item.division === "signage" ? "📐 Signage" : "👕 Branding"}
+                  </span>
+                  <span className="rounded-lg bg-action/10 px-2 py-0.5 text-[11px] font-bold text-action capitalize">
+                    {item.pricingType}
+                  </span>
+                </div>
+
+                <h3 className="font-display text-base font-extrabold text-ink group-hover:text-action transition-colors">
+                  {item.name}
+                </h3>
+                {item.category && (
+                  <p className="mt-0.5 text-xs font-semibold text-muted/80">{item.category}</p>
+                )}
+                {item.description && (
+                  <p className="mt-1 line-clamp-2 text-xs text-muted leading-relaxed">
+                    {item.description}
+                  </p>
+                )}
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-muted">Price / {item.unit}</span>
+                  <p className="font-display text-lg font-black text-ink">
+                    <Money cents={item.defaultPriceCents} />
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-action opacity-0 group-hover:opacity-100 transition-opacity">
+                    View Photos &amp; Details →
+                  </span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        /* Table View */
         <Table>
-          <thead><tr><Th>Item</Th><Th>Division</Th><Th>How</Th><Th>Price</Th></tr></thead>
+          <thead>
+            <tr>
+              <Th>Item</Th>
+              <Th>Division</Th>
+              <Th>Category</Th>
+              <Th>Pricing Unit</Th>
+              <Th className="text-right">Price</Th>
+              <Th className="text-right">Action</Th>
+            </tr>
+          </thead>
           <tbody>
-            {rows.map((item) => (
-              <tr key={item.id}>
-                <Td className="font-semibold">{item.name}</Td>
-                <Td>{item.division}</Td>
-                <Td>{item.pricingType} · {item.unit}</Td>
-                <Td><Money cents={item.defaultPriceCents} /></Td>
+            {filtered.map((item) => (
+              <tr
+                key={item.id}
+                onClick={() => setSelectedItem(item)}
+                className="cursor-pointer hover:bg-background/40 transition-colors"
+              >
+                <Td className="font-semibold text-ink">
+                  {item.name}
+                  {item.description && <span className="block text-xs font-normal text-muted truncate max-w-xs">{item.description}</span>}
+                </Td>
+                <Td>
+                  <span className="text-xs font-medium capitalize">{item.division}</span>
+                </Td>
+                <Td>{item.category || "—"}</Td>
+                <Td>
+                  <span className="text-xs text-muted capitalize">{item.pricingType} · {item.unit}</span>
+                </Td>
+                <Td className="text-right font-bold text-ink">
+                  <Money cents={item.defaultPriceCents} />
+                </Td>
+                <Td className="text-right">
+                  <span className="text-xs font-semibold text-action">Inspect →</span>
+                </Td>
               </tr>
             ))}
           </tbody>
         </Table>
+      )}
+
+      {/* ── Item Detail & Photos Modal ── */}
+      {selectedItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => setSelectedItem(null)}
+        >
+          <div
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl border border-line bg-card p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-line/60 pb-4">
+              <div>
+                <span className="rounded-full bg-action/10 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-action">
+                  {selectedItem.division === "signage" ? "Touchline Signage" : "Touchline Branding"}
+                </span>
+                <h2 className="mt-1 font-display text-2xl font-black text-ink">{selectedItem.name}</h2>
+                {selectedItem.category && (
+                  <p className="text-xs font-semibold text-muted">{selectedItem.category}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedItem(null)}
+                className="rounded-full border border-line p-1 text-muted hover:text-ink hover:border-action/40"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="grid gap-5 py-4">
+              {/* Product Photos Section */}
+              <ItemPhotos itemId={selectedItem.id} canEdit={ws?.role !== "viewer"} />
+
+              {/* Specs & Pricing Details */}
+              <div className="grid gap-3 sm:grid-cols-2 rounded-2xl border border-line bg-background/30 p-4">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Pricing Formula</span>
+                  <p className="text-sm font-semibold capitalize text-ink">
+                    {selectedItem.pricingType === "sqm"
+                      ? "Per m² (Width × Height)"
+                      : selectedItem.pricingType === "letter"
+                      ? "Per Letter / Character"
+                      : selectedItem.pricingType === "linear"
+                      ? "Per Linear Metre"
+                      : `Per ${selectedItem.unit}`}
+                  </p>
+                </div>
+
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Default Unit Price</span>
+                  <p className="font-display text-xl font-black text-ink">
+                    <Money cents={selectedItem.defaultPriceCents} />
+                  </p>
+                </div>
+
+                {ws?.role === "boss" && selectedItem.defaultCostCents > 0 && (
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600">Internal Base Cost (Boss)</span>
+                    <p className="font-display text-base font-bold text-amber-700 dark:text-amber-400">
+                      <Money cents={selectedItem.defaultCostCents} />
+                    </p>
+                  </div>
+                )}
+
+                {selectedItem.setupFeeCents > 0 && (
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Setup Fee</span>
+                    <p className="font-semibold text-ink">
+                      <Money cents={selectedItem.setupFeeCents} />
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {selectedItem.description && (
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted">Description / Spec</span>
+                  <p className="mt-1 text-sm text-ink/80 leading-relaxed whitespace-pre-wrap">
+                    {selectedItem.description}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between border-t border-line/60 pt-4">
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={() => setSelectedItem(null)}
+              >
+                Close
+              </Button>
+              <Button
+                onClick={() => {
+                  setSelectedItem(null);
+                  navigate({ to: "/quotes/new" });
+                }}
+              >
+                + Start Quotation with this item
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Add New Item Modal ── */}
+      {showAddModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => setShowAddModal(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-3xl border border-line bg-card p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-line/60 pb-3 mb-4">
+              <h2 className="font-display text-xl font-bold text-ink">Add New Catalog Product</h2>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="text-muted hover:text-ink text-sm"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <Field label="Product / Material Name">
+                  <TextInput
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. 3D Illuminated Channel Letters"
+                  />
+                </Field>
+              </div>
+
+              <Field label="Division">
+                <Select
+                  value={division}
+                  onChange={(e) => setDivision(e.target.value as typeof division)}
+                >
+                  <option value="branding">Touchline Branding</option>
+                  <option value="signage">Touchline Signage</option>
+                </Select>
+              </Field>
+
+              <Field label="Category">
+                <TextInput
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  placeholder="e.g. Outdoor Signs, Polos, Vinyl"
+                />
+              </Field>
+
+              <Field label="Pricing Formula">
+                <Select
+                  value={pricingType}
+                  onChange={(e) => setPricingType(e.target.value as typeof pricingType)}
+                >
+                  <option value="piece">Per Piece / Set</option>
+                  <option value="sqm">Per m² (Area)</option>
+                  <option value="letter">Per Letter / Character</option>
+                  <option value="linear">Per Metre (Linear)</option>
+                  <option value="lump">Lump Sum</option>
+                  <option value="apparel">Apparel / Uniforms</option>
+                </Select>
+              </Field>
+
+              <Field label="Unit Label">
+                <TextInput
+                  value={unit}
+                  onChange={(e) => setUnit(e.target.value)}
+                  placeholder="pcs, sets, m², lm"
+                />
+              </Field>
+
+              <Field label="Default Selling Price (KES)">
+                <TextInput
+                  value={price}
+                  inputMode="decimal"
+                  onChange={(e) => setPrice(e.target.value)}
+                  placeholder="0.00"
+                />
+              </Field>
+
+              {ws?.role === "boss" ? (
+                <Field label="Base Cost KES (Boss only)">
+                  <TextInput
+                    value={cost}
+                    inputMode="decimal"
+                    onChange={(e) => setCost(e.target.value)}
+                    placeholder="0.00"
+                  />
+                </Field>
+              ) : null}
+
+              <div className="sm:col-span-2">
+                <Field label="Description / Specification Notes">
+                  <TextArea
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Material specs, thickness, finish options, installation notes…"
+                    rows={3}
+                  />
+                </Field>
+              </div>
+            </div>
+
+            <div className="mt-5 flex items-center justify-end gap-2 border-t border-line/60 pt-3">
+              <Button variant="ghost" onClick={() => setShowAddModal(false)}>
+                Cancel
+              </Button>
+              <Button onClick={() => void handleSaveItem()} disabled={!name.trim()}>
+                Save Product
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
