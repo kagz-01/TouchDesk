@@ -1,0 +1,27 @@
+name: Supabase Database Keep-Alive
+
+on:
+  schedule:
+    # Runs at 08:00 UTC (11:00 AM Nairobi time) every 5 days.
+    # Supabase Free pauses after 7 days of inactivity; 5 days ensures it stays awake with safety cushion.
+    - cron: '0 8 */5 * *'
+  workflow_dispatch: # Allows manual trigger anytime from GitHub Actions tab
+
+jobs:
+  ping-database:
+    name: Ping Database Health Endpoint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send keep-alive query to Supabase via TouchDesk
+        run: |
+          echo "Sending keep-alive ping to https://desk.touchlineltd.co.ke/api/health..."
+          RESPONSE=$(curl -sSf -m 30 "https://desk.touchlineltd.co.ke/api/health")
+          echo "Response received: $RESPONSE"
+          
+          # Validate that the database is active and connected
+          if echo "$RESPONSE" | grep -q '"database":"connected"'; then
+            echo "✅ Database is active and healthy! Ping successful."
+          else
+            echo "❌ Health check did not return expected response: $RESPONSE"
+            exit 1
+          fi

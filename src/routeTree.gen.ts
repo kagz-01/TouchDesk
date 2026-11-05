@@ -19,6 +19,7 @@ import { Route as RequestsRouteImport } from './routes/requests'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as StampsRouteImport } from './routes/stamps'
 import { Route as SuppliersRouteImport } from './routes/suppliers'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ClientsIndexRouteImport } from './routes/clients/index'
 import { Route as ClientsClientIdRouteImport } from './routes/clients/$clientId'
 import { Route as DTokenRouteImport } from './routes/d/$token'
@@ -84,6 +85,11 @@ const StampsRoute = StampsRouteImport.update({
 const SuppliersRoute = SuppliersRouteImport.update({
   id: '/suppliers',
   path: '/suppliers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ClientsIndexRoute = ClientsIndexRouteImport.update({
@@ -178,6 +184,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/stamps': typeof StampsRoute
   '/suppliers': typeof SuppliersRoute
+  '/api/health': typeof ApiHealthRoute
   '/clients/$clientId': typeof ClientsClientIdRoute
   '/d/$token': typeof DTokenRoute
   '/deliveries/$deliveryId': typeof DeliveriesDeliveryIdRoute
@@ -206,6 +213,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/stamps': typeof StampsRoute
   '/suppliers': typeof SuppliersRoute
+  '/api/health': typeof ApiHealthRoute
   '/clients/$clientId': typeof ClientsClientIdRoute
   '/d/$token': typeof DTokenRoute
   '/deliveries/$deliveryId': typeof DeliveriesDeliveryIdRoute
@@ -235,6 +243,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/stamps': typeof StampsRoute
   '/suppliers': typeof SuppliersRoute
+  '/api/health': typeof ApiHealthRoute
   '/clients/$clientId': typeof ClientsClientIdRoute
   '/d/$token': typeof DTokenRoute
   '/deliveries/$deliveryId': typeof DeliveriesDeliveryIdRoute
@@ -265,6 +274,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/stamps'
     | '/suppliers'
+    | '/api/health'
     | '/clients/$clientId'
     | '/d/$token'
     | '/deliveries/$deliveryId'
@@ -293,6 +303,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/stamps'
     | '/suppliers'
+    | '/api/health'
     | '/clients/$clientId'
     | '/d/$token'
     | '/deliveries/$deliveryId'
@@ -321,6 +332,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/stamps'
     | '/suppliers'
+    | '/api/health'
     | '/clients/$clientId'
     | '/d/$token'
     | '/deliveries/$deliveryId'
@@ -350,6 +362,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   StampsRoute: typeof StampsRoute
   SuppliersRoute: typeof SuppliersRoute
+  ApiHealthRoute: typeof ApiHealthRoute
   ClientsClientIdRoute: typeof ClientsClientIdRoute
   DTokenRoute: typeof DTokenRoute
   DeliveriesDeliveryIdRoute: typeof DeliveriesDeliveryIdRoute
@@ -438,6 +451,13 @@ declare module '@tanstack/react-router' {
       path: '/suppliers'
       fullPath: '/suppliers'
       preLoaderRoute: typeof SuppliersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/clients/': {
@@ -566,6 +586,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   StampsRoute: StampsRoute,
   SuppliersRoute: SuppliersRoute,
+  ApiHealthRoute: ApiHealthRoute,
   ClientsClientIdRoute: ClientsClientIdRoute,
   DTokenRoute: DTokenRoute,
   DeliveriesDeliveryIdRoute: DeliveriesDeliveryIdRoute,

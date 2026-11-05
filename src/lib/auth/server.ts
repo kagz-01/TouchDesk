@@ -254,12 +254,19 @@ export const auth = betterAuth({
       sendMagicLink: async ({ email, url }) => {
         const { sendEmail, buildMagicLinkEmailHtml } = await import("../email.server");
         const html = buildMagicLinkEmailHtml({ url, email });
-        await sendEmail({
+        const result = await sendEmail({
           to: email,
           subject: "Sign in to TouchDesk",
           html,
           text: `Sign in to TouchDesk: ${url}`,
         });
+        // Surface the failure to the client instead of pretending the link was
+        // sent — a swallowed error leaves the user waiting for an email that
+        // was never dispatched (the classic local-dev silent dead-end).
+        if (!result.ok) {
+          console.error("[auth] magic link email failed:", result.error);
+          throw new Error(result.error || "Could not send the magic link email.");
+        }
       },
     }),
 
