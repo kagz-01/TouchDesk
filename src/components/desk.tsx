@@ -48,6 +48,7 @@ import { CompanyAuthority } from "./stamps";
 import { SendDialog } from "./send-dialog";
 import { ConfirmDeleteDialog } from "./confirm-delete";
 import { Button, BottomSheet, Empty, Field, Money, Panel, Pill, Select, Spinner, TextArea, TextInput, run, statusTone } from "./ui";
+import { useFormDraft } from "@/lib/use-form-draft";
 import {
   addExpense,
   addTeammate,
@@ -494,16 +495,18 @@ export function ClientsPage() {
   const [showAdd, setShowAdd] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Form fields
-  const [name, setName] = useState("");
-  const [clientType, setClientType] = useState<string>("Corporate");
-  const [contactName, setContactName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [town, setTown] = useState("Nairobi");
-  const [physicalAddress, setPhysicalAddress] = useState("");
-  const [kraPin, setKraPin] = useState("");
-  const [paymentTermsDays, setPaymentTermsDays] = useState(30);
+  // Form draft synchronization
+  const { state: form, updateField, clearDraft, hasDraft } = useFormDraft("new-client", {
+    name: "",
+    clientType: "Corporate",
+    contactName: "",
+    phone: "",
+    email: "",
+    town: "Nairobi",
+    physicalAddress: "",
+    kraPin: "",
+    paymentTermsDays: 30,
+  });
 
   const load = (query: string) =>
     listClients({ data: query })
@@ -517,23 +520,24 @@ export function ClientsPage() {
   const navigate = useNavigate();
 
   const handleSave = async () => {
-    if (!name.trim()) return;
+    if (!form.name.trim()) return;
     setSaving(true);
     await run("Client saved", async () => {
       const saved = await saveClient({
         data: {
-          name: name.trim(),
-          clientType,
-          contactName: contactName.trim(),
-          phone: phone.trim(),
-          email: email.trim(),
-          town: town.trim() || "Nairobi",
-          physicalAddress: physicalAddress.trim(),
-          kraPin: kraPin.trim().toUpperCase(),
-          paymentTermsDays,
+          name: form.name.trim(),
+          clientType: form.clientType,
+          contactName: form.contactName.trim(),
+          phone: form.phone.trim(),
+          email: form.email.trim(),
+          town: form.town.trim() || "Nairobi",
+          physicalAddress: form.physicalAddress.trim(),
+          kraPin: form.kraPin.trim().toUpperCase(),
+          paymentTermsDays: form.paymentTermsDays,
           flag: "active",
         },
       });
+      clearDraft();
       navigate({ to: "/clients/$clientId", params: { clientId: saved.client.id } });
     });
     setSaving(false);
@@ -554,25 +558,31 @@ export function ClientsPage() {
         title="Add New Client"
       >
         <div className="grid gap-4 max-h-[70vh] overflow-y-auto pr-1">
+          {hasDraft && (
+            <div className="flex items-center gap-2 rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-400">
+              <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
+              Restored unsaved draft from your device
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="Client / Company Name *">
               <TextInput
-                value={name}
-                onChange={(e) => setName(e.target.value)}
+                value={form.name}
+                onChange={(e) => updateField("name", e.target.value)}
                 placeholder="e.g. Safaricom PLC or Walk-in Customer"
                 required
                 autoFocus
               />
             </Field>
             <Field label="Client Category">
-              <Select value={clientType} onChange={(e) => setClientType(e.target.value)}>
+              <Select value={form.clientType} onChange={(e) => updateField("clientType", e.target.value)}>
                 {CLIENT_TYPES.map((item) => (
                   <option key={item} value={item}>{item}</option>
                 ))}
               </Select>
             </Field>
             <Field label="Payment Terms">
-              <Select value={paymentTermsDays} onChange={(e) => setPaymentTermsDays(Number(e.target.value))}>
+              <Select value={form.paymentTermsDays} onChange={(e) => updateField("paymentTermsDays", Number(e.target.value))}>
                 <option value={0}>Immediate / Cash on Delivery</option>
                 <option value={14}>14 Days</option>
                 <option value={30}>30 Days (Standard Corporate)</option>
@@ -586,8 +596,8 @@ export function ClientsPage() {
             <div className="grid gap-3 sm:grid-cols-3">
               <Field label="Contact Person Name">
                 <TextInput
-                  value={contactName}
-                  onChange={(e) => setContactName(e.target.value)}
+                  value={form.contactName}
+                  onChange={(e) => updateField("contactName", e.target.value)}
                   placeholder="e.g. Sarah Mwangi (Procurement)"
                 />
               </Field>
@@ -595,8 +605,8 @@ export function ClientsPage() {
                 <TextInput
                   type="tel"
                   inputMode="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  value={form.phone}
+                  onChange={(e) => updateField("phone", e.target.value)}
                   placeholder="e.g. 0722 000 111"
                 />
               </Field>
@@ -604,8 +614,8 @@ export function ClientsPage() {
                 <TextInput
                   type="email"
                   inputMode="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  value={form.email}
+                  onChange={(e) => updateField("email", e.target.value)}
                   placeholder="e.g. sarah@example.co.ke"
                 />
               </Field>
@@ -616,19 +626,19 @@ export function ClientsPage() {
             <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Location &amp; Tax (KRA)</h4>
             <div className="grid gap-3 sm:grid-cols-3">
               <Field label="Town / City">
-                <TextInput value={town} onChange={(e) => setTown(e.target.value)} placeholder="Nairobi" />
+                <TextInput value={form.town} onChange={(e) => updateField("town", e.target.value)} placeholder="Nairobi" />
               </Field>
               <Field label="Physical / Delivery Address">
                 <TextInput
-                  value={physicalAddress}
-                  onChange={(e) => setPhysicalAddress(e.target.value)}
+                  value={form.physicalAddress}
+                  onChange={(e) => updateField("physicalAddress", e.target.value)}
                   placeholder="Building, Street, Floor"
                 />
               </Field>
               <Field label="KRA PIN (Optional)">
                 <TextInput
-                  value={kraPin}
-                  onChange={(e) => setKraPin(e.target.value)}
+                  value={form.kraPin}
+                  onChange={(e) => updateField("kraPin", e.target.value)}
                   placeholder="P05... (Leave blank if none)"
                 />
               </Field>
@@ -643,7 +653,7 @@ export function ClientsPage() {
           <Button variant="ghost" onClick={() => setShowAdd(false)} className="w-full sm:w-auto">
             Cancel
           </Button>
-          <Button variant="gold" disabled={saving || !name.trim()} onClick={() => void handleSave()} className="w-full sm:w-auto">
+          <Button variant="gold" disabled={saving || !form.name.trim()} onClick={() => void handleSave()} className="w-full sm:w-auto">
             {saving ? "Saving…" : "Save & View Client"}
           </Button>
         </div>
@@ -704,12 +714,24 @@ export function ClientsPage() {
                         <p className="text-xs font-medium text-ink">{client.primaryContactName}</p>
                       ) : null}
                       {client.primaryPhone ? (
-                        <a
-                          href={`tel:${client.primaryPhone}`}
-                          className="flex items-center gap-1 text-xs text-muted hover:text-gold-deep"
-                        >
-                          <Phone className="size-3" /> {client.primaryPhone}
-                        </a>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <a
+                            href={`tel:${client.primaryPhone}`}
+                            className="inline-flex items-center gap-1 rounded-md bg-paper px-2 py-0.5 text-xs text-ink hover:text-gold-deep border border-line"
+                            title="Call client"
+                          >
+                            <Phone className="size-3 text-action" /> {client.primaryPhone}
+                          </a>
+                          <a
+                            href={`https://wa.me/${client.primaryPhone.replace(/\D/g, "").replace(/^0/, "254").replace(/^(\d{9})$/, "254$1")}?text=${encodeURIComponent("Hello from Touchline, regarding your branding & signage project:")}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center justify-center size-6 rounded-md bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border border-emerald-500/20 text-[11px]"
+                            title="Open WhatsApp chat"
+                          >
+                            💬
+                          </a>
+                        </div>
                       ) : null}
                     </div>
                   ) : (
@@ -3386,12 +3408,25 @@ export function SuppliersPage() {
                       </span>
                     </div>
                     {s.phone ? (
-                      <p className="mt-2 text-xs font-medium text-muted flex items-center gap-1.5">
-                        <Phone className="size-3.5 text-action" />
-                        <a href={`tel:${s.phone}`} className="hover:underline text-ink">
+                      <div className="mt-2 flex items-center gap-2">
+                        <a
+                          href={`tel:${s.phone}`}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-background/50 px-2.5 py-1 text-xs font-medium text-ink hover:text-action transition"
+                          title="Call supplier"
+                        >
+                          <Phone className="size-3 text-action" />
                           {s.phone}
                         </a>
-                      </p>
+                        <a
+                          href={`https://wa.me/${s.phone.replace(/\D/g, "").replace(/^0/, "254").replace(/^(\d{9})$/, "254$1")}?text=${encodeURIComponent("Hello, regarding material procurement for Touchline:")}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center size-7 rounded-lg bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border border-emerald-500/20 text-xs transition"
+                          title="WhatsApp supplier"
+                        >
+                          💬
+                        </a>
+                      </div>
                     ) : (
                       <p className="mt-2 text-xs text-muted">No phone on file</p>
                     )}

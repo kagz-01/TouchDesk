@@ -1,12 +1,29 @@
 import { forwardRef, useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { toast } from "sonner";
 
+/** Subtle tactile haptic feedback for physical touchscreens. */
+export function triggerHaptic(type: "light" | "medium" | "heavy" | "success" | "warning" = "light") {
+  if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+    try {
+      if (type === "light") navigator.vibrate(12);
+      else if (type === "medium") navigator.vibrate(25);
+      else if (type === "heavy") navigator.vibrate(45);
+      else if (type === "success") navigator.vibrate([15, 60, 15]);
+      else if (type === "warning") navigator.vibrate([30, 80, 40]);
+    } catch {
+      // Ignore vibration blockers on certain devices
+    }
+  }
+}
+
 export async function run<T>(ok: string, action: () => Promise<T>): Promise<T | undefined> {
   try {
     const result = await action();
+    triggerHaptic("success");
     if (ok) toast.success(ok);
     return result;
   } catch (error) {
+    triggerHaptic("warning");
     toast.error(error instanceof Error ? error.message : "Something went wrong");
     return undefined;
   }
@@ -18,6 +35,7 @@ const MIN_TOUCH = "min-h-12";
 export function Button({
   variant = "primary",
   className = "",
+  onClick,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "gold" | "ghost" | "danger" }) {
   const look = {
@@ -29,6 +47,10 @@ export function Button({
   return (
     <button
       {...props}
+      onClick={(e) => {
+        triggerHaptic("light");
+        onClick?.(e);
+      }}
       className={`inline-flex ${MIN_TOUCH} items-center justify-center gap-2 rounded-xl px-5 font-display text-sm font-semibold tracking-wide transition active:scale-95 hover:opacity-90 disabled:pointer-events-none disabled:opacity-50 ${look} ${className}`}
     />
   );
@@ -219,28 +241,60 @@ export function BottomSheet({
  */
 export function NetworkBanner() {
   const [online, setOnline] = useState(typeof navigator !== "undefined" ? navigator.onLine : true);
+  const [pendingCount, setPendingCount] = useState(0);
 
   useEffect(() => {
-    const on  = () => setOnline(true);
-    const off = () => setOnline(false);
+    const updateQueue = () => {
+      try {
+        const raw = localStorage.getItem("tl-offline-outbox");
+        const list = raw ? JSON.parse(raw) : [];
+        setPendingCount(Array.isArray(list) ? list.length : 0);
+      } catch {
+        setPendingCount(0);
+      }
+    };
+
+    updateQueue();
+    const on  = () => {
+      setOnline(true);
+      updateQueue();
+    };
+    const off = () => {
+      setOnline(false);
+      updateQueue();
+    };
     window.addEventListener("online",  on);
     window.addEventListener("offline", off);
+    window.addEventListener("tl-outbox-updated", updateQueue);
+
     return () => {
       window.removeEventListener("online",  on);
       window.removeEventListener("offline", off);
+      window.removeEventListener("tl-outbox-updated", updateQueue);
     };
   }, []);
 
-  if (online) return null;
+  if (online && pendingCount === 0) return null;
 
   return (
     <div
       role="status"
       aria-live="polite"
-      className="no-print fixed left-0 right-0 top-0 z-[100] flex items-center justify-center gap-2 bg-amber-500 px-4 py-2 text-xs font-semibold text-white shadow-lg"
+      className="no-print fixed left-0 right-0 top-0 z-[100] flex items-center justify-between gap-2 bg-amber-500 px-4 py-2 text-xs font-semibold text-white shadow-lg"
     >
-      <span className="inline-block size-2 rounded-full bg-white/70 animate-pulse" />
-      You are offline — changes will sync when connection returns.
+      <div className="flex items-center gap-2">
+        <span className="inline-block size-2 rounded-full bg-white/80 animate-pulse" />
+        <span>
+          {!online
+            ? "You are offline — changes are saved locally and will sync when connected."
+            : `Syncing ${pendingCount} pending offline action${pendingCount > 1 ? "s" : ""}…`}
+        </span>
+      </div>
+      {pendingCount > 0 && (
+        <span className="rounded-full bg-black/20 px-2 py-0.5 text-[10px] uppercase font-bold">
+          {pendingCount} queued
+        </span>
+      )}
     </div>
   );
 }
