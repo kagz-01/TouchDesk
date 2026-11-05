@@ -82,6 +82,7 @@ import {
   listCatalog,
   listCatalogThumbnails,
   listClients,
+  listClientUnpaidInvoices,
   listCompliance,
   listDeliveries,
   listFiles,
@@ -94,6 +95,7 @@ import {
   listTeam,
   loadPublic,
   publicSignDelivery,
+  recordDirectPayment,
   recordPayment,
   report,
   saveCatalogItem,
@@ -108,12 +110,13 @@ import {
   saveSupplier,
   setRequestStatus,
   signDelivery,
+  updateDeliveryDispatch,
   updateJob,
   uploadFile,
   voidReceipt,
 } from "@/lib/touchline/api";
 import { formatKes, parseKes, todayNairobi } from "@/lib/touchline/money";
-import type { Workspace, Invoice } from "@/lib/touchline/types";
+import type { Workspace, Invoice, StatementLedgerEntry, StatementSummary } from "@/lib/touchline/types";
 import { CLIENT_TYPES } from "@/lib/touchline/types";
 
 function useWs() {
@@ -1553,6 +1556,9 @@ export function DeliveriesPage() {
   const [recipientName, setRecipientName] = useState("");
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [lpoNumber, setLpoNumber] = useState("");
+  const [driverName, setDriverName] = useState("");
+  const [driverPhone, setDriverPhone] = useState("");
+  const [vehicleReg, setVehicleReg] = useState("");
   const [lines, setLines] = useState<{ description: string; qty: string }[]>([
     { description: "", qty: "1" },
   ]);
@@ -1604,6 +1610,9 @@ export function DeliveriesPage() {
           recipientName: recipientName.trim(),
           deliveryAddress: deliveryAddress.trim(),
           lpoNumber: lpoNumber.trim(),
+          driverName: driverName.trim(),
+          driverPhone: driverPhone.trim(),
+          vehicleReg: vehicleReg.trim().toUpperCase(),
           lines: validLines,
         },
       });
@@ -1612,6 +1621,9 @@ export function DeliveriesPage() {
       setRecipientName("");
       setDeliveryAddress("");
       setLpoNumber("");
+      setDriverName("");
+      setDriverPhone("");
+      setVehicleReg("");
       setLines([{ description: "", qty: "1" }]);
       navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: created.id } });
     });
@@ -1620,6 +1632,7 @@ export function DeliveriesPage() {
 
   const filtered = rows?.filter((n) => {
     if (statusFilter === "open") return !["signed", "void"].includes(n.status);
+    if (statusFilter === "transit") return n.status === "in_transit" || n.status === "dispatched";
     if (statusFilter === "signed") return n.status === "signed";
     return true;
   }) ?? [];
@@ -1633,7 +1646,12 @@ export function DeliveriesPage() {
       </PageTitle>
 
       <div className="flex gap-1.5 flex-wrap">
-        {[{ key: "open", label: "📋 Open" }, { key: "signed", label: "✅ Signed" }, { key: "all", label: "All" }].map((f) => (
+        {[
+          { key: "open", label: "📋 Open" },
+          { key: "transit", label: "🚚 In Transit" },
+          { key: "signed", label: "✅ Signed" },
+          { key: "all", label: "All" },
+        ].map((f) => (
           <button key={f.key} type="button" onClick={() => setStatusFilter(f.key)}
             className={["rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all", statusFilter === f.key ? "border-action/60 bg-action/10 text-action" : "border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink"].join(" ")}>
             {f.label}
@@ -1658,12 +1676,25 @@ export function DeliveriesPage() {
                     <Pill tone={statusTone(note.status)}>{note.status}</Pill>
                   </div>
                   <p className="mt-0.5 text-sm text-ink/80">{note.clientName}</p>
-                  <p className="text-xs text-muted">{note.jobNumber ? `Job: ${note.jobNumber} · ` : ""}{note.docDate}</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
+                    {note.jobNumber ? <span>Job: {note.jobNumber}</span> : null}
+                    <span>·</span>
+                    <span>{note.docDate}</span>
+                    {note.driverName ? (
+                      <>
+                        <span>·</span>
+                        <span className="font-semibold text-action">
+                          🚚 {note.driverName} {note.vehicleReg ? `(${note.vehicleReg})` : ""}
+                        </span>
+                      </>
+                    ) : null}
+                  </div>
                 </div>
                 <span className="text-muted text-sm">→</span>
               </div>
               {note.status === "signed" && <p className="mt-1.5 text-[11px] text-emerald-600 font-semibold">✅ Signed &amp; confirmed</p>}
-              {note.status === "issued" && <p className="mt-1.5 text-[11px] text-amber-600 font-semibold">⏳ Issued — awaiting signature</p>}
+              {note.status === "in_transit" && <p className="mt-1.5 text-[11px] text-action font-semibold">🚚 Out for delivery / in transit</p>}
+              {note.status === "dispatched" && <p className="mt-1.5 text-[11px] text-amber-600 font-semibold">📦 Dispatched with driver</p>}
               {note.status === "draft" && <p className="mt-1.5 text-[11px] text-muted/70">Draft — not yet issued to client</p>}
             </Link>
           ))}
@@ -1728,6 +1759,36 @@ export function DeliveriesPage() {
                 placeholder="e.g. Westlands Office, 4th Floor"
               />
             </Field>
+
+            {/* Optional Dispatch Driver Section */}
+            <div className="sm:col-span-2 rounded-xl border border-line/60 bg-background/40 p-3">
+              <h5 className="text-xs font-bold uppercase tracking-wider text-muted mb-2">
+                🚚 Dispatch &amp; Driver Details (Optional)
+              </h5>
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                <Field label="Driver / Rider Name">
+                  <TextInput
+                    value={driverName}
+                    onChange={(e) => setDriverName(e.target.value)}
+                    placeholder="e.g. Samuel Karanja"
+                  />
+                </Field>
+                <Field label="Driver Phone">
+                  <TextInput
+                    value={driverPhone}
+                    onChange={(e) => setDriverPhone(e.target.value)}
+                    placeholder="e.g. 0722 000 000"
+                  />
+                </Field>
+                <Field label="Vehicle / Plate #">
+                  <TextInput
+                    value={vehicleReg}
+                    onChange={(e) => setVehicleReg(e.target.value.toUpperCase())}
+                    placeholder="e.g. KDA 123A"
+                  />
+                </Field>
+              </div>
+            </div>
           </div>
 
           {/* Delivery Line Items */}
@@ -1892,33 +1953,265 @@ function SignPad({ onChange }: { onChange: (dataUrl: string) => void }) {
   );
 }
 
+// ─── Dispatch & Driver Assignment Modal ───────────────────────────────────────
+
+function DispatchModal({
+  isOpen,
+  onClose,
+  deliveryId,
+  initialData,
+  onSuccess,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  deliveryId: string;
+  initialData: { driverName?: string; driverPhone?: string; vehicleReg?: string; status?: string };
+  onSuccess: (updated: Awaited<ReturnType<typeof getDelivery>>) => void;
+}) {
+  const [driverName, setDriverName] = useState(initialData.driverName || "");
+  const [driverPhone, setDriverPhone] = useState(initialData.driverPhone || "");
+  const [vehicleReg, setVehicleReg] = useState(initialData.vehicleReg || "");
+  const [status, setStatus] = useState(initialData.status || "dispatched");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setDriverName(initialData.driverName || "");
+      setDriverPhone(initialData.driverPhone || "");
+      setVehicleReg(initialData.vehicleReg || "");
+      setStatus(initialData.status || "dispatched");
+    }
+  }, [isOpen, initialData]);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    await run("Dispatch updated", async () => {
+      const updated = await updateDeliveryDispatch({
+        data: {
+          id: deliveryId,
+          driverName: driverName.trim(),
+          driverPhone: driverPhone.trim(),
+          vehicleReg: vehicleReg.trim().toUpperCase(),
+          status,
+        },
+      });
+      onSuccess(updated);
+      onClose();
+    });
+    setSaving(false);
+  };
+
+  return (
+    <BottomSheet isOpen={isOpen} onClose={onClose} title="Driver Dispatch & Transit Tracking">
+      <form onSubmit={handleSave} className="grid gap-4">
+        <Field label="Driver / Courier Name *">
+          <TextInput
+            value={driverName}
+            onChange={(e) => setDriverName(e.target.value)}
+            placeholder="e.g. Peter Otieno / Bodaboda Rider Alex"
+            required
+          />
+        </Field>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Driver Phone Number">
+            <TextInput
+              value={driverPhone}
+              onChange={(e) => setDriverPhone(e.target.value)}
+              placeholder="e.g. 0712 345 678"
+            />
+          </Field>
+
+          <Field label="Vehicle / Motorbike Reg">
+            <TextInput
+              value={vehicleReg}
+              onChange={(e) => setVehicleReg(e.target.value.toUpperCase())}
+              placeholder="e.g. KDA 456Z or Rider #12"
+            />
+          </Field>
+        </div>
+
+        <Field label="Transit Status">
+          <Select value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="draft">Draft</option>
+            <option value="dispatched">Dispatched (Assigned to driver)</option>
+            <option value="in_transit">In Transit (Out for delivery)</option>
+            <option value="delivered">Delivered (Awaiting signature)</option>
+            <option value="signed">Signed &amp; Handed Over</option>
+          </Select>
+        </Field>
+
+        <div className="pt-2 flex justify-end gap-2">
+          <Button variant="ghost" type="button" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="gold" type="submit" disabled={saving || !driverName.trim()}>
+            {saving ? "Saving…" : "Save Dispatch Details"}
+          </Button>
+        </div>
+      </form>
+    </BottomSheet>
+  );
+}
+
 export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
   const { ws, error } = useWs();
   const [note, setNote] = useState<Awaited<ReturnType<typeof getDelivery>> | null>(null);
   const [name, setName] = useState("");
   const [sig, setSig] = useState("");
   const [err, setErr] = useState("");
+  const [showDispatchModal, setShowDispatchModal] = useState(false);
+
   useEffect(() => {
     getDelivery({ data: deliveryId }).then(setNote).catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found"));
   }, [deliveryId]);
+
   if (!ws || !note) return <Wait error={error || err} text="Opening the delivery note…" />;
+
+  const isSigned = note.status === "signed";
+  const driverPhoneClean = (note.driverPhone || "").replace(/[^0-9]/g, "");
+  const waDriverPhone = driverPhoneClean.startsWith("0") ? `254${driverPhoneClean.slice(1)}` : driverPhoneClean;
+
   return (
     <div className="grid gap-4">
-      <div className="no-print flex flex-wrap gap-2">
-        <Button variant="gold" onClick={() => window.print()}>Print or save PDF</Button>
-        <MobileShareButton kind="delivery" docId={note.id} title={`Delivery ${note.number}`} />
-        <SendDialog kind="delivery" entity="delivery" docId={note.id} title={`Delivery ${note.number}`} />
-        {note.status === "draft" ? <Button onClick={() => void run("Issued", () => saveDelivery({ data: { ...note, issue: true } }).then(setNote))}>Issue</Button> : null}
+      <div className="no-print flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="gold" onClick={() => window.print()}>
+            🖨 Print or save PDF
+          </Button>
+          <MobileShareButton kind="delivery" docId={note.id} title={`Delivery ${note.number}`} />
+          <SendDialog kind="delivery" entity="delivery" docId={note.id} title={`Delivery ${note.number}`} />
+          {note.status === "draft" && (
+            <Button onClick={() => void run("Issued", () => saveDelivery({ data: { ...note, issue: true } }).then(setNote))}>
+              Issue
+            </Button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="ghost" onClick={() => setShowDispatchModal(true)}>
+            🚚 {note.driverName ? "Update Driver / Dispatch" : "Assign Driver"}
+          </Button>
+          {note.status === "dispatched" && (
+            <Button
+              variant="primary"
+              onClick={() =>
+                void run("In Transit", () =>
+                  updateDeliveryDispatch({ data: { id: note.id, status: "in_transit" } }).then(setNote)
+                )
+              }
+            >
+              🚚 Mark In Transit
+            </Button>
+          )}
+          {note.status === "in_transit" && (
+            <Button
+              variant="primary"
+              onClick={() =>
+                void run("Delivered", () =>
+                  updateDeliveryDispatch({ data: { id: note.id, status: "delivered" } }).then(setNote)
+                )
+              }
+            >
+              ✓ Mark Delivered
+            </Button>
+          )}
+        </div>
       </div>
+
+      {/* Driver Dispatch Status Banner */}
+      {note.driverName ? (
+        <div className="no-print rounded-2xl border border-line bg-card p-4 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="text-2xl">🚚</span>
+              <div>
+                <p className="font-display font-extrabold text-ink text-sm sm:text-base">
+                  Dispatched Driver: {note.driverName}
+                  {note.vehicleReg ? <span className="ml-1 text-muted font-mono font-medium">({note.vehicleReg})</span> : null}
+                </p>
+                <div className="flex items-center gap-2 mt-0.5 text-xs text-muted">
+                  <span>Status: <strong className="text-action capitalize">{note.status}</strong></span>
+                  {note.dispatchedAt ? <span>· Dispatched: {note.dispatchedAt.slice(0, 16).replace("T", " ")}</span> : null}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {note.driverPhone ? (
+                <>
+                  <a
+                    href={`tel:${note.driverPhone}`}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-background/50 px-3 py-1.5 text-xs font-bold text-ink hover:border-action/40 transition-all"
+                  >
+                    📞 Call {note.driverPhone}
+                  </a>
+                  <a
+                    href={`https://wa.me/${waDriverPhone}?text=${encodeURIComponent(`Hello ${note.driverName}, regarding Touchline Delivery Note ${note.number} for ${note.clientName || ""}:`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400 transition-all"
+                  >
+                    💬 WhatsApp Driver
+                  </a>
+                </>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       <DeliveryPaper company={ws.company} note={note} />
-      {note.status !== "signed" ? (
-        <Panel title="Customer signs">
-          <Field label="Received by"><TextInput value={name} onChange={(e) => setName(e.target.value)} /></Field>
-          <div className="mt-3"><SignPad onChange={setSig} /></div>
-          <Button className="mt-3" onClick={() => void run("Signed", () => signDelivery({ data: { id: note.id, signedName: name, signatureData: sig } }).then(setNote))}>Save signature</Button>
+
+      {!isSigned ? (
+        <Panel title="In-Office Customer Sign-off">
+          <p className="text-xs text-muted mb-3">
+            Have the customer sign on screen to officially acknowledge receipt of goods.
+          </p>
+          <Field label="Received by (Full Name &amp; Title) *">
+            <TextInput
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. John Doe (Procurement / Reception)"
+            />
+          </Field>
+          <div className="mt-3">
+            <label className="block text-xs font-semibold text-muted mb-1">
+              Digital Signature *
+            </label>
+            <SignatureCanvas value={sig} onChange={setSig} />
+          </div>
+          <div className="mt-3">
+            <Button
+              variant="gold"
+              disabled={!name.trim() || !sig}
+              onClick={() =>
+                void run("Signed", () =>
+                  signDelivery({ data: { id: note.id, signedName: name, signatureData: sig } }).then(setNote)
+                )
+              }
+            >
+              ✓ Confirm Signature &amp; Acknowledge Delivery
+            </Button>
+          </div>
         </Panel>
       ) : null}
+
       <AttachmentsPanel entity="delivery" entityId={note.id} />
+
+      <DispatchModal
+        isOpen={showDispatchModal}
+        onClose={() => setShowDispatchModal(false)}
+        deliveryId={note.id}
+        initialData={{
+          driverName: note.driverName,
+          driverPhone: note.driverPhone,
+          vehicleReg: note.vehicleReg,
+          status: note.status,
+        }}
+        onSuccess={setNote}
+      />
     </div>
   );
 }
@@ -2326,17 +2619,298 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   );
 }
 
+// ─── Direct Record Payment & Receipt Modal ──────────────────────────────────────
+
+function RecordPaymentModal({
+  isOpen,
+  onClose,
+  onSuccess,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
+  const [clients, setClients] = useState<Awaited<ReturnType<typeof listClients>>>([]);
+  const [clientId, setClientId] = useState("");
+  const [unpaidInvoices, setUnpaidInvoices] = useState<Awaited<ReturnType<typeof listClientUnpaidInvoices>>>([]);
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState("");
+  const [amountShillings, setAmountShillings] = useState("");
+  const [method, setMethod] = useState<"mpesa" | "bank" | "cheque" | "cash">("mpesa");
+  const [reference, setReference] = useState("");
+  const [paidOn, setPaidOn] = useState(todayNairobi());
+  const [loadingInvoices, setLoadingInvoices] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [result, setResult] = useState<{ receiptId: string; receiptNumber: string; clientName: string; amountCents: number } | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      listClients({ data: "" }).then(setClients).catch(() => undefined);
+      setResult(null);
+      setClientId("");
+      setUnpaidInvoices([]);
+      setSelectedInvoiceId("");
+      setAmountShillings("");
+      setReference("");
+      setPaidOn(todayNairobi());
+    }
+  }, [isOpen]);
+
+  const handleClientChange = async (newClientId: string) => {
+    setClientId(newClientId);
+    setSelectedInvoiceId("");
+    if (!newClientId) {
+      setUnpaidInvoices([]);
+      return;
+    }
+    setLoadingInvoices(true);
+    try {
+      const invs = await listClientUnpaidInvoices({ data: newClientId });
+      setUnpaidInvoices(invs);
+      if (invs.length > 0) {
+        setSelectedInvoiceId(invs[0].id);
+        setAmountShillings(String(invs[0].balanceCents / 100));
+      } else {
+        setSelectedInvoiceId("");
+        setAmountShillings("");
+      }
+    } catch {
+      setUnpaidInvoices([]);
+    } finally {
+      setLoadingInvoices(false);
+    }
+  };
+
+  const handleInvoiceSelect = (invId: string) => {
+    setSelectedInvoiceId(invId);
+    const chosen = unpaidInvoices.find((i) => i.id === invId);
+    if (chosen) {
+      setAmountShillings(String(chosen.balanceCents / 100));
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clientId) {
+      alert("Please select a client.");
+      return;
+    }
+    const cents = parseKes(amountShillings) ?? 0;
+    if (cents <= 0) {
+      alert("Please enter a valid payment amount.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await recordDirectPayment({
+        data: {
+          clientId,
+          invoiceId: selectedInvoiceId || undefined,
+          amountCents: cents,
+          method,
+          reference: reference.trim().toUpperCase(),
+          paidOn,
+        },
+      });
+      setResult({
+        receiptId: res.receiptId,
+        receiptNumber: res.receiptNumber,
+        clientName: res.clientName,
+        amountCents: res.amountCents,
+      });
+      onSuccess();
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to record payment.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <BottomSheet isOpen={isOpen} onClose={onClose} title="Record Payment & Issue Receipt">
+      <div className="grid gap-4 max-h-[75vh] overflow-y-auto pr-1">
+        {result ? (
+          <div className="grid gap-4 py-4 text-center">
+            <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-emerald-500/10 text-2xl text-emerald-600">
+              🧾
+            </div>
+            <div>
+              <h3 className="font-display text-xl font-extrabold text-ink">
+                Receipt {result.receiptNumber} Issued
+              </h3>
+              <p className="text-sm text-muted mt-1">
+                Payment of <strong className="text-emerald-700 dark:text-emerald-400">{formatKes(result.amountCents)}</strong> recorded for {result.clientName}.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+              <MobileShareButton
+                kind="receipt"
+                docId={result.receiptId}
+                title={`Receipt ${result.receiptNumber}`}
+              />
+              <Link
+                to="/payments/$receiptId"
+                params={{ receiptId: result.receiptId }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-action/40 bg-action/10 px-4 py-2 text-sm font-bold text-action hover:bg-action/20 transition-all"
+                onClick={onClose}
+              >
+                View Full Receipt →
+              </Link>
+              <Button variant="ghost" onClick={onClose}>
+                Done
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="grid gap-4">
+            <Field label="Client *">
+              <Select value={clientId} onChange={(e) => void handleClientChange(e.target.value)} required>
+                <option value="">— Select Client —</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} {c.town ? `(${c.town})` : ""}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            {clientId && (
+              <div className="rounded-xl border border-line bg-background/40 p-3">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted">
+                    Allocation Target
+                  </span>
+                  {loadingInvoices && <span className="text-xs text-muted">Checking invoices…</span>}
+                </div>
+
+                <div className="grid gap-2">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer">
+                    <input
+                      type="radio"
+                      name="allocation"
+                      checked={!selectedInvoiceId}
+                      onChange={() => setSelectedInvoiceId("")}
+                      className="accent-action"
+                    />
+                    <span>On-Account Deposit / Advance Credit (No specific invoice)</span>
+                  </label>
+
+                  {unpaidInvoices.map((inv) => (
+                    <label
+                      key={inv.id}
+                      className={[
+                        "flex items-center justify-between gap-2 rounded-lg border p-2 text-xs cursor-pointer transition-all",
+                        selectedInvoiceId === inv.id
+                          ? "border-action/60 bg-action/10 font-bold"
+                          : "border-line/60 bg-card hover:bg-background/80",
+                      ].join(" ")}
+                    >
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="radio"
+                          name="allocation"
+                          checked={selectedInvoiceId === inv.id}
+                          onChange={() => handleInvoiceSelect(inv.id)}
+                          className="accent-action"
+                        />
+                        <span>{inv.number} · {inv.projectTitle}</span>
+                      </div>
+                      <span className="tabular-nums text-action font-semibold">
+                        Due: {formatKes(inv.balanceCents)}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Amount (KES) *">
+                <TextInput
+                  value={amountShillings}
+                  onChange={(e) => setAmountShillings(e.target.value)}
+                  placeholder="e.g. 50,000"
+                  required
+                />
+              </Field>
+
+              <Field label="Payment Date *">
+                <TextInput
+                  type="date"
+                  value={paidOn}
+                  onChange={(e) => setPaidOn(e.target.value)}
+                  required
+                />
+              </Field>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-muted mb-1.5">
+                Payment Method *
+              </label>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  { key: "mpesa", label: "📱 M-Pesa" },
+                  { key: "bank", label: "🏛️ Bank Wire" },
+                  { key: "cash", label: "💵 Cash" },
+                  { key: "cheque", label: "📝 Cheque" },
+                ].map((m) => (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => setMethod(m.key as never)}
+                    className={[
+                      "rounded-xl border p-2.5 text-xs font-bold text-center transition-all",
+                      method === m.key
+                        ? "border-action bg-action/15 text-action shadow-xs"
+                        : "border-line bg-background/50 text-muted hover:border-action/40 hover:text-ink",
+                    ].join(" ")}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <Field label={method === "mpesa" ? "M-Pesa Confirmation Code (e.g. SBA123XYZ0)" : "Transaction / Cheque Reference"}>
+              <TextInput
+                value={reference}
+                onChange={(e) => setReference(e.target.value.toUpperCase())}
+                placeholder={method === "mpesa" ? "e.g. TCH987ABCD" : "e.g. Cheque #004521 or Ref ID"}
+              />
+            </Field>
+
+            <div className="pt-2 flex justify-end gap-2">
+              <Button variant="ghost" type="button" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button variant="gold" type="submit" disabled={submitting || !clientId || !amountShillings}>
+                {submitting ? "Issuing Receipt…" : "✓ Record Payment & Issue Receipt"}
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
+    </BottomSheet>
+  );
+}
+
 // ─── Payments / Receipts list page ─────────────────────────────────────────────
 
 export function PaymentsPage() {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listPayments>> | null>(null);
   const [error, setError] = useState("");
   const [methodFilter, setMethodFilter] = useState("all");
+  const [showRecordModal, setShowRecordModal] = useState(false);
 
-  useEffect(() => {
+  const load = () => {
     listPayments()
       .then(setRows)
       .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load payments"));
+  };
+
+  useEffect(() => {
+    load();
   }, []);
 
   const totalCollected = useMemo(() => {
@@ -2350,13 +2924,16 @@ export function PaymentsPage() {
 
   return (
     <div className="grid gap-4">
+      <PageTitle title="Payments & Receipts" onRefresh={load}>
+        <Button variant="gold" onClick={() => setShowRecordModal(true)}>
+          <Plus className="size-4" /> Record Payment
+        </Button>
+      </PageTitle>
+
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-extrabold sm:text-3xl">Payments &amp; Receipts</h1>
-          <p className="text-sm text-muted">
-            Incoming funds recorded against invoices with official receipts
-          </p>
-        </div>
+        <p className="text-sm text-muted">
+          Incoming funds recorded against invoices or on-account deposits with official receipts
+        </p>
         {totalCollected > 0 && (
           <div className="rounded-2xl border border-emerald-400/30 bg-emerald-50/50 px-4 py-2.5 text-right dark:bg-emerald-900/10">
             <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Total Collected</span>
@@ -2399,7 +2976,7 @@ export function PaymentsPage() {
       {!rows ? (
         <Wait error={error} text="Loading payments…" />
       ) : filtered.length === 0 ? (
-        <Empty text="No payments recorded yet. Record one from an issued invoice." />
+        <Empty text="No payments recorded yet. Click '+ Record Payment' above." />
       ) : (
         <div className="grid gap-3">
           {filtered.map((row) => {
@@ -2443,7 +3020,9 @@ export function PaymentsPage() {
                           Invoice: {row.invoiceNumber}
                         </Link>
                       ) : (
-                        <span>Inv: {row.invoiceNumber}</span>
+                        <span className="rounded bg-background/80 px-1.5 py-0.5 text-[11px] font-medium text-muted">
+                          On-Account Deposit
+                        </span>
                       )}
                       <span>·</span>
                       <span className="capitalize font-medium">
@@ -2454,20 +3033,29 @@ export function PaymentsPage() {
                     </div>
                   </div>
 
-                  <div className="text-right shrink-0">
+                  <div className="text-right shrink-0 flex flex-col items-end">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Amount</p>
                     <p className="font-display text-base font-extrabold text-emerald-700 dark:text-emerald-400">
                       <Money cents={row.amountCents} />
                     </p>
-                    {row.receiptId && (
-                      <Link
-                        to="/payments/$receiptId"
-                        params={{ receiptId: row.receiptId }}
-                        className="mt-1 inline-block text-xs font-semibold text-muted hover:text-action"
-                      >
-                        View Receipt →
-                      </Link>
-                    )}
+                    <div className="mt-2 flex items-center gap-2">
+                      {row.receiptId && (
+                        <MobileShareButton
+                          kind="receipt"
+                          docId={row.receiptId}
+                          title={`Receipt ${row.receiptNumber}`}
+                        />
+                      )}
+                      {row.receiptId && (
+                        <Link
+                          to="/payments/$receiptId"
+                          params={{ receiptId: row.receiptId }}
+                          className="rounded-lg border border-line bg-background/50 px-2.5 py-1 text-xs font-semibold text-muted hover:text-action hover:border-action/40 transition-all"
+                        >
+                          View →
+                        </Link>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2475,6 +3063,14 @@ export function PaymentsPage() {
           })}
         </div>
       )}
+
+      <RecordPaymentModal
+        isOpen={showRecordModal}
+        onClose={() => setShowRecordModal(false)}
+        onSuccess={() => {
+          load();
+        }}
+      />
     </div>
   );
 }
@@ -5516,6 +6112,8 @@ export function PublicDoc({ token }: { token: string }) {
           company={doc.company}
           clientName={doc.clientName ?? ""}
           invoices={(doc as { invoices: Invoice[] }).invoices}
+          ledger={(doc as { ledger?: StatementLedgerEntry[] }).ledger}
+          summary={(doc as { summary?: StatementSummary }).summary}
         />
       ) : null}
     </main>
@@ -5523,7 +6121,130 @@ export function PublicDoc({ token }: { token: string }) {
 }
 
 export function StatementButton({ clientId }: { clientId: string }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [data, setData] = useState<Awaited<ReturnType<typeof clientStatement>> | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [shareLink, setShareLink] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [range, setRange] = useState<"all" | "year" | "90d" | "30d">("all");
+  const { ws } = useWs();
+
+  const handleOpen = async () => {
+    setIsOpen(true);
+    setLoading(true);
+    try {
+      const [stmt, link] = await Promise.all([
+        clientStatement({ data: clientId }),
+        createShareLink({ data: { kind: "statement", docId: clientId } }),
+      ]);
+      setData(stmt);
+      setShareLink(link.path);
+    } catch (e: unknown) {
+      alert(e instanceof Error ? e.message : "Failed to load statement");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fullShareUrl = typeof window !== "undefined" && shareLink ? `${window.location.origin}${shareLink}` : "";
+
+  const filteredLedger = useMemo(() => {
+    if (!data?.ledger) return [];
+    if (range === "all") return data.ledger;
+    const now = new Date();
+    const cutoff = new Date();
+    if (range === "year") cutoff.setMonth(0, 1);
+    else if (range === "90d") cutoff.setDate(now.getDate() - 90);
+    else if (range === "30d") cutoff.setDate(now.getDate() - 30);
+    const cutoffStr = cutoff.toISOString().slice(0, 10);
+    return data.ledger.filter((l) => l.date >= cutoffStr);
+  }, [data, range]);
+
+  const clientPhone = data?.client?.contacts?.[0]?.phone || "";
+  const waCleanPhone = clientPhone.replace(/[^0-9]/g, "");
+  const waPhone = waCleanPhone.startsWith("0") ? `254${waCleanPhone.slice(1)}` : waCleanPhone;
+  const waMsg = encodeURIComponent(
+    `Hello ${data?.client?.name || ""},\n\nPlease find your Touchline Statement of Account via this link:\n${fullShareUrl}\n\nThank you for choosing Touchline.`
+  );
+  const waUrl = waPhone ? `https://wa.me/${waPhone}?text=${waMsg}` : `https://wa.me/?text=${waMsg}`;
+
+  const copyUrl = () => {
+    if (fullShareUrl) {
+      navigator.clipboard.writeText(fullShareUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
   return (
-    <Button variant="ghost" onClick={() => void run("Statement ready", () => clientStatement({ data: clientId }).then(() => createShareLink({ data: { kind: "statement", docId: clientId } })).then((link) => { window.location.href = link.path; }))}>Statement</Button>
+    <>
+      <Button variant="ghost" onClick={() => void handleOpen()}>
+        📄 Statement
+      </Button>
+
+      <BottomSheet
+        isOpen={isOpen}
+        onClose={() => setIsOpen(false)}
+        title={`Statement of Account — ${data?.client?.name || "Client"}`}
+      >
+        <div className="grid gap-4 max-h-[80vh] overflow-y-auto pr-1">
+          {loading || !data || !ws ? (
+            <div className="py-8 text-center text-muted">Loading statement…</div>
+          ) : (
+            <div className="grid gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+                <div className="flex gap-1.5 flex-wrap">
+                  {[
+                    { key: "all", label: "All Time" },
+                    { key: "year", label: "This Year" },
+                    { key: "90d", label: "Last 90 Days" },
+                    { key: "30d", label: "Last 30 Days" },
+                  ].map((f) => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      onClick={() => setRange(f.key as never)}
+                      className={[
+                        "rounded-lg border px-2.5 py-1 text-xs font-semibold transition-all",
+                        range === f.key
+                          ? "border-action/60 bg-action/10 text-action"
+                          : "border-line bg-background/50 text-muted hover:text-ink",
+                      ].join(" ")}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex gap-2 items-center">
+                  <Button variant="ghost" onClick={() => window.print()}>
+                    🖨 Print / PDF
+                  </Button>
+                  <a
+                    href={waUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400 transition-all"
+                  >
+                    💬 WhatsApp
+                  </a>
+                  <Button variant="ghost" onClick={copyUrl}>
+                    {copied ? "✓ Copied" : "🔗 Copy Link"}
+                  </Button>
+                </div>
+              </div>
+
+              <StatementPaper
+                company={ws.company}
+                clientName={data.client.name}
+                invoices={data.invoicesFull || []}
+                ledger={filteredLedger}
+                summary={data.summary}
+              />
+            </div>
+          )}
+        </div>
+      </BottomSheet>
+    </>
   );
 }

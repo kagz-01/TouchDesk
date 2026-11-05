@@ -23,6 +23,8 @@ import type {
   RequestRow,
   Role,
   Site,
+  StatementLedgerEntry,
+  StatementSummary,
   Supplier,
   Workspace,
 } from "./types.ts";
@@ -1506,7 +1508,7 @@ export async function addExpense(userId: string, input: { jobId: string; categor
 
 export async function listDeliveries(userId: string) {
   const c = await contextFor(userId);
-  const rows = await c.sql<Row>`select d.id, d.number, d.status, d.doc_date, d.job_id, cl.name as client_name, j.number as job_number
+  const rows = await c.sql<Row>`select d.id, d.number, d.status, d.doc_date, d.job_id, d.driver_name, d.driver_phone, d.vehicle_reg, d.dispatched_at, cl.name as client_name, j.number as job_number
     from delivery_notes d left join clients cl on cl.id = d.client_id left join jobs j on j.id = d.job_id
     where d.company_id = ${c.companyId} order by d.created_at desc`;
   return rows.map((row) => ({
@@ -1517,6 +1519,10 @@ export async function listDeliveries(userId: string) {
     clientName: s(row, "client_name"),
     jobNumber: s(row, "job_number"),
     jobId: s(row, "job_id"),
+    driverName: s(row, "driver_name"),
+    driverPhone: s(row, "driver_phone"),
+    vehicleReg: s(row, "vehicle_reg"),
+    dispatchedAt: s(row, "dispatched_at"),
   }));
 }
 
@@ -1533,6 +1539,10 @@ function mapDelivery(row: Row): DeliveryNote {
     invoiceNumber: s(row, "invoice_number"),
     recipientName: s(row, "recipient_name"),
     deliveryAddress: s(row, "delivery_address"),
+    driverName: s(row, "driver_name"),
+    driverPhone: s(row, "driver_phone"),
+    vehicleReg: s(row, "vehicle_reg"),
+    dispatchedAt: s(row, "dispatched_at"),
     lines: j<DeliveryLine[]>(s(row, "lines_json"), []),
     signatureData: s(row, "signature_data"),
     signedName: s(row, "signed_name"),
@@ -1578,6 +1588,9 @@ export async function createDirectDelivery(
     lpoNumber?: string;
     recipientName?: string;
     deliveryAddress?: string;
+    driverName?: string;
+    driverPhone?: string;
+    vehicleReg?: string;
     lines: { description: string; qtyMilli: number }[];
   }
 ) {
@@ -1599,14 +1612,66 @@ export async function createDirectDelivery(
     throw new Error("Add at least one item to deliver.");
   }
 
+  const driverName = clip(input.driverName, 120);
+  const driverPhone = clip(input.driverPhone, 40);
+  const vehicleReg = clip(input.vehicleReg, 40).toUpperCase();
+  const status = driverName ? "dispatched" : "draft";
+  const dispatchedAt = driverName ? new Date().toISOString() : "";
+
   await c.sql`insert into delivery_notes (
-    id, company_id, number, job_id, client_id, division, status, doc_date, lpo_number, recipient_name, delivery_address, lines_json
+    id, company_id, number, job_id, client_id, division, status, doc_date, lpo_number, recipient_name, delivery_address,
+    driver_name, driver_phone, vehicle_reg, dispatched_at, lines_json
   ) values (
-    ${deliveryId}, ${c.companyId}, ${number}, ${input.jobId || ""}, ${input.clientId}, ${division}, ${"draft"}, ${todayNairobi()},
-    ${clip(input.lpoNumber, 80)}, ${clip(input.recipientName, 160)}, ${clip(input.deliveryAddress, 300)}, ${JSON.stringify(lines)}
+    ${deliveryId}, ${c.companyId}, ${number}, ${input.jobId || ""}, ${input.clientId}, ${division}, ${status}, ${todayNairobi()},
+    ${clip(input.lpoNumber, 80)}, ${clip(input.recipientName, 160)}, ${clip(input.deliveryAddress, 300)},
+    ${driverName}, ${driverPhone}, ${vehicleReg}, ${dispatchedAt}, ${JSON.stringify(lines)}
   )`;
   await audit(c, "create", "delivery", deliveryId, number);
   return getDelivery(userId, deliveryId);
+}
+
+export async function updateDeliveryDispatch(
+  userId: string,
+  input: {
+    id: string;
+    driverName?: string;
+    driverPhone?: string;
+    vehicleReg?: string;
+    status?: string;
+  }
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const current = await getDelivery(userId, input.id);
+  const driverName = input.driverName !== undefined ? clip(input.driverName, 120) : (current.driverName ?? "");
+  const driverPhone = input.driverPhone !== undefined ? clip(input.driverPhone, 40) : (current.driverPhone ?? "");
+  const vehicleReg = input.vehicleReg !== undefined ? clip(input.vehicleReg, 40).toUpperCase() : (current.vehicleReg ?? "");
+  let status = current.status;
+  let dispatchedAt = current.dispatchedAt ?? "";
+
+  if (input.status) {
+    const valid = ["draft", "dispatched", "in_transit", "delivered", "signed", "void"].includes(input.status);
+    if (valid) {
+      status = input.status;
+      if ((status === "dispatched" || status === "in_transit") && !dispatchedAt) {
+        dispatchedAt = new Date().toISOString();
+      }
+    }
+  } else if (driverName && status === "draft") {
+    status = "dispatched";
+    dispatchedAt = new Date().toISOString();
+  }
+
+  await c.sql`update delivery_notes set
+    driver_name = ${driverName},
+    driver_phone = ${driverPhone},
+    vehicle_reg = ${vehicleReg},
+    status = ${status},
+    dispatched_at = ${dispatchedAt}
+    where id = ${current.id} and company_id = ${c.companyId}`;
+
+  await audit(c, "update", "delivery", current.id, `Dispatch: ${status}`);
+  return getDelivery(userId, current.id);
 }
 
 export async function publicSignDelivery(shareToken: string, signedName: string, signatureData: string) {
@@ -1943,16 +2008,199 @@ export async function getReceipt(userId: string, receiptId: string) {
   };
 }
 
+export async function listClientUnpaidInvoices(userId: string, clientId: string) {
+  const c = await contextFor(userId);
+  const { paid, credited } = await paidMaps(c);
+  const rows = await c.sql<Row>`select * from invoices where company_id = ${c.companyId} and client_id = ${clientId} and status not in ('draft', 'void', 'paid') order by doc_date desc`;
+  return rows.map((row) => {
+    const inv = mapInvoice(row, paid.get(s(row, "id")) ?? 0, credited.get(s(row, "id")) ?? 0);
+    return {
+      id: inv.id,
+      number: inv.number,
+      docDate: inv.docDate,
+      projectTitle: inv.projectTitle,
+      grandCents: inv.totals.grandCents,
+      paidCents: inv.paidCents ?? 0,
+      balanceCents: inv.balanceCents ?? 0,
+    };
+  }).filter((inv) => (inv.balanceCents ?? 0) > 0);
+}
+
+export async function recordDirectPayment(
+  userId: string,
+  input: {
+    clientId: string;
+    invoiceId?: string;
+    amountCents: number;
+    method: string;
+    reference?: string;
+    paidOn?: string;
+  }
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const clientId = must(input.clientId, "Client", 80);
+  const clientRow = (await c.sql<Row>`select id, name from clients where company_id = ${c.companyId} and id = ${clientId}`)[0];
+  if (!clientRow) throw new Error("Client not found.");
+  const clientName = s(clientRow, "name");
+  const amount = Math.max(0, int(input.amountCents));
+  if (!amount) throw new Error("Enter the amount received.");
+  const method = ["mpesa", "bank", "cheque", "cash"].includes(String(input.method)) ? String(input.method) : "bank";
+  const payId = id();
+  const paidOn = dateOrNull(clip(input.paidOn, 10)) ?? todayNairobi();
+  const ref = clip(input.reference, 80).trim();
+
+  let invoice: Invoice | null = null;
+  if (input.invoiceId) {
+    invoice = await invoiceById(c, input.invoiceId);
+    if (invoice.clientId !== clientId) {
+      throw new Error("Invoice does not belong to the selected client.");
+    }
+    if (invoice.status === "draft" || invoice.status === "void") {
+      throw new Error("Cannot allocate payment to a draft or void invoice.");
+    }
+  }
+
+  await c.sql`insert into payments (id, company_id, client_id, invoice_id, amount_cents, method, reference, paid_on, created_by)
+    values (${payId}, ${c.companyId}, ${clientId}, ${invoice ? invoice.id : null}, ${amount}, ${method}, ${ref}, ${paidOn}, ${c.userId})`;
+
+  const receiptNo = await nextNumber(c.sql, c.companyId, c.company.rctPrefix);
+  const receiptId = id();
+
+  let freshInvoice: Invoice | null = null;
+  if (invoice) {
+    freshInvoice = await invoiceById(c, invoice.id);
+  }
+
+  const snapshot = {
+    grandCents: freshInvoice ? freshInvoice.totals.grandCents : amount,
+    paidCents: freshInvoice ? freshInvoice.paidCents : amount,
+    balanceCents: freshInvoice ? freshInvoice.balanceCents : 0,
+    words: amountInWords(amount),
+    clientName,
+    isDeposit: !invoice,
+  };
+
+  await c.sql`insert into receipts (id, company_id, number, payment_id, client_id, invoice_id, amount_cents, snapshot_json)
+    values (${receiptId}, ${c.companyId}, ${receiptNo}, ${payId}, ${clientId}, ${invoice ? invoice.id : null}, ${amount}, ${JSON.stringify(snapshot)})`;
+
+  await audit(c, "create", "payment", payId, receiptNo);
+  return {
+    receiptId,
+    receiptNumber: receiptNo,
+    clientName,
+    amountCents: amount,
+    invoice: freshInvoice,
+    overpaid: freshInvoice ? (freshInvoice.balanceCents ?? 0) < 0 : false,
+  };
+}
+
 export async function clientStatement(userId: string, clientId: string) {
   const detail = await getClient(userId, clientId);
   const c = await contextFor(userId);
   const { paid, credited } = await paidMaps(c);
-  const rows = await c.sql<Row>`select * from invoices where company_id = ${c.companyId} and client_id = ${clientId} and status <> 'draft' and status <> 'void'`;
-  const lines = rows.map((row) => {
-    const invoice = mapInvoice(row, paid.get(s(row, "id")) ?? 0, credited.get(s(row, "id")) ?? 0);
-    return invoice;
+
+  const invoiceRows = await c.sql<Row>`select * from invoices where company_id = ${c.companyId} and client_id = ${clientId} and status <> 'draft' and status <> 'void' order by doc_date asc, created_at asc`;
+  const invoices = invoiceRows.map((row) => mapInvoice(row, paid.get(s(row, "id")) ?? 0, credited.get(s(row, "id")) ?? 0));
+
+  const paymentRows = await c.sql<Row>`select p.*, r.number as receipt_number, i.number as inv_number
+    from payments p
+    left join receipts r on r.payment_id = p.id
+    left join invoices i on i.id = p.invoice_id
+    where p.company_id = ${c.companyId} and p.client_id = ${clientId} and p.status = 'posted'
+    order by p.paid_on asc, p.created_at asc`;
+
+  const creditRows = await c.sql<Row>`select cn.*, i.number as inv_number
+    from credit_notes cn
+    join invoices i on i.id = cn.invoice_id
+    where cn.company_id = ${c.companyId} and i.client_id = ${clientId} and cn.status = 'issued'
+    order by cn.created_at asc`;
+
+  type RawItem = {
+    date: string;
+    type: "invoice" | "payment" | "credit_note";
+    reference: string;
+    description: string;
+    debitCents: number;
+    creditCents: number;
+    rawDate: string;
+  };
+
+  const raw: RawItem[] = [];
+
+  for (const inv of invoices) {
+    raw.push({
+      date: inv.docDate,
+      type: "invoice",
+      reference: inv.number || "Invoice",
+      description: inv.projectTitle || "Tax Invoice",
+      debitCents: inv.totals.grandCents,
+      creditCents: 0,
+      rawDate: inv.docDate,
+    });
+  }
+
+  for (const p of paymentRows) {
+    const rct = s(p, "receipt_number");
+    const invNo = s(p, "inv_number");
+    const method = s(p, "method").toUpperCase();
+    const ref = s(p, "reference");
+    const descParts = [`Payment via ${method}`];
+    if (ref) descParts.push(`Ref: ${ref}`);
+    if (invNo) descParts.push(`Inv: ${invNo}`);
+    raw.push({
+      date: s(p, "paid_on"),
+      type: "payment",
+      reference: rct ? `Receipt ${rct}` : "Payment",
+      description: descParts.join(" · "),
+      debitCents: 0,
+      creditCents: n(p, "amount_cents"),
+      rawDate: s(p, "paid_on"),
+    });
+  }
+
+  for (const cn of creditRows) {
+    const invNo = s(cn, "inv_number");
+    raw.push({
+      date: s(cn, "created_at").slice(0, 10),
+      type: "credit_note",
+      reference: s(cn, "number") || "Credit Note",
+      description: `Credit Note against ${invNo || "invoice"}: ${s(cn, "reason")}`,
+      debitCents: 0,
+      creditCents: n(cn, "amount_cents"),
+      rawDate: s(cn, "created_at").slice(0, 10),
+    });
+  }
+
+  raw.sort((a, b) => a.rawDate.localeCompare(b.rawDate));
+
+  let running = 0;
+  const ledger: StatementLedgerEntry[] = raw.map((item) => {
+    running += item.debitCents - item.creditCents;
+    return {
+      date: item.date,
+      type: item.type,
+      reference: item.reference,
+      description: item.description,
+      debitCents: item.debitCents,
+      creditCents: item.creditCents,
+      runningBalanceCents: running,
+    };
   });
-  return { ...detail, invoicesFull: lines };
+
+  const totalInvoicedCents = invoices.reduce((acc, inv) => acc + inv.totals.grandCents, 0);
+  const totalPaidCents = paymentRows.reduce((acc, p) => acc + n(p, "amount_cents"), 0);
+  const totalCreditedCents = creditRows.reduce((acc, cn) => acc + n(cn, "amount_cents"), 0);
+  const closingBalanceCents = totalInvoicedCents - totalPaidCents - totalCreditedCents;
+
+  const summary: StatementSummary = {
+    totalInvoicedCents,
+    totalPaidCents,
+    totalCreditedCents,
+    closingBalanceCents,
+  };
+
+  return { ...detail, invoicesFull: invoices, ledger, summary };
 }
 
 export async function listRequests(userId: string) {
@@ -2319,7 +2567,103 @@ export async function loadPublic(shareToken: string) {
     const invoices = rows.map((row) =>
       hideCosts("viewer", mapInvoice(row, paid.get(s(row, "id")) ?? 0, credited.get(s(row, "id")) ?? 0)),
     );
-    return { kind, company, clientName: s(cl, "name"), invoices };
+
+    const allPayments = await sql<Row>`select p.*, r.number as receipt_number, i.number as inv_number
+      from payments p
+      left join receipts r on r.payment_id = p.id
+      left join invoices i on i.id = p.invoice_id
+      where p.company_id = ${s(link, "company_id")} and p.client_id = ${docId} and p.status = 'posted'
+      order by p.paid_on asc, p.created_at asc`;
+
+    const allCredits = await sql<Row>`select cn.*, i.number as inv_number
+      from credit_notes cn
+      join invoices i on i.id = cn.invoice_id
+      where cn.company_id = ${s(link, "company_id")} and i.client_id = ${docId} and cn.status = 'issued'
+      order by cn.created_at asc`;
+
+    type RawPublicItem = {
+      date: string;
+      type: "invoice" | "payment" | "credit_note";
+      reference: string;
+      description: string;
+      debitCents: number;
+      creditCents: number;
+      rawDate: string;
+    };
+
+    const raw: RawPublicItem[] = [];
+    for (const inv of invoices) {
+      raw.push({
+        date: inv.docDate,
+        type: "invoice",
+        reference: inv.number || "Invoice",
+        description: inv.projectTitle || "Tax Invoice",
+        debitCents: inv.totals.grandCents,
+        creditCents: 0,
+        rawDate: inv.docDate,
+      });
+    }
+
+    for (const p of allPayments) {
+      const rct = s(p, "receipt_number");
+      const invNo = s(p, "inv_number");
+      const method = s(p, "method").toUpperCase();
+      const ref = s(p, "reference");
+      const descParts = [`Payment via ${method}`];
+      if (ref) descParts.push(`Ref: ${ref}`);
+      if (invNo) descParts.push(`Inv: ${invNo}`);
+      raw.push({
+        date: s(p, "paid_on"),
+        type: "payment",
+        reference: rct ? `Receipt ${rct}` : "Payment",
+        description: descParts.join(" · "),
+        debitCents: 0,
+        creditCents: n(p, "amount_cents"),
+        rawDate: s(p, "paid_on"),
+      });
+    }
+
+    for (const cn of allCredits) {
+      const invNo = s(cn, "inv_number");
+      raw.push({
+        date: s(cn, "created_at").slice(0, 10),
+        type: "credit_note",
+        reference: s(cn, "number") || "Credit Note",
+        description: `Credit Note against ${invNo || "invoice"}: ${s(cn, "reason")}`,
+        debitCents: 0,
+        creditCents: n(cn, "amount_cents"),
+        rawDate: s(cn, "created_at").slice(0, 10),
+      });
+    }
+
+    raw.sort((a, b) => a.rawDate.localeCompare(b.rawDate));
+    let running = 0;
+    const ledger: StatementLedgerEntry[] = raw.map((item) => {
+      running += item.debitCents - item.creditCents;
+      return {
+        date: item.date,
+        type: item.type,
+        reference: item.reference,
+        description: item.description,
+        debitCents: item.debitCents,
+        creditCents: item.creditCents,
+        runningBalanceCents: running,
+      };
+    });
+
+    const totalInvoicedCents = invoices.reduce((acc, inv) => acc + inv.totals.grandCents, 0);
+    const totalPaidCents = allPayments.reduce((acc, p) => acc + n(p, "amount_cents"), 0);
+    const totalCreditedCents = allCredits.reduce((acc, cn) => acc + n(cn, "amount_cents"), 0);
+    const closingBalanceCents = totalInvoicedCents - totalPaidCents - totalCreditedCents;
+
+    const summary: StatementSummary = {
+      totalInvoicedCents,
+      totalPaidCents,
+      totalCreditedCents,
+      closingBalanceCents,
+    };
+
+    return { kind, company, clientName: s(cl, "name"), invoices, ledger, summary };
   }
   throw new Error("Unsupported link.");
 }

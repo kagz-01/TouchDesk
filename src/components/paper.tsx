@@ -1,6 +1,6 @@
 import { measureMilli } from "@/lib/touchline/calc";
 import { formatKes, formatMilli, mulDivRound, todayNairobi } from "@/lib/touchline/money";
-import type { Company, DeliveryNote, Division, DocLine, Invoice, Quotation } from "@/lib/touchline/types";
+import type { Company, DeliveryNote, Division, DocLine, Invoice, Quotation, StatementLedgerEntry, StatementSummary } from "@/lib/touchline/types";
 import { CompanyAuthority, CustomerStampBox } from "./stamps";
 
 function logoFor(company: Company, division: Division) {
@@ -219,58 +219,163 @@ export function InvoicePaper({ company, invoice, words }: { company: Company; in
   );
 }
 
-export function StatementPaper({ company, clientName, invoices }: { company: Company; clientName: string; invoices: Invoice[] }) {
-  const invoiced = invoices.reduce((sum, row) => sum + row.totals.grandCents, 0);
-  const paid = invoices.reduce((sum, row) => sum + (row.paidCents ?? 0), 0);
-  const balance = invoices.reduce((sum, row) => sum + (row.balanceCents ?? 0), 0);
+export function StatementPaper({
+  company,
+  clientName,
+  invoices,
+  ledger,
+  summary,
+}: {
+  company: Company;
+  clientName: string;
+  invoices: Invoice[];
+  ledger?: StatementLedgerEntry[];
+  summary?: StatementSummary;
+}) {
+  const invoiced = summary?.totalInvoicedCents ?? invoices.reduce((sum, row) => sum + row.totals.grandCents, 0);
+  const paid = summary?.totalPaidCents ?? invoices.reduce((sum, row) => sum + (row.paidCents ?? 0), 0);
+  const balance = summary?.closingBalanceCents ?? invoices.reduce((sum, row) => sum + (row.balanceCents ?? 0), 0);
+
   return (
     <article className="document-sheet mx-auto max-w-4xl rounded-2xl border border-line bg-card p-6 shadow-sm sm:p-8">
-      <Letterhead company={company} division="branding" title="ACCOUNT STATEMENT" number={todayNairobi()} />
+      <Letterhead company={company} division="branding" title="STATEMENT OF ACCOUNT" number={todayNairobi()} />
       <div className="mt-4">
-        <Meta rows={[{ label: "Client", value: clientName }, { label: "As at", value: todayNairobi() }]} />
+        <Meta rows={[{ label: "Client", value: clientName }, { label: "Statement Date", value: todayNairobi() }]} />
       </div>
-      {invoices.length === 0 ? (
-        <p className="mt-4 text-sm text-muted">No invoices yet for this client.</p>
-      ) : (
-        <table className="mt-4 w-full border-collapse text-sm">
-          <thead>
-            <tr className="border border-line bg-paper text-left">
-              <th className="border border-line px-2 py-2">Invoice</th>
-              <th className="border border-line px-2 py-2">Date</th>
-              <th className="border border-line px-2 py-2">Project</th>
-              <th className="border border-line px-2 py-2 text-right">Amount KES</th>
-              <th className="border border-line px-2 py-2 text-right">Paid KES</th>
-              <th className="border border-line px-2 py-2 text-right">Balance KES</th>
-            </tr>
-          </thead>
-          <tbody>
-            {invoices.map((row) => (
-              <tr key={row.id}>
-                <td className="border border-line px-2 py-2">{row.number || "Draft"}</td>
-                <td className="border border-line px-2 py-2">{row.docDate}</td>
-                <td className="border border-line px-2 py-2">{row.projectTitle}</td>
-                <td className="border border-line px-2 py-2 text-right tabular-nums">{money(row.totals.grandCents)}</td>
-                <td className="border border-line px-2 py-2 text-right tabular-nums">{money(row.paidCents ?? 0)}</td>
-                <td className="border border-line px-2 py-2 text-right tabular-nums">{money(row.balanceCents ?? 0)}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="border border-line font-semibold">
-              <td className="border border-line px-2 py-2" colSpan={3}>Totals</td>
-              <td className="border border-line px-2 py-2 text-right tabular-nums">{money(invoiced)}</td>
-              <td className="border border-line px-2 py-2 text-right tabular-nums">{money(paid)}</td>
-              <td className="border border-line px-2 py-2 text-right tabular-nums">{money(balance)}</td>
-            </tr>
-          </tfoot>
-        </table>
-      )}
+
+      {/* KPI Cards */}
+      <div className="mt-5 grid grid-cols-3 gap-3">
+        <div className="rounded-xl border border-line bg-background/40 p-3 text-center sm:p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Total Invoiced</p>
+          <p className="mt-1 font-display text-base font-extrabold text-ink sm:text-lg tabular-nums">
+            {money(invoiced)}
+          </p>
+        </div>
+        <div className="rounded-xl border border-line bg-background/40 p-3 text-center sm:p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Total Received</p>
+          <p className="mt-1 font-display text-base font-extrabold text-emerald-700 dark:text-emerald-400 sm:text-lg tabular-nums">
+            {money(paid)}
+          </p>
+        </div>
+        <div className="rounded-xl border border-line bg-background/40 p-3 text-center sm:p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Closing Balance</p>
+          <p className={["mt-1 font-display text-base font-extrabold sm:text-lg tabular-nums", balance > 0 ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"].join(" ")}>
+            {money(balance)}
+          </p>
+        </div>
+      </div>
+
+      {/* Chronological Ledger Table */}
+      {ledger && ledger.length > 0 ? (
+        <section className="mt-6">
+          <h2 className="font-display text-xs font-bold uppercase tracking-wider text-muted">
+            Chronological Transaction Ledger
+          </h2>
+          <div className="mt-2 overflow-x-auto rounded-xl border border-line">
+            <table className="w-full border-collapse text-left text-xs sm:text-sm">
+              <thead>
+                <tr className="border-b border-line bg-background/60 font-display text-[11px] uppercase tracking-wider text-muted">
+                  <th className="px-3 py-2.5">Date</th>
+                  <th className="px-3 py-2.5">Type</th>
+                  <th className="px-3 py-2.5">Reference</th>
+                  <th className="px-3 py-2.5">Description</th>
+                  <th className="px-3 py-2.5 text-right">Debit (KES)</th>
+                  <th className="px-3 py-2.5 text-right">Credit (KES)</th>
+                  <th className="px-3 py-2.5 text-right">Balance (KES)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ledger.map((item, idx) => {
+                  const isInv = item.type === "invoice";
+                  const isPay = item.type === "payment";
+                  return (
+                    <tr key={`${item.date}-${item.reference}-${idx}`} className="border-b border-line/40 last:border-b-0 hover:bg-background/30">
+                      <td className="whitespace-nowrap px-3 py-2 font-mono text-xs text-muted">{item.date}</td>
+                      <td className="whitespace-nowrap px-3 py-2">
+                        <span className={["rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+                          isInv ? "bg-amber-500/10 text-amber-700 dark:text-amber-400" :
+                          isPay ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" :
+                          "bg-purple-500/10 text-purple-700 dark:text-purple-400"].join(" ")}>
+                          {item.type}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2 font-semibold text-ink">{item.reference}</td>
+                      <td className="px-3 py-2 text-ink/80">{item.description}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums text-ink">
+                        {item.debitCents > 0 ? money(item.debitCents) : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                        {item.creditCents > 0 ? money(item.creditCents) : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums text-ink">
+                        {money(item.runningBalanceCents)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      {/* Invoice Breakdown Table */}
+      <section className="mt-6">
+        <h2 className="font-display text-xs font-bold uppercase tracking-wider text-muted">
+          Invoices Summary
+        </h2>
+        {invoices.length === 0 ? (
+          <p className="mt-2 text-sm text-muted">No invoices yet for this client.</p>
+        ) : (
+          <div className="mt-2 overflow-x-auto rounded-xl border border-line">
+            <table className="w-full border-collapse text-left text-xs sm:text-sm">
+              <thead>
+                <tr className="border-b border-line bg-background/60 font-display text-[11px] uppercase tracking-wider text-muted">
+                  <th className="px-3 py-2.5">Invoice</th>
+                  <th className="px-3 py-2.5">Date</th>
+                  <th className="px-3 py-2.5">Project</th>
+                  <th className="px-3 py-2.5 text-right">Amount KES</th>
+                  <th className="px-3 py-2.5 text-right">Paid KES</th>
+                  <th className="px-3 py-2.5 text-right">Balance KES</th>
+                </tr>
+              </thead>
+              <tbody>
+                {invoices.map((row) => (
+                  <tr key={row.id} className="border-b border-line/40 last:border-b-0 hover:bg-background/30">
+                    <td className="px-3 py-2 font-semibold text-ink">{row.number || "Draft"}</td>
+                    <td className="whitespace-nowrap px-3 py-2 font-mono text-xs text-muted">{row.docDate}</td>
+                    <td className="px-3 py-2 text-ink/80">{row.projectTitle}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(row.totals.grandCents)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums text-emerald-700 dark:text-emerald-400">{money(row.paidCents ?? 0)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums text-ink">{money(row.balanceCents ?? 0)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="border-t-2 border-line bg-background/40 font-bold">
+                  <td className="px-3 py-2.5" colSpan={3}>Totals</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{money(invoiced)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums text-emerald-700 dark:text-emerald-400">{money(paid)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums text-ink">{money(balance)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </section>
+
       <Footer company={company} />
     </article>
   );
 }
 
 export function DeliveryPaper({ company, note }: { company: Company; note: DeliveryNote }) {
+  const driverDetails = [
+    note.driverName,
+    note.vehicleReg ? `(${note.vehicleReg})` : "",
+    note.driverPhone ? `· Tel: ${note.driverPhone}` : "",
+  ].filter(Boolean).join(" ");
+
   return (
     <article className="document-sheet mx-auto max-w-4xl rounded-2xl border border-line bg-card p-6 shadow-sm sm:p-8">
       <Letterhead company={company} division={note.division} title="DELIVERY NOTE" number={note.number || "DRAFT"} />
@@ -283,8 +388,9 @@ export function DeliveryPaper({ company, note }: { company: Company; note: Deliv
         ]} />
         <Meta rows={[
           { label: "Date", value: note.docDate },
-          { label: "Status", value: note.status },
+          { label: "Status", value: note.status.toUpperCase() },
           { label: "Invoice", value: note.invoiceNumber },
+          { label: "Dispatched Driver", value: driverDetails },
         ]} />
       </div>
       <table className="mt-5 w-full border-collapse text-sm">

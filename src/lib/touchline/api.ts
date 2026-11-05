@@ -169,10 +169,26 @@ export const createDirectDelivery = createServerFn({ method: "POST" })
       lpoNumber?: string;
       recipientName?: string;
       deliveryAddress?: string;
+      driverName?: string;
+      driverPhone?: string;
+      vehicleReg?: string;
       lines: { description: string; qtyMilli: number }[];
     }) => input,
   )
   .handler(async ({ context, data: input }) => (await data()).createDirectDelivery(context.userId, input));
+
+export const updateDeliveryDispatch = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(
+    (input: {
+      id: string;
+      driverName?: string;
+      driverPhone?: string;
+      vehicleReg?: string;
+      status?: string;
+    }) => input,
+  )
+  .handler(async ({ context, data: input }) => (await data()).updateDeliveryDispatch(context.userId, input));
 
 export const publicSignDelivery = createServerFn({ method: "POST" })
   .validator((input: { shareToken: string; signedName: string; signatureData: string }) => input)
@@ -229,6 +245,25 @@ export const recordPayment = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { invoiceId: string; amountCents: number; method: string; reference?: string; paidOn?: string }) => input)
   .handler(async ({ context, data: input }) => (await data()).recordPayment(context.userId, input));
+
+export const recordDirectPayment = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(
+    (input: {
+      clientId: string;
+      invoiceId?: string;
+      amountCents: number;
+      method: string;
+      reference?: string;
+      paidOn?: string;
+    }) => input,
+  )
+  .handler(async ({ context, data: input }) => (await data()).recordDirectPayment(context.userId, input));
+
+export const listClientUnpaidInvoices = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((clientId: string) => clientId)
+  .handler(async ({ context, data: clientId }) => (await data()).listClientUnpaidInvoices(context.userId, clientId));
 
 export const voidReceipt = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

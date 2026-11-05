@@ -202,6 +202,10 @@ export type DeliveryNote = {
   invoiceNumber: string;
   recipientName: string;
   deliveryAddress: string;
+  driverName?: string;
+  driverPhone?: string;
+  vehicleReg?: string;
+  dispatchedAt?: string;
   lines: DeliveryLine[];
   signatureData: string;
   signedName: string;
@@ -350,3 +354,21 @@ export const QUOTE_STATUSES = [
   "expired",
   "revised",
 ] as const;
+
+export type StatementLedgerEntry = {
+  date: string;
+  type: "invoice" | "payment" | "credit_note";
+  reference: string;
+  description: string;
+  debitCents: number;
+  creditCents: number;
+  runningBalanceCents: number;
+};
+
+export type StatementSummary = {
+  totalInvoicedCents: number;
+  totalPaidCents: number;
+  totalCreditedCents: number;
+  closingBalanceCents: number;
+};
+
