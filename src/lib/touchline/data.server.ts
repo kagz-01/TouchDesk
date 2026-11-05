@@ -1569,6 +1569,65 @@ export async function createDelivery(userId: string, jobId: string) {
   return getDelivery(userId, deliveryId);
 }
 
+export async function createDirectDelivery(
+  userId: string,
+  input: {
+    clientId: string;
+    division?: "branding" | "signage";
+    jobId?: string;
+    lpoNumber?: string;
+    recipientName?: string;
+    deliveryAddress?: string;
+    lines: { description: string; qtyMilli: number }[];
+  }
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  if (!input.clientId) throw new Error("Select a client first.");
+  const deliveryId = id();
+  const number = await nextNumber(c.sql, c.companyId, c.company.dnPrefix);
+  const division = input.division ?? "branding";
+  const lines: DeliveryLine[] = (input.lines || []).map((l) => ({
+    id: id(),
+    sourceLineId: "",
+    description: clip(l.description, 400),
+    qtyMilli: Math.max(0, int(l.qtyMilli)),
+    orderedMilli: Math.max(0, int(l.qtyMilli)),
+  }));
+
+  if (lines.length === 0) {
+    throw new Error("Add at least one item to deliver.");
+  }
+
+  await c.sql`insert into delivery_notes (
+    id, company_id, number, job_id, client_id, division, status, doc_date, lpo_number, recipient_name, delivery_address, lines_json
+  ) values (
+    ${deliveryId}, ${c.companyId}, ${number}, ${input.jobId || ""}, ${input.clientId}, ${division}, ${"draft"}, ${todayNairobi()},
+    ${clip(input.lpoNumber, 80)}, ${clip(input.recipientName, 160)}, ${clip(input.deliveryAddress, 300)}, ${JSON.stringify(lines)}
+  )`;
+  await audit(c, "create", "delivery", deliveryId, number);
+  return getDelivery(userId, deliveryId);
+}
+
+export async function publicSignDelivery(shareToken: string, signedName: string, signatureData: string) {
+  const sql = await getSql();
+  const link = (await sql<Row>`select * from share_links where token = ${shareToken}`)[0];
+  if (!link) throw new Error("This link is not valid or has expired.");
+  if (s(link, "kind") !== "delivery") throw new Error("This link is not a delivery note.");
+  const docId = s(link, "doc_id");
+  const row = (await sql<Row>`select * from delivery_notes where id = ${docId}`)[0];
+  if (!row) throw new Error("Delivery note not found.");
+  if (s(row, "status") === "signed") throw new Error("This delivery note has already been signed.");
+  if (!signatureData.startsWith("data:image/")) throw new Error("Please sign on screen first.");
+  if (signatureData.length > 1_500_000) throw new Error("Signature data is too large.");
+
+  const when = new Date().toISOString();
+  await sql`update delivery_notes set status = 'signed', signed_name = ${must(signedName, "Received by", 160)},
+    signature_data = ${signatureData}, signed_at = ${when} where id = ${docId}`;
+
+  return loadPublic(shareToken);
+}
+
 export async function saveDelivery(
   userId: string,
   input: { id: string; docDate?: string; lpoNumber?: string; invoiceNumber?: string; recipientName?: string; deliveryAddress?: string; lines: DeliveryLine[]; issue?: boolean },

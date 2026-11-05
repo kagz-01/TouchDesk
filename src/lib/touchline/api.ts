@@ -159,6 +159,25 @@ export const createDelivery = createServerFn({ method: "POST" })
   .validator((jobId: string) => jobId)
   .handler(async ({ context, data: jobId }) => (await data()).createDelivery(context.userId, jobId));
 
+export const createDirectDelivery = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(
+    (input: {
+      clientId: string;
+      division?: "branding" | "signage";
+      jobId?: string;
+      lpoNumber?: string;
+      recipientName?: string;
+      deliveryAddress?: string;
+      lines: { description: string; qtyMilli: number }[];
+    }) => input,
+  )
+  .handler(async ({ context, data: input }) => (await data()).createDirectDelivery(context.userId, input));
+
+export const publicSignDelivery = createServerFn({ method: "POST" })
+  .validator((input: { shareToken: string; signedName: string; signatureData: string }) => input)
+  .handler(async ({ data: input }) => (await data()).publicSignDelivery(input.shareToken, input.signedName, input.signatureData));
+
 export const saveDelivery = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)

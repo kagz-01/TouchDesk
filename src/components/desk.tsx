@@ -48,6 +48,7 @@ import { CompanyAuthority } from "./stamps";
 import { SendDialog } from "./send-dialog";
 import { MobileShareButton } from "./mobile-share-button";
 import { ConfirmDeleteDialog } from "./confirm-delete";
+import { SignatureCanvas } from "./signature-canvas";
 import { Button, BottomSheet, Empty, Field, Money, Panel, Pill, Select, Spinner, TextArea, TextInput, run, statusTone } from "./ui";
 import { useFormDraft } from "@/lib/use-form-draft";
 import {
@@ -58,6 +59,7 @@ import {
   convertRequest,
   createCreditNote,
   createDelivery,
+  createDirectDelivery,
   createInvoice,
   createShareLink,
   dashboard,
@@ -91,6 +93,7 @@ import {
   listSuppliers,
   listTeam,
   loadPublic,
+  publicSignDelivery,
   recordPayment,
   report,
   saveCatalogItem,
@@ -1536,10 +1539,84 @@ export function JobPage({ jobId }: { jobId: string }) {
 // ─── Deliveries list page ─────────────────────────────────────────────────────
 
 export function DeliveriesPage() {
+  const navigate = useNavigate();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listDeliveries>> | null>(null);
+  const [clients, setClients] = useState<Awaited<ReturnType<typeof listClients>>>([]);
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState("open");
-  useEffect(() => { listDeliveries().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load deliveries")); }, []);
+
+  // New Direct Delivery modal state
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [selectedClientId, setSelectedClientId] = useState("");
+  const [division, setDivision] = useState<"branding" | "signage">("branding");
+  const [recipientName, setRecipientName] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [lpoNumber, setLpoNumber] = useState("");
+  const [lines, setLines] = useState<{ description: string; qty: string }[]>([
+    { description: "", qty: "1" },
+  ]);
+
+  const load = () => {
+    listDeliveries().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load deliveries"));
+  };
+
+  useEffect(() => {
+    load();
+    listClients({ data: "" }).then(setClients).catch(() => undefined);
+  }, []);
+
+  const handleAddLine = () => {
+    setLines((prev) => [...prev, { description: "", qty: "1" }]);
+  };
+
+  const handleRemoveLine = (idx: number) => {
+    setLines((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleLineChange = (idx: number, patch: Partial<{ description: string; qty: string }>) => {
+    setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
+  };
+
+  const handleCreateDirect = async () => {
+    if (!selectedClientId) {
+      alert("Please choose a client.");
+      return;
+    }
+    const validLines = lines
+      .filter((l) => l.description.trim())
+      .map((l) => ({
+        description: l.description.trim(),
+        qtyMilli: Math.round((Number(l.qty) || 1) * 1000),
+      }));
+
+    if (validLines.length === 0) {
+      alert("Please add at least one line item description.");
+      return;
+    }
+
+    setCreating(true);
+    await run("Delivery note created", async () => {
+      const created = await createDirectDelivery({
+        data: {
+          clientId: selectedClientId,
+          division,
+          recipientName: recipientName.trim(),
+          deliveryAddress: deliveryAddress.trim(),
+          lpoNumber: lpoNumber.trim(),
+          lines: validLines,
+        },
+      });
+      setShowCreateModal(false);
+      setSelectedClientId("");
+      setRecipientName("");
+      setDeliveryAddress("");
+      setLpoNumber("");
+      setLines([{ description: "", qty: "1" }]);
+      navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: created.id } });
+    });
+    setCreating(false);
+  };
 
   const filtered = rows?.filter((n) => {
     if (statusFilter === "open") return !["signed", "void"].includes(n.status);
@@ -1549,10 +1626,12 @@ export function DeliveriesPage() {
 
   return (
     <div className="grid gap-4">
-      <div>
-        <h1 className="font-display text-2xl font-extrabold sm:text-3xl">Delivery Notes</h1>
-        <p className="text-sm text-muted">Issued from jobs — track what has been delivered and collect client signatures</p>
-      </div>
+      <PageTitle title="Delivery Notes" onRefresh={load}>
+        <Button variant="gold" onClick={() => setShowCreateModal(true)}>
+          <Plus className="size-4" /> New Delivery Note
+        </Button>
+      </PageTitle>
+
       <div className="flex gap-1.5 flex-wrap">
         {[{ key: "open", label: "📋 Open" }, { key: "signed", label: "✅ Signed" }, { key: "all", label: "All" }].map((f) => (
           <button key={f.key} type="button" onClick={() => setStatusFilter(f.key)}
@@ -1565,7 +1644,7 @@ export function DeliveriesPage() {
       {!rows ? (
         <Wait error={error} text="Loading delivery notes…" />
       ) : filtered.length === 0 ? (
-        <Empty text={statusFilter === "open" ? "No open delivery notes. Create one from a job." : "No delivery notes match this filter."} />
+        <Empty text={statusFilter === "open" ? "No open delivery notes. Create one with '+ New Delivery Note' above." : "No delivery notes match this filter."} />
       ) : (
         <div className="grid gap-3">
           {filtered.map((note) => (
@@ -1579,7 +1658,7 @@ export function DeliveriesPage() {
                     <Pill tone={statusTone(note.status)}>{note.status}</Pill>
                   </div>
                   <p className="mt-0.5 text-sm text-ink/80">{note.clientName}</p>
-                  <p className="text-xs text-muted">Job: {note.jobNumber} · {note.docDate}</p>
+                  <p className="text-xs text-muted">{note.jobNumber ? `Job: ${note.jobNumber} · ` : ""}{note.docDate}</p>
                 </div>
                 <span className="text-muted text-sm">→</span>
               </div>
@@ -1590,6 +1669,136 @@ export function DeliveriesPage() {
           ))}
         </div>
       )}
+
+      {/* ── Create New Direct Delivery Modal ── */}
+      <BottomSheet
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        title="Create New Delivery Note"
+      >
+        <div className="grid gap-4 max-h-[72vh] overflow-y-auto pr-1">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <Field label="Client *">
+                <Select
+                  value={selectedClientId}
+                  onChange={(e) => setSelectedClientId(e.target.value)}
+                  required
+                >
+                  <option value="">— Select Client —</option>
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} {c.town ? `(${c.town})` : ""}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+
+            <Field label="Division">
+              <Select
+                value={division}
+                onChange={(e) => setDivision(e.target.value as "branding" | "signage")}
+              >
+                <option value="branding">Touchline Branding</option>
+                <option value="signage">Touchline Signage</option>
+              </Select>
+            </Field>
+
+            <Field label="Client LPO / Tender #">
+              <TextInput
+                value={lpoNumber}
+                onChange={(e) => setLpoNumber(e.target.value)}
+                placeholder="e.g. LPO-8924 / RFQ ref"
+              />
+            </Field>
+
+            <Field label="Recipient / Attention Person">
+              <TextInput
+                value={recipientName}
+                onChange={(e) => setRecipientName(e.target.value)}
+                placeholder="e.g. Faith Mwangi (Site Supervisor)"
+              />
+            </Field>
+
+            <Field label="Delivery Site / Physical Address">
+              <TextInput
+                value={deliveryAddress}
+                onChange={(e) => setDeliveryAddress(e.target.value)}
+                placeholder="e.g. Westlands Office, 4th Floor"
+              />
+            </Field>
+          </div>
+
+          {/* Delivery Line Items */}
+          <div className="border-t border-line/60 pt-3">
+            <div className="flex items-center justify-between mb-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-muted">
+                Items to Deliver ({lines.length})
+              </h4>
+              <button
+                type="button"
+                onClick={handleAddLine}
+                className="text-xs font-semibold text-action hover:underline"
+              >
+                + Add Item
+              </button>
+            </div>
+
+            <div className="grid gap-2.5">
+              {lines.map((line, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center gap-2 rounded-xl border border-line bg-background/40 p-2.5"
+                >
+                  <div className="flex-1">
+                    <TextInput
+                      value={line.description}
+                      onChange={(e) => handleLineChange(idx, { description: e.target.value })}
+                      placeholder="e.g. 3D Illuminated Letter Signboard (Complete)"
+                      className="text-xs"
+                    />
+                  </div>
+                  <div className="w-20">
+                    <TextInput
+                      type="number"
+                      min="1"
+                      value={line.qty}
+                      onChange={(e) => handleLineChange(idx, { qty: e.target.value })}
+                      placeholder="Qty"
+                      className="text-xs text-center"
+                    />
+                  </div>
+                  {lines.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveLine(idx)}
+                      className="text-danger hover:text-danger/70 text-xs px-1"
+                      title="Remove line"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end border-t border-line/60 pt-4">
+          <Button variant="ghost" onClick={() => setShowCreateModal(false)} className="w-full sm:w-auto">
+            Cancel
+          </Button>
+          <Button
+            variant="gold"
+            disabled={creating || !selectedClientId || !lines.some((l) => l.description.trim())}
+            onClick={() => void handleCreateDirect()}
+            className="w-full sm:w-auto"
+          >
+            {creating ? "Creating…" : "Create Delivery Note"}
+          </Button>
+        </div>
+      </BottomSheet>
     </div>
   );
 }
@@ -5190,17 +5399,115 @@ export function GuidePage() {
 export function PublicDoc({ token }: { token: string }) {
   const [doc, setDoc] = useState<Awaited<ReturnType<typeof loadPublic>> | null>(null);
   const [error, setError] = useState("");
+  const [signerName, setSignerName] = useState("");
+  const [signatureData, setSignatureData] = useState("");
+  const [signing, setSigning] = useState(false);
+
   useEffect(() => {
     loadPublic({ data: token }).then(setDoc).catch((err: unknown) => setError(err instanceof Error ? err.message : "Link not valid"));
   }, [token]);
+
   if (error) return <main className="grid min-h-screen place-items-center px-6"><p>{error}</p></main>;
   if (!doc) return <main className="grid min-h-screen place-items-center px-6"><p>Opening the document…</p></main>;
+
+  const handleClientSign = async () => {
+    if (!signerName.trim()) {
+      alert("Please enter your name (Received by).");
+      return;
+    }
+    if (!signatureData) {
+      alert("Please draw your signature inside the box.");
+      return;
+    }
+    setSigning(true);
+    try {
+      const updated = await publicSignDelivery({
+        data: {
+          shareToken: token,
+          signedName: signerName.trim(),
+          signatureData,
+        },
+      });
+      setDoc(updated);
+      import("sonner").then(({ toast }) => toast.success("Delivery Note signed & confirmed!"));
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to record signature");
+    } finally {
+      setSigning(false);
+    }
+  };
+
   return (
-    <main className="min-h-screen bg-paper px-3 py-6">
-      <div className="no-print mx-auto mb-3 flex max-w-4xl justify-end"><Button variant="gold" onClick={() => window.print()}>Print or save PDF</Button></div>
+    <main className="min-h-screen bg-paper px-3 py-6 pb-20">
+      <div className="no-print mx-auto mb-3 flex max-w-4xl justify-end gap-2">
+        <Button variant="gold" onClick={() => window.print()}>Print or save PDF</Button>
+      </div>
+
       {doc.kind === "quote" && doc.quote ? <QuotePaper company={doc.company} quote={doc.quote} words={doc.words ?? ""} clientName={doc.quote.clientName || ""} /> : null}
       {doc.kind === "invoice" && doc.invoice ? <InvoicePaper company={doc.company} invoice={doc.invoice} words={doc.words ?? ""} /> : null}
-      {doc.kind === "delivery" && doc.delivery ? <DeliveryPaper company={doc.company} note={doc.delivery} /> : null}
+
+      {doc.kind === "delivery" && doc.delivery ? (
+        <div className="mx-auto max-w-4xl grid gap-5">
+          <DeliveryPaper company={doc.company} note={doc.delivery} />
+
+          {/* Interactive E-Signing Box on Public Link */}
+          {doc.delivery.status !== "signed" ? (
+            <div className="no-print rounded-2xl border-2 border-action/40 bg-card p-5 shadow-lg">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="text-xl">✍️</span>
+                <div>
+                  <h3 className="font-display text-lg font-black text-ink">Confirm &amp; Sign Delivery Handover</h3>
+                  <p className="text-xs text-muted">
+                    Please inspect your delivered items above. Enter your name and sign on screen to certify receipt.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid gap-3">
+                <Field label="Received &amp; Accepted by (Your Full Name &amp; Title) *">
+                  <TextInput
+                    value={signerName}
+                    onChange={(e) => setSignerName(e.target.value)}
+                    placeholder="e.g. Grace Wanjiku (Facilities / Procurement)"
+                    autoFocus
+                  />
+                </Field>
+
+                <div>
+                  <label className="block text-xs font-semibold text-muted mb-1">
+                    Your Signature (Sign with finger or stylus) *
+                  </label>
+                  <SignatureCanvas
+                    value={signatureData}
+                    onChange={setSignatureData}
+                  />
+                </div>
+
+                <div className="pt-2">
+                  <Button
+                    variant="gold"
+                    onClick={() => void handleClientSign()}
+                    disabled={signing || !signerName.trim() || !signatureData}
+                    className="w-full text-base py-3 shadow-md"
+                  >
+                    {signing ? "Saving Signature…" : "✓ Confirm & Accept Delivery"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="no-print rounded-2xl border border-emerald-500/30 bg-emerald-50/60 dark:bg-emerald-950/20 p-4 text-center">
+              <p className="font-display font-bold text-emerald-700 dark:text-emerald-400">
+                ✅ Delivery Note has been officially signed and acknowledged.
+              </p>
+              <p className="text-xs text-muted mt-1">
+                A copy has been recorded for Touchline and your organization. You may save or print the PDF above.
+              </p>
+            </div>
+          )}
+        </div>
+      ) : null}
+
       {doc.kind === "receipt" && doc.receipt ? (
         <ReceiptPaper company={doc.company} number={doc.receipt.number} clientName={doc.receipt.clientName} amountCents={doc.receipt.amountCents} words={doc.receipt.words} method={doc.receipt.method} reference={doc.receipt.reference} paidOn={doc.receipt.paidOn} invoiceNumber={doc.receipt.invoiceNumber} status={doc.receipt.status} />
       ) : null}
