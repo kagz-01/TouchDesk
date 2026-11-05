@@ -387,21 +387,28 @@ function LineCard({
             <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
               {line.pricingType === "lump" ? "Sets / items" : "Quantity"}
             </label>
-            <div className="flex gap-1.5">
-              <TextInput
-                value={line.qty}
+            <div className="flex overflow-hidden rounded-lg border border-line shadow-xs focus-within:ring-1 focus-within:ring-action/50">
+              <input
+                type="text"
                 inputMode="decimal"
+                value={line.qty}
                 placeholder="1"
                 onChange={(e) => onChange({ qty: e.target.value })}
-                className="flex-1"
+                className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-ink outline-none placeholder:text-muted/50"
               />
-              <TextInput
+              <select
                 value={line.unit}
-                placeholder="pcs"
                 onChange={(e) => onChange({ unit: e.target.value })}
-                className="w-16 text-center text-xs"
-                title="Unit label (pcs, sets, m², etc.)"
-              />
+                title="Unit"
+                className="border-l border-line bg-background/60 px-2 py-2 text-xs font-semibold text-muted outline-none hover:text-ink cursor-pointer"
+              >
+                {["pcs", "sets", "pairs", "rolls", "sheets", "boxes", "kg", "m", "m²", "hrs"].map((u) => (
+                  <option key={u} value={u}>{u}</option>
+                ))}
+                {!["pcs", "sets", "pairs", "rolls", "sheets", "boxes", "kg", "m", "m²", "hrs"].includes(line.unit) && line.unit ? (
+                  <option value={line.unit}>{line.unit}</option>
+                ) : null}
+              </select>
             </div>
           </div>
           <div>
