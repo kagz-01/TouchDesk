@@ -38,27 +38,55 @@ export function Splash() {
   );
 }
 
+// Global workspace cache across route changes so navigating never flickers the splash screen
+let globalWorkspace: Workspace | null = null;
+let globalHasLoaded = false;
+let globalWorkspaceUserId: string | null = null;
+
+export function resetWorkspaceCache() {
+  globalWorkspace = null;
+  globalHasLoaded = false;
+  globalWorkspaceUserId = null;
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const { user, isPending } = useCurrentUserState();
-  const [ws, setWs] = useState<Workspace | null>(null);
+
+  // If user signed out, reset cached workspace
+  if (!user && globalWorkspace) {
+    resetWorkspaceCache();
+  }
+
+  const [ws, setWs] = useState<Workspace | null>(() => globalWorkspace);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const hasLoadedOnce = useRef(false);
   const { showPasskeyPrompt, dismissPasskeyPrompt } = usePasskeyPrompt();
 
   useEffect(() => {
     if (!user?.id) return;
+
+    // Invalidate if different user logged in
+    if (globalWorkspaceUserId && globalWorkspaceUserId !== user.id) {
+      globalWorkspace = null;
+      globalHasLoaded = false;
+      setWs(null);
+    }
+
     let gone = false;
     getWorkspace()
       .then((next) => {
+        globalWorkspace = next;
+        globalHasLoaded = true;
+        globalWorkspaceUserId = user.id;
         if (!gone) {
           setWs(next);
-          hasLoadedOnce.current = true;
         }
       })
       .catch((err: unknown) => {
-        if (!gone) setError(err instanceof Error ? err.message : "Could not open Touchline");
+        if (!gone && !globalWorkspace) {
+          setError(err instanceof Error ? err.message : "Could not open Touchline");
+        }
       });
     if (!sessionStorage.getItem("tl-login-noted")) {
       sessionStorage.setItem("tl-login-noted", "1");
@@ -75,6 +103,7 @@ export function Shell({ children }: { children: ReactNode }) {
     const reset = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
+        resetWorkspaceCache();
         signOut().catch(() => undefined);
       }, ws.company.sessionIdleMinutes * 60 * 1000);
     };
@@ -87,11 +116,11 @@ export function Shell({ children }: { children: ReactNode }) {
     };
   }, [ws]);
 
-  // Only show splash on the very first load, not on subsequent navigations
-  const isInitialLoad = !hasLoadedOnce.current;
-  if (isInitialLoad && (isPending || (user && !ws && !error))) return <Splash />;
-  if (!user) return <RedirectToSignIn />;
-  if (error) {
+  // Only show splash on the very first app boot, NEVER on subsequent page navigations
+  const isInitialBoot = !globalHasLoaded;
+  if (isInitialBoot && (isPending || (user && !ws && !error))) return <Splash />;
+  if (!user && !isPending) return <RedirectToSignIn />;
+  if (error && !ws) {
     return (
       <main className="grid min-h-screen place-items-center px-6">
         <div className="max-w-md text-center">
