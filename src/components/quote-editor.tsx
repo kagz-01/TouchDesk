@@ -781,6 +781,71 @@ export function QuoteEditor({
   }, [projectTitle, clientId, clientRef, vatMode, discountKind, discountValue,
       validity, terms, notes, costNotes, tender, division, lines]);
 
+  // ── LocalStorage draft autosave ───────────────────────────────────────────
+  // Saves form state every 800 ms after any change. Cleared on server save.
+  const draftKey = `tl-quote-draft-${quoteId}`;
+  const [draftSaved, setDraftSaved] = useState(false);
+
+  // Restore draft on mount (only for new quotes where no server data exists)
+  useEffect(() => {
+    if (!fresh) return;
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as {
+        projectTitle: string; clientId: string; clientRef: string;
+        vatMode: "exclusive" | "inclusive"; discountKind: "none" | "percent" | "fixed";
+        discountValue: string; validity: string; terms: string; notes: string;
+        costNotes: string; tender: boolean; division: "branding" | "signage"; lines: Draft[];
+      };
+      // Only restore if there's meaningful content
+      if (saved.projectTitle || saved.lines?.some((l) => l.description)) {
+        setProjectTitle(saved.projectTitle ?? "");
+        setClientId(saved.clientId ?? "");
+        setClientRef(saved.clientRef ?? "");
+        setVatMode(saved.vatMode ?? "exclusive");
+        setDiscountKind(saved.discountKind ?? "none");
+        setDiscountValue(saved.discountValue ?? "0");
+        setValidity(saved.validity ?? "");
+        setTerms(saved.terms ?? company.defaultTerms);
+        setNotes(saved.notes ?? "");
+        setCostNotes(saved.costNotes ?? "");
+        setTender(saved.tender ?? false);
+        setDivision(saved.division ?? "branding");
+        if (saved.lines?.length) setLines(saved.lines);
+        setDraftSaved(true);
+        import("sonner").then(({ toast }) =>
+          toast.info("Draft restored from local storage", { duration: 4000 })
+        ).catch(() => undefined);
+      }
+    } catch { /* ignore parse errors */ }
+  // Run once on mount
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Debounced write to localStorage when form is dirty
+  useEffect(() => {
+    if (!loadedRef.current || !dirty) return;
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(draftKey, JSON.stringify({
+          projectTitle, clientId, clientRef, vatMode, discountKind, discountValue,
+          validity, terms, notes, costNotes, tender, division, lines,
+        }));
+        setDraftSaved(true);
+      } catch { /* quota exceeded — silently ignore */ }
+    }, 800);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectTitle, clientId, clientRef, vatMode, discountKind, discountValue,
+      validity, terms, notes, costNotes, tender, division, lines, dirty]);
+
+  // Clear draft from localStorage after a successful server save
+  const clearLocalDraft = () => {
+    try { localStorage.removeItem(draftKey); } catch { /* ignore */ }
+    setDraftSaved(false);
+  };
+
   // ── Computed totals ───────────────────────────────────────────────────────
 
   const docs = useMemo(() => lines.map(toDoc), [lines]);
@@ -942,6 +1007,7 @@ export function QuoteEditor({
       if (saved && fresh)
         navigate({ to: "/quotes/$quoteId", params: { quoteId: saved.quote.id } });
       savedRef.current = true;
+      clearLocalDraft();
       return saved;
     });
 
@@ -1024,6 +1090,13 @@ export function QuoteEditor({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {/* Local draft badge */}
+          {draftSaved && dirty && !savedRef.current && (
+            <span className="inline-flex items-center gap-1.5 self-center rounded-full border border-amber-400/40 bg-amber-50/80 px-3 py-1 text-[11px] font-semibold text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
+              <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
+              Draft saved locally
+            </span>
+          )}
           <Button variant="ghost" onClick={() => setPreview((v) => !v)}>
             {preview ? "✏️ Edit" : "👁 Preview"}
           </Button>

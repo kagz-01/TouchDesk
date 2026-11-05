@@ -98,6 +98,28 @@ export function SendDialog({
     }
   };
 
+  /** Native Web Share API — available on modern mobile browsers */
+  const nativeShare = async () => {
+    if (!("share" in navigator)) return;
+    setBusy(true);
+    setNote("");
+    try {
+      const link = await createShareLink({ data: { kind, docId } });
+      const url = `${window.location.origin}${link.path}`;
+      await navigator.share({ title, text: [title, messageLine].filter(Boolean).join("\n"), url });
+      await logSend({ data: { entity, entityId: docId, channel: "whatsapp" } }).catch(() => undefined);
+    } catch (e) {
+      // User cancelled — not an error
+      if (e instanceof Error && e.name !== "AbortError") {
+        setNote(e.message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const supportsNativeShare = typeof navigator !== "undefined" && "share" in navigator;
+
   return (
     <>
       <Button variant="ghost" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
@@ -106,6 +128,18 @@ export function SendDialog({
       {open ? (
         <div className="mt-1 w-full basis-full">
           <Panel title={`Send ${title}`}>
+            {/* Native share — shown on mobile browsers that support it */}
+            {supportsNativeShare && (
+              <button
+                type="button"
+                onClick={() => void nativeShare()}
+                disabled={busy}
+                className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm font-semibold text-gold-deep shadow-sm transition hover:bg-gold/20 active:scale-[0.98] disabled:opacity-50"
+              >
+                <span>📤</span> Share via Phone (WhatsApp, SMS, Email…)
+              </button>
+            )}
+
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="WhatsApp number">
                 <TextInput

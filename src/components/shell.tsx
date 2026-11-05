@@ -1,29 +1,51 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Briefcase, Home, Menu, Moon, PlusCircle, Receipt, Sun, Users } from "lucide-react";
+import {
+  Briefcase,
+  ClipboardList,
+  FileText,
+  Gauge,
+  Home,
+  Menu,
+  Moon,
+  Package,
+  PackageCheck,
+  PlusCircle,
+  Receipt,
+  Settings,
+  Shield,
+  Stamp,
+  Sun,
+  Truck,
+  Users,
+  Wallet,
+  X,
+} from "lucide-react";
 import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { signOut } from "@/lib/auth/client";
 import { getWorkspace, noteLogin } from "@/lib/touchline/api";
 import { usePasskeyPrompt, PasskeySetupBanner } from "@/components/passkey-prompt";
+import { NetworkBanner } from "@/components/ui";
 import type { Workspace } from "@/lib/touchline/types";
 
+/** Sidebar link definitions: [path, label, Icon] */
 const LINKS = [
-  ["/", "Dashboard"],
-  ["/requests", "Requests"],
-  ["/clients", "Clients"],
-  ["/quotes", "Quotations"],
-  ["/jobs", "Jobs"],
-  ["/deliveries", "Deliveries"],
-  ["/invoices", "Invoices"],
-  ["/payments", "Payments"],
-  ["/catalog", "Catalog"],
-  ["/suppliers", "Suppliers"],
-  ["/reports", "Reports"],
-  ["/compliance", "Compliance"],
-  ["/stamps", "Stamps"],
-  ["/settings", "Settings"],
-  ["/guide", "Guide"],
+  ["/",           "Dashboard",   Gauge],
+  ["/requests",   "Requests",    ClipboardList],
+  ["/clients",    "Clients",     Users],
+  ["/quotes",     "Quotations",  FileText],
+  ["/jobs",       "Jobs",        Briefcase],
+  ["/deliveries", "Deliveries",  Truck],
+  ["/invoices",   "Invoices",    Receipt],
+  ["/payments",   "Payments",    Wallet],
+  ["/catalog",    "Catalog",     Package],
+  ["/suppliers",  "Suppliers",   PackageCheck],
+  ["/reports",    "Reports",     Gauge],
+  ["/compliance", "Compliance",  Shield],
+  ["/stamps",     "Stamps",      Stamp],
+  ["/settings",   "Settings",    Settings],
+  ["/guide",      "Guide",       ClipboardList],
 ] as const;
 
 export function Splash() {
@@ -62,6 +84,29 @@ export function Shell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const path = useRouterState({ select: (s) => s.location.pathname });
   const { showPasskeyPrompt, dismissPasskeyPrompt } = usePasskeyPrompt();
+  const drawerRef = useRef<HTMLDivElement>(null);
+
+  // Close drawer on route change
+  useEffect(() => {
+    setOpen(false);
+  }, [path]);
+
+  // Trap focus inside drawer when open (accessibility)
+  useEffect(() => {
+    if (!open) return;
+    const el = drawerRef.current;
+    if (!el) return;
+    const focusable = el.querySelectorAll<HTMLElement>(
+      'a, button, [tabindex]:not([tabindex="-1"])'
+    );
+    focusable[0]?.focus();
+
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [open]);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -79,9 +124,7 @@ export function Shell({ children }: { children: ReactNode }) {
         globalWorkspace = next;
         globalHasLoaded = true;
         globalWorkspaceUserId = user.id;
-        if (!gone) {
-          setWs(next);
-        }
+        if (!gone) setWs(next);
       })
       .catch((err: unknown) => {
         if (!gone && !globalWorkspace) {
@@ -92,9 +135,7 @@ export function Shell({ children }: { children: ReactNode }) {
       sessionStorage.setItem("tl-login-noted", "1");
       noteLogin().catch(() => undefined);
     }
-    return () => {
-      gone = true;
-    };
+    return () => { gone = true; };
   }, [user?.id]);
 
   useEffect(() => {
@@ -139,108 +180,170 @@ export function Shell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen pb-24 lg:pb-0">
-      <div className="lg:grid lg:grid-cols-[240px_1fr]">
-        <aside className={`${open ? "block" : "hidden"} no-print border-line bg-card lg:block lg:min-h-screen lg:border-r`}>
-          <div className="px-4 py-5">
-            <img src="/brand/touchline-dark.png" alt="Touchline" className="theme-light-only h-10 w-auto" />
-            <img src="/brand/touchline-light.png" alt="Touchline" className="theme-dark-only h-10 w-auto" />
-            <p className="mt-2 text-xs text-muted">{ws?.role === "boss" ? "Boss" : ws?.role === "admin" ? "Admin" : "Viewer"}</p>
+    <>
+      {/* Global network offline banner */}
+      <NetworkBanner />
+
+      <div className="min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
+        <div className="lg:grid lg:grid-cols-[240px_1fr]">
+
+          {/* ── Mobile drawer backdrop ── */}
+          {open && (
+            <div
+              className="fixed inset-0 z-30 bg-black/50 backdrop-blur-sm lg:hidden"
+              onClick={() => setOpen(false)}
+              aria-hidden="true"
+            />
+          )}
+
+          {/* ── Sidebar ── */}
+          <aside
+            ref={drawerRef}
+            role="navigation"
+            aria-label="Main navigation"
+            className={[
+              "no-print fixed inset-y-0 left-0 z-40 w-64 bg-card border-r border-line transition-transform duration-300",
+              "lg:static lg:z-auto lg:w-auto lg:min-h-screen lg:translate-x-0",
+              open ? "translate-x-0 shadow-2xl" : "-translate-x-full",
+            ].join(" ")}
+          >
+            {/* Sidebar header */}
+            <div className="flex items-center justify-between px-4 py-5">
+              <div>
+                <img src="/brand/touchline-dark.png" alt="Touchline" className="theme-light-only h-10 w-auto" />
+                <img src="/brand/touchline-light.png" alt="Touchline" className="theme-dark-only h-10 w-auto" />
+                <p className="mt-1 text-xs text-muted">
+                  {ws?.role === "boss" ? "Boss" : ws?.role === "admin" ? "Admin" : "Viewer"}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="lg:hidden grid h-9 w-9 place-items-center rounded-xl border border-line text-muted hover:text-ink transition"
+                onClick={() => setOpen(false)}
+                aria-label="Close menu"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            {/* Nav links */}
+            <nav className="grid gap-0.5 px-3 pb-6">
+              {LINKS.map(([href, label, Icon]) => {
+                const active = href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
+                return (
+                  <Link
+                    key={href}
+                    to={href}
+                    onClick={() => setOpen(false)}
+                    aria-current={active ? "page" : undefined}
+                    className={[
+                      "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
+                      active
+                        ? "bg-action text-on-action"
+                        : "text-ink hover:bg-paper",
+                    ].join(" ")}
+                  >
+                    <Icon className="size-4 shrink-0" aria-hidden="true" />
+                    {label}
+                  </Link>
+                );
+              })}
+            </nav>
+          </aside>
+
+          {/* ── Main content ── */}
+          <div>
+            <header className="no-print sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line bg-paper/95 px-4 py-3 backdrop-blur">
+              <button
+                type="button"
+                className="grid h-11 w-11 place-items-center rounded-xl border border-line lg:hidden"
+                onClick={() => setOpen((v) => !v)}
+                aria-label="Open menu"
+                aria-expanded={open}
+                aria-controls="main-nav"
+              >
+                <Menu className="size-5" />
+              </button>
+              <p className="font-display text-sm font-semibold tracking-wide">{ws?.company.tradingName ?? "Touchline"}</p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="grid h-11 w-11 place-items-center rounded-xl border border-line"
+                  onClick={toggleTheme}
+                  aria-label="Toggle colour mode"
+                >
+                  <Sun className="theme-dark-only size-4" aria-hidden="true" />
+                  <Moon className="theme-light-only size-4" aria-hidden="true" />
+                </button>
+                <UserButton />
+              </div>
+            </header>
+
+            {showPasskeyPrompt ? (
+              <div className="pt-4 px-4 sm:px-6">
+                <PasskeySetupBanner onDismiss={dismissPasskeyPrompt} />
+              </div>
+            ) : null}
+
+            {/* Page content — animate in on mount */}
+            <div className="px-4 py-5 sm:px-6 animate-in fade-in duration-200">
+              {children}
+            </div>
           </div>
-          <nav className="grid gap-1 px-3 pb-6">
-            {LINKS.map(([href, label]) => {
-              const active = href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
-              return (
+        </div>
+
+        {/* ── Bottom tab bar (mobile only) ── */}
+        <nav
+          id="mobile-tabs"
+          aria-label="Quick navigation"
+          className="no-print fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-card/95 backdrop-blur lg:hidden"
+          style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+        >
+          {(
+            [
+              ["/",        "Home",    Home],
+              ["/quotes/new", "+ Quote", PlusCircle],
+              ["/jobs",    "Jobs",    Briefcase],
+              ["/invoices","Invoice", Receipt],
+              ["/clients", "Clients", Users],
+            ] as const
+          ).map(([href, label, Icon]) => {
+            const active = href === "/" ? path === "/" : path.startsWith(href === "/quotes/new" ? "/quotes" : href);
+            return (
               <Link
                 key={href}
                 to={href}
-                onClick={() => setOpen(false)}
-                className={`rounded-xl px-3 py-2 text-sm font-medium ${active ? "bg-action text-on-action" : "text-ink hover:bg-paper"}`}
+                aria-current={active ? "page" : undefined}
+                className={[
+                  "flex flex-col items-center justify-center gap-0.5 min-h-16 py-1 text-[11px] font-medium transition-colors relative",
+                  active ? "text-action font-semibold" : "text-muted hover:text-ink",
+                ].join(" ")}
               >
-                {label}
+                {/* Active indicator dot */}
+                {active && (
+                  <span className="absolute top-1.5 h-1 w-5 rounded-full bg-action" aria-hidden="true" />
+                )}
+                <Icon
+                  className={`size-5 mt-1 ${label === "+ Quote" ? "text-action" : ""}`}
+                  aria-hidden="true"
+                />
+                <span>{label}</span>
               </Link>
-              );
-            })}
-          </nav>
-        </aside>
-        <div>
-          <header className="no-print sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line bg-paper/95 px-4 py-3 backdrop-blur">
-            <button type="button" className="grid h-11 w-11 place-items-center rounded-xl border border-line lg:hidden" onClick={() => setOpen((v) => !v)} aria-label="Menu">
-              <Menu className="size-5" />
-            </button>
-            <p className="font-display text-sm font-semibold tracking-wide">Touchline Branding Limited</p>
-            <div className="flex items-center gap-2">
-              <button type="button" className="grid h-11 w-11 place-items-center rounded-xl border border-line" onClick={toggleTheme} aria-label="Toggle colour mode">
-                <Sun className="theme-dark-only size-4" />
-                <Moon className="theme-light-only size-4" />
-              </button>
-              <UserButton />
-            </div>
-          </header>
-          {showPasskeyPrompt ? (
-            <div className="pt-4">
-              <PasskeySetupBanner onDismiss={dismissPasskeyPrompt} />
-            </div>
-          ) : null}
-          <div className="px-4 py-5 sm:px-6">{children}</div>
-        </div>
+            );
+          })}
+        </nav>
       </div>
-      <nav className="no-print fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-card/95 backdrop-blur lg:hidden">
-        <Link
-          to="/"
-          className={`flex flex-col items-center justify-center gap-1 min-h-14 py-1 text-[11px] font-medium transition ${
-            path === "/" ? "text-action font-semibold" : "text-muted hover:text-ink"
-          }`}
-        >
-          <Home className="size-5" />
-          <span>Home</span>
-        </Link>
-        <Link
-          to="/quotes/new"
-          className={`flex flex-col items-center justify-center gap-1 min-h-14 py-1 text-[11px] font-medium transition ${
-            path.startsWith("/quotes") ? "text-action font-semibold" : "text-muted hover:text-ink"
-          }`}
-        >
-          <PlusCircle className="size-5 text-action" />
-          <span>+ Quote</span>
-        </Link>
-        <Link
-          to="/jobs"
-          className={`flex flex-col items-center justify-center gap-1 min-h-14 py-1 text-[11px] font-medium transition ${
-            path.startsWith("/jobs") ? "text-action font-semibold" : "text-muted hover:text-ink"
-          }`}
-        >
-          <Briefcase className="size-5" />
-          <span>Jobs</span>
-        </Link>
-        <Link
-          to="/invoices"
-          className={`flex flex-col items-center justify-center gap-1 min-h-14 py-1 text-[11px] font-medium transition ${
-            path.startsWith("/invoices") ? "text-action font-semibold" : "text-muted hover:text-ink"
-          }`}
-        >
-          <Receipt className="size-5" />
-          <span>Invoice</span>
-        </Link>
-        <Link
-          to="/clients"
-          className={`flex flex-col items-center justify-center gap-1 min-h-14 py-1 text-[11px] font-medium transition ${
-            path.startsWith("/clients") ? "text-action font-semibold" : "text-muted hover:text-ink"
-          }`}
-        >
-          <Users className="size-5" />
-          <span>Clients</span>
-        </Link>
-      </nav>
-    </div>
+    </>
   );
 }
 
 export function PageTitle({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <h1 className="font-display text-3xl font-extrabold tracking-tight text-balance">{title}</h1>
-      <div className="flex flex-wrap gap-2">{children}</div>
+    <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+      <h1 className="font-display text-2xl font-extrabold tracking-tight text-balance sm:text-3xl">{title}</h1>
+      {children && (
+        <div className="flex flex-wrap gap-2">{children}</div>
+      )}
     </div>
   );
 }

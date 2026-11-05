@@ -47,7 +47,7 @@ import { DeliveryPaper, InvoicePaper, QuotePaper, ReceiptPaper, StatementPaper }
 import { CompanyAuthority } from "./stamps";
 import { SendDialog } from "./send-dialog";
 import { ConfirmDeleteDialog } from "./confirm-delete";
-import { Button, Empty, Field, Money, Panel, Pill, Select, TextArea, TextInput, run, statusTone } from "./ui";
+import { Button, BottomSheet, Empty, Field, Money, Panel, Pill, Select, Spinner, TextArea, TextInput, run, statusTone } from "./ui";
 import {
   addExpense,
   addTeammate,
@@ -542,109 +542,112 @@ export function ClientsPage() {
   return (
     <div className="grid gap-6">
       <PageTitle title="Clients">
-        <Button variant={showAdd ? "ghost" : "gold"} onClick={() => setShowAdd((v) => !v)}>
-          <Plus className="size-4" /> {showAdd ? "Close Form" : "Add Client"}
+        <Button variant="gold" onClick={() => setShowAdd(true)}>
+          <Plus className="size-4" /> Add Client
         </Button>
       </PageTitle>
 
-      {/* New Client Form */}
-      {showAdd && (
-        <Panel title="Add New Client">
-          <div className="grid gap-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <Field label="Client / Company Name *">
+      {/* New Client — Bottom Sheet */}
+      <BottomSheet
+        isOpen={showAdd}
+        onClose={() => setShowAdd(false)}
+        title="Add New Client"
+      >
+        <div className="grid gap-4 max-h-[70vh] overflow-y-auto pr-1">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Client / Company Name *">
+              <TextInput
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Safaricom PLC or Walk-in Customer"
+                required
+                autoFocus
+              />
+            </Field>
+            <Field label="Client Category">
+              <Select value={clientType} onChange={(e) => setClientType(e.target.value)}>
+                {CLIENT_TYPES.map((item) => (
+                  <option key={item} value={item}>{item}</option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Payment Terms">
+              <Select value={paymentTermsDays} onChange={(e) => setPaymentTermsDays(Number(e.target.value))}>
+                <option value={0}>Immediate / Cash on Delivery</option>
+                <option value={14}>14 Days</option>
+                <option value={30}>30 Days (Standard Corporate)</option>
+                <option value={60}>60 Days</option>
+              </Select>
+            </Field>
+          </div>
+
+          <div className="border-t border-line pt-3">
+            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Primary Contact Person</h4>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Contact Person Name">
                 <TextInput
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Safaricom PLC or Walk-in Customer"
-                  required
+                  value={contactName}
+                  onChange={(e) => setContactName(e.target.value)}
+                  placeholder="e.g. Sarah Mwangi (Procurement)"
                 />
               </Field>
-              <Field label="Client Category">
-                <Select value={clientType} onChange={(e) => setClientType(e.target.value)}>
-                  {CLIENT_TYPES.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </Select>
+              <Field label="Phone / WhatsApp">
+                <TextInput
+                  type="tel"
+                  inputMode="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="e.g. 0722 000 111"
+                />
               </Field>
-              <Field label="Payment Terms">
-                <Select value={paymentTermsDays} onChange={(e) => setPaymentTermsDays(Number(e.target.value))}>
-                  <option value={0}>Immediate / Cash on Delivery</option>
-                  <option value={14}>14 Days</option>
-                  <option value={30}>30 Days (Standard Corporate)</option>
-                  <option value={60}>60 Days</option>
-                </Select>
+              <Field label="Email Address">
+                <TextInput
+                  type="email"
+                  inputMode="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="e.g. sarah@example.co.ke"
+                />
               </Field>
-            </div>
-
-            <div className="border-t border-line pt-3">
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Primary Contact Person</h4>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="Contact Person Name">
-                  <TextInput
-                    value={contactName}
-                    onChange={(e) => setContactName(e.target.value)}
-                    placeholder="e.g. Sarah Mwangi (Procurement)"
-                  />
-                </Field>
-                <Field label="Phone / WhatsApp">
-                  <TextInput
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="e.g. 0722 000 111"
-                  />
-                </Field>
-                <Field label="Email Address">
-                  <TextInput
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="e.g. sarah@example.co.ke"
-                  />
-                </Field>
-              </div>
-            </div>
-
-            <div className="border-t border-line pt-3">
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Location &amp; Tax (KRA)</h4>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="Town / City">
-                  <TextInput value={town} onChange={(e) => setTown(e.target.value)} placeholder="Nairobi" />
-                </Field>
-                <Field label="Physical / Delivery Address">
-                  <TextInput
-                    value={physicalAddress}
-                    onChange={(e) => setPhysicalAddress(e.target.value)}
-                    placeholder="Building, Street, Floor"
-                  />
-                </Field>
-                <Field label="KRA PIN (Optional)">
-                  <TextInput
-                    value={kraPin}
-                    onChange={(e) => setKraPin(e.target.value)}
-                    placeholder="P05... (Leave blank if none)"
-                  />
-                </Field>
-              </div>
-              <p className="mt-1.5 text-xs text-muted">
-                💡 <strong>KRA PIN is optional.</strong> Leave blank for walk-ins or unregistered clients. Fill in if they need an official eTIMS tax invoice.
-              </p>
-            </div>
-
-            <div className="mt-2 flex items-center justify-end gap-2">
-              <Button variant="ghost" onClick={() => setShowAdd(false)}>
-                Cancel
-              </Button>
-              <Button variant="gold" disabled={saving || !name.trim()} onClick={() => void handleSave()}>
-                {saving ? "Saving…" : "Save & View Client"}
-              </Button>
             </div>
           </div>
-        </Panel>
-      )}
+
+          <div className="border-t border-line pt-3">
+            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Location &amp; Tax (KRA)</h4>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Town / City">
+                <TextInput value={town} onChange={(e) => setTown(e.target.value)} placeholder="Nairobi" />
+              </Field>
+              <Field label="Physical / Delivery Address">
+                <TextInput
+                  value={physicalAddress}
+                  onChange={(e) => setPhysicalAddress(e.target.value)}
+                  placeholder="Building, Street, Floor"
+                />
+              </Field>
+              <Field label="KRA PIN (Optional)">
+                <TextInput
+                  value={kraPin}
+                  onChange={(e) => setKraPin(e.target.value)}
+                  placeholder="P05... (Leave blank if none)"
+                />
+              </Field>
+            </div>
+            <p className="mt-1.5 text-xs text-muted">
+              💡 <strong>KRA PIN is optional.</strong> Leave blank for walk-ins or unregistered clients. Fill in if they need an official eTIMS tax invoice.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end border-t border-line/60 pt-4">
+          <Button variant="ghost" onClick={() => setShowAdd(false)} className="w-full sm:w-auto">
+            Cancel
+          </Button>
+          <Button variant="gold" disabled={saving || !name.trim()} onClick={() => void handleSave()} className="w-full sm:w-auto">
+            {saving ? "Saving…" : "Save & View Client"}
+          </Button>
+        </div>
+      </BottomSheet>
 
       {/* Search and Filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -2873,10 +2876,10 @@ export function CatalogPage() {
                         <img
                           src={thumb}
                           alt={item.name}
-                          className="size-8 rounded-lg object-cover border border-line shrink-0"
+                          className="size-10 rounded-lg object-cover border border-line shrink-0"
                         />
                       ) : (
-                        <div className="size-8 rounded-lg bg-background/60 border border-line shrink-0 flex items-center justify-center text-xs text-muted">
+                        <div className="size-10 rounded-lg bg-background/60 border border-line shrink-0 flex items-center justify-center text-sm text-muted">
                           {item.division === "signage" ? "📐" : "👕"}
                         </div>
                       )}
@@ -2906,111 +2909,94 @@ export function CatalogPage() {
         </Table>
       )}
 
-      {/* ── Item Detail & Photos Modal ── */}
-      {selectedItem && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-          onClick={() => setSelectedItem(null)}
-        >
-          <div
-            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl border border-line bg-card p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3 border-b border-line/60 pb-4">
+      {/* ── Item Detail & Photos ── */}
+      <BottomSheet
+        isOpen={!!selectedItem}
+        onClose={() => setSelectedItem(null)}
+        title={selectedItem?.name ?? ""}
+      >
+        {selectedItem && (
+          <div className="grid gap-5 max-h-[75vh] overflow-y-auto pr-1">
+            {/* Division badge */}
+            <span className="inline-flex self-start rounded-full bg-action/10 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-action">
+              {selectedItem.division === "signage" ? "Touchline Signage" : "Touchline Branding"}
+            </span>
+            {selectedItem.category && (
+              <p className="-mt-4 text-xs font-semibold text-muted">{selectedItem.category}</p>
+            )}
+
+            {/* Product Photos Section */}
+            <ItemPhotos itemId={selectedItem.id} canEdit={ws?.role !== "viewer"} />
+
+            {/* Specs & Pricing Details */}
+            <div className="grid gap-3 sm:grid-cols-2 rounded-2xl border border-line bg-background/30 p-4">
               <div>
-                <span className="rounded-full bg-action/10 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-action">
-                  {selectedItem.division === "signage" ? "Touchline Signage" : "Touchline Branding"}
-                </span>
-                <h2 className="mt-1 font-display text-2xl font-black text-ink">{selectedItem.name}</h2>
-                {selectedItem.category && (
-                  <p className="text-xs font-semibold text-muted">{selectedItem.category}</p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedItem(null)}
-                className="rounded-full border border-line p-1 text-muted hover:text-ink hover:border-action/40"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="grid gap-5 py-4">
-              {/* Product Photos Section */}
-              <ItemPhotos itemId={selectedItem.id} canEdit={ws?.role !== "viewer"} />
-
-              {/* Specs & Pricing Details */}
-              <div className="grid gap-3 sm:grid-cols-2 rounded-2xl border border-line bg-background/30 p-4">
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Pricing Formula</span>
-                  <p className="text-sm font-semibold capitalize text-ink">
-                    {selectedItem.pricingType === "sqm"
-                      ? "Per m² (Width × Height)"
-                      : selectedItem.pricingType === "letter"
-                      ? "Per Letter / Character"
-                      : selectedItem.pricingType === "linear"
-                      ? "Per Linear Metre"
-                      : `Per ${selectedItem.unit}`}
-                  </p>
-                </div>
-
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Default Unit Price</span>
-                  <p className="font-display text-xl font-black text-ink">
-                    <Money cents={selectedItem.defaultPriceCents} />
-                  </p>
-                </div>
-
-                {ws?.role === "boss" && selectedItem.defaultCostCents > 0 && (
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600">Internal Base Cost (Boss)</span>
-                    <p className="font-display text-base font-bold text-amber-700 dark:text-amber-400">
-                      <Money cents={selectedItem.defaultCostCents} />
-                    </p>
-                  </div>
-                )}
-
-                {selectedItem.setupFeeCents > 0 && (
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Setup Fee</span>
-                    <p className="font-semibold text-ink">
-                      <Money cents={selectedItem.setupFeeCents} />
-                    </p>
-                  </div>
-                )}
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Pricing Formula</span>
+                <p className="text-sm font-semibold capitalize text-ink">
+                  {selectedItem.pricingType === "sqm"
+                    ? "Per m² (Width × Height)"
+                    : selectedItem.pricingType === "letter"
+                    ? "Per Letter / Character"
+                    : selectedItem.pricingType === "linear"
+                    ? "Per Linear Metre"
+                    : `Per ${selectedItem.unit}`}
+                </p>
               </div>
 
-              {selectedItem.description && (
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Default Unit Price</span>
+                <p className="font-display text-xl font-black text-ink">
+                  <Money cents={selectedItem.defaultPriceCents} />
+                </p>
+              </div>
+
+              {ws?.role === "boss" && selectedItem.defaultCostCents > 0 && (
                 <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted">Description / Spec</span>
-                  <p className="mt-1 text-sm text-ink/80 leading-relaxed whitespace-pre-wrap">
-                    {selectedItem.description}
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600">Internal Base Cost (Boss)</span>
+                  <p className="font-display text-base font-bold text-amber-700 dark:text-amber-400">
+                    <Money cents={selectedItem.defaultCostCents} />
+                  </p>
+                </div>
+              )}
+
+              {selectedItem.setupFeeCents > 0 && (
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Setup Fee</span>
+                  <p className="font-semibold text-ink">
+                    <Money cents={selectedItem.setupFeeCents} />
                   </p>
                 </div>
               )}
             </div>
 
-            <div className="flex items-center justify-between border-t border-line/60 pt-4">
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="ghost"
-                  type="button"
-                  onClick={() => setSelectedItem(null)}
-                >
+            {selectedItem.description && (
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted">Description / Spec</span>
+                <p className="mt-1 text-sm text-ink/80 leading-relaxed whitespace-pre-wrap">
+                  {selectedItem.description}
+                </p>
+              </div>
+            )}
+
+            {/* Action row */}
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between border-t border-line/60 pt-4">
+              <div className="flex gap-2">
+                <Button variant="ghost" type="button" onClick={() => setSelectedItem(null)} className="flex-1 sm:flex-none">
                   Close
                 </Button>
                 {ws?.role !== "viewer" && (
                   <Button
                     variant="ghost"
                     type="button"
-                    className="text-red-600 hover:text-red-700 hover:bg-red-500/10"
+                    className="text-red-600 hover:text-red-700 hover:bg-red-500/10 flex-1 sm:flex-none"
                     onClick={() => setDeletingItem(selectedItem)}
                   >
-                    <Trash2 className="size-4" /> Delete Item
+                    <Trash2 className="size-4" /> Delete
                   </Button>
                 )}
               </div>
               <Button
+                className="w-full sm:w-auto"
                 onClick={() => {
                   const itemId = selectedItem.id;
                   setSelectedItem(null);
@@ -3021,31 +3007,16 @@ export function CatalogPage() {
               </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </BottomSheet>
 
       {/* ── Add New Item Modal ── */}
-      {showAddModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-          onClick={() => setShowAddModal(false)}
-        >
-          <div
-            className="w-full max-w-lg rounded-3xl border border-line bg-card p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-line/60 pb-3 mb-4">
-              <h2 className="font-display text-xl font-bold text-ink">Add New Catalog Product</h2>
-              <button
-                type="button"
-                onClick={() => setShowAddModal(false)}
-                className="text-muted hover:text-ink text-sm"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
+      <BottomSheet
+        isOpen={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        title="Add New Catalog Product"
+      >
+            <div className="grid gap-3 sm:grid-cols-2 max-h-[70vh] overflow-y-auto pr-1">
               <div className="sm:col-span-2">
                 <Field label="Product / Material Name">
                   <TextInput
@@ -3135,9 +3106,9 @@ export function CatalogPage() {
                   </span>
                   {newItemPhotos.length < 4 && (
                     <div className="flex items-center gap-2">
-                      <label className="inline-flex items-center gap-1 rounded-lg bg-action/10 px-2.5 py-1 text-xs font-semibold text-action cursor-pointer hover:bg-action/20 transition-colors">
-                        <Camera className="size-3.5" />
-                        Take Live Photo
+                      <label className="inline-flex items-center gap-1.5 rounded-xl bg-action/10 px-3 py-2 text-xs font-semibold text-action cursor-pointer hover:bg-action/20 transition-colors min-h-10 touch-manipulation">
+                        <Camera className="size-4" />
+                        Take Photo
                         <input
                           type="file"
                           accept="image/*"
@@ -3147,8 +3118,9 @@ export function CatalogPage() {
                           onChange={handlePhotoSelect}
                         />
                       </label>
-                      <label className="inline-flex items-center gap-1 rounded-lg border border-line bg-background/50 px-2.5 py-1 text-xs font-semibold text-ink cursor-pointer hover:bg-background/80 transition-colors">
-                        Browse Files
+                      <label className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-background/50 px-3 py-2 text-xs font-semibold text-ink cursor-pointer hover:bg-background/80 transition-colors min-h-10 touch-manipulation">
+                        <ImageIcon className="size-4" />
+                        Browse
                         <input
                           type="file"
                           accept="image/*"
@@ -3163,15 +3135,17 @@ export function CatalogPage() {
                 </div>
 
                 {convertingPhoto && (
-                  <p className="text-xs text-action font-semibold animate-pulse mb-2">
-                    Processing photo to high-efficiency WebP…
-                  </p>
+                  <div className="flex items-center gap-2 text-xs text-action font-semibold mb-2">
+                    <Spinner className="size-4 text-action" />
+                    Processing photo to WebP…
+                  </div>
                 )}
 
                 {newItemPhotos.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-line/70 p-4 text-center">
-                    <Camera className="mx-auto size-6 text-muted/40 mb-1" />
+                  <div className="rounded-xl border border-dashed border-line/70 p-6 text-center">
+                    <Camera className="mx-auto size-8 text-muted/40 mb-2" />
                     <p className="text-xs text-muted">Add product images to show in the catalog and client preview</p>
+                    <p className="text-[11px] text-muted/60 mt-1">Tap "Take Photo" to use your camera or "Browse" to pick from your gallery</p>
                   </div>
                 ) : (
                   <div className="grid grid-cols-4 gap-2">
@@ -3188,8 +3162,8 @@ export function CatalogPage() {
                         <button
                           type="button"
                           onClick={() => setNewItemPhotos((prev) => prev.filter((_, i) => i !== idx))}
-                          className="absolute right-1 top-1 flex size-5 items-center justify-center rounded-full bg-black/70 text-white hover:bg-red-600 transition-colors"
-                          title="Remove photo"
+                          className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/70 text-white hover:bg-red-600 transition-colors"
+                          aria-label="Remove photo"
                         >
                           ✕
                         </button>
@@ -3200,17 +3174,15 @@ export function CatalogPage() {
               </div>
             </div>
 
-            <div className="mt-5 flex items-center justify-end gap-2 border-t border-line/60 pt-3">
-              <Button variant="ghost" onClick={() => setShowAddModal(false)}>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end border-t border-line/60 pt-4">
+              <Button variant="ghost" onClick={() => setShowAddModal(false)} className="w-full sm:w-auto">
                 Cancel
               </Button>
-              <Button onClick={() => void handleSaveItem()} disabled={!name.trim()}>
+              <Button onClick={() => void handleSaveItem()} disabled={!name.trim()} className="w-full sm:w-auto">
                 Save Product
               </Button>
             </div>
-          </div>
-        </div>
-      )}
+      </BottomSheet>
 
       {/* Confirmation modal for catalog item deletion */}
       {deletingItem && (
@@ -3489,141 +3461,114 @@ export function SuppliersPage() {
       )}
 
       {/* ── Add Supplier Modal ── */}
-      {showAddSupplier && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-          onClick={() => setShowAddSupplier(false)}
-        >
-          <div
-            className="w-full max-w-md rounded-3xl border border-line bg-card p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-line/60 pb-3 mb-4">
-              <h2 className="font-display text-xl font-bold text-ink">Add New Supplier</h2>
-              <button
-                type="button"
-                onClick={() => setShowAddSupplier(false)}
-                className="text-muted hover:text-ink text-sm"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="grid gap-3">
-              <Field label="Supplier / Company Name">
-                <TextInput
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Nairobi Acrylics &amp; Plastics Ltd"
-                />
-              </Field>
-              <Field label="Contact Phone / WhatsApp">
-                <TextInput
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="e.g. 0712 345 678"
-                />
-              </Field>
-            </div>
-            <div className="mt-5 flex items-center justify-end gap-2 border-t border-line/60 pt-3">
-              <Button variant="ghost" onClick={() => setShowAddSupplier(false)}>
-                Cancel
-              </Button>
-              <Button
-                disabled={!name.trim()}
-                onClick={() =>
-                  void run("Supplier saved", () =>
-                    saveSupplier({ data: { name: name.trim(), phone: phone.trim(), active: true } }).then(
-                      (next) => {
-                        setData(next);
-                        setName("");
-                        setPhone("");
-                        setShowAddSupplier(false);
-                      }
-                    )
-                  )
-                }
-              >
-                Save Supplier
-              </Button>
-            </div>
-          </div>
+      {/* ── Add Supplier ── */}
+      <BottomSheet
+        isOpen={showAddSupplier}
+        onClose={() => setShowAddSupplier(false)}
+        title="Add New Supplier"
+      >
+        <div className="grid gap-3">
+          <Field label="Supplier / Company Name">
+            <TextInput
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Nairobi Acrylics &amp; Plastics Ltd"
+              autoFocus
+            />
+          </Field>
+          <Field label="Contact Phone / WhatsApp">
+            <TextInput
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="e.g. 0712 345 678"
+              inputMode="tel"
+            />
+          </Field>
         </div>
-      )}
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end border-t border-line/60 pt-4">
+          <Button variant="ghost" onClick={() => setShowAddSupplier(false)} className="w-full sm:w-auto">
+            Cancel
+          </Button>
+          <Button
+            disabled={!name.trim()}
+            className="w-full sm:w-auto"
+            onClick={() =>
+              void run("Supplier saved", () =>
+                saveSupplier({ data: { name: name.trim(), phone: phone.trim(), active: true } }).then(
+                  (next) => {
+                    setData(next);
+                    setName("");
+                    setPhone("");
+                    setShowAddSupplier(false);
+                  }
+                )
+              )
+            }
+          >
+            Save Supplier
+          </Button>
+        </div>
+      </BottomSheet>
 
-      {/* ── Add Purchase Modal ── */}
-      {showAddPurchase && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-          onClick={() => setShowAddPurchase(false)}
-        >
-          <div
-            className="w-full max-w-md rounded-3xl border border-line bg-card p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-line/60 pb-3 mb-4">
-              <h2 className="font-display text-xl font-bold text-ink">Record Purchase Order</h2>
-              <button
-                type="button"
-                onClick={() => setShowAddPurchase(false)}
-                className="text-muted hover:text-ink text-sm"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="grid gap-3">
-              <Field label="Supplier">
-                <Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
-                  <option value="">— Select Supplier —</option>
-                  {data.suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Items / Materials Description">
-                <TextInput
-                  value={purchaseDesc}
-                  onChange={(e) => setPurchaseDesc(e.target.value)}
-                  placeholder="e.g. 10 sheets 3mm ACM, 2 rolls vinyl"
-                />
-              </Field>
-              <Field label="Total Amount (KES)">
-                <TextInput
-                  value={purchaseAmount}
-                  inputMode="decimal"
-                  onChange={(e) => setPurchaseAmount(e.target.value)}
-                  placeholder="0.00"
-                />
-              </Field>
-            </div>
-            <div className="mt-5 flex items-center justify-end gap-2 border-t border-line/60 pt-3">
-              <Button variant="ghost" onClick={() => setShowAddPurchase(false)}>
-                Cancel
-              </Button>
-              <Button
-                disabled={!supplierId || !purchaseAmount}
-                onClick={() =>
-                  void run("Purchase recorded", () =>
-                    savePurchase({
-                      data: {
-                        supplierId,
-                        description: purchaseDesc.trim(),
-                        amountCents: parseKes(purchaseAmount) ?? 0,
-                      },
-                    }).then((next) => {
-                      setData(next);
-                      setPurchaseDesc("");
-                      setPurchaseAmount("");
-                      setShowAddPurchase(false);
-                    })
-                  )
-                }
-              >
-                Save Purchase
-              </Button>
-            </div>
-          </div>
+      {/* ── Add Purchase ── */}
+      <BottomSheet
+        isOpen={showAddPurchase}
+        onClose={() => setShowAddPurchase(false)}
+        title="Record Purchase Order"
+      >
+        <div className="grid gap-3">
+          <Field label="Supplier">
+            <Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+              <option value="">— Select Supplier —</option>
+              {data.suppliers.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Items / Materials Description">
+            <TextInput
+              value={purchaseDesc}
+              onChange={(e) => setPurchaseDesc(e.target.value)}
+              placeholder="e.g. 10 sheets 3mm ACM, 2 rolls vinyl"
+            />
+          </Field>
+          <Field label="Total Amount (KES)">
+            <TextInput
+              value={purchaseAmount}
+              inputMode="decimal"
+              onChange={(e) => setPurchaseAmount(e.target.value)}
+              placeholder="0.00"
+            />
+          </Field>
         </div>
-      )}
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end border-t border-line/60 pt-4">
+          <Button variant="ghost" onClick={() => setShowAddPurchase(false)} className="w-full sm:w-auto">
+            Cancel
+          </Button>
+          <Button
+            disabled={!supplierId || !purchaseAmount}
+            className="w-full sm:w-auto"
+            onClick={() =>
+              void run("Purchase recorded", () =>
+                savePurchase({
+                  data: {
+                    supplierId,
+                    description: purchaseDesc.trim(),
+                    amountCents: parseKes(purchaseAmount) ?? 0,
+                  },
+                }).then((next) => {
+                  setData(next);
+                  setPurchaseDesc("");
+                  setPurchaseAmount("");
+                  setShowAddPurchase(false);
+                })
+              )
+            }
+          >
+            Save Purchase
+          </Button>
+        </div>
+      </BottomSheet>
 
       {/* ── Confirm Delete Supplier Modal ── */}
       {deletingSupplier && (
