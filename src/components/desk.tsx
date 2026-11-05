@@ -2420,7 +2420,61 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
       </div>
 
       {/* Printable Invoice Paper component */}
-      <InvoicePaper company={ws.company} invoice={invoice} words={data.words} />
+      <InvoicePaper company={ws.company} invoice={invoice} words={data.words} receipts={data.receipts} />
+
+      {/* Official Receipts section if any */}
+      {data.receipts && data.receipts.length > 0 && (
+        <Panel
+          title="Official Receipts Issued"
+          action={
+            <span className="text-xs font-bold text-emerald-600 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-300/30">
+              {data.receipts.length} {data.receipts.length === 1 ? "Receipt" : "Receipts"}
+            </span>
+          }
+        >
+          <div className="divide-y divide-line/50 rounded-xl border border-line overflow-hidden bg-background/20">
+            {data.receipts.map((r) => (
+              <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-sm">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      to="/payments/$receiptId"
+                      params={{ receiptId: r.id }}
+                      className="font-mono font-bold text-action hover:underline flex items-center gap-1 text-base"
+                    >
+                      🧾 {r.number}
+                    </Link>
+                    <Pill tone={statusTone(r.status)}>{r.status}</Pill>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-muted">
+                    <span>Paid: <strong className="text-ink">{r.paidOn}</strong></span>
+                    <span>·</span>
+                    <span className="capitalize font-semibold">{r.method}</span>
+                    {r.reference ? <span>· Ref: <span className="font-mono">{r.reference}</span></span> : null}
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="text-right">
+                    <span className="font-display font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums text-base">
+                      KES {formatKes(r.amountCents)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <MobileShareButton kind="receipt" docId={r.id} title={`Receipt ${r.number}`} />
+                    <Link
+                      to="/payments/$receiptId"
+                      params={{ receiptId: r.id }}
+                      className="rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs font-bold text-ink hover:border-action/40 transition-colors"
+                    >
+                      View Receipt →
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
 
       {/* Credit notes list if any */}
       {data.credits && data.credits.length > 0 && (
@@ -6047,7 +6101,7 @@ export function PublicDoc({ token }: { token: string }) {
       </div>
 
       {doc.kind === "quote" && doc.quote ? <QuotePaper company={doc.company} quote={doc.quote} words={doc.words ?? ""} clientName={doc.quote.clientName || ""} /> : null}
-      {doc.kind === "invoice" && doc.invoice ? <InvoicePaper company={doc.company} invoice={doc.invoice} words={doc.words ?? ""} /> : null}
+      {doc.kind === "invoice" && doc.invoice ? <InvoicePaper company={doc.company} invoice={doc.invoice} words={doc.words ?? ""} receipts={(doc as { receipts?: { id: string; number: string; amountCents: number; status: string; method: string; reference: string; paidOn: string }[] }).receipts} /> : null}
 
       {doc.kind === "delivery" && doc.delivery ? (
         <div className="mx-auto max-w-4xl grid gap-5">

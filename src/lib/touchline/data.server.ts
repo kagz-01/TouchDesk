@@ -1793,11 +1793,27 @@ export async function getInvoice(userId: string, invoiceId: string) {
   const c = await contextFor(userId);
   const invoice = await invoiceById(c, invoiceId);
   const credits = await c.sql<Row>`select id, number, amount_cents, reason, status from credit_notes where invoice_id = ${invoiceId} and company_id = ${c.companyId}`;
+  const receipts = await c.sql<Row>`
+    select r.id, r.number, r.amount_cents, r.status, p.method, p.reference, p.paid_on
+    from receipts r
+    left join payments p on p.id = r.payment_id
+    where r.invoice_id = ${invoiceId} and r.company_id = ${c.companyId}
+    order by r.created_at desc
+  `;
   return {
     invoice,
     words: amountInWords(invoice.totals.grandCents),
     balanceWords: amountInWords(Math.max(0, invoice.balanceCents ?? 0)),
     credits: credits.map((row) => ({ id: s(row, "id"), number: s(row, "number"), amountCents: n(row, "amount_cents"), reason: s(row, "reason"), status: s(row, "status") })),
+    receipts: receipts.map((row) => ({
+      id: s(row, "id"),
+      number: s(row, "number"),
+      amountCents: n(row, "amount_cents"),
+      status: s(row, "status"),
+      method: s(row, "method"),
+      reference: s(row, "reference"),
+      paidOn: s(row, "paid_on"),
+    })),
   };
 }
 
@@ -2538,7 +2554,23 @@ export async function loadPublic(shareToken: string) {
     const payments = await sql<Row>`select coalesce(sum(amount_cents),0) as paid from payments where invoice_id = ${docId} and status = 'posted'`;
     const credits = await sql<Row>`select coalesce(sum(amount_cents),0) as credited from credit_notes where invoice_id = ${docId} and status = 'issued'`;
     const invoice = hideCosts("viewer", mapInvoice(row, n(payments[0] ?? {}, "paid"), n(credits[0] ?? {}, "credited")));
-    return { kind, company, invoice, words: amountInWords(invoice.totals.grandCents) };
+    const receiptRows = await sql<Row>`
+      select r.id, r.number, r.amount_cents, r.status, p.method, p.reference, p.paid_on
+      from receipts r
+      left join payments p on p.id = r.payment_id
+      where r.invoice_id = ${docId} and r.company_id = ${s(companyRow, "id")}
+      order by r.created_at desc
+    `;
+    const receipts = receiptRows.map((r) => ({
+      id: s(r, "id"),
+      number: s(r, "number"),
+      amountCents: n(r, "amount_cents"),
+      status: s(r, "status"),
+      method: s(r, "method"),
+      reference: s(r, "reference"),
+      paidOn: s(r, "paid_on"),
+    }));
+    return { kind, company, invoice, words: amountInWords(invoice.totals.grandCents), receipts };
   }
   if (kind === "delivery") {
     const row = (await sql<Row>`select d.*, cl.name as client_name from delivery_notes d left join clients cl on cl.id = d.client_id where d.id = ${docId}`)[0];

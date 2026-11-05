@@ -45,7 +45,7 @@ export function Letterhead({
         </div>
       </div>
       <div className="text-right">
-        <span className="inline-block rounded-lg bg-action px-4 py-1.5 font-display text-sm font-black uppercase tracking-widest text-white shadow-sm">
+        <span className="inline-block rounded-lg bg-[#c4962c] px-4 py-1.5 font-display text-xs sm:text-sm font-black uppercase tracking-widest text-[#1c1914] shadow-xs">
           {title}
         </span>
         <h1 className="mt-2 font-display text-2xl font-black tracking-tight text-ink sm:text-3xl">
@@ -139,7 +139,17 @@ export function QuotePaper({ company, quote, words, clientName }: { company: Com
   );
 }
 
-export function InvoicePaper({ company, invoice, words }: { company: Company; invoice: Invoice; words: string }) {
+export function InvoicePaper({
+  company,
+  invoice,
+  words,
+  receipts,
+}: {
+  company: Company;
+  invoice: Invoice;
+  words: string;
+  receipts?: { id: string; number: string; amountCents: number; status: string; method: string; reference: string; paidOn: string }[];
+}) {
   const title = invoice.kind === "proforma" ? "PROFORMA INVOICE" : "TAX INVOICE";
   return (
     <article className="document-sheet mx-auto max-w-4xl rounded-2xl border border-line bg-card p-6 shadow-sm sm:p-8">
@@ -199,6 +209,38 @@ export function InvoicePaper({ company, invoice, words }: { company: Company; in
         <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Amount in Words</span>
         <p className="text-sm font-bold text-ink">{words}</p>
       </div>
+      {receipts && receipts.length > 0 && (
+        <section className="mt-5 text-sm">
+          <div className="flex items-center justify-between border-b border-line pb-1.5 mb-2">
+            <h2 className="font-display text-xs font-bold uppercase tracking-wider text-muted">
+              Official Receipts &amp; Payments Recorded
+            </h2>
+            <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+              Total Received: {money(invoice.paidCents ?? 0)}
+            </span>
+          </div>
+          <div className="divide-y divide-line/40 rounded-xl border border-line bg-background/20 overflow-hidden">
+            {receipts.map((r) => (
+              <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-mono font-bold text-ink">🧾 {r.number}</span>
+                  <span className="text-muted">· Paid: {r.paidOn}</span>
+                  <span className="rounded bg-muted/10 px-1.5 py-0.5 font-bold uppercase text-[10px] text-muted">
+                    {r.method}
+                  </span>
+                  {r.reference ? <span className="font-mono text-muted text-[10px]">({r.reference})</span> : null}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                    KES {money(r.amountCents)}
+                  </span>
+                  <span className="text-[10px] uppercase font-bold text-muted">{r.status}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       {invoice.etimsControl ? (
         <div className="mt-4 flex items-center gap-4 rounded-xl border border-line bg-background/30 p-3">
           {invoice.etimsQr ? <img src={invoice.etimsQr} alt="eTIMS QR" className="h-24 w-24 rounded border border-line" /> : null}

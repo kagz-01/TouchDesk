@@ -66,6 +66,8 @@
   --color-card: #ffffff;
   --color-line: #1c1914;
   --color-muted: #3c3832;
+  --color-action: #1c1914;
+  --color-on-action: #f6f1e7;
   --color-on-gold: #1c1914;
   --color-stamp-ink: #031bb8;
   background: #fff;
