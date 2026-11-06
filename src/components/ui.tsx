@@ -235,13 +235,17 @@ export function BottomSheet({
   );
 }
 
+import { flushOutbox } from "@/lib/offline-outbox";
+
 /**
  * NetworkBanner — shows an offline warning when the browser loses connectivity.
- * Renders nothing while online.
+ * Also replays queued outbox actions automatically once connection returns.
+ * Renders nothing while online and empty queue.
  */
 export function NetworkBanner() {
   const [online, setOnline] = useState(typeof navigator !== "undefined" ? navigator.onLine : true);
   const [pendingCount, setPendingCount] = useState(0);
+  const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
     const updateQueue = () => {
@@ -255,26 +259,46 @@ export function NetworkBanner() {
     };
 
     updateQueue();
-    const on  = () => {
+    const on = () => {
       setOnline(true);
       updateQueue();
+      setSyncing(true);
+      flushOutbox().then(({ synced }) => {
+        setSyncing(false);
+        updateQueue();
+        if (synced > 0) {
+          import("sonner").then(({ toast }) => toast.success(`Synced ${synced} offline item${synced > 1 ? "s" : ""}`));
+        }
+      }).catch(() => setSyncing(false));
     };
     const off = () => {
       setOnline(false);
       updateQueue();
     };
-    window.addEventListener("online",  on);
+    window.addEventListener("online", on);
     window.addEventListener("offline", off);
     window.addEventListener("tl-outbox-updated", updateQueue);
 
     return () => {
-      window.removeEventListener("online",  on);
+      window.removeEventListener("online", on);
       window.removeEventListener("offline", off);
       window.removeEventListener("tl-outbox-updated", updateQueue);
     };
   }, []);
 
   if (online && pendingCount === 0) return null;
+
+  const triggerSync = () => {
+    setSyncing(true);
+    flushOutbox().then(({ synced, failed }) => {
+      setSyncing(false);
+      if (synced > 0) {
+        import("sonner").then(({ toast }) => toast.success(`Synced ${synced} offline item${synced > 1 ? "s" : ""}`));
+      } else if (failed > 0) {
+        import("sonner").then(({ toast }) => toast.error("Could not sync items. Server may be unreachable."));
+      }
+    }).catch(() => setSyncing(false));
+  };
 
   return (
     <div
@@ -286,14 +310,28 @@ export function NetworkBanner() {
         <span className="inline-block size-2 rounded-full bg-white/80 animate-pulse" />
         <span>
           {!online
-            ? "You are offline — changes are saved locally and will sync when connected."
-            : `Syncing ${pendingCount} pending offline action${pendingCount > 1 ? "s" : ""}…`}
+            ? "You are offline — changes and signatures are saved locally and will sync when connected."
+            : syncing
+            ? `Syncing ${pendingCount} pending offline action${pendingCount > 1 ? "s" : ""}…`
+            : `${pendingCount} offline action${pendingCount > 1 ? "s" : ""} ready to sync.`}
         </span>
       </div>
       {pendingCount > 0 && (
-        <span className="rounded-full bg-black/20 px-2 py-0.5 text-[10px] uppercase font-bold">
-          {pendingCount} queued
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="rounded-full bg-black/20 px-2 py-0.5 text-[10px] uppercase font-bold">
+            {pendingCount} queued
+          </span>
+          {online && (
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={triggerSync}
+              className="rounded bg-black/30 px-2 py-0.5 text-[10px] uppercase font-bold hover:bg-black/40 transition disabled:opacity-50"
+            >
+              {syncing ? "Syncing…" : "Sync Now"}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

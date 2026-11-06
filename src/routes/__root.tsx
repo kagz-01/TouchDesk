@@ -1,7 +1,31 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
+import { AppErrorComponent, NotFoundPage } from "@/lib/error-component";
 import { Toaster } from "sonner";
 import appCss from "../styles.css?url";
+
+function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <HeadContent />
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var t=localStorage.getItem('tl-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);else if(matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.setAttribute('data-theme','dark');}catch(e){};if('serviceWorker' in navigator && location.protocol.startsWith('http')){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){});});}",
+          }}
+        />
+      </head>
+      <body>
+        <AuthProvider>
+          {children}
+          <Toaster richColors position="top-center" />
+        </AuthProvider>
+        <Scripts />
+      </body>
+    </html>
+  );
+}
 
 export const Route = createRootRoute({
   head: () => ({
@@ -25,24 +49,19 @@ export const Route = createRootRoute({
       { rel: "apple-touch-icon", href: "/__app/icon-180.png" },
     ],
   }),
+  errorComponent: (props) => (
+    <RootLayout>
+      <AppErrorComponent {...props} />
+    </RootLayout>
+  ),
+  notFoundComponent: () => (
+    <RootLayout>
+      <NotFoundPage />
+    </RootLayout>
+  ),
   component: () => (
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        <HeadContent />
-        <script
-          dangerouslySetInnerHTML={{
-            __html:
-              "try{var t=localStorage.getItem('tl-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);else if(matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.setAttribute('data-theme','dark');}catch(e){};if('serviceWorker' in navigator && location.protocol.startsWith('http')){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){});});}",
-          }}
-        />
-      </head>
-      <body>
-        <AuthProvider>
-          <Outlet />
-          <Toaster richColors position="top-center" />
-        </AuthProvider>
-        <Scripts />
-      </body>
-    </html>
+    <RootLayout>
+      <Outlet />
+    </RootLayout>
   ),
 });

@@ -3,6 +3,7 @@ const CACHE_NAME = "touchdesk-v1";
 const STATIC_ASSETS = [
   "/",
   "/favicon.svg",
+  "/offline.html",
   "/brand/touchline-dark.png",
   "/brand/touchline-light.png",
   "/__app/manifest.webmanifest",
@@ -84,7 +85,10 @@ self.addEventListener("fetch", (event) => {
           const cached = await cache.match(event.request);
           if (cached) return cached;
           const fallback = await cache.match("/");
-          return fallback || new Response("TouchDesk is offline. Reconnect to sync.", {
+          if (fallback) return fallback;
+          const offlinePage = await cache.match("/offline.html");
+          if (offlinePage) return offlinePage;
+          return new Response("TouchDesk is offline. Reconnect to sync.", {
             headers: { "Content-Type": "text/html; charset=utf-8" },
           });
         })

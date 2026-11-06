@@ -48,6 +48,7 @@ import { CompanyAuthority } from "./stamps";
 import { SendDialog } from "./send-dialog";
 import { MobileShareButton } from "./mobile-share-button";
 import { PrintButton } from "./print-dialog";
+import { PublicDocError } from "./error-pages";
 import { ConfirmDeleteDialog } from "./confirm-delete";
 import { SignatureCanvas } from "./signature-canvas";
 import { Button, BottomSheet, Empty, Field, Money, Panel, Pill, Select, Spinner, TextArea, TextInput, run, statusTone } from "./ui";
@@ -6140,8 +6141,33 @@ export function PublicDoc({ token }: { token: string }) {
     loadPublic({ data: token }).then(setDoc).catch((err: unknown) => setError(err instanceof Error ? err.message : "Link not valid"));
   }, [token]);
 
-  if (error) return <main className="grid min-h-screen place-items-center px-6"><p>{error}</p></main>;
-  if (!doc) return <main className="grid min-h-screen place-items-center px-6"><p>Opening the document…</p></main>;
+  if (error) {
+    return (
+      <PublicDocError
+        message={error}
+        onRetry={() => {
+          setError("");
+          setDoc(null);
+          loadPublic({ data: token })
+            .then(setDoc)
+            .catch((err: unknown) =>
+              setError(err instanceof Error ? err.message : "Link not valid"),
+            );
+        }}
+      />
+    );
+  }
+  if (!doc) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center bg-paper px-6 text-center">
+        <div className="flex size-12 items-center justify-center rounded-2xl border border-gold/40 bg-gold/10 text-gold shadow-inner animate-pulse">
+          <FileText className="size-6" />
+        </div>
+        <h2 className="mt-4 font-display text-lg font-bold text-ink">Touchline Document Service</h2>
+        <p className="mt-1 text-xs text-muted">Opening document securely…</p>
+      </main>
+    );
+  }
 
   const handleClientSign = async () => {
     if (!signerName.trim()) {
