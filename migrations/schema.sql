@@ -55,9 +55,23 @@ CREATE TABLE IF NOT EXISTS "verification" (
   "updatedAt" timestamptz DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS "passkey" (
+  "id" text NOT NULL PRIMARY KEY,
+  "name" text,
+  "publicKey" text NOT NULL,
+  "userId" text NOT NULL REFERENCES "user" ("id") ON DELETE CASCADE,
+  "webauthnUserID" text NOT NULL,
+  "counter" integer NOT NULL DEFAULT 0,
+  "deviceType" text NOT NULL,
+  "backedUp" boolean NOT NULL DEFAULT false,
+  "transports" text,
+  "createdAt" timestamptz DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE INDEX IF NOT EXISTS "session_userId_idx" ON "session" ("userId");
 CREATE INDEX IF NOT EXISTS "account_userId_idx" ON "account" ("userId");
 CREATE INDEX IF NOT EXISTS "verification_identifier_idx" ON "verification" ("identifier");
+CREATE INDEX IF NOT EXISTS "passkey_userId_idx" ON "passkey" ("userId");
 
 
 -- ------------------------------------------------------------------------------
@@ -509,6 +523,12 @@ CREATE TABLE IF NOT EXISTS _migrations (
 );
 
 INSERT INTO _migrations (name)
-VALUES ('0001_auth.sql'), ('0002_touchline.sql')
+VALUES
+  ('schema.sql'),
+  ('0001_auth.sql'),
+  ('0002_touchline.sql'),
+  ('0003_passkey.sql'),
+  ('0004_dispatch_tracking.sql'),
+  ('0005_delivery_receiver_fields.sql')
 ON CONFLICT (name) DO NOTHING;
 
