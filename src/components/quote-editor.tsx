@@ -31,6 +31,7 @@ import {
 import type { CatalogItem, Client, Company, DocLine, Quotation } from "@/lib/touchline/types";
 import { QuotePaper } from "./paper";
 import { SendDialog } from "./send-dialog";
+import { PrintButton } from "./print-dialog";
 import { Button, Field, Money, Panel, Select, TextArea, TextInput, run } from "./ui";
 import { ConfirmDeleteDialog } from "./confirm-delete";
 
@@ -1175,9 +1176,7 @@ export function QuoteEditor({
       {preview ? (
         <div>
           <div className="no-print mb-4 flex flex-wrap items-center gap-2">
-            <Button variant="gold" onClick={() => window.print()}>
-              🖨 Print or save PDF
-            </Button>
+            <PrintButton variant="gold" />
             {!fresh ? (
               <SendDialog
                 kind="quote"

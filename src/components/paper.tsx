@@ -126,7 +126,7 @@ export function QuotePaper({ company, quote, words, clientName }: { company: Com
       </section>
       <PaymentBlock company={company} />
       <CompanyAuthority date={quote.updatedAt} caption="For Touchline Branding Ltd" />
-      <section className="mt-5 grid gap-3 rounded-xl border border-line bg-background/20 p-4 text-sm sm:grid-cols-2">
+      <section className="print-avoid-break mt-5 grid gap-3 rounded-xl border border-line bg-background/20 p-4 text-sm sm:grid-cols-2">
         <p className="sm:col-span-2 text-xs font-bold uppercase tracking-wider text-muted">Customer acceptance — signature and stamp</p>
         <p className="text-muted">Accepted by: <span className="text-ink">______________________________</span></p>
         <p className="text-muted">Date: <span className="text-ink">________________</span></p>
@@ -486,7 +486,7 @@ export function DeliveryPaper({ company, note }: { company: Company; note: Deliv
       )}
 
       {/* Customer acknowledgement + stamp */}
-      <div className="mt-5 grid gap-4 rounded-xl border-2 border-line bg-background/20 p-4 text-sm sm:grid-cols-2">
+      <div className="print-avoid-break mt-5 grid gap-4 rounded-xl border-2 border-line bg-background/20 p-4 text-sm sm:grid-cols-2">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-muted">Customer Acknowledgement</p>
           <p className="mt-2 text-xs text-muted">I confirm the goods/services listed above were received in good condition unless noted.</p>
@@ -664,7 +664,7 @@ function Totals({
   vatMode?: string;
 }) {
   return (
-    <div className="mt-5 ml-auto w-full max-w-sm rounded-xl border border-line bg-background/20 p-3 text-sm">
+    <div className="print-avoid-break mt-5 ml-auto w-full max-w-sm rounded-xl border border-line bg-background/20 p-3 text-sm">
       {rows.map(([label, value], index) => {
         const isGrand = label.toLowerCase().includes("grand");
         const isBalance = label.toLowerCase().includes("balance");
@@ -733,7 +733,7 @@ function PaymentBlock({ company }: { company: Company }) {
 
 function Footer({ company }: { company: Company }) {
   return (
-    <footer className="mt-6 border-t border-line/80 pt-3 text-center text-xs text-muted">
+    <footer className="print-avoid-break mt-6 border-t border-line/80 pt-3 text-center text-xs text-muted">
       <span className="font-semibold text-ink">{company.legalName}</span> · {company.slogan} · {company.website} · {company.phones}
     </footer>
   );

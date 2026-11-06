@@ -17,6 +17,7 @@ import {
 import { PageTitle, Shell } from "@/components/shell";
 import { DeliveryPaper, InvoicePaper, QuotePaper, ReceiptPaper } from "@/components/paper";
 import { CompanyAuthority, DatedSignStamp, RoundSeal, stampDate } from "@/components/stamps";
+import { PrintButton } from "@/components/print-dialog";
 import { Button, Field, TextInput } from "@/components/ui";
 import { calculate } from "@/lib/touchline/calc";
 import { amountInWords, addDays, todayNairobi } from "@/lib/touchline/money";
@@ -200,14 +201,7 @@ function StampDesk() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button
-            variant="gold"
-            onClick={() => window.print()}
-            className="gap-1.5 text-xs font-bold"
-          >
-            <Printer className="size-4" />
-            <span>Print or Export PDF</span>
-          </Button>
+          <PrintButton variant="gold" label="Print or Export PDF" />
         </div>
       </div>
 

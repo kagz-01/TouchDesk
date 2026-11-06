@@ -47,6 +47,7 @@ import { DeliveryPaper, InvoicePaper, QuotePaper, ReceiptPaper, StatementPaper }
 import { CompanyAuthority } from "./stamps";
 import { SendDialog } from "./send-dialog";
 import { MobileShareButton } from "./mobile-share-button";
+import { PrintButton } from "./print-dialog";
 import { ConfirmDeleteDialog } from "./confirm-delete";
 import { SignatureCanvas } from "./signature-canvas";
 import { Button, BottomSheet, Empty, Field, Money, Panel, Pill, Select, Spinner, TextArea, TextInput, run, statusTone } from "./ui";
@@ -2078,9 +2079,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
     <div className="grid gap-4">
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
-          <Button variant="gold" onClick={() => window.print()}>
-            🖨 Print or save PDF
-          </Button>
+          <PrintButton variant="gold" />
           <MobileShareButton kind="delivery" docId={note.id} title={`Delivery ${note.number}`} />
           <SendDialog kind="delivery" entity="delivery" docId={note.id} title={`Delivery ${note.number}`} />
           {note.status === "draft" && (
@@ -2401,9 +2400,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           <Pill tone={statusTone(invoice.status)}>{invoice.status}</Pill>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="gold" onClick={() => window.print()}>
-            🖨 Print or save PDF
-          </Button>
+          <PrintButton variant="gold" />
           <MobileShareButton kind="invoice" docId={invoice.id} title={`Invoice ${invoice.number}`} />
           <SendDialog
             kind="invoice"
@@ -3155,9 +3152,7 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
           <Pill tone={statusTone(receipt.status)}>{receipt.status}</Pill>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="gold" onClick={() => window.print()}>
-            🖨 Print or save PDF
-          </Button>
+          <PrintButton variant="gold" />
           <MobileShareButton kind="receipt" docId={receipt.id} title={`Receipt ${receipt.number}`} />
           <SendDialog
             kind="receipt"
@@ -6097,7 +6092,7 @@ export function PublicDoc({ token }: { token: string }) {
   return (
     <main className="min-h-screen bg-paper px-3 py-6 pb-20">
       <div className="no-print mx-auto mb-3 flex max-w-4xl justify-end gap-2">
-        <Button variant="gold" onClick={() => window.print()}>Print or save PDF</Button>
+        <PrintButton variant="gold" />
       </div>
 
       {doc.kind === "quote" && doc.quote ? <QuotePaper company={doc.company} quote={doc.quote} words={doc.words ?? ""} clientName={doc.quote.clientName || ""} /> : null}
@@ -6325,9 +6320,7 @@ export function StatementButton({ clientId }: { clientId: string }) {
                 </div>
 
                 <div className="flex gap-2 items-center">
-                  <Button variant="ghost" onClick={() => window.print()}>
-                    🖨 Print / PDF
-                  </Button>
+                  <PrintButton variant="ghost" label="Print / PDF" />
                   <a
                     href={waUrl}
                     target="_blank"

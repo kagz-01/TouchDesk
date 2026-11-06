@@ -125,18 +125,47 @@
   color: var(--color-muted);
 }
 
+@page {
+  margin: 0 !important;
+  size: auto;
+}
+
 @media print {
-  .no-print { display: none !important; }
-  body { background: #fff !important; }
-  .document-sheet { box-shadow: none !important; }
+  html, body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #1c1914 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .document-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    color: #1c1914 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
   .stamp-auth img,
   .stamp-round {
-    print-color-adjust: exact;
-    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
   }
-}
-@page { size: A4; margin: 10mm; }
-@page land { size: A4 landscape; margin: 8mm; }
-@media print {
-  .landscape-sheet { page: land; }
+  /* Avoid breaking across critical business blocks */
+  header,
+  footer,
+  .stamp-auth,
+  .customer-stamp,
+  .print-avoid-break,
+  table,
+  tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
 }
