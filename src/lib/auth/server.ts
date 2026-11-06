@@ -177,6 +177,11 @@ export const auth = betterAuth({
     // a passkey after first login and can sign in with zero typing on mobile.
     passkey({
       rpName: "TouchDesk",
+      // rpID must match the hostname the browser loaded the page from.
+      // In production: desk.touchlineltd.co.ke; in local dev this is derived from baseURL.
+      rpID: explicitBaseURL
+        ? new URL(explicitBaseURL).hostname   // e.g. "desk.touchlineltd.co.ke"
+        : "localhost",
     }),
 
     // Bridges Better Auth's Set-Cookie into TanStack Start responses. MUST be

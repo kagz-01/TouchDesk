@@ -45,6 +45,7 @@ export function SignatureCanvas({
     ctx.lineWidth = 2.6;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
+    // Always use dark ink so the signature is visible on the white/cream canvas surface
     ctx.strokeStyle = "#1c1914";
 
     if (prevData) {
@@ -148,19 +149,36 @@ export function SignatureCanvas({
       ) : null}
 
       <div className={fullscreen ? "flex-1 w-full my-2 relative" : "relative"}>
-        <canvas
-          ref={canvasRef}
-          className={[
-            "w-full touch-none rounded-2xl border border-line bg-card shadow-xs",
-            fullscreen ? "h-full min-h-[50vh]" : "h-40",
-            disabled ? "opacity-60" : "",
-          ].join(" ")}
-          onPointerDown={start}
-          onPointerMove={move}
-          onPointerUp={end}
-          onPointerLeave={end}
-          aria-label="Signature pad"
-        />
+        {/* White signing surface — always white so dark ink is visible & prints cleanly */}
+        <div className={[
+          "relative w-full rounded-2xl border-2 border-dashed bg-white overflow-hidden shadow-inner",
+          fullscreen ? "h-full min-h-[50vh]" : "h-40",
+          !value && !disabled ? "border-gold/50" : "border-line",
+        ].join(" ")}>
+          {/* Placeholder guide — hidden once a stroke is captured */}
+          {!value && !disabled && (
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 select-none">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#c4962c" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M20 20H7L3 3" /><path d="M6.5 15.5 3 3" /><path d="m6.5 15.5 3-3" /><path d="M13 13c-2.5 0-5 1.1-6.5 3" /><path d="M9.5 9.5c1.5 1.5 3.5 2 5.5 2" /><path d="M13 13c2-2 5-3 7-1" />
+              </svg>
+              <span className="text-xs font-medium text-[#c4962c]/70">Sign here</span>
+              <div className="mt-2 w-32 border-b border-dashed border-[#c4962c]/30" />
+            </div>
+          )}
+
+          <canvas
+            ref={canvasRef}
+            className={[
+              "absolute inset-0 w-full h-full touch-none",
+              disabled ? "opacity-60" : "cursor-crosshair",
+            ].join(" ")}
+            onPointerDown={start}
+            onPointerMove={move}
+            onPointerUp={end}
+            onPointerLeave={end}
+            aria-label="Signature pad"
+          />
+        </div>
 
         {!fullscreen && !disabled && (
           <button
@@ -169,7 +187,7 @@ export function SignatureCanvas({
               triggerHaptic("light");
               setFullscreen(true);
             }}
-            className="absolute top-2.5 right-2.5 flex items-center gap-1 rounded-lg border border-line bg-card/90 px-2.5 py-1 text-xs font-semibold text-muted hover:text-ink shadow-xs transition backdrop-blur-xs"
+            className="absolute top-2.5 right-2.5 flex items-center gap-1 rounded-lg border border-line bg-white/90 px-2.5 py-1 text-xs font-semibold text-muted hover:text-ink shadow-xs transition backdrop-blur-xs"
             title="Expand to Fullscreen"
           >
             <Maximize2 className="size-3.5" />

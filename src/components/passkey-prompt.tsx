@@ -34,14 +34,23 @@ export function PasskeySetupBanner({ onDismiss }: { onDismiss: () => void }) {
       const deviceLabel = typeof navigator !== "undefined" && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)
         ? "TouchDesk Mobile Device"
         : "TouchDesk Workstation";
+      // Force "platform" authenticator = device fingerprint / Face ID only.
+      // Without this the browser may show a confusing USB security key prompt.
       const result = await authClient.passkey.addPasskey({
         name: deviceLabel,
+        authenticatorAttachment: "platform",
       });
       if (result?.error) throw new Error(result.error.message || "Could not register passkey");
       setDone(true);
       setTimeout(() => onDismiss(), 2000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not set up passkey");
+      const msg = err instanceof Error ? err.message : "Could not set up passkey";
+      // User cancelled the browser prompt — treat as a soft dismiss, not an error
+      if (msg.toLowerCase().includes("cancel") || msg.toLowerCase().includes("abort") || msg.toLowerCase().includes("user")) {
+        onDismiss();
+        return;
+      }
+      setError(msg);
       setLoading(false);
     }
   };
@@ -73,11 +82,13 @@ export function PasskeySetupBanner({ onDismiss }: { onDismiss: () => void }) {
           </svg>
         </div>
         <div className="flex-1">
-          <h3 className="text-sm font-semibold">Sign in faster next time</h3>
+          <h3 className="text-sm font-semibold">Sign in with fingerprint or Face ID</h3>
           <p className="mt-0.5 text-xs text-muted">
-            Set up fingerprint or Face ID so you can sign in with one tap — no typing needed.
+            Register this device so next time you tap your finger or face — no password needed. Works with any biometric sensor on your phone or laptop.
           </p>
-          {error ? <p className="mt-1 text-xs text-danger">{error}</p> : null}
+          {error ? (
+            <p className="mt-1 text-xs text-danger">{error} — try again or dismiss.</p>
+          ) : null}
           <div className="mt-3 flex gap-2">
             <button
               type="button"
