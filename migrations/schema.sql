@@ -522,13 +522,4 @@ CREATE TABLE IF NOT EXISTS _migrations (
   applied_at timestamptz NOT NULL DEFAULT now()
 );
 
-INSERT INTO _migrations (name)
-VALUES
-  ('schema.sql'),
-  ('0001_auth.sql'),
-  ('0002_touchline.sql'),
-  ('0003_passkey.sql'),
-  ('0004_dispatch_tracking.sql'),
-  ('0005_delivery_receiver_fields.sql')
-ON CONFLICT (name) DO NOTHING;
 
