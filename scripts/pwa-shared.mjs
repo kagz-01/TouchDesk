@@ -265,7 +265,7 @@ export function resolveOgCardAsset(site = {}, cwd = process.cwd()) {
 function applyCustomCardFromFs(site, cwd) {
   const disk = ogCardPublicPath(cwd);
   if (!disk) return site;
-  return { ...site, card: "custom", image: disk };
+  return { ...site, card: "custom", image: site.image || disk };
 }
 
 export function ogHeadTags({

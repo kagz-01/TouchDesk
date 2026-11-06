@@ -237,9 +237,6 @@ function Login() {
             alt="Touchline"
             className="theme-dark-only mx-auto h-12 w-auto sm:h-14"
           />
-          <p className="mt-2 text-center text-[10px] tracking-[0.28em] text-muted font-bold sm:text-xs">
-            YOUR IMAGE . YOUR SUCCESS
-          </p>
           <h1 className="mt-3 font-display text-2xl font-black text-ink">
             {mode === "in" ? "Sign in to TouchDesk" : "Create TouchDesk Account"}
           </h1>

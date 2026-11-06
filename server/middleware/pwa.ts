@@ -37,10 +37,14 @@ function requestHost(event: AppPwaEvent): string {
   );
 }
 
-function injectHeadStreaming(response: Response, host: string): Response {
+function injectHeadStreaming(
+  response: Response,
+  host: string,
+  customSite?: Record<string, unknown>,
+): Response {
   const injector = createHeadInjector({
     host,
-    site: ogIdentity.site,
+    site: customSite || ogIdentity.site,
   });
   const transformed = response.body!.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
@@ -99,6 +103,27 @@ export default async function pwaMiddleware(
 
   if (!isDocumentPath(path)) return next();
 
+  let customSite: Record<string, unknown> | undefined;
+  if (path.startsWith("/d/")) {
+    const token = path.replace(/^\/d\/?/, "").split("/")[0].split("?")[0];
+    if (token) {
+      try {
+        const { lookupShareMeta } = await import("../../src/lib/touchline/data.server");
+        const meta = await lookupShareMeta(token);
+        if (meta) {
+          customSite = {
+            ...ogIdentity.site,
+            title: meta.title,
+            description: meta.description,
+            image: meta.image || ogIdentity.site.image,
+          };
+        }
+      } catch {
+        // Fallback to default
+      }
+    }
+  }
+
   const result = await next();
   if (
     result instanceof Response &&
@@ -106,7 +131,7 @@ export default async function pwaMiddleware(
     String(result.headers.get("content-type") ?? "").includes("text/html") &&
     !result.headers.get("content-encoding")
   ) {
-    return injectHeadStreaming(result, requestHost(event));
+    return injectHeadStreaming(result, requestHost(event), customSite);
   }
   return result;
 }

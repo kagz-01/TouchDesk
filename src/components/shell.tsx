@@ -55,7 +55,6 @@ export function Splash() {
       <div className="text-center">
         <img src="/brand/touchline-dark.png" alt="Touchline" className="theme-light-only mx-auto h-16 w-auto" />
         <img src="/brand/touchline-light.png" alt="Touchline" className="theme-dark-only mx-auto h-16 w-auto" />
-        <p className="mt-4 font-display text-sm tracking-[0.3em] text-muted">YOUR IMAGE . YOUR SUCCESS</p>
       </div>
     </main>
   );

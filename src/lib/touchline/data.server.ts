@@ -2531,6 +2531,89 @@ export async function logSend(userId: string, entity: string, entityId: string, 
   return { ok: true };
 }
 
+export async function lookupShareMeta(shareToken: string): Promise<{ title: string; description: string; image: string } | null> {
+  try {
+    const sql = await getSql();
+    const link = (await sql<Row>`select * from share_links where token = ${shareToken}`)[0];
+    if (!link) return null;
+    const kind = s(link, "kind");
+    const docId = s(link, "doc_id");
+
+    if (kind === "delivery") {
+      const row = (await sql<Row>`select d.number, d.division, cl.name as client_name from delivery_notes d left join clients cl on cl.id = d.client_id where d.id = ${docId}`)[0];
+      if (!row) return null;
+      const division = s(row, "division");
+      const num = s(row, "number") || "Draft";
+      const client = s(row, "client_name") || "Client";
+      const brandName = division === "signage" ? "Touchline Signage" : division === "branding" ? "Touchline Branding" : "Touchline";
+      const image = division === "signage" ? "/brand/og-signage.jpg" : division === "branding" ? "/brand/og-branding.jpg" : "/og.jpg";
+      return {
+        title: `${brandName} — Delivery Note ${num}`,
+        description: `Delivery Note for ${client}. Review and acknowledge receipt online.`,
+        image,
+      };
+    }
+
+    if (kind === "quote") {
+      const row = (await sql<Row>`select q.number, q.division, q.project_title, cl.name as client_name from quotations q left join clients cl on cl.id = q.client_id where q.id = ${docId}`)[0];
+      if (!row) return null;
+      const division = s(row, "division");
+      const num = s(row, "number") || "Draft";
+      const client = s(row, "client_name") || "Client";
+      const project = s(row, "project_title");
+      const brandName = division === "signage" ? "Touchline Signage" : division === "branding" ? "Touchline Branding" : "Touchline";
+      const image = division === "signage" ? "/brand/og-signage.jpg" : division === "branding" ? "/brand/og-branding.jpg" : "/og.jpg";
+      return {
+        title: `${brandName} — Quotation ${num}`,
+        description: project ? `Quotation for ${project} (${client})` : `Quotation for ${client}`,
+        image,
+      };
+    }
+
+    if (kind === "invoice") {
+      const row = (await sql<Row>`select i.number, i.division, i.kind, cl.name as client_name from invoices i left join clients cl on cl.id = i.client_id where i.id = ${docId}`)[0];
+      if (!row) return null;
+      const division = s(row, "division");
+      const num = s(row, "number") || "Draft";
+      const client = s(row, "client_name") || "Client";
+      const docKind = s(row, "kind") === "proforma" ? "Proforma Invoice" : "Tax Invoice";
+      const brandName = division === "signage" ? "Touchline Signage" : division === "branding" ? "Touchline Branding" : "Touchline";
+      const image = division === "signage" ? "/brand/og-signage.jpg" : division === "branding" ? "/brand/og-branding.jpg" : "/og.jpg";
+      return {
+        title: `${brandName} — ${docKind} ${num}`,
+        description: `${docKind} for ${client}. View document online.`,
+        image,
+      };
+    }
+
+    if (kind === "receipt") {
+      const row = (await sql<Row>`select r.number, cl.name as client_name from receipts r left join clients cl on cl.id = r.client_id where r.id = ${docId}`)[0];
+      if (!row) return null;
+      const num = s(row, "number");
+      const client = s(row, "client_name") || "Client";
+      return {
+        title: `Touchline — Official Receipt ${num}`,
+        description: `Official payment receipt for ${client}.`,
+        image: "/og.jpg",
+      };
+    }
+
+    if (kind === "statement") {
+      const row = (await sql<Row>`select name from clients where id = ${docId}`)[0];
+      const client = row ? s(row, "name") : "Client";
+      return {
+        title: `Touchline — Statement of Account`,
+        description: `Statement of account for ${client}.`,
+        image: "/og.jpg",
+      };
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadPublic(shareToken: string) {
   const sql = await getSql();
   const link = (await sql<Row>`select * from share_links where token = ${shareToken}`)[0];
