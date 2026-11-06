@@ -177,6 +177,20 @@ export const createDirectDelivery = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data: input }) => (await data()).createDirectDelivery(context.userId, input));
 
+export const createDeliveryFromQuote = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(
+    (input: {
+      quoteId: string;
+      deliveryAddress?: string;
+      recipientName?: string;
+      driverName?: string;
+      driverPhone?: string;
+      vehicleReg?: string;
+    }) => input,
+  )
+  .handler(async ({ context, data: input }) => (await data()).createDeliveryFromQuote(context.userId, input));
+
 export const updateDeliveryDispatch = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(

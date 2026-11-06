@@ -60,6 +60,7 @@ import {
   convertRequest,
   createCreditNote,
   createDelivery,
+  createDeliveryFromQuote,
   createDirectDelivery,
   createInvoice,
   createShareLink,
@@ -76,6 +77,7 @@ import {
   getDelivery,
   getInvoice,
   getJob,
+  getQuote,
   getReceipt,
   getWorkspace,
   issueInvoice,
@@ -1155,7 +1157,27 @@ export function QuotesPage() {
                 <Td><Pill tone={statusTone(quote.status)}>{quote.status}</Pill></Td>
                 <Td><Money cents={quote.grandCents} /></Td>
                 <Td className="text-right">
-                  <div className="flex items-center justify-end gap-2">
+                  <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void run("Creating delivery note", async () => {
+                          const del = await createDeliveryFromQuote({
+                            data: { quoteId: quote.id },
+                          });
+                          navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: del.id } });
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-2 py-1 text-xs font-bold text-action hover:border-action/40 transition-colors"
+                      title="Generate official Delivery Note from this quotation"
+                    >
+                      <span>🚚 Delivery</span>
+                    </button>
+                    <MobileShareButton
+                      kind="quote"
+                      docId={quote.id}
+                      title={`Quotation ${quote.number || "Draft"}`}
+                    />
                     <button
                       type="button"
                       onClick={() =>
@@ -1165,9 +1187,10 @@ export function QuotesPage() {
                           )
                         )
                       }
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-action hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-action hover:underline px-1"
+                      title="Use as template"
                     >
-                      <span>📄 Use as template</span>
+                      <span>📄 Clone</span>
                     </button>
                     <button
                       type="button"
@@ -1552,6 +1575,8 @@ export function DeliveriesPage() {
   // New Direct Delivery modal state
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [savedQuotes, setSavedQuotes] = useState<Awaited<ReturnType<typeof listQuotes>>>([]);
+  const [selectedQuoteId, setSelectedQuoteId] = useState("");
   const [selectedClientId, setSelectedClientId] = useState("");
   const [division, setDivision] = useState<"branding" | "signage">("branding");
   const [recipientName, setRecipientName] = useState("");
@@ -1571,7 +1596,39 @@ export function DeliveriesPage() {
   useEffect(() => {
     load();
     listClients({ data: "" }).then(setClients).catch(() => undefined);
+    listQuotes().then(setSavedQuotes).catch(() => undefined);
   }, []);
+
+  const handleExtractFromQuote = async (quoteId: string) => {
+    setSelectedQuoteId(quoteId);
+    if (!quoteId) return;
+    try {
+      const res = await getQuote({ data: quoteId });
+      const q = res.quote;
+      setSelectedClientId(q.clientId);
+      setDivision(q.division);
+      if (q.clientRef) setLpoNumber(q.clientRef);
+      const quoteLines = q.lines
+        .filter((l) => {
+          const summaryLine = q.totals.lines.find((t) => t.id === l.id);
+          return summaryLine ? summaryLine.included : true;
+        })
+        .map((l) => ({
+          description: l.spec ? `${l.description} (${l.spec})` : l.description,
+          qty: String(l.qtyMilli / 1000),
+        }));
+      if (quoteLines.length > 0) {
+        setLines(quoteLines);
+      }
+      const cl = clients.find((c) => c.id === q.clientId);
+      if (cl) {
+        setRecipientName(cl.primaryContactName || cl.name);
+        setDeliveryAddress(cl.physicalAddress || cl.town || "");
+      }
+    } catch {
+      // Fallback
+    }
+  };
 
   const handleAddLine = () => {
     setLines((prev) => [...prev, { description: "", qty: "1" }]);
@@ -1618,6 +1675,7 @@ export function DeliveriesPage() {
         },
       });
       setShowCreateModal(false);
+      setSelectedQuoteId("");
       setSelectedClientId("");
       setRecipientName("");
       setDeliveryAddress("");
@@ -1709,6 +1767,32 @@ export function DeliveriesPage() {
         title="Create New Delivery Note"
       >
         <div className="grid gap-4 max-h-[72vh] overflow-y-auto pr-1">
+          {/* ── Auto-Fill from Saved Quotation ── */}
+          {savedQuotes.length > 0 && (
+            <div className="rounded-xl border border-action/30 bg-action/5 p-3">
+              <label className="block text-xs font-bold text-ink mb-1 flex items-center justify-between flex-wrap gap-1">
+                <span>⚡ Extract from Saved Quotation</span>
+                <span className="text-[11px] font-normal text-muted">Auto-populates client, items &amp; specs</span>
+              </label>
+              <Select
+                value={selectedQuoteId}
+                onChange={(e) => void handleExtractFromQuote(e.target.value)}
+              >
+                <option value="">— Choose a quotation to extract info —</option>
+                {savedQuotes.filter((q) => !q.isTemplate).map((q) => (
+                  <option key={q.id} value={q.id}>
+                    {q.number || "Draft"} · {q.clientName} — {q.projectTitle || "Project"} ({q.division})
+                  </option>
+                ))}
+              </Select>
+              {selectedQuoteId && (
+                <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
+                  ✓ Line items, client, and specifications extracted from quotation.
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <Field label="Client *">

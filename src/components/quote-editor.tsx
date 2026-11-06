@@ -14,6 +14,7 @@ import {
 } from "@/lib/touchline/money";
 import {
   createInvoice,
+  createDeliveryFromQuote,
   deleteQuote,
   duplicateQuote,
   getClient,
@@ -31,6 +32,7 @@ import {
 import type { CatalogItem, Client, Company, DocLine, Quotation } from "@/lib/touchline/types";
 import { QuotePaper } from "./paper";
 import { SendDialog } from "./send-dialog";
+import { MobileShareButton } from "./mobile-share-button";
 import { PrintButton } from "./print-dialog";
 import { Button, Field, Money, Panel, Select, TextArea, TextInput, run } from "./ui";
 import { ConfirmDeleteDialog } from "./confirm-delete";
@@ -1177,17 +1179,43 @@ export function QuoteEditor({
         <div>
           <div className="no-print mb-4 flex flex-wrap items-center gap-2">
             <PrintButton variant="gold" />
-            {!fresh ? (
-              <SendDialog
-                kind="quote"
-                entity="quotation"
-                docId={quoteId}
-                title={`Quotation ${number || ""}`.trim()}
-                messageLine={projectTitle}
-                defaultPhone={contactPhone}
-                defaultEmail={contactEmail}
-              />
-            ) : null}
+            {!fresh && (
+              <>
+                <Button
+                  variant="primary"
+                  onClick={() =>
+                    void run("Creating delivery note", async () => {
+                      const curClient = clients.find((c) => c.id === clientId);
+                      const del = await createDeliveryFromQuote({
+                        data: {
+                          quoteId,
+                          recipientName: curClient?.primaryContactName || curClient?.name || "",
+                          deliveryAddress: curClient?.physicalAddress || curClient?.town || "",
+                        },
+                      });
+                      navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: del.id } });
+                    })
+                  }
+                  title="Generate an official Delivery Note from these items (client verbally approved / word of mouth)"
+                >
+                  🚚 Generate Delivery Note
+                </Button>
+                <MobileShareButton
+                  kind="quote"
+                  docId={quoteId}
+                  title={`Quotation ${number || ""}`.trim()}
+                />
+                <SendDialog
+                  kind="quote"
+                  entity="quotation"
+                  docId={quoteId}
+                  title={`Quotation ${number || ""}`.trim()}
+                  messageLine={projectTitle}
+                  defaultPhone={contactPhone}
+                  defaultEmail={contactEmail}
+                />
+              </>
+            )}
           </div>
           <QuotePaper
             company={company}

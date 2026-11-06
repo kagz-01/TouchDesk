@@ -1633,6 +1633,67 @@ export async function createDirectDelivery(
   return getDelivery(userId, deliveryId);
 }
 
+export async function createDeliveryFromQuote(
+  userId: string,
+  input: {
+    quoteId: string;
+    deliveryAddress?: string;
+    recipientName?: string;
+    driverName?: string;
+    driverPhone?: string;
+    vehicleReg?: string;
+  }
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const quote = await quoteById(c, input.quoteId);
+  const clientRow = (await c.sql<Row>`select * from clients where id = ${quote.clientId} and company_id = ${c.companyId}`)[0];
+  const client = clientRow ? mapClient(clientRow) : null;
+
+  const lines: DeliveryLine[] = quote.lines
+    .filter((l) => {
+      const summaryLine = quote.totals.lines.find((t) => t.id === l.id);
+      return summaryLine ? summaryLine.included : true;
+    })
+    .map((l) => ({
+      id: id(),
+      sourceLineId: l.id,
+      description: l.spec ? `${l.description} — ${l.spec}` : l.description,
+      qtyMilli: l.qtyMilli,
+      orderedMilli: l.qtyMilli,
+    }));
+
+  if (lines.length === 0) {
+    throw new Error("This quotation has no billable items to deliver.");
+  }
+
+  const deliveryId = id();
+  const number = await nextNumber(c.sql, c.companyId, c.company.dnPrefix);
+  const driverName = clip(input.driverName, 120);
+  const driverPhone = clip(input.driverPhone, 40);
+  const vehicleReg = clip(input.vehicleReg, 40).toUpperCase();
+  const status = driverName ? "dispatched" : "draft";
+  const dispatchedAt = driverName ? new Date().toISOString() : "";
+  const recipient = input.recipientName || client?.primaryContactName || client?.name || "";
+  const address = input.deliveryAddress || (client ? `${client.physicalAddress || client.town || ""}` : "");
+
+  await c.sql`insert into delivery_notes (
+    id, company_id, number, job_id, client_id, division, status, doc_date, lpo_number,
+    recipient_name, delivery_address, driver_name, driver_phone, vehicle_reg, dispatched_at, lines_json
+  ) values (
+    ${deliveryId}, ${c.companyId}, ${number}, ${""}, ${quote.clientId}, ${quote.division}, ${status}, ${todayNairobi()},
+    ${clip(quote.clientRef, 80)}, ${clip(recipient, 160)}, ${clip(address, 300)},
+    ${driverName}, ${driverPhone}, ${vehicleReg}, ${dispatchedAt}, ${JSON.stringify(lines)}
+  )`;
+
+  if (quote.status === "draft" || quote.status === "sent") {
+    await c.sql`update quotations set status = 'approved', updated_at = now() where id = ${quote.id}`;
+  }
+
+  await audit(c, "create", "delivery", deliveryId, number);
+  return getDelivery(userId, deliveryId);
+}
+
 export async function updateDeliveryDispatch(
   userId: string,
   input: {
