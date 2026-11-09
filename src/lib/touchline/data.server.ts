@@ -1508,7 +1508,7 @@ export async function addExpense(userId: string, input: { jobId: string; categor
 
 export async function listDeliveries(userId: string) {
   const c = await contextFor(userId);
-  const rows = await c.sql<Row>`select d.id, d.number, d.status, d.doc_date, d.job_id, d.driver_name, d.driver_phone, d.vehicle_reg, d.dispatched_at, cl.name as client_name, j.number as job_number
+  const rows = await c.sql<Row>`select d.id, d.number, d.status, d.doc_date, d.job_id, d.driver_name, d.driver_phone, d.vehicle_reg, d.dispatched_at, d.signed_name, d.signed_at, cl.name as client_name, j.number as job_number
     from delivery_notes d left join clients cl on cl.id = d.client_id left join jobs j on j.id = d.job_id
     where d.company_id = ${c.companyId} order by d.created_at desc`;
   return rows.map((row) => ({
@@ -1523,6 +1523,8 @@ export async function listDeliveries(userId: string) {
     driverPhone: s(row, "driver_phone"),
     vehicleReg: s(row, "vehicle_reg"),
     dispatchedAt: s(row, "dispatched_at"),
+    signedName: s(row, "signed_name"),
+    signedAt: s(row, "signed_at"),
   }));
 }
 
@@ -1760,6 +1762,37 @@ export async function publicSignDelivery(shareToken: string, signedName: string,
     receiver_title = ${receiverTitle?.trim() ?? ""},
     stamp_data = ${stampData ?? ""},
     goods_condition = ${goodsCondition?.trim() ?? ""}
+    where id = ${docId}`;
+
+  return loadPublic(shareToken);
+}
+
+export async function publicAcceptQuote(
+  shareToken: string,
+  acceptedName: string,
+  lpoNumber?: string,
+  notes?: string,
+) {
+  const sql = await getSql();
+  const link = (await sql<Row>`select * from share_links where token = ${shareToken}`)[0];
+  if (!link) throw new Error("This link is not valid or has expired.");
+  if (s(link, "kind") !== "quote") throw new Error("This link is not a quotation.");
+  const docId = s(link, "doc_id");
+  const row = (await sql<Row>`select * from quotations where id = ${docId}`)[0];
+  if (!row) throw new Error("Quotation not found.");
+
+  const name = must(acceptedName, "Accepted by", 160);
+  const when = new Date().toISOString();
+  const lpo = lpoNumber?.trim() ? ` (LPO: ${lpoNumber.trim()})` : "";
+  const extra = notes?.trim() ? ` — ${notes.trim()}` : "";
+  const acceptanceLog = `[Online Acceptance] Accepted by ${name}${lpo} on ${when.slice(0, 16).replace("T", " ")}${extra}`;
+  const oldNotes = s(row, "internal_notes");
+  const mergedNotes = oldNotes ? `${oldNotes}\n${acceptanceLog}` : acceptanceLog;
+
+  await sql`update quotations set 
+    status = 'accepted', 
+    internal_notes = ${mergedNotes},
+    updated_at = now() 
     where id = ${docId}`;
 
   return loadPublic(shareToken);
@@ -2887,7 +2920,31 @@ export async function dashboard(userId: string) {
   const overdue = invoices.filter((i) => i.status === "overdue").reduce((sum, i) => sum + i.balanceCents, 0);
   const compliance = await listCompliance(userId);
   const soon = addDays(today, 30);
+
+  const signedDeliveries = (
+    await c.sql<Row>`select d.id, d.number, d.signed_name, d.signed_at, d.receiver_title, cl.name as client_name
+      from delivery_notes d
+      left join clients cl on cl.id = d.client_id
+      where d.company_id = ${c.companyId} and d.status = 'signed' and d.signed_at != ''
+      order by d.signed_at desc
+      limit 6`
+  ).map((r) => ({
+    id: s(r, "id"),
+    number: s(r, "number"),
+    signedName: s(r, "signed_name"),
+    signedAt: s(r, "signed_at"),
+    receiverTitle: s(r, "receiver_title"),
+    clientName: s(r, "client_name") || "Client",
+  }));
+
   const reminders: { tone: string; text: string; href: string }[] = [];
+  for (const del of signedDeliveries.slice(0, 3)) {
+    reminders.push({
+      tone: "ok",
+      text: `✅ ${del.number} (${del.clientName}): Handover signed by ${del.signedName}.`,
+      href: `/deliveries/${del.id}`,
+    });
+  }
   for (const quote of quotes) {
     if (["sent", "viewed"].includes(s(quote, "status"))) {
       reminders.push({ tone: "gold", text: `${s(quote, "number")} (${s(quote, "client_name") || "Client"}) is waiting for a reply.`, href: `/quotes/${s(quote, "id")}` });
@@ -2917,6 +2974,7 @@ export async function dashboard(userId: string) {
     overdueCents: overdue,
     sentCount: sentish.length,
     reminders: reminders.slice(0, 8),
+    recentSignedDeliveries: signedDeliveries,
     recentQuotes: quotes.slice(0, 5).map((q) => ({
       id: s(q, "id"),
       number: s(q, "number") || "Draft",

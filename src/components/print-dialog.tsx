@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Printer, Sliders, Maximize2, Check, RotateCcw } from "lucide-react";
+import { Printer, Sliders, RotateCcw, Download, MessageSquare, Check } from "lucide-react";
 import { BottomSheet, Button } from "./ui";
 
 export type PaperSizeKey = "a4" | "a3" | "a5" | "a1" | "letter" | "legal" | "custom";
@@ -28,15 +28,36 @@ export const PAPER_SIZE_SPECS: Record<
   custom: { label: "Custom", widthMm: 210, heightMm: 297, description: "Fluid Custom Dimensions" },
 };
 
-const DEFAULT_PRINT_SETTINGS: PrintSettings = {
+export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   paperSize: "a4",
   customWidthMm: 210,
   customHeightMm: 297,
   orientation: "portrait",
-  marginMm: 10,
-  scale: 96,
+  marginMm: 8,
+  scale: 92,
   fitToOnePage: true,
 };
+
+export function cleanWhatsAppNumber(phone?: string): string {
+  if (!phone) return "254722668696";
+  const first = phone.split(/[/,;]/)[0]?.trim() || "";
+  const digits = first.replace(/[^0-9]/g, "");
+  if (digits.startsWith("0")) return `254${digits.slice(1)}`;
+  if (digits.startsWith("254")) return digits;
+  if (digits.length >= 9) return `254${digits.slice(-9)}`;
+  return "254722668696";
+}
+
+export function touchlineWhatsAppUrl({
+  phone,
+  text,
+}: {
+  phone?: string;
+  text: string;
+}): string {
+  const num = cleanWhatsAppNumber(phone);
+  return `https://wa.me/${num}?text=${encodeURIComponent(text)}`;
+}
 
 export function applyPrintStyles(settings: PrintSettings) {
   let styleEl = document.getElementById("touchline-print-settings") as HTMLStyleElement | null;
@@ -57,7 +78,7 @@ export function applyPrintStyles(settings: PrintSettings) {
       : `${widthMm}mm ${heightMm}mm`;
 
   const scaleFactor = settings.fitToOnePage
-    ? Math.min(settings.scale, 95) / 100
+    ? Math.min(settings.scale, 92) / 100
     : settings.scale / 100;
 
   styleEl.textContent = `
@@ -66,9 +87,11 @@ export function applyPrintStyles(settings: PrintSettings) {
       margin: 0 !important;
     }
     @media print {
-      html, body {
+      html, body, main, #root, #app {
         margin: 0 !important;
         padding: 0 !important;
+        min-height: 0 !important;
+        height: auto !important;
         background: #ffffff !important;
         color: #1c1914 !important;
         -webkit-print-color-adjust: exact !important;
@@ -88,20 +111,56 @@ export function applyPrintStyles(settings: PrintSettings) {
         box-sizing: border-box !important;
         width: 100% !important;
         max-width: 100% !important;
-        transform: scale(${scaleFactor});
-        transform-origin: top center;
+        zoom: ${scaleFactor};
+        -moz-transform: scale(${scaleFactor});
+        -moz-transform-origin: top center;
+        page-break-after: avoid !important;
+        break-after: avoid !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
       }
       ${
         settings.fitToOnePage
           ? `
         .document-sheet {
+          max-height: 99vh !important;
+          overflow: hidden !important;
           page-break-after: avoid !important;
           break-after: avoid !important;
         }
-        .document-sheet section,
-        .document-sheet table,
-        .document-sheet .grid {
-          margin-top: 0.75rem !important;
+        .document-sheet header {
+          padding-bottom: 0.5rem !important;
+          margin-bottom: 0.5rem !important;
+        }
+        .document-sheet header img {
+          max-height: 2.75rem !important;
+        }
+        .document-sheet header h1 {
+          font-size: 1.35rem !important;
+          margin-top: 0.2rem !important;
+        }
+        .document-sheet .mt-5 {
+          margin-top: 0.55rem !important;
+        }
+        .document-sheet .mt-4 {
+          margin-top: 0.45rem !important;
+        }
+        .document-sheet .mt-3 {
+          margin-top: 0.35rem !important;
+        }
+        .document-sheet table th,
+        .document-sheet table td {
+          padding-top: 0.25rem !important;
+          padding-bottom: 0.25rem !important;
+          font-size: 0.8rem !important;
+        }
+        .document-sheet .customer-stamp {
+          min-height: 5rem !important;
+        }
+        .document-sheet footer {
+          margin-top: 0.4rem !important;
+          padding-top: 0.4rem !important;
+          font-size: 0.65rem !important;
         }
       `
           : ""
@@ -118,6 +177,24 @@ export function applyPrintStyles(settings: PrintSettings) {
       }
     }
   `;
+}
+
+/**
+ * 1-Tap direct Save PDF helper:
+ * Instantly applies optimized single-page A4 print configuration and invokes native PDF/print dialog.
+ */
+export function triggerSavePdf(customSettings?: Partial<PrintSettings>) {
+  const settings: PrintSettings = {
+    ...DEFAULT_PRINT_SETTINGS,
+    marginMm: 6,
+    scale: 92,
+    fitToOnePage: true,
+    ...customSettings,
+  };
+  applyPrintStyles(settings);
+  setTimeout(() => {
+    window.print();
+  }, 100);
 }
 
 export function PrintSetupModal({
@@ -396,6 +473,131 @@ export function PrintButton({
 
       <PrintSetupModal isOpen={modalOpen} onClose={() => setModalOpen(false)} />
     </>
+  );
+}
+
+export interface DocumentActionsBarProps {
+  title: string;
+  docKind?: "delivery" | "quote" | "invoice" | "receipt" | "statement";
+  docNumber?: string;
+  clientName?: string;
+  companyPhones?: string;
+  isSigned?: boolean;
+  signerName?: string;
+  signedAt?: string;
+  customWhatsAppText?: string;
+  onCustomSavePdf?: () => void;
+  className?: string;
+  showSavePdf?: boolean;
+  showPrintSetup?: boolean;
+  showWhatsApp?: boolean;
+}
+
+/**
+ * Clean Document Actions Bar providing distinct, high-clarity UX for:
+ * 1. 📥 Direct "Save PDF to Phone" (1-tap single-page fit)
+ * 2. 🖨️ "Print Setup" (A1, A3, A4, Custom sizes & margins)
+ * 3. 📲 "Send to Touchline Desk" (WhatsApp link back to staff)
+ */
+export function DocumentActionsBar({
+  title,
+  docNumber,
+  clientName,
+  companyPhones,
+  isSigned,
+  signerName,
+  signedAt,
+  customWhatsAppText,
+  onCustomSavePdf,
+  className = "",
+  showSavePdf = true,
+  showPrintSetup = true,
+  showWhatsApp = true,
+}: DocumentActionsBarProps) {
+  const [modalOpen, setModalOpen] = useState(false);
+
+  const handleSavePdf = () => {
+    if (onCustomSavePdf) {
+      onCustomSavePdf();
+    } else {
+      triggerSavePdf();
+    }
+  };
+
+  const currentUrl = typeof window !== "undefined" ? window.location.href : "";
+
+  const defaultWaText = isSigned
+    ? `*Touchline Document Service — Delivery Handover Confirmed*
+📄 *Document:* ${title} ${docNumber ? `(${docNumber})` : ""}
+🏢 *Client:* ${clientName || "Client"}
+👤 *Received by:* ${signerName || "Receiver"}${signedAt ? ` · ${new Date(signedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" })}` : ""}
+✅ *Status:* Officially Signed & Acknowledged
+🔗 *View Signed Copy:* ${currentUrl}`
+    : `*Touchline Document Service — Document Inquiry*
+📄 *Document:* ${title} ${docNumber ? `(${docNumber})` : ""}
+🏢 *Client:* ${clientName || "Client"}
+🔗 *Link:* ${currentUrl}`;
+
+  const waHref = touchlineWhatsAppUrl({
+    phone: companyPhones,
+    text: customWhatsAppText || defaultWaText,
+  });
+
+  return (
+    <div className={`no-print flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-line/80 bg-card/95 backdrop-blur-md p-2.5 sm:p-3 shadow-md ${className}`}>
+      <div className="flex items-center gap-2">
+        <span className="size-2 rounded-full bg-gold" />
+        <span className="text-xs font-bold text-ink truncate max-w-[180px] sm:max-w-xs">{title}</span>
+        {isSigned && (
+          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+            ✓ Signed
+          </span>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {showSavePdf && (
+          <button
+            type="button"
+            onClick={handleSavePdf}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#c4962c] px-3.5 py-2 text-xs font-extrabold text-[#1c1914] shadow-xs hover:bg-[#b08422] transition-all active:scale-95"
+            title="Download clean 1-page PDF directly to device"
+          >
+            <Download className="size-3.5 stroke-[2.5]" />
+            <span>Save PDF to Phone</span>
+          </button>
+        )}
+
+        {showWhatsApp && (
+          <a
+            href={waHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 transition-all active:scale-95"
+            title="Send document confirmation or inquiry directly to Touchline Desk on WhatsApp"
+          >
+            <MessageSquare className="size-3.5" />
+            <span className="hidden xs:inline">Send to Touchline</span>
+            <span className="xs:hidden">WhatsApp</span>
+          </a>
+        )}
+
+        {showPrintSetup && (
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-background/60 px-3 py-2 text-xs font-semibold text-muted hover:border-gold/50 hover:text-ink transition-all active:scale-95"
+            title="Configure paper size (A1, A3, A4, Custom) and fluid margins"
+          >
+            <Sliders className="size-3.5" />
+            <span className="hidden sm:inline">Print Options</span>
+            <span className="sm:hidden">Print</span>
+          </button>
+        )}
+      </div>
+
+      <PrintSetupModal isOpen={modalOpen} onClose={() => setModalOpen(false)} />
+    </div>
   );
 }
 

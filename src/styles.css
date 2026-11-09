@@ -131,9 +131,11 @@
 }
 
 @media print {
-  html, body {
+  html, body, main, #root, #app {
     margin: 0 !important;
     padding: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
     background: #ffffff !important;
     color: #1c1914 !important;
     -webkit-print-color-adjust: exact !important;
@@ -150,7 +152,49 @@
     color: #1c1914 !important;
     width: 100% !important;
     max-width: 100% !important;
+    margin: 0 auto !important;
+    padding: 6mm 8mm !important;
     box-sizing: border-box !important;
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+  /* Single-page fit: prevent vertical padding/margin bloat from forcing an extra page */
+  .document-sheet header {
+    padding-bottom: 0.5rem !important;
+    margin-bottom: 0.5rem !important;
+    border-bottom-width: 1.5px !important;
+  }
+  .document-sheet header img {
+    max-height: 2.75rem !important;
+  }
+  .document-sheet header h1 {
+    font-size: 1.4rem !important;
+    margin-top: 0.2rem !important;
+  }
+  .document-sheet .mt-5 {
+    margin-top: 0.55rem !important;
+  }
+  .document-sheet .mt-4 {
+    margin-top: 0.45rem !important;
+  }
+  .document-sheet .mt-3 {
+    margin-top: 0.35rem !important;
+  }
+  .document-sheet table th,
+  .document-sheet table td {
+    padding-top: 0.25rem !important;
+    padding-bottom: 0.25rem !important;
+    font-size: 0.8rem !important;
+  }
+  .document-sheet .customer-stamp {
+    min-height: 5rem !important;
+  }
+  .document-sheet footer {
+    margin-top: 0.4rem !important;
+    padding-top: 0.4rem !important;
+    font-size: 0.65rem !important;
   }
   .stamp-auth img,
   .stamp-round {

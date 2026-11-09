@@ -208,6 +208,10 @@ export const publicSignDelivery = createServerFn({ method: "POST" })
   .validator((input: { shareToken: string; signedName: string; signatureData: string; receiverTitle?: string; stampData?: string; goodsCondition?: string }) => input)
   .handler(async ({ data: input }) => (await data()).publicSignDelivery(input.shareToken, input.signedName, input.signatureData, input.receiverTitle, input.stampData, input.goodsCondition));
 
+export const publicAcceptQuote = createServerFn({ method: "POST" })
+  .validator((input: { shareToken: string; acceptedName: string; lpoNumber?: string; notes?: string }) => input)
+  .handler(async ({ data: input }) => (await data()).publicAcceptQuote(input.shareToken, input.acceptedName, input.lpoNumber, input.notes));
+
 export const saveDelivery = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)

@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Clock,
   CreditCard,
+  Download,
   FileText,
   Filter,
   Grid,
@@ -28,6 +29,7 @@ import {
   Receipt,
   Search,
   Send,
+  Sliders,
   Shield,
   ShieldCheck,
   Smartphone,
@@ -47,7 +49,7 @@ import { DeliveryPaper, InvoicePaper, QuotePaper, ReceiptPaper, StatementPaper }
 import { CompanyAuthority } from "./stamps";
 import { SendDialog } from "./send-dialog";
 import { MobileShareButton } from "./mobile-share-button";
-import { PrintButton } from "./print-dialog";
+import { DocumentActionsBar, PrintButton, PrintSetupModal, touchlineWhatsAppUrl, triggerSavePdf } from "./print-dialog";
 import { PublicDocError } from "./error-pages";
 import { ConfirmDeleteDialog } from "./confirm-delete";
 import { SignatureCanvas } from "./signature-canvas";
@@ -98,6 +100,7 @@ import {
   listSuppliers,
   listTeam,
   loadPublic,
+  publicAcceptQuote,
   publicSignDelivery,
   recordDirectPayment,
   recordPayment,
@@ -463,6 +466,55 @@ export function DashboardPage() {
           </div>
         </section>
       </div>
+
+      {/* Recent Delivery Handovers & Signatures */}
+      {(data as any).recentSignedDeliveries?.length > 0 && (
+        <section className="rounded-2xl border border-emerald-500/30 bg-emerald-50/40 dark:bg-emerald-950/20 p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <div className="flex items-center gap-2">
+              <span className="text-xl">✅</span>
+              <h2 className="font-display text-base font-bold text-ink">Recent Handover Signatures</h2>
+              <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                {(data as any).recentSignedDeliveries.length} signed
+              </span>
+            </div>
+            <Link to="/deliveries" className="flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline">
+              All Deliveries <ChevronRight className="size-3" />
+            </Link>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {(data as any).recentSignedDeliveries.map((del: any) => (
+              <Link
+                key={del.id}
+                to="/deliveries/$deliveryId"
+                params={{ deliveryId: del.id }}
+                className="group flex items-start justify-between gap-2.5 rounded-xl border border-line bg-card p-3 shadow-2xs hover:border-emerald-500/50 hover:shadow-sm transition-all"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono text-xs font-black text-ink">{del.number}</span>
+                    <span className="rounded-sm bg-emerald-100 dark:bg-emerald-900/40 px-1 py-0.2 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                      Signed
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs font-medium text-ink truncate">{del.clientName}</p>
+                  <p className="mt-1 text-[11px] text-muted">
+                    Received by: <strong className="text-ink font-semibold">{del.signedName}</strong>
+                    {del.receiverTitle ? ` (${del.receiverTitle})` : ""}
+                  </p>
+                  {del.signedAt && (
+                    <p className="text-[10px] text-muted font-mono mt-0.5">
+                      🕒 {new Date(del.signedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                    </p>
+                  )}
+                </div>
+                <span className="text-muted text-xs group-hover:text-emerald-600">→</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
@@ -1752,7 +1804,15 @@ export function DeliveriesPage() {
                 </div>
                 <span className="text-muted text-sm">→</span>
               </div>
-              {note.status === "signed" && <p className="mt-1.5 text-[11px] text-emerald-600 font-semibold">✅ Signed &amp; confirmed</p>}
+              {note.status === "signed" && (
+                <p className="mt-1.5 text-[11px] text-emerald-600 font-semibold flex items-center gap-1.5">
+                  <span>✅ Signed by</span>
+                  <span className="font-bold underline text-ink">{note.signedName || "Receiver"}</span>
+                  {note.signedAt && (
+                    <span className="text-muted">· {new Date(note.signedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+                  )}
+                </p>
+              )}
               {note.status === "in_transit" && <p className="mt-1.5 text-[11px] text-action font-semibold">🚚 Out for delivery / in transit</p>}
               {note.status === "dispatched" && <p className="mt-1.5 text-[11px] text-amber-600 font-semibold">📦 Dispatched with driver</p>}
               {note.status === "draft" && <p className="mt-1.5 text-[11px] text-muted/70">Draft — not yet issued to client</p>}
@@ -2242,6 +2302,42 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
                   </a>
                 </>
               ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Signed Handover Proof Banner */}
+      {isSigned ? (
+        <div className="no-print rounded-2xl border-2 border-emerald-500/40 bg-emerald-50/80 dark:bg-emerald-950/30 p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="text-3xl">✅</span>
+              <div>
+                <p className="font-display font-black text-emerald-800 dark:text-emerald-300 text-sm sm:text-base">
+                  Officially Signed &amp; Acknowledged Delivery Handover
+                </p>
+                <p className="text-xs text-muted mt-0.5">
+                  Received by: <strong className="text-ink">{note.signedName}</strong>
+                  {note.receiverTitle ? <span> ({note.receiverTitle})</span> : null}
+                  {note.signedAt ? <span> · {new Date(note.signedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" })}</span> : null}
+                </p>
+                {note.goodsCondition ? (
+                  <p className="text-xs text-ink/80 mt-1 bg-background/50 px-2 py-1 rounded border border-line">
+                    <span className="font-semibold text-muted">Condition Notes:</span> {note.goodsCondition}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => triggerSavePdf()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#c4962c] px-3.5 py-2 text-xs font-black text-[#1c1914] shadow-xs hover:bg-[#b08422] transition-all"
+              >
+                <Download className="size-3.5 stroke-[2.5]" />
+                <span>Save PDF to Phone</span>
+              </button>
             </div>
           </div>
         </div>
@@ -6137,6 +6233,13 @@ export function PublicDoc({ token }: { token: string }) {
   const [goodsCondition, setGoodsCondition] = useState("");
   const [signing, setSigning] = useState(false);
 
+  // Online Quote Acceptance State
+  const [quoteSignerName, setQuoteSignerName] = useState("");
+  const [quoteLpo, setQuoteLpo] = useState("");
+  const [quoteNotes, setQuoteNotes] = useState("");
+  const [acceptingQuote, setAcceptingQuote] = useState(false);
+  const [printModalOpen, setPrintModalOpen] = useState(false);
+
   useEffect(() => {
     loadPublic({ data: token }).then(setDoc).catch((err: unknown) => setError(err instanceof Error ? err.message : "Link not valid"));
   }, [token]);
@@ -6199,14 +6302,166 @@ export function PublicDoc({ token }: { token: string }) {
     }
   };
 
+  const handleQuoteAccept = async () => {
+    if (!quoteSignerName.trim()) {
+      alert("Please enter your full name to accept this quotation.");
+      return;
+    }
+    setAcceptingQuote(true);
+    try {
+      const updated = await publicAcceptQuote({
+        data: {
+          shareToken: token,
+          acceptedName: quoteSignerName.trim(),
+          lpoNumber: quoteLpo.trim() || undefined,
+          notes: quoteNotes.trim() || undefined,
+        },
+      });
+      setDoc(updated);
+      import("sonner").then(({ toast }) => toast.success("Quotation accepted & recorded!"));
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to record quotation acceptance");
+    } finally {
+      setAcceptingQuote(false);
+    }
+  };
+
+  const docTitle =
+    doc.kind === "delivery" && doc.delivery
+      ? `Delivery Note ${doc.delivery.number || ""}`
+      : doc.kind === "quote" && doc.quote
+        ? `Quotation ${doc.quote.number || ""}`
+        : doc.kind === "invoice" && doc.invoice
+          ? `Invoice ${doc.invoice.number || ""}`
+          : doc.kind === "receipt" && doc.receipt
+            ? `Receipt ${doc.receipt.number || ""}`
+            : "Touchline Document";
+
+  const docNumber = doc.delivery?.number || doc.quote?.number || doc.invoice?.number || doc.receipt?.number || "";
+  const clientName = doc.delivery?.clientName || doc.quote?.clientName || doc.invoice?.clientName || doc.receipt?.clientName || "";
+  const isDeliverySigned = doc.kind === "delivery" && doc.delivery?.status === "signed";
+  const isQuoteAccepted = doc.kind === "quote" && doc.quote?.status === "accepted";
+
+  const currentHref = typeof window !== "undefined" ? window.location.href : "";
+
   return (
-    <main className="min-h-screen bg-paper px-3 py-6 pb-20">
-      <div className="no-print mx-auto mb-3 flex max-w-4xl justify-end gap-2">
-        <PrintButton variant="gold" />
+    <main className="min-h-screen bg-paper px-3 py-4 sm:py-6 pb-20">
+      {/* ── High-Clarity Document Actions Bar ── */}
+      <div className="mx-auto mb-4 max-w-4xl">
+        <DocumentActionsBar
+          title={docTitle}
+          docKind={doc.kind as any}
+          docNumber={docNumber}
+          clientName={clientName}
+          companyPhones={doc.company.phones}
+          isSigned={isDeliverySigned || isQuoteAccepted}
+          signerName={doc.delivery?.signedName}
+          signedAt={doc.delivery?.signedAt}
+        />
       </div>
 
-      {doc.kind === "quote" && doc.quote ? <QuotePaper company={doc.company} quote={doc.quote} words={doc.words ?? ""} clientName={doc.quote.clientName || ""} /> : null}
-      {doc.kind === "invoice" && doc.invoice ? <InvoicePaper company={doc.company} invoice={doc.invoice} words={doc.words ?? ""} receipts={(doc as { receipts?: { id: string; number: string; amountCents: number; status: string; method: string; reference: string; paidOn: string }[] }).receipts} /> : null}
+      {doc.kind === "quote" && doc.quote ? (
+        <div className="mx-auto max-w-4xl grid gap-5">
+          <QuotePaper company={doc.company} quote={doc.quote} words={doc.words ?? ""} clientName={doc.quote.clientName || ""} />
+
+          {/* Quotation Online Acceptance Panel */}
+          {!isQuoteAccepted ? (
+            <div className="no-print rounded-2xl border-2 border-action/40 bg-card p-5 shadow-lg">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="text-xl">🤝</span>
+                <div>
+                  <h3 className="font-display text-lg font-black text-ink">Accept &amp; Approve Quotation</h3>
+                  <p className="text-xs text-muted">
+                    Ready to proceed? Enter your name and optional LPO number to officially accept this quotation online.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid gap-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Your Full Name (Authorized Officer) *">
+                    <TextInput
+                      value={quoteSignerName}
+                      onChange={(e) => setQuoteSignerName(e.target.value)}
+                      placeholder="e.g. Brian Karuri"
+                    />
+                  </Field>
+                  <Field label="LPO / Order Reference (optional)">
+                    <TextInput
+                      value={quoteLpo}
+                      onChange={(e) => setQuoteLpo(e.target.value)}
+                      placeholder="e.g. LPO-2026-998"
+                    />
+                  </Field>
+                </div>
+
+                <Field label="Acceptance Notes / Special Instructions (optional)">
+                  <TextInput
+                    value={quoteNotes}
+                    onChange={(e) => setQuoteNotes(e.target.value)}
+                    placeholder="e.g. Approved as discussed with deposit on Monday"
+                  />
+                </Field>
+
+                <div className="pt-2">
+                  <Button
+                    variant="gold"
+                    onClick={() => void handleQuoteAccept()}
+                    disabled={acceptingQuote || !quoteSignerName.trim()}
+                    className="w-full text-base py-3 shadow-md"
+                  >
+                    {acceptingQuote ? "Recording Acceptance…" : "✓ Accept & Confirm Quotation"}
+                  </Button>
+                  <p className="mt-2 text-center text-[11px] text-muted">
+                    This confirms approval of the quotation terms and pricing. Touchline team will receive instant confirmation.
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="no-print rounded-2xl border-2 border-emerald-500/40 bg-emerald-50/90 dark:bg-emerald-950/30 p-5 text-center shadow-lg space-y-3">
+              <div className="inline-flex items-center justify-center size-12 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-2xl mx-auto shadow-inner">
+                ✓
+              </div>
+              <div>
+                <h3 className="font-display text-lg font-black text-emerald-800 dark:text-emerald-300">
+                  Quotation Officially Accepted &amp; Confirmed
+                </h3>
+                <p className="text-xs text-muted mt-1">
+                  Touchline has recorded your acceptance. You can download a copy or send confirmation directly via WhatsApp.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5 justify-center max-w-md mx-auto pt-1">
+                <Button
+                  variant="gold"
+                  onClick={() => triggerSavePdf()}
+                  className="flex-1 py-2.5 text-xs font-black shadow-xs flex items-center justify-center gap-1.5"
+                >
+                  <Download className="size-3.5 stroke-[2.5]" />
+                  <span>Save PDF to Phone</span>
+                </Button>
+
+                <a
+                  href={touchlineWhatsAppUrl({
+                    phone: doc.company.phones,
+                    text: `*Touchline Document Service — Quotation Accepted*\n📄 *Document:* Quotation ${doc.quote.number}\n🏢 *Client:* ${doc.quote.clientName || "Client"}\n👤 *Status:* Officially Accepted\n🔗 *View Quotation:* ${currentHref}`,
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 transition-all"
+                >
+                  <span>💬 Send to Touchline Desk</span>
+                </a>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {doc.kind === "invoice" && doc.invoice ? (
+        <InvoicePaper company={doc.company} invoice={doc.invoice} words={doc.words ?? ""} receipts={(doc as { receipts?: { id: string; number: string; amountCents: number; status: string; method: string; reference: string; paidOn: string }[] }).receipts} />
+      ) : null}
 
       {doc.kind === "delivery" && doc.delivery ? (
         <div className="mx-auto max-w-4xl grid gap-5">
@@ -6305,13 +6560,57 @@ export function PublicDoc({ token }: { token: string }) {
               </div>
             </div>
           ) : (
-            <div className="no-print rounded-2xl border border-emerald-500/30 bg-emerald-50/60 dark:bg-emerald-950/20 p-4 text-center">
-              <p className="font-display font-bold text-emerald-700 dark:text-emerald-400">
-                ✅ Delivery Note has been officially signed and acknowledged.
-              </p>
-              <p className="text-xs text-muted mt-1">
-                A copy has been recorded for Touchline and your organization. You may save or print the PDF above.
-              </p>
+            /* ── Post-Signing Confirmation Card with Instant WhatsApp Return & Save PDF ── */
+            <div className="no-print rounded-2xl border-2 border-emerald-500/50 bg-emerald-50/90 dark:bg-emerald-950/40 p-5 shadow-lg text-center space-y-4">
+              <div className="inline-flex items-center justify-center size-14 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-3xl mx-auto shadow-inner">
+                ✓
+              </div>
+              <div>
+                <h3 className="font-display text-xl font-black text-ink">
+                  Delivery Handover Officially Signed &amp; Confirmed!
+                </h3>
+                <p className="text-xs text-muted mt-1">
+                  Received by <strong className="text-ink">{doc.delivery.signedName}</strong>
+                  {doc.delivery.receiverTitle ? ` (${doc.delivery.receiverTitle})` : ""} on{" "}
+                  <span className="font-mono font-semibold text-ink">
+                    {doc.delivery.signedAt ? new Date(doc.delivery.signedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) : ""}
+                  </span>
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5 justify-center max-w-lg mx-auto">
+                <Button
+                  variant="gold"
+                  onClick={() => triggerSavePdf()}
+                  className="flex-1 py-3 text-sm font-bold flex items-center justify-center gap-2 shadow-md"
+                >
+                  <Download className="size-4" />
+                  <span>Save PDF to Phone</span>
+                </Button>
+
+                <a
+                  href={touchlineWhatsAppUrl({
+                    phone: doc.company.phones,
+                    text: `*Touchline Document Service — Delivery Handover Confirmed*\n📄 *Document:* Delivery Note ${doc.delivery.number}\n🏢 *Client:* ${doc.delivery.clientName || "Client"}\n👤 *Received by:* ${doc.delivery.signedName}${doc.delivery.receiverTitle ? ` (${doc.delivery.receiverTitle})` : ""}\n🕒 *Date & Time:* ${doc.delivery.signedAt ? new Date(doc.delivery.signedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) : ""}\n${doc.delivery.goodsCondition ? `📝 *Condition:* ${doc.delivery.goodsCondition}\n` : ""}✅ *Status:* Officially Signed & Acknowledged\n🔗 *View Signed Document:* ${currentHref}`,
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-700 shadow-md transition-all"
+                >
+                  <span>💬 Send to Touchline Desk</span>
+                </a>
+              </div>
+
+              <div className="pt-2 border-t border-emerald-500/20 flex justify-center gap-4 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setPrintModalOpen(true)}
+                  className="text-muted hover:text-ink font-semibold inline-flex items-center gap-1"
+                >
+                  <Sliders className="size-3.5" />
+                  <span>Print Paper Options (A4 / A3 / Custom)</span>
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -6329,6 +6628,8 @@ export function PublicDoc({ token }: { token: string }) {
           summary={(doc as { summary?: StatementSummary }).summary}
         />
       ) : null}
+
+      <PrintSetupModal isOpen={printModalOpen} onClose={() => setPrintModalOpen(false)} />
     </main>
   );
 }
