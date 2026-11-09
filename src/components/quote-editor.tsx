@@ -155,6 +155,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
   draft:    { label: "Draft",    color: "bg-zinc-500/15 text-zinc-600 dark:text-zinc-400 border-zinc-300/40" },
   sent:     { label: "Sent",     color: "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-300/40" },
   viewed:   { label: "Viewed",   color: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border-indigo-300/40" },
+  accepted: { label: "Accepted", color: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-300/40" },
   approved: { label: "Approved", color: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-300/40" },
   rejected: { label: "Rejected", color: "bg-red-500/15 text-red-700 dark:text-red-400 border-red-300/40" },
   expired:  { label: "Expired",  color: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-300/40" },
@@ -1599,7 +1600,7 @@ export function QuoteEditor({
               <div className="grid gap-4">
                 {/* Status flow explanation */}
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                  {["draft", "sent", "viewed", "approved", "rejected", "expired"].map(
+                  {["draft", "sent", "viewed", "accepted", "approved", "rejected", "expired"].map(
                     (s, i, arr) => (
                       <span key={s} className="flex items-center gap-1.5">
                         <span
@@ -1625,11 +1626,13 @@ export function QuoteEditor({
                   )}
                 </div>
 
-                {/* Approved actions */}
-                {status === "approved" && (
+                {/* Approved or Accepted actions */}
+                {(status === "approved" || status === "accepted") && (
                   <div className="rounded-xl border border-emerald-400/30 bg-emerald-50/60 p-4 dark:bg-emerald-900/10">
                     <p className="mb-3 text-sm font-bold text-emerald-700 dark:text-emerald-400">
-                      ✅ Quote approved — what would you like to do next?
+                      {status === "accepted"
+                        ? "🎉 Quote accepted online by client — what would you like to do next?"
+                        : "✅ Quote approved — what would you like to do next?"}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <Button

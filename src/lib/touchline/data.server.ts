@@ -1466,7 +1466,9 @@ export async function openJob(userId: string, quoteId: string, lpoNumber: string
   const c = await contextFor(userId);
   assertWrite(c.role);
   const quote = await quoteById(c, quoteId);
-  if (quote.status !== "approved") throw new Error("Approve the quotation before opening a job.");
+  if (quote.status !== "approved" && quote.status !== "accepted") {
+    throw new Error("Approve or have the client accept the quotation before opening a job.");
+  }
   const existing = (await c.sql<Row>`select id from jobs where company_id = ${c.companyId} and quote_id = ${quoteId}`)[0];
   if (existing) return getJob(userId, s(existing, "id"));
   const jobId = id();
@@ -1927,8 +1929,8 @@ export async function createInvoice(userId: string, input: { quoteId?: string; j
   if (!clientRow) throw new Error("Client not found.");
   const client = mapClient(clientRow);
   const kind = ["deposit", "progress", "proforma", "full"].includes(String(input.kind)) ? String(input.kind) : "full";
-  if (kind !== "proforma" && quote.status !== "approved") {
-    throw new Error("Approve the quotation before invoicing. A proforma can be raised earlier.");
+  if (kind !== "proforma" && quote.status !== "approved" && quote.status !== "accepted") {
+    throw new Error("Approve or have the client accept the quotation before invoicing. A proforma can be raised earlier.");
   }
   let lines = quote.lines
     .filter((line) => quote.totals.lines.find((t) => t.id === line.id && t.included))
@@ -2913,9 +2915,9 @@ export async function dashboard(userId: string) {
     where j.company_id = ${c.companyId}
     order by j.updated_at desc`;
   const invoices = await listInvoices(userId);
-  const sentish = quotes.filter((q) => ["sent", "viewed", "approved", "rejected", "expired"].includes(s(q, "status")));
-  const approved = quotes.filter((q) => s(q, "status") === "approved").length;
-  const closed = quotes.filter((q) => ["approved", "rejected", "expired"].includes(s(q, "status"))).length;
+  const sentish = quotes.filter((q) => ["sent", "viewed", "approved", "accepted", "rejected", "expired"].includes(s(q, "status")));
+  const approved = quotes.filter((q) => ["approved", "accepted"].includes(s(q, "status"))).length;
+  const closed = quotes.filter((q) => ["approved", "accepted", "rejected", "expired"].includes(s(q, "status"))).length;
   const owed = invoices.filter((i) => i.kind !== "proforma" && i.balanceCents > 0).reduce((sum, i) => sum + i.balanceCents, 0);
   const overdue = invoices.filter((i) => i.status === "overdue").reduce((sum, i) => sum + i.balanceCents, 0);
   const compliance = await listCompliance(userId);
@@ -2946,8 +2948,19 @@ export async function dashboard(userId: string) {
     });
   }
   for (const quote of quotes) {
-    if (["sent", "viewed"].includes(s(quote, "status"))) {
-      reminders.push({ tone: "gold", text: `${s(quote, "number")} (${s(quote, "client_name") || "Client"}) is waiting for a reply.`, href: `/quotes/${s(quote, "id")}` });
+    if (s(quote, "status") === "accepted") {
+      reminders.push({
+        tone: "ok",
+        text: `🎉 ${s(quote, "number")} (${s(quote, "client_name") || "Client"}): Accepted online by client!`,
+        href: `/quotes/${s(quote, "id")}`,
+      });
+    } else if (["sent", "viewed"].includes(s(quote, "status"))) {
+      const isViewed = s(quote, "status") === "viewed";
+      reminders.push({
+        tone: isViewed ? "gold" : "muted",
+        text: `${s(quote, "number")} (${s(quote, "client_name") || "Client"}): ${isViewed ? "👁 Opened by client (awaiting decision)" : "Sent to client"}.`,
+        href: `/quotes/${s(quote, "id")}`,
+      });
     }
   }
   for (const job of jobs) {
