@@ -1189,20 +1189,67 @@ export function QuotesPage() {
   const navigate = useNavigate();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listQuotes>> | null>(null);
   const [error, setError] = useState("");
+  const [filter, setFilter] = useState<"all" | "accepted" | "viewed" | "sent" | "draft">("all");
   const [deletingQuote, setDeletingQuote] = useState<Awaited<ReturnType<typeof listQuotes>>[number] | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const refreshQuotes = () => {
     listQuotes().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load quotations"));
   };
   useEffect(() => { refreshQuotes(); }, []);
+
+  const nonTemplates = rows?.filter((q) => !q.isTemplate) ?? [];
+  const filtered = nonTemplates.filter((q) => {
+    if (filter === "accepted") return q.status === "accepted" || q.status === "approved";
+    if (filter === "viewed") return q.status === "viewed";
+    if (filter === "sent") return q.status === "sent" || q.status === "viewed";
+    if (filter === "draft") return q.status === "draft";
+    return true;
+  });
+
   return (
     <div className="grid gap-4">
-      <PageTitle title="Quotations" onRefresh={refreshQuotes}><Link to="/quotes/new"><Button>New quotation</Button></Link></PageTitle>
-      {!rows ? <Wait error={error} text="Loading quotations…" /> : rows.filter((q) => !q.isTemplate).length === 0 ? <Empty text="No quotations yet. Start one for the next job." /> : (
+      <PageTitle title="Quotations" onRefresh={refreshQuotes}>
+        <Link to="/quotes/new"><Button>New quotation</Button></Link>
+      </PageTitle>
+
+      <div className="flex gap-1.5 flex-wrap">
+        {[
+          { key: "all", label: "All" },
+          { key: "accepted", label: "✅ Accepted" },
+          { key: "viewed", label: "👁 Viewed" },
+          { key: "sent", label: "✉ Sent" },
+          { key: "draft", label: "Draft" },
+        ].map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            onClick={() => setFilter(f.key as any)}
+            className={[
+              "rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all",
+              filter === f.key
+                ? "border-action/60 bg-action/10 text-action"
+                : "border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink",
+            ].join(" ")}
+          >
+            {f.label}
+          </button>
+        ))}
+        {rows && (
+          <span className="ml-2 self-center text-xs text-muted">
+            {filtered.length} quote{filtered.length !== 1 ? "s" : ""}
+          </span>
+        )}
+      </div>
+
+      {!rows ? (
+        <Wait error={error} text="Loading quotations…" />
+      ) : filtered.length === 0 ? (
+        <Empty text={filter === "all" ? "No quotations yet. Start one for the next job." : `No quotations matching filter "${filter}".`} />
+      ) : (
         <Table>
           <thead><tr><Th>Number</Th><Th>Client</Th><Th>Project</Th><Th>Status</Th><Th>Total</Th><Th className="text-right">Action</Th></tr></thead>
           <tbody>
-            {rows.filter((q) => !q.isTemplate).map((quote) => (
+            {filtered.map((quote) => (
               <tr key={quote.id}>
                 <Td><Link to="/quotes/$quoteId" params={{ quoteId: quote.id }} className="font-semibold">{quote.number || "Draft"}{quote.revision > 1 ? ` Rev ${quote.revision}` : ""}</Link></Td>
                 <Td>{quote.clientName}</Td>

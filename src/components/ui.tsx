@@ -122,7 +122,7 @@ export function Pill({ children, tone = "muted" }: { children: ReactNode; tone?:
 }
 
 export function statusTone(status: string): "muted" | "gold" | "ok" | "danger" {
-  if (["approved", "paid", "signed", "completed"].includes(status.toLowerCase())) return "ok";
+  if (["approved", "accepted", "paid", "signed", "completed"].includes(status.toLowerCase())) return "ok";
   if (["overdue", "rejected", "void", "cancelled", "hold"].includes(status.toLowerCase())) return "danger";
   if (["sent", "viewed", "partial", "issued", "production / sourcing", "ready"].includes(status.toLowerCase())) return "gold";
   return "muted";
