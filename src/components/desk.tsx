@@ -54,7 +54,7 @@ import { DocumentActionsBar, PrintButton, PrintSetupModal, touchlineWhatsAppUrl,
 import { PublicDocError } from "./error-pages";
 import { ConfirmDeleteDialog } from "./confirm-delete";
 import { SignatureCanvas } from "./signature-canvas";
-import { Button, BottomSheet, Empty, Field, Money, Panel, Pill, Select, Spinner, TextArea, TextInput, run, statusTone } from "./ui";
+import { Button, BottomSheet, Empty, Field, Money, Panel, Pill, Select, Spinner, StickyDetailBar, TextArea, TextInput, run, statusTone } from "./ui";
 import { useFormDraft } from "@/lib/use-form-draft";
 import {
   addExpense,
@@ -66,6 +66,7 @@ import {
   createDelivery,
   createDeliveryFromQuote,
   createDirectDelivery,
+  createDirectJob,
   createDirectJobCard,
   createInvoice,
   createJobCardFromJob,
@@ -125,6 +126,7 @@ import {
   saveSupplier,
   setRequestStatus,
   signDelivery,
+  signJobCard,
   updateDeliveryDispatch,
   updateJob,
   uploadFile,
@@ -1443,14 +1445,86 @@ function StagePill({ stage }: { stage: string }) {
 
 export function JobsPage() {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listJobs>> | null>(null);
+  const [clients, setClients] = useState<Awaited<ReturnType<typeof listClients>>>([]);
   const [error, setError] = useState("");
   const [stageFilter, setStageFilter] = useState("active");
+  const [showNewJobModal, setShowNewJobModal] = useState(false);
+  const [creatingJob, setCreatingJob] = useState(false);
+  const [clientSearch, setClientSearch] = useState("");
+  const navigate = useNavigate();
 
-  useEffect(() => {
+  // New Direct Job Form State
+  const [clientId, setClientId] = useState("");
+  const [title, setTitle] = useState("");
+  const [division, setDivision] = useState<"branding" | "signage">("branding");
+  const [lpoNumber, setLpoNumber] = useState("");
+  const [deadline, setDeadline] = useState("");
+  const [assignee, setAssignee] = useState("");
+  const [priority, setPriority] = useState("normal");
+  const [notes, setNotes] = useState("");
+  const [isTender, setIsTender] = useState(false);
+  const [paymentDueDate, setPaymentDueDate] = useState("");
+
+  const load = () => {
     listJobs()
       .then(setRows)
       .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load jobs"));
+  };
+
+  useEffect(() => {
+    load();
   }, []);
+
+  const openModal = () => {
+    setShowNewJobModal(true);
+    setClientId("");
+    setTitle("");
+    setDivision("branding");
+    setLpoNumber("");
+    setDeadline("");
+    setAssignee("");
+    setPriority("normal");
+    setNotes("");
+    setIsTender(false);
+    setPaymentDueDate("");
+    setClientSearch("");
+    listClients({ data: "" }).then(setClients).catch(() => undefined);
+  };
+
+  const handleCreateJob = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clientId) {
+      alert("Please select a client.");
+      return;
+    }
+    if (!title.trim()) {
+      alert("Please enter a job title or scope.");
+      return;
+    }
+    setCreatingJob(true);
+    try {
+      const res = await createDirectJob({
+        data: {
+          clientId,
+          title: title.trim(),
+          division,
+          lpoNumber: lpoNumber.trim(),
+          deadline: deadline || undefined,
+          priority,
+          assignee: assignee.trim(),
+          notes: notes.trim(),
+          isTender,
+          paymentDueDate: isTender && paymentDueDate ? paymentDueDate : undefined,
+        },
+      });
+      setShowNewJobModal(false);
+      navigate({ to: "/jobs/$jobId", params: { jobId: res.job.id } });
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to create job");
+    } finally {
+      setCreatingJob(false);
+    }
+  };
 
   const filtered = rows?.filter((j) => {
     if (stageFilter === "active") return !["Completed", "Cancelled"].includes(j.stage);
@@ -1458,14 +1532,23 @@ export function JobsPage() {
     return true;
   }) ?? [];
 
+  const filteredClients = clients.filter((c) =>
+    !clientSearch ||
+    `${c.name} ${c.town} ${c.kraPin}`.toLowerCase().includes(clientSearch.toLowerCase()),
+  );
+
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-extrabold sm:text-3xl">Production Jobs</h1>
-          <p className="text-sm text-muted">Jobs are opened from approved quotations and track production through to delivery</p>
+          <p className="text-sm text-muted">Track production through workshop sign-offs, deliveries, and invoicing</p>
         </div>
+        <Button variant="gold" onClick={openModal}>
+          + New Job
+        </Button>
       </div>
+
       <div className="flex gap-1.5 flex-wrap">
         {[{ key: "active", label: "🔥 Active" }, { key: "all", label: "All" }, { key: "done", label: "✅ Done" }].map((f) => (
           <button key={f.key} type="button" onClick={() => setStageFilter(f.key)}
@@ -1475,10 +1558,17 @@ export function JobsPage() {
         ))}
         {rows && <span className="ml-2 self-center text-xs text-muted">{filtered.length} job{filtered.length !== 1 ? "s" : ""}</span>}
       </div>
+
       {!rows ? (
         <Wait error={error} text="Loading jobs…" />
       ) : filtered.length === 0 ? (
-        <Empty text={stageFilter === "active" ? "No active jobs. Approve a quotation to open one." : "No jobs match this filter."} />
+        <div className="rounded-2xl border border-dashed border-line p-8 text-center bg-card/40">
+          <p className="text-base font-semibold text-ink">No jobs found</p>
+          <p className="mt-1 text-sm text-muted">Create a direct job or approve a quotation to start production</p>
+          <Button variant="gold" className="mt-4" onClick={openModal}>
+            + Open First Job
+          </Button>
+        </div>
       ) : (
         <div className="grid gap-3">
           {filtered.map((job) => {
@@ -1511,6 +1601,146 @@ export function JobsPage() {
           })}
         </div>
       )}
+
+      {/* ── Create Direct Job Modal ── */}
+      <BottomSheet
+        isOpen={showNewJobModal}
+        onClose={() => setShowNewJobModal(false)}
+        title="Create New Production Job"
+      >
+        <form onSubmit={handleCreateJob} className="grid gap-4 max-h-[75vh] overflow-y-auto pr-1">
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-muted mb-1">
+              Select Client *
+            </label>
+            <TextInput
+              placeholder="Search client by name or town…"
+              value={clientSearch}
+              onChange={(e) => setClientSearch(e.target.value)}
+              className="mb-2 text-xs"
+            />
+            <div className="max-h-36 overflow-y-auto rounded-xl border border-line/60 divide-y divide-line/40 bg-background/50">
+              {filteredClients.map((c) => (
+                <label
+                  key={c.id}
+                  className={[
+                    "flex items-center justify-between p-2.5 text-xs cursor-pointer transition-colors",
+                    clientId === c.id ? "bg-action/15 font-bold text-action" : "hover:bg-card text-ink",
+                  ].join(" ")}
+                >
+                  <div>
+                    <p>{c.name}</p>
+                    {c.town && <p className="text-[10px] text-muted">{c.town}</p>}
+                  </div>
+                  <input
+                    type="radio"
+                    name="clientSelect"
+                    checked={clientId === c.id}
+                    onChange={() => setClientId(c.id)}
+                    className="accent-action"
+                  />
+                </label>
+              ))}
+              {filteredClients.length === 0 && (
+                <p className="p-3 text-center text-xs text-muted">No matching clients found.</p>
+              )}
+            </div>
+          </div>
+
+          <Field label="Job Title / Production Scope *">
+            <TextInput
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. 3D Illuminated LED Signboard - Westlands branch"
+              required
+            />
+          </Field>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Division *">
+              <Select value={division} onChange={(e) => setDivision(e.target.value as "branding" | "signage")}>
+                <option value="branding">Touchline Branding</option>
+                <option value="signage">Touchline Signage</option>
+              </Select>
+            </Field>
+
+            <Field label="Client LPO / Tender Reference">
+              <TextInput
+                value={lpoNumber}
+                onChange={(e) => setLpoNumber(e.target.value)}
+                placeholder="Optional LPO or Tender #"
+              />
+            </Field>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Deadline">
+              <TextInput
+                type="date"
+                value={deadline}
+                onChange={(e) => setDeadline(e.target.value)}
+              />
+            </Field>
+
+            <Field label="Priority">
+              <Select value={priority} onChange={(e) => setPriority(e.target.value)}>
+                <option value="normal">Normal</option>
+                <option value="high">High</option>
+                <option value="urgent">🔥 Urgent</option>
+              </Select>
+            </Field>
+
+            <Field label="Assignee">
+              <TextInput
+                value={assignee}
+                onChange={(e) => setAssignee(e.target.value)}
+                placeholder="e.g. Workshop Team, James"
+              />
+            </Field>
+          </div>
+
+          <Field label="Production Instructions / Notes">
+            <TextArea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Workshop notes, materials, specifications, client requirements…"
+              rows={3}
+            />
+          </Field>
+
+          {/* Tender / Custom Payment Date */}
+          <div className="rounded-xl border border-line bg-background/50 p-3 grid gap-2">
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={isTender}
+                className="accent-gold-deep h-4 w-4 rounded"
+                onChange={(e) => setIsTender(e.target.checked)}
+              />
+              <span className="text-sm font-medium text-ink">Tender / Credit job</span>
+              <span className="text-xs text-muted">(client pays after agreed date)</span>
+            </label>
+            {isTender && (
+              <Field label="Agreed payment date">
+                <TextInput
+                  type="date"
+                  value={paymentDueDate}
+                  onChange={(e) => setPaymentDueDate(e.target.value)}
+                />
+              </Field>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 border-t border-line/60 pt-3">
+            <Button variant="ghost" type="button" onClick={() => setShowNewJobModal(false)}>
+              Cancel
+            </Button>
+            <Button variant="gold" type="submit" disabled={creatingJob}>
+              {creatingJob ? "Creating Job…" : "🚀 Create Production Job"}
+            </Button>
+          </div>
+        </form>
+      </BottomSheet>
     </div>
   );
 }
@@ -1525,8 +1755,16 @@ export function JobPage({ jobId }: { jobId: string }) {
   const [costDesc, setCostDesc] = useState("");
   const [category, setCategory] = useState("Materials");
   const navigate = useNavigate();
-  const load = () => getJob({ data: jobId }).then(setData).catch((err: unknown) => setError(err instanceof Error ? err.message : "Job not found"));
-  useEffect(() => { void load(); }, [jobId]);
+
+  const load = () =>
+    getJob({ data: jobId })
+      .then(setData)
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Job not found"));
+
+  useEffect(() => {
+    void load();
+  }, [jobId]);
+
   if (!data) return <Wait error={error} text="Opening the job…" />;
   const job = data.job;
   const isCompleted = ["Completed", "Cancelled"].includes(job.stage);
@@ -1536,32 +1774,56 @@ export function JobPage({ jobId }: { jobId: string }) {
 
   return (
     <div className="grid gap-4 pb-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="font-display text-2xl font-extrabold sm:text-3xl">{job.number}</h1>
-            <StagePill stage={job.stage} />
-          </div>
-          <p className="mt-0.5 text-sm font-medium text-ink/80">{job.title}</p>
-          <p className="text-sm text-muted">{job.clientName} · Quote {job.quoteNumber}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {!isCompleted && (
-            <Button variant="ghost" onClick={() => void run("Job card ready", () => createJobCardFromJob({ data: jobId }).then((card) => navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: card.id } })))}>
-              🛠 Job Card
-            </Button>
-          )}
-          {!isCompleted && (
-            <Button onClick={() => void run("Delivery note ready", () => createDelivery({ data: jobId }).then((note) => navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: note.id } })))}>
-              🚚 Delivery Note
-            </Button>
-          )}
-          <Button variant="ghost" onClick={() => void run("Invoice draft created", () => createInvoice({ data: { jobId, kind: "full" } }).then((inv) => navigate({ to: "/invoices/$invoiceId", params: { invoiceId: inv.invoice.id } })))}>
-            🧾 Invoice
+      {/* Sticky Navigation & Quick Actions Bar */}
+      <StickyDetailBar
+        backTo="/jobs"
+        backLabel="Production Jobs"
+        title={job.number}
+        subtitle={`${job.clientName || "Client"} · ${job.title}`}
+        badge={<StagePill stage={job.stage} />}
+      >
+        {!isCompleted && (
+          <Button
+            variant="ghost"
+            onClick={() =>
+              void run("Job card ready", () =>
+                createJobCardFromJob({ data: jobId }).then((card) =>
+                  navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: card.id } }),
+                ),
+              )
+            }
+          >
+            🛠 Job Card
           </Button>
-        </div>
-      </div>
+        )}
+        {!isCompleted && (
+          <Button
+            onClick={() =>
+              void run("Delivery note ready", () =>
+                createDelivery({ data: jobId }).then((note) =>
+                  navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: note.id } }),
+                ),
+              )
+            }
+          >
+            🚚 Delivery Note
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          onClick={() =>
+            void run("Invoice draft created", () =>
+              createInvoice({ data: { jobId, kind: "full" } }).then((inv) =>
+                navigate({ to: "/invoices/$invoiceId", params: { invoiceId: inv.invoice.id } }),
+              ),
+            )
+          }
+        >
+          🧾 Invoice
+        </Button>
+      </StickyDetailBar>
 
+      {/* Production Pipeline visual tracker */}
       <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs overflow-hidden">
         <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-muted">Production Pipeline</p>
         <div className="flex items-center overflow-x-auto pb-1">
@@ -1588,8 +1850,19 @@ export function JobPage({ jobId }: { jobId: string }) {
         </div>
         {job.stage === "On Hold" && <p className="mt-2 text-xs font-semibold text-orange-600">⏸ On Hold</p>}
         {job.stage === "Cancelled" && <p className="mt-2 text-xs font-semibold text-red-600">✕ Cancelled</p>}
+        {job.isTender && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-lg bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-800 dark:bg-sky-900/30 dark:text-sky-300">
+              📋 Tender / Credit job
+            </span>
+            {job.paymentDueDate && (
+              <span className="text-xs text-muted">Payment due: <span className="font-semibold text-ink">{job.paymentDueDate}</span></span>
+            )}
+          </div>
+        )}
       </div>
 
+      {/* Stage control and job metadata */}
       <Panel>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
@@ -1611,6 +1884,28 @@ export function JobPage({ jobId }: { jobId: string }) {
             <Field label="LPO / Order #">
               <TextInput defaultValue={job.lpoNumber} placeholder="Client LPO number" onBlur={(e) => void run("", () => updateJob({ data: { ...job, lpoNumber: e.target.value } }).then(setData))} />
             </Field>
+            {/* Tender / Custom Payment Date */}
+            <div className="rounded-xl border border-line bg-background/50 p-3 grid gap-2">
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  defaultChecked={job.isTender}
+                  className="accent-gold-deep h-4 w-4 rounded"
+                  onChange={(e) => void run("", () => updateJob({ data: { ...job, isTender: e.target.checked } }).then(setData))}
+                />
+                <span className="text-sm font-medium text-ink">Tender / Credit job</span>
+                <span className="text-xs text-muted">(client pays after agreed date)</span>
+              </label>
+              {job.isTender && (
+                <Field label="Agreed payment date">
+                  <TextInput
+                    type="date"
+                    defaultValue={job.paymentDueDate}
+                    onBlur={(e) => void run("Payment date saved", () => updateJob({ data: { ...job, paymentDueDate: e.target.value } }).then(setData))}
+                  />
+                </Field>
+              )}
+            </div>
             <Field label="Assigned to">
               <TextInput defaultValue={job.assignee} placeholder="e.g. James, Workshop team" onBlur={(e) => void run("", () => updateJob({ data: { ...job, assignee: e.target.value } }).then(setData))} />
             </Field>
@@ -1630,29 +1925,114 @@ export function JobPage({ jobId }: { jobId: string }) {
           </div>
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-gold-deep">{job.division === "signage" ? "Touchline Signage" : "Touchline Branding"}</span>
-            <p className="text-xs text-muted">{job.clientName} · Quote {job.quoteNumber}</p>
+            <p className="text-xs text-muted">{job.clientName}{job.quoteNumber ? ` · Quote ${job.quoteNumber}` : " · Direct Job"}</p>
           </div>
         </div>
       </Panel>
 
-      <Panel title="Delivery Notes" action={
-        !isCompleted ? (
-          <Button className="text-xs py-1 h-auto"
-            onClick={() => void run("Delivery note ready", () => createDelivery({ data: jobId }).then((note) => navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: note.id } })))}>
-            + New
-          </Button>
-        ) : undefined
-      }>
+      {/* ── 360° DOCUMENT LIFECYCLE ── */}
+
+      {/* 1. Workshop Job Cards */}
+      <Panel
+        title={`🛠 Workshop Job Cards (${data.jobCards?.length ?? 0})`}
+        action={
+          !isCompleted ? (
+            <Button
+              className="text-xs py-1 h-auto"
+              variant="ghost"
+              onClick={() =>
+                void run("Job card ready", () =>
+                  createJobCardFromJob({ data: jobId }).then((card) =>
+                    navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: card.id } }),
+                  ),
+                )
+              }
+            >
+              + Raise Job Card
+            </Button>
+          ) : undefined
+        }
+      >
+        {!data.jobCards || data.jobCards.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-line py-6 text-center">
+            <p className="text-sm font-medium text-muted">No job cards raised yet</p>
+            <p className="text-xs text-muted/60 mt-0.5">
+              Generate a workshop job card for technicians to complete and clients to sign off
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-2">
+            {data.jobCards.map((jc) => (
+              <Link
+                key={jc.id}
+                to="/job-cards/$jobCardId"
+                params={{ jobCardId: jc.id }}
+                className="flex items-center justify-between rounded-xl border border-line bg-background/50 px-4 py-3 text-sm hover:border-action/40 transition-colors"
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className="text-lg">🛠</span>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="font-semibold text-ink">{jc.number}</p>
+                      {jc.hasSignature && (
+                        <span className="rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.2 text-[10px] font-bold text-emerald-600">
+                          ✓ Signed
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted">
+                      {jc.docDate} {jc.dateWorkReady ? `· Ready: ${jc.dateWorkReady}` : ""}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Pill tone={statusTone(jc.status)}>{jc.status}</Pill>
+                  <span className="text-muted">→</span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      {/* 2. Delivery Notes */}
+      <Panel
+        title={`🚚 Delivery Notes (${data.deliveries?.length ?? 0})`}
+        action={
+          !isCompleted ? (
+            <Button
+              className="text-xs py-1 h-auto"
+              onClick={() =>
+                void run("Delivery note ready", () =>
+                  createDelivery({ data: jobId }).then((note) =>
+                    navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: note.id } }),
+                  ),
+                )
+              }
+            >
+              + New Delivery Note
+            </Button>
+          ) : undefined
+        }
+      >
         {data.deliveries.length === 0 ? (
           <div className="rounded-xl border border-dashed border-line py-6 text-center">
             <p className="text-sm font-medium text-muted">No delivery notes yet</p>
-            <p className="text-xs text-muted/60">{isDeliverable ? "Create a delivery note to dispatch goods or confirm installation" : "Delivery notes can be raised once the job is ready"}</p>
+            <p className="text-xs text-muted/60 mt-0.5">
+              {isDeliverable
+                ? "Raise a delivery note to dispatch finished items to the client"
+                : "Delivery notes can be raised once production is ready"}
+            </p>
           </div>
         ) : (
           <div className="grid gap-2">
             {data.deliveries.map((note) => (
-              <Link key={note.id} to="/deliveries/$deliveryId" params={{ deliveryId: note.id }}
-                className="flex items-center justify-between rounded-xl border border-line bg-background/50 px-4 py-3 text-sm hover:border-action/40 transition-colors">
+              <Link
+                key={note.id}
+                to="/deliveries/$deliveryId"
+                params={{ deliveryId: note.id }}
+                className="flex items-center justify-between rounded-xl border border-line bg-background/50 px-4 py-3 text-sm hover:border-action/40 transition-colors"
+              >
                 <div className="flex items-center gap-2">
                   <span className="text-lg">🚚</span>
                   <div>
@@ -1670,6 +2050,69 @@ export function JobPage({ jobId }: { jobId: string }) {
         )}
       </Panel>
 
+      {/* 3. Invoices & Billing */}
+      <Panel
+        title={`🧾 Invoices & Billing (${data.invoices?.length ?? 0})`}
+        action={
+          <Button
+            className="text-xs py-1 h-auto"
+            variant="ghost"
+            onClick={() =>
+              void run("Invoice draft created", () =>
+                createInvoice({ data: { jobId, kind: "full" } }).then((inv) =>
+                  navigate({ to: "/invoices/$invoiceId", params: { invoiceId: inv.invoice.id } }),
+                ),
+              )
+            }
+          >
+            + Issue Invoice
+          </Button>
+        }
+      >
+        {!data.invoices || data.invoices.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-line py-6 text-center">
+            <p className="text-sm font-medium text-muted">No invoice raised yet</p>
+            <p className="text-xs text-muted/60 mt-0.5">
+              Raise a deposit, proforma, or full invoice to bill the client for this job
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-2">
+            {data.invoices.map((inv) => (
+              <Link
+                key={inv.id}
+                to="/invoices/$invoiceId"
+                params={{ invoiceId: inv.id }}
+                className="flex items-center justify-between rounded-xl border border-line bg-background/50 px-4 py-3 text-sm hover:border-action/40 transition-colors"
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className="text-lg">🧾</span>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="font-semibold text-ink">{inv.number || "Draft Invoice"}</p>
+                      <span className="rounded-full border border-line bg-muted/10 px-2 py-0.2 text-[10px] font-bold uppercase tracking-wider text-muted">
+                        {inv.kind}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted">
+                      {inv.docDate} {inv.dueDate ? `· Due: ${inv.dueDate}` : ""}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="font-display font-bold text-ink">
+                    <Money cents={inv.grandCents} />
+                  </span>
+                  <Pill tone={statusTone(inv.status)}>{inv.status}</Pill>
+                  <span className="text-muted">→</span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      {/* 4. Financials (Boss only) */}
       {data.profit && ws?.role === "boss" ? (
         <Panel title="💰 Financials (boss only)">
           <div className="grid gap-3 sm:grid-cols-3">
@@ -2331,11 +2774,21 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
 
   return (
     <div className="grid gap-4">
+      {/* Sticky Navigation & Actions */}
+      <StickyDetailBar
+        backTo="/deliveries"
+        backLabel="Deliveries"
+        title={note.number || "Delivery Note"}
+        subtitle={note.clientName}
+        badge={<Pill tone={statusTone(note.status)}>{note.status}</Pill>}
+      >
+        <PrintButton variant="gold" />
+        <MobileShareButton kind="delivery" docId={note.id} title={`Delivery ${note.number}`} />
+        <SendDialog kind="delivery" entity="delivery" docId={note.id} title={`Delivery ${note.number}`} />
+      </StickyDetailBar>
+
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
-          <PrintButton variant="gold" />
-          <MobileShareButton kind="delivery" docId={note.id} title={`Delivery ${note.number}`} />
-          <SendDialog kind="delivery" entity="delivery" docId={note.id} title={`Delivery ${note.number}`} />
           {note.status === "draft" && (
             <Button onClick={() => void run("Issued", () => saveDelivery({ data: { ...note, issue: true } }).then(setNote))}>
               Issue
@@ -2978,6 +3431,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
   const [signerTitle, setSignerTitle] = useState("");
   const [signerComments, setSignerComments] = useState("");
   const [signatureData, setSignatureData] = useState("");
+  const [stampData, setStampData] = useState("");
   const [shareLink, setShareLink] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -3016,24 +3470,17 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
     }
 
     await run("Job card signed", async () => {
-      const updated = await saveJobCard({
+      const updated = await signJobCard({
         data: {
           id: card.id,
-          status: "signed",
-          lines: card.lines,
-        },
-      });
-      // Update client signature details
-      await publicSignJobCard({
-        data: {
-          shareToken: shareLink ? shareLink.replace("/d/", "") : "",
           clientName: signerName.trim(),
+          signatureData,
           designation: signerTitle.trim() || undefined,
           comments: signerComments.trim() || undefined,
-          signatureData,
+          stampData: stampData || undefined,
         },
       });
-      getJobCard({ data: card.id }).then(setCard);
+      setCard(updated);
     });
   };
 
@@ -3061,6 +3508,15 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
 
   return (
     <div className="grid gap-4">
+      {/* Sticky Navigation & Quick Actions */}
+      <StickyDetailBar
+        backTo="/job-cards"
+        backLabel="Job Cards"
+        title={card.number || "Job Card"}
+        subtitle={card.clientTitle}
+        badge={<Pill tone={statusTone(card.status)}>{card.status}</Pill>}
+      />
+
       {/* Document Action Bar (Save PDF / WhatsApp / Print Options) */}
       <DocumentActionsBar
         title={`Job Card ${card.number}`}
@@ -3183,6 +3639,46 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
               Client Signature — sign with finger or stylus *
             </label>
             <SignatureCanvas value={signatureData} onChange={setSignatureData} />
+          </div>
+
+          <div className="mt-3">
+            <label className="block text-xs font-semibold text-muted mb-1">
+              Client Company Stamp / Seal (optional)
+            </label>
+            <p className="text-[11px] text-muted mb-2">
+              Photograph or upload the client company rubber stamp. It autofits cleanly into the job card certificate.
+            </p>
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-line bg-background/40 px-4 py-3 text-sm font-medium text-muted hover:border-action/50 hover:text-ink transition-colors">
+              <span className="text-xl">🖼</span>
+              <span>{stampData ? "✅ Stamp uploaded — tap to replace" : "Tap to upload stamp photo"}</span>
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = (ev) => setStampData(ev.target?.result as string ?? "");
+                  reader.readAsDataURL(file);
+                }}
+              />
+            </label>
+            {stampData && (
+              <div className="mt-2 flex items-center gap-3">
+                <div className="h-24 w-32 rounded-xl border-2 border-emerald-500/40 bg-white p-1 flex items-center justify-center shadow-xs overflow-hidden">
+                  <img src={stampData} alt="Stamp preview" className="h-full w-full object-contain" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStampData("")}
+                  className="text-xs text-red-600 hover:underline font-semibold"
+                >
+                  ✕ Remove Stamp
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="mt-4 flex justify-end">
@@ -3385,6 +3881,29 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
 
   return (
     <div className="grid gap-4 pb-4">
+      {/* Sticky Navigation & Quick Actions */}
+      <StickyDetailBar
+        backTo="/invoices"
+        backLabel="Invoices"
+        title={invoice.number || "Draft Invoice"}
+        subtitle={invoice.clientName}
+        badge={<Pill tone={statusTone(invoice.status)}>{invoice.status}</Pill>}
+      >
+        <PrintButton variant="gold" />
+        <MobileShareButton kind="invoice" docId={invoice.id} title={`Invoice ${invoice.number}`} />
+        <SendDialog
+          kind="invoice"
+          entity="invoice"
+          docId={invoice.id}
+          title={`Invoice ${invoice.number}`}
+        />
+        {invoice.status === "draft" && ws.role !== "viewer" ? (
+          <Button onClick={() => void run("Invoice issued", () => issueInvoice({ data: invoice.id }).then(setData))}>
+            🚀 Issue
+          </Button>
+        ) : null}
+      </StickyDetailBar>
+
       {/* Action Header */}
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-wrap">
@@ -4272,6 +4791,24 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
 
   return (
     <div className="grid gap-4 pb-4">
+      {/* Sticky Navigation & Quick Actions */}
+      <StickyDetailBar
+        backTo="/payments"
+        backLabel="Payments"
+        title={receipt.number || "Official Receipt"}
+        subtitle={receipt.clientName}
+        badge={<Pill tone={statusTone(receipt.status)}>{receipt.status}</Pill>}
+      >
+        <PrintButton variant="gold" />
+        <MobileShareButton kind="receipt" docId={receipt.id} title={`Receipt ${receipt.number}`} />
+        <SendDialog
+          kind="receipt"
+          entity="receipt"
+          docId={receipt.id}
+          title={`Receipt ${receipt.number}`}
+        />
+      </StickyDetailBar>
+
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <h1 className="font-display text-2xl font-extrabold sm:text-3xl">
@@ -7192,6 +7729,7 @@ export function PublicDoc({ token }: { token: string }) {
   const [jobCardSignerName, setJobCardSignerName] = useState("");
   const [jobCardSignerTitle, setJobCardSignerTitle] = useState("");
   const [jobCardSignature, setJobCardSignature] = useState("");
+  const [jobCardStamp, setJobCardStamp] = useState("");
   const [signingJobCard, setSigningJobCard] = useState(false);
 
   useEffect(() => {
@@ -7298,6 +7836,7 @@ export function PublicDoc({ token }: { token: string }) {
           designation: jobCardSignerTitle.trim() || undefined,
           comments: jobCardComments.trim() || undefined,
           signatureData: jobCardSignature,
+          stampData: jobCardStamp || undefined,
         },
       });
       setDoc(updated);
@@ -7667,6 +8206,50 @@ export function PublicDoc({ token }: { token: string }) {
                     value={jobCardSignature}
                     onChange={setJobCardSignature}
                   />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-muted mb-1">
+                    Company Stamp or Seal — photograph or scan (optional)
+                  </label>
+                  <p className="text-[11px] text-muted mb-2">
+                    Take a photo or upload your company rubber stamp / seal for official verification. It will automatically fit onto the job card.
+                  </p>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-line bg-background/40 px-4 py-3 text-sm font-medium text-muted hover:border-action/50 hover:text-ink transition-colors">
+                    <span className="text-xl">🖼</span>
+                    <span>{jobCardStamp ? "✅ Stamp uploaded — tap to replace" : "Tap to upload stamp photo"}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = (ev) => setJobCardStamp(ev.target?.result as string ?? "");
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
+                  {jobCardStamp && (
+                    <div className="mt-2 flex items-center gap-3">
+                      <div className="h-24 w-32 rounded-xl border-2 border-emerald-500/40 bg-white p-1 flex items-center justify-center shadow-xs overflow-hidden">
+                        <img
+                          src={jobCardStamp}
+                          alt="Stamp preview"
+                          className="h-full w-full object-contain"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setJobCardStamp("")}
+                        className="text-xs text-red-600 hover:underline font-semibold"
+                      >
+                        ✕ Remove Stamp
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="pt-2">

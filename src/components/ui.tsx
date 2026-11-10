@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 
 /** Subtle tactile haptic feedback for physical touchscreens. */
@@ -142,6 +143,56 @@ export function Panel({ title, action, children }: { title?: string; action?: Re
   );
 }
 
+/** Sticky navigation header for detail views so users never get stuck when scrolling */
+export function StickyDetailBar({
+  backTo,
+  backLabel,
+  title,
+  subtitle,
+  badge,
+  children,
+}: {
+  backTo: string;
+  backLabel: string;
+  title: string;
+  subtitle?: string;
+  badge?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="sticky top-0 z-30 -mx-4 -mt-4 mb-4 flex flex-wrap items-center justify-between gap-2.5 border-b border-line/70 bg-card/90 px-4 py-2.5 backdrop-blur-md shadow-2xs sm:-mx-6 sm:px-6 sm:-mt-6">
+      <div className="flex items-center gap-2.5 min-w-0">
+        <Link
+          to={backTo}
+          className="flex h-9 items-center gap-1.5 rounded-xl border border-line bg-background/60 px-3 text-xs font-bold text-ink hover:border-action/40 hover:text-action transition-all shrink-0 active:scale-95"
+        >
+          <span>←</span>
+          <span className="hidden sm:inline">{backLabel}</span>
+          <span className="sm:hidden">Back</span>
+        </Link>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h2 className="truncate font-display text-sm font-extrabold sm:text-base text-ink">
+              {title}
+            </h2>
+            {badge}
+          </div>
+          {subtitle && (
+            <p className="truncate text-[11px] text-muted">
+              {subtitle}
+            </p>
+          )}
+        </div>
+      </div>
+      {children && (
+        <div className="flex items-center gap-1.5 shrink-0">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Empty({
   text,
   icon,
@@ -196,15 +247,19 @@ export function BottomSheet({
   title?: string;
   children: ReactNode;
 }) {
-  // Prevent body scroll while open
+  // Prevent body scroll and handle Escape key while open
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
+    if (!isOpen) return;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
       document.body.style.overflow = "";
-    }
-    return () => { document.body.style.overflow = ""; };
-  }, [isOpen]);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -217,18 +272,24 @@ export function BottomSheet({
       aria-label={title}
     >
       <div
-        className="w-full max-w-lg rounded-t-3xl sm:rounded-2xl border border-line bg-card shadow-2xl animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-300"
+        className="w-full max-w-lg rounded-t-3xl sm:rounded-2xl border border-line bg-card shadow-2xl animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-300 relative"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Drag handle — mobile only */}
         <div className="flex justify-center pt-3 sm:hidden">
           <div className="h-1 w-10 rounded-full bg-line" />
         </div>
-        {title && (
-          <div className="border-b border-line px-5 py-4">
-            <h3 className="font-display text-lg font-bold text-ink">{title}</h3>
-          </div>
-        )}
+        <div className="flex items-center justify-between border-b border-line px-5 py-4">
+          <h3 className="font-display text-lg font-bold text-ink">{title || "Touchline"}</h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex size-8 items-center justify-center rounded-full text-muted hover:bg-muted/15 hover:text-ink transition-colors font-bold text-base"
+            aria-label="Close dialog"
+          >
+            ✕
+          </button>
+        </div>
         <div className="p-5">{children}</div>
       </div>
     </div>

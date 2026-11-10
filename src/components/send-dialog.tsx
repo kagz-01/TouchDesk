@@ -127,7 +127,19 @@ export function SendDialog({
       </Button>
       {open ? (
         <div className="mt-1 w-full basis-full">
-          <Panel title={`Send ${title}`}>
+          <Panel
+            title={`Send ${title}`}
+            action={
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="flex size-7 items-center justify-center rounded-full text-muted hover:bg-muted/15 hover:text-ink transition-colors font-bold text-sm"
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            }
+          >
             {/* Native share — shown on mobile browsers that support it */}
             {supportsNativeShare && (
               <button

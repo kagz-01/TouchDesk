@@ -135,6 +135,24 @@ export const openJob = createServerFn({ method: "POST" })
   .validator((input: { quoteId: string; lpoNumber: string }) => input)
   .handler(async ({ context, data: input }) => (await data()).openJob(context.userId, input.quoteId, input.lpoNumber));
 
+export const createDirectJob = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(
+    (input: {
+      clientId: string;
+      title: string;
+      division?: "branding" | "signage";
+      lpoNumber?: string;
+      deadline?: string;
+      priority?: string;
+      assignee?: string;
+      notes?: string;
+      isTender?: boolean;
+      paymentDueDate?: string;
+    }) => input,
+  )
+  .handler(async ({ context, data: input }) => (await data()).createDirectJob(context.userId, input));
+
 export const updateJob = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)
@@ -273,6 +291,7 @@ export const publicSignJobCard = createServerFn({ method: "POST" })
       designation?: string;
       comments?: string;
       signatureData?: string;
+      stampData?: string;
     }) => input,
   )
   .handler(async ({ data: input }) =>
@@ -282,6 +301,31 @@ export const publicSignJobCard = createServerFn({ method: "POST" })
       input.designation,
       input.comments,
       input.signatureData,
+      input.stampData,
+    ),
+  );
+
+export const signJobCard = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(
+    (input: {
+      id: string;
+      clientName: string;
+      signatureData: string;
+      designation?: string;
+      comments?: string;
+      stampData?: string;
+    }) => input,
+  )
+  .handler(async ({ context, data: input }) =>
+    (await data()).signJobCard(
+      context.userId,
+      input.id,
+      input.clientName,
+      input.signatureData,
+      input.designation,
+      input.comments,
+      input.stampData,
     ),
   );
 

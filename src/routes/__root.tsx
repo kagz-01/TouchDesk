@@ -19,7 +19,7 @@ function RootLayout({ children }: { children: React.ReactNode }) {
       <body>
         <AuthProvider>
           {children}
-          <Toaster richColors position="top-center" />
+          <Toaster richColors position="top-center" closeButton duration={3500} />
         </AuthProvider>
         <Scripts />
       </body>

@@ -179,6 +179,10 @@ export type Job = {
   artworkApproved: boolean;
   artworkApprovedAt: string;
   measurements: string;
+  /** Custom agreed payment date — set when the job is a tender/credit job. */
+  paymentDueDate?: string;
+  /** True when the job is a government/corporate tender paid after delivery. */
+  isTender: boolean;
   clientName?: string;
   quoteNumber?: string;
 };
@@ -250,6 +254,8 @@ export type JobCard = {
   clientSignature: string;
   clientSignedAt: string;
   internalNotes: string;
+  /** Client's company stamp image — uploaded during signing (data URL). */
+  stampData: string;
   createdAt: string;
   clientTitle?: string;
   clientPhone?: string;

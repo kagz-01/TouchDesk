@@ -689,23 +689,40 @@ export function JobCardPaper({ company, jobCard }: { company: Company; jobCard: 
             </div>
           </div>
 
-          <div className="mt-3">
-            {jobCard.clientSignature ? (
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 block mb-1">
-                  ✓ Verified Digital Signature
-                </span>
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted block mb-1">
+                Client Signature
+              </span>
+              {jobCard.clientSignature ? (
                 <img
                   src={jobCard.clientSignature}
                   alt="Client signature"
-                  className="h-20 rounded border border-emerald-500/40 bg-white object-contain p-1 shadow-xs"
+                  className="h-20 w-full rounded border border-emerald-500/40 bg-white object-contain p-1 shadow-xs"
                 />
-              </div>
-            ) : (
-              <div className="h-20 rounded border border-dashed border-line flex items-center justify-center bg-background/50">
-                <span className="text-xs text-muted">Client Signature Box</span>
-              </div>
-            )}
+              ) : (
+                <div className="h-20 rounded border border-dashed border-line flex items-center justify-center bg-background/50">
+                  <span className="text-xs text-muted">Signature Box</span>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted block mb-1">
+                Official Company Stamp
+              </span>
+              {jobCard.stampData ? (
+                <img
+                  src={jobCard.stampData}
+                  alt="Client company stamp"
+                  className="h-20 w-full rounded border border-emerald-500/40 bg-white object-contain p-1 shadow-xs"
+                />
+              ) : (
+                <div className="h-20 rounded border border-dashed border-line flex items-center justify-center bg-background/50">
+                  <span className="text-xs text-muted">Company Stamp Here</span>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>

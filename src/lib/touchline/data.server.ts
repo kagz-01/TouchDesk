@@ -1406,10 +1406,39 @@ export async function getJob(userId: string, jobId: string) {
     artworkApproved: b(row, "artwork_approved"),
     artworkApprovedAt: s(row, "artwork_approved_at"),
     measurements: s(row, "measurements"),
+    paymentDueDate: s(row, "payment_due_date") || undefined,
+    isTender: b(row, "is_tender"),
     clientName: s(row, "client_name"),
     quoteNumber: s(row, "quote_number"),
   };
-  const deliveries = await c.sql<Row>`select id, number, status, doc_date from delivery_notes where job_id = ${jobId} and company_id = ${c.companyId}`;
+  const deliveries = await c.sql<Row>`select id, number, status, doc_date from delivery_notes where job_id = ${jobId} and company_id = ${c.companyId} order by created_at desc`;
+  const jobCards = (
+    await c.sql<Row>`select id, number, status, doc_date, pricing_mode, client_signature, date_work_ready
+      from job_cards where job_id = ${jobId} and company_id = ${c.companyId} order by created_at desc`
+  ).map((jc) => ({
+    id: s(jc, "id"),
+    number: s(jc, "number"),
+    status: s(jc, "status"),
+    docDate: s(jc, "doc_date"),
+    pricingMode: s(jc, "pricing_mode"),
+    hasSignature: Boolean(s(jc, "client_signature")),
+    dateWorkReady: s(jc, "date_work_ready"),
+  }));
+  const invoices = (
+    await c.sql<Row>`select id, number, kind, status, totals_json, due_date, doc_date
+      from invoices where job_id = ${jobId} and company_id = ${c.companyId} order by created_at desc`
+  ).map((inv) => {
+    const totals = asTotals(s(inv, "totals_json"));
+    return {
+      id: s(inv, "id"),
+      number: s(inv, "number"),
+      kind: s(inv, "kind"),
+      status: s(inv, "status"),
+      grandCents: totals.grandCents,
+      docDate: s(inv, "doc_date"),
+      dueDate: s(inv, "due_date"),
+    };
+  });
   const expenses = (await c.sql<Row>`select * from expenses where job_id = ${jobId} and company_id = ${c.companyId} order by spent_on`).map(
     (e): Expense => ({
       id: s(e, "id"),
@@ -1424,18 +1453,20 @@ export async function getJob(userId: string, jobId: string) {
     where p.company_id = ${c.companyId} and p.job_id = ${jobId}`;
   let profit: { revenueCents: number; costCents: number; profitCents: number } | null = null;
   if (c.role === "boss") {
-    const quote = await quoteById(c, job.quoteId);
+    const quote = job.quoteId ? await quoteById(c, job.quoteId).catch(() => null) : null;
     const inv = await c.sql<Row>`select totals_json, status, kind from invoices where company_id = ${c.companyId} and job_id = ${jobId}`;
     const revenue = inv
       .filter((r) => !["draft", "void"].includes(s(r, "status")) && s(r, "kind") !== "proforma")
       .reduce((sum, r) => sum + asTotals(s(r, "totals_json")).taxableNetCents, 0);
     const extra = expenses.reduce((sum, e) => sum + e.amountCents, 0) + purchases.reduce((sum, p) => sum + n(p, "amount_cents"), 0);
-    const cost = quote.totals.costCents + extra;
+    const cost = (quote?.totals?.costCents ?? 0) + extra;
     profit = { revenueCents: revenue, costCents: cost, profitCents: revenue - cost };
   }
   return {
     job,
     deliveries: deliveries.map((d) => ({ id: s(d, "id"), number: s(d, "number"), status: s(d, "status"), docDate: s(d, "doc_date") })),
+    jobCards,
+    invoices,
     expenses: c.role === "boss" ? expenses : [],
     purchases: purchases.map((p) => ({ id: s(p, "id"), number: s(p, "number"), description: s(p, "description"), amountCents: c.role === "boss" ? n(p, "amount_cents") : 0, supplierName: s(p, "supplier_name") })),
     profit,
@@ -1445,8 +1476,9 @@ export async function getJob(userId: string, jobId: string) {
 
 async function remainingForJob(c: Ctx, jobId: string): Promise<DeliveryLine[]> {
   const job = (await c.sql<Row>`select quote_id from jobs where id = ${jobId} and company_id = ${c.companyId}`)[0];
-  if (!job) return [];
-  const quote = await quoteById(c, s(job, "quote_id"));
+  if (!job || !s(job, "quote_id")) return [];
+  const quote = await quoteById(c, s(job, "quote_id")).catch(() => null);
+  if (!quote) return [];
   const included = new Set(quote.totals.lines.filter((line) => line.included).map((line) => line.id));
   const notes = await c.sql<Row>`select lines_json from delivery_notes where job_id = ${jobId} and company_id = ${c.companyId} and status <> 'void'`;
   const used = new Map<string, number>();
@@ -1483,6 +1515,46 @@ export async function openJob(userId: string, quoteId: string, lpoNumber: string
   return getJob(userId, jobId);
 }
 
+export async function createDirectJob(
+  userId: string,
+  input: {
+    clientId: string;
+    title: string;
+    division?: "branding" | "signage";
+    lpoNumber?: string;
+    deadline?: string;
+    priority?: string;
+    assignee?: string;
+    notes?: string;
+    isTender?: boolean;
+    paymentDueDate?: string;
+  }
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const clientId = must(input.clientId, "Client", 80);
+  const title = must(input.title, "Job Title", 200);
+  const client = (await c.sql<Row>`select id from clients where id = ${clientId} and company_id = ${c.companyId}`)[0];
+  if (!client) throw new Error("Client not found.");
+
+  const jobId = id();
+  const number = await nextNumber(c.sql, c.companyId, c.company.jobPrefix);
+  const division = divisionOf(input.division);
+  const deadline = dateOrNull(clip(input.deadline, 10));
+  const paymentDueDate = dateOrNull(clip(input.paymentDueDate, 10));
+  const isTender = Boolean(input.isTender);
+
+  await c.sql`insert into jobs (
+    id, company_id, number, quote_id, client_id, division, title, lpo_number, stage, deadline, priority, assignee, notes, is_tender, payment_due_date
+  ) values (
+    ${jobId}, ${c.companyId}, ${number}, ${""}, ${clientId}, ${division}, ${title},
+    ${clip(input.lpoNumber, 80)}, ${"Approved"}, ${deadline}, ${clip(input.priority, 20) || "normal"},
+    ${clip(input.assignee, 120) || c.userName}, ${clip(input.notes, 4000)}, ${isTender}, ${paymentDueDate}
+  )`;
+  await audit(c, "create", "job", jobId, number);
+  return getJob(userId, jobId);
+}
+
 export async function updateJob(userId: string, input: Partial<Job> & { id: string }) {
   const c = await contextFor(userId);
   assertWrite(c.role);
@@ -1490,10 +1562,13 @@ export async function updateJob(userId: string, input: Partial<Job> & { id: stri
   const stages = ["Approved", "Artwork", "Production / Sourcing", "Ready", "Delivery / Installation", "Completed", "On Hold", "Cancelled"];
   const stage = stages.includes(String(input.stage)) ? String(input.stage) : "Approved";
   const approved = Boolean(input.artworkApproved);
+  const isTender = Boolean(input.isTender);
   await c.sql`update jobs set stage = ${stage}, lpo_number = ${clip(input.lpoNumber, 80)}, deadline = ${dateOrNull(clip(input.deadline, 10))},
     priority = ${clip(input.priority, 20) || "normal"}, assignee = ${clip(input.assignee, 120)}, notes = ${clip(input.notes, 4000)},
     artwork_approved = ${approved}, artwork_approved_at = ${approved ? clip(input.artworkApprovedAt, 40) || todayNairobi() : ""},
-    measurements = ${clip(input.measurements, 4000)}, updated_at = now()
+    measurements = ${clip(input.measurements, 4000)},
+    is_tender = ${isTender}, payment_due_date = ${dateOrNull(clip(input.paymentDueDate, 10))},
+    updated_at = now()
     where id = ${jobId} and company_id = ${c.companyId}`;
   await audit(c, "update", "job", jobId, stage);
   return getJob(userId, jobId);
@@ -1575,7 +1650,10 @@ export async function createDelivery(userId: string, jobId: string) {
   const c = await contextFor(userId);
   assertWrite(c.role);
   const job = await getJob(userId, jobId);
-  const lines = job.remaining.filter((line) => line.qtyMilli > 0).map((line) => ({ ...line, id: id() }));
+  let lines = job.remaining.filter((line) => line.qtyMilli > 0).map((line) => ({ ...line, id: id() }));
+  if (!lines.length && !job.job.quoteId) {
+    lines = [{ id: id(), sourceLineId: "", description: job.job.title, qtyMilli: 1000, orderedMilli: 1000 }];
+  }
   if (!lines.length) throw new Error("Nothing left to deliver on this job.");
   const deliveryId = id();
   const number = await nextNumber(c.sql, c.companyId, c.company.dnPrefix);
@@ -1877,6 +1955,7 @@ function mapJobCard(row: Row): JobCard {
     clientSignature: s(row, "client_signature"),
     clientSignedAt: s(row, "client_signed_at"),
     internalNotes: s(row, "internal_notes"),
+    stampData: s(row, "stamp_data"),
     createdAt: s(row, "created_at"),
     clientTitle: s(row, "client_title") || s(row, "client_name"),
     clientPhone: s(row, "client_phone") || "",
@@ -2124,6 +2203,7 @@ export async function publicSignJobCard(
   designation?: string,
   comments?: string,
   signatureData?: string,
+  stampData?: string,
 ) {
   const sql = await getSql();
   const link = (await sql<Row>`select * from share_links where token = ${shareToken}`)[0];
@@ -2135,6 +2215,8 @@ export async function publicSignJobCard(
   if (s(row, "status") === "signed") throw new Error("This job card has already been signed.");
   if (!signatureData || !signatureData.startsWith("data:image/")) throw new Error("Please sign on screen first.");
   if (signatureData.length > 1_500_000) throw new Error("Signature data is too large.");
+  if (stampData && !stampData.startsWith("data:image/")) throw new Error("Invalid stamp image.");
+  if (stampData && stampData.length > 2_000_000) throw new Error("Stamp image is too large.");
 
   const name = must(clientName, "Client Name", 160);
   const title = clip(designation, 120);
@@ -2147,10 +2229,47 @@ export async function publicSignJobCard(
     client_designation = ${title},
     client_comments = ${comm},
     client_signature = ${signatureData},
-    client_signed_at = ${when}
+    client_signed_at = ${when},
+    stamp_data = ${stampData ?? ""}
     where id = ${docId}`;
 
   return loadPublic(shareToken);
+}
+
+export async function signJobCard(
+  userId: string,
+  jobCardId: string,
+  clientName: string,
+  signatureData: string,
+  designation?: string,
+  comments?: string,
+  stampData?: string,
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const current = await getJobCard(userId, jobCardId);
+  if (!signatureData || !signatureData.startsWith("data:image/")) throw new Error("Please sign on screen first.");
+  if (signatureData.length > 1_500_000) throw new Error("Signature data is too large.");
+  if (stampData && !stampData.startsWith("data:image/")) throw new Error("Invalid stamp image.");
+  if (stampData && stampData.length > 2_000_000) throw new Error("Stamp image is too large.");
+
+  const name = must(clientName, "Client Name", 160);
+  const title = clip(designation, 120);
+  const comm = clip(comments, 600);
+  const when = new Date().toISOString();
+
+  await c.sql`update job_cards set
+    status = 'signed',
+    client_name = ${name},
+    client_designation = ${title},
+    client_comments = ${comm},
+    client_signature = ${signatureData},
+    client_signed_at = ${when},
+    stamp_data = ${stampData ?? ""}
+    where id = ${current.id} and company_id = ${c.companyId}`;
+
+  await audit(c, "sign", "job_card", current.id, name);
+  return getJobCard(userId, current.id);
 }
 
 export async function listInvoices(userId: string) {
@@ -2229,9 +2348,52 @@ export async function createInvoice(
   let quoteId = clip(input.quoteId, 80);
   const jobId = clip(input.jobId, 80);
   if (jobId && !quoteId) {
-    const job = (await c.sql<Row>`select quote_id from jobs where id = ${jobId} and company_id = ${c.companyId}`)[0];
+    const job = (await c.sql<Row>`select * from jobs where id = ${jobId} and company_id = ${c.companyId}`)[0];
     if (!job) throw new Error("Job not found.");
     quoteId = s(job, "quote_id");
+    if (!quoteId) {
+      const clientRow = (await c.sql<Row>`select * from clients where id = ${s(job, "client_id")} and company_id = ${c.companyId}`)[0];
+      if (!clientRow) throw new Error("Client not found.");
+      const client = mapClient(clientRow);
+      const lines: DocLine[] = [
+        {
+          id: id(),
+          description: s(job, "title"),
+          spec: "",
+          siteId: "",
+          siteName: "",
+          pricingType: "lump",
+          qtyMilli: 1000,
+          unitPriceCents: 0,
+          unitCostCents: 0,
+          vatCategory: "standard",
+          unit: "job",
+          optional: false,
+          optionGroup: "",
+          setupFeeCents: 0,
+          lineDiscountKind: "none",
+          lineDiscountValue: 0,
+          widthMm: 0,
+          heightMm: 0,
+          apparel: [],
+        },
+      ];
+      const totals = invoiceCalc(c.company, client, lines, "exclusive", "none", 0);
+      const invoiceId = id();
+      const today = todayNairobi();
+      const calculatedDueDate = dateOrNull(clip(input.dueDate, 10)) ?? addDays(today, client.paymentTermsDays);
+      await c.sql`insert into invoices (
+        id, company_id, number, kind, status, division, client_id, contact_id, quote_id, job_id, project_title, lpo_number,
+        doc_date, due_date, vat_mode, discount_kind, discount_value, lines_json, totals_json, terms, created_by
+      ) values (
+        ${invoiceId}, ${c.companyId}, ${""}, ${"full"}, ${"draft"}, ${s(job, "division")}, ${client.id}, null,
+        null, ${jobId}, ${s(job, "title")}, ${clip(input.lpoNumber ?? s(job, "lpo_number"), 80)}, ${today}, ${calculatedDueDate},
+        ${"exclusive"}, ${"none"}, 0,
+        ${JSON.stringify(lines)}, ${JSON.stringify(totals)}, ${c.company.defaultTerms}, ${c.userId}
+      )`;
+      await audit(c, "create", "invoice", invoiceId, "full");
+      return getInvoice(userId, invoiceId);
+    }
   }
   const quote = await quoteById(c, must(quoteId, "Quotation", 80));
   if (quote.status === "revised") throw new Error("Open the latest revision.");
