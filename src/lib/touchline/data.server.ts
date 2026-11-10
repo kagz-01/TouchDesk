@@ -1879,7 +1879,7 @@ function mapJobCard(row: Row): JobCard {
     internalNotes: s(row, "internal_notes"),
     createdAt: s(row, "created_at"),
     clientTitle: s(row, "client_title") || s(row, "client_name"),
-    clientPhone: s(row, "client_phone") || s(row, "primary_contact_phone"),
+    clientPhone: s(row, "client_phone") || "",
     clientTown: s(row, "client_town") || s(row, "town"),
     jobNumber: s(row, "job_number"),
     quoteNumber: s(row, "quote_number"),
@@ -1888,7 +1888,9 @@ function mapJobCard(row: Row): JobCard {
 
 export async function listJobCards(userId: string) {
   const c = await contextFor(userId);
-  const rows = await c.sql<Row>`select jc.*, cl.name as client_title, cl.primary_contact_phone, cl.town, j.number as job_number, q.number as quote_number
+  const rows = await c.sql<Row>`select jc.*, cl.name as client_title, cl.town,
+    (select phone from contacts where client_id = cl.id order by primary_quotes desc, id asc limit 1) as client_phone,
+    j.number as job_number, q.number as quote_number
     from job_cards jc
     left join clients cl on cl.id = jc.client_id
     left join jobs j on j.id = jc.job_id
@@ -1901,7 +1903,9 @@ export async function listJobCards(userId: string) {
 export async function getJobCard(userId: string, jobCardId: string) {
   const c = await contextFor(userId);
   const row = (
-    await c.sql<Row>`select jc.*, cl.name as client_title, cl.primary_contact_phone, cl.town, j.number as job_number, q.number as quote_number
+    await c.sql<Row>`select jc.*, cl.name as client_title, cl.town,
+      (select phone from contacts where client_id = cl.id order by primary_quotes desc, id asc limit 1) as client_phone,
+      j.number as job_number, q.number as quote_number
       from job_cards jc
       left join clients cl on cl.id = jc.client_id
       left join jobs j on j.id = jc.job_id
@@ -2216,7 +2220,10 @@ export async function getInvoice(userId: string, invoiceId: string) {
   };
 }
 
-export async function createInvoice(userId: string, input: { quoteId?: string; jobId?: string; kind?: string; percent?: number }) {
+export async function createInvoice(
+  userId: string,
+  input: { quoteId?: string; jobId?: string; kind?: string; percent?: number; dueDate?: string; terms?: string; lpoNumber?: string }
+) {
   const c = await contextFor(userId);
   assertWrite(c.role);
   let quoteId = clip(input.quoteId, 80);
@@ -2267,26 +2274,30 @@ export async function createInvoice(userId: string, input: { quoteId?: string; j
   const totals = invoiceCalc(c.company, client, lines, quote.vatMode, kind === "full" ? quote.discountKind : "none", kind === "full" ? quote.discountValue : 0);
   const invoiceId = id();
   const today = todayNairobi();
+  const calculatedDueDate = dateOrNull(clip(input.dueDate, 10)) ?? addDays(today, client.paymentTermsDays);
   await c.sql`insert into invoices (
     id, company_id, number, kind, status, division, client_id, contact_id, quote_id, job_id, project_title, lpo_number,
     doc_date, due_date, vat_mode, discount_kind, discount_value, lines_json, totals_json, terms, created_by
   ) values (
     ${invoiceId}, ${c.companyId}, ${""}, ${kind}, ${"draft"}, ${quote.division}, ${quote.clientId}, ${quote.contactId || null},
-    ${quote.id}, ${jobId || null}, ${quote.projectTitle}, ${""}, ${today}, ${addDays(today, client.paymentTermsDays)},
+    ${quote.id}, ${jobId || null}, ${quote.projectTitle}, ${clip(input.lpoNumber ?? quote.clientRef, 80)}, ${today}, ${calculatedDueDate},
     ${quote.vatMode}, ${kind === "full" ? quote.discountKind : "none"}, ${kind === "full" ? quote.discountValue : 0},
-    ${JSON.stringify(lines)}, ${JSON.stringify(totals)}, ${quote.terms}, ${c.userId}
+    ${JSON.stringify(lines)}, ${JSON.stringify(totals)}, ${clip(input.terms ?? quote.terms, 4000)}, ${c.userId}
   )`;
   await audit(c, "create", "invoice", invoiceId, kind);
   return getInvoice(userId, invoiceId);
 }
 
-export async function saveInvoice(userId: string, input: { id: string; lines: DocLine[]; terms?: string; lpoNumber?: string; docDate?: string; dueDate?: string; projectTitle?: string }) {
+export async function saveInvoice(
+  userId: string,
+  input: { id: string; lines?: DocLine[]; terms?: string; lpoNumber?: string; docDate?: string; dueDate?: string; projectTitle?: string }
+) {
   const c = await contextFor(userId);
   assertWrite(c.role);
   const current = await invoiceById(c, must(input.id, "Invoice", 80));
   if (current.status !== "draft") throw new Error("Issued invoices are locked. Raise a credit note to correct one.");
   const client = mapClient((await c.sql<Row>`select * from clients where id = ${current.clientId}`)[0]!);
-  const lines = asLines(input.lines).filter((line) => line.description);
+  const lines = input.lines ? asLines(input.lines).filter((line) => line.description) : current.lines;
   const totals = invoiceCalc(c.company, client, lines, current.vatMode, current.discountKind, current.discountValue);
   await c.sql`update invoices set lines_json = ${JSON.stringify(lines)}, totals_json = ${JSON.stringify(totals)},
     terms = ${clip(input.terms ?? current.terms, 4000)}, lpo_number = ${clip(input.lpoNumber ?? current.lpoNumber, 80)},
@@ -3075,7 +3086,9 @@ export async function loadPublic(shareToken: string) {
     return { kind, company, delivery: mapDelivery(row) };
   }
   if (kind === "jobcard") {
-    const row = (await sql<Row>`select jc.*, cl.name as client_title, cl.primary_contact_name, cl.primary_contact_phone, cl.physical_address, cl.town, j.number as job_number, q.number as quote_number
+    const row = (await sql<Row>`select jc.*, cl.name as client_title, cl.physical_address, cl.town,
+      (select phone from contacts where client_id = cl.id order by primary_quotes desc, id asc limit 1) as client_phone,
+      j.number as job_number, q.number as quote_number
       from job_cards jc
       left join clients cl on cl.id = jc.client_id
       left join jobs j on j.id = jc.job_id

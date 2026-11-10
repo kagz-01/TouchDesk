@@ -130,7 +130,7 @@ import {
   uploadFile,
   voidReceipt,
 } from "@/lib/touchline/api";
-import { formatKes, parseKes, todayNairobi } from "@/lib/touchline/money";
+import { addDays, formatKes, parseKes, todayNairobi } from "@/lib/touchline/money";
 import type { Workspace, Invoice, JobCard, JobCardLine, StatementLedgerEntry, StatementSummary } from "@/lib/touchline/types";
 import { CLIENT_TYPES } from "@/lib/touchline/types";
 
@@ -3354,16 +3354,27 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   const [data, setData] = useState<Awaited<ReturnType<typeof getInvoice>> | null>(null);
   const [err, setErr] = useState("");
   const [amount, setAmount] = useState("");
+  const [paidOn, setPaidOn] = useState(todayNairobi());
   const [method, setMethod] = useState("mpesa");
   const [reference, setReference] = useState("");
   const [credit, setCredit] = useState("");
   const [reason, setReason] = useState("");
   const [showCreditForm, setShowCreditForm] = useState(false);
+  const [draftDocDate, setDraftDocDate] = useState("");
+  const [draftDueDate, setDraftDueDate] = useState("");
+  const [draftLpo, setDraftLpo] = useState("");
+  const [draftTerms, setDraftTerms] = useState("");
   const navigate = useNavigate();
 
   useEffect(() => {
     getInvoice({ data: invoiceId })
-      .then(setData)
+      .then((invData) => {
+        setData(invData);
+        setDraftDocDate(invData.invoice.docDate || todayNairobi());
+        setDraftDueDate(invData.invoice.dueDate || todayNairobi());
+        setDraftLpo(invData.invoice.lpoNumber || "");
+        setDraftTerms(invData.invoice.terms || "");
+      })
       .catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found"));
   }, [invoiceId]);
 
@@ -3401,6 +3412,129 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           ) : null}
         </div>
       </div>
+
+      {/* Draft Settings & Custom Payment Date (Tenders & Corporate Credit) */}
+      {invoice.status === "draft" && ws.role !== "viewer" && (
+        <Panel title="Draft Invoice Terms & Payment Due Date">
+          <p className="text-xs text-muted mb-3">
+            Customize agreed payment date and tender terms before issuing the official invoice
+          </p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Invoice Date">
+              <TextInput
+                type="date"
+                value={draftDocDate}
+                onChange={(e) => setDraftDocDate(e.target.value)}
+              />
+            </Field>
+
+            <Field label="Agreed Due Date (Custom Payment Date) *">
+              <TextInput
+                type="date"
+                value={draftDueDate}
+                onChange={(e) => setDraftDueDate(e.target.value)}
+              />
+            </Field>
+
+            <Field label="Client LPO / Tender Reference">
+              <TextInput
+                value={draftLpo}
+                onChange={(e) => setDraftLpo(e.target.value)}
+                placeholder="e.g. LPO-8821 or Tender #104"
+              />
+            </Field>
+          </div>
+
+          {/* Quick Due Date Presets for Tenders */}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-muted">Quick terms preset:</span>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftDueDate(draftDocDate || todayNairobi());
+                setDraftTerms("Payment terms: 100% upon delivery and handover.");
+              }}
+              className="rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-muted hover:border-action/50 hover:text-ink transition-all"
+            >
+              💵 Cash on Delivery
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftDueDate(addDays(draftDocDate || todayNairobi(), 15));
+                setDraftTerms("Payment terms: Net 15 days from delivery.");
+              }}
+              className="rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-muted hover:border-action/50 hover:text-ink transition-all"
+            >
+              📅 Net 15 Days
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftDueDate(addDays(draftDocDate || todayNairobi(), 30));
+                setDraftTerms("Tender terms: Pre-financed supply. Full payment due strictly within 30 days of delivery.");
+              }}
+              className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-2.5 py-1 text-xs font-bold text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 transition-all"
+            >
+              🏛️ Net 30 Days (Tender Credit)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftDueDate(addDays(draftDocDate || todayNairobi(), 60));
+                setDraftTerms("Tender terms: Pre-financed supply. Full payment due strictly within 60 days of delivery.");
+              }}
+              className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-2.5 py-1 text-xs font-bold text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 transition-all"
+            >
+              🏛️ Net 60 Days (Tender Credit)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftDueDate(addDays(draftDocDate || todayNairobi(), 90));
+                setDraftTerms("Tender terms: Pre-financed supply. Full payment due strictly within 90 days of delivery.");
+              }}
+              className="rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-muted hover:border-action/50 hover:text-ink transition-all"
+            >
+              🏛️ Net 90 Days (Government Tender)
+            </button>
+          </div>
+
+          <div className="mt-3">
+            <Field label="Invoice Terms & Conditions (printed on invoice)">
+              <TextInput
+                value={draftTerms}
+                onChange={(e) => setDraftTerms(e.target.value)}
+                placeholder="Payment terms printed on the invoice..."
+              />
+            </Field>
+          </div>
+
+          <div className="mt-3 flex items-center justify-between border-t border-line/60 pt-2.5">
+            <p className="text-xs text-muted">
+              {draftDueDate ? `Due date: ${draftDueDate}` : "No due date set"}
+            </p>
+            <Button
+              variant="gold"
+              onClick={() =>
+                void run("Invoice terms saved", () =>
+                  saveInvoice({
+                    data: {
+                      id: invoice.id,
+                      docDate: draftDocDate,
+                      dueDate: draftDueDate,
+                      lpoNumber: draftLpo,
+                      terms: draftTerms,
+                    },
+                  }).then(setData),
+                )
+              }
+            >
+              💾 Save Invoice Terms
+            </Button>
+          </div>
+        </Panel>
+      )}
 
       {/* Printable Invoice Paper component */}
       <InvoicePaper company={ws.company} invoice={invoice} words={data.words} receipts={data.receipts} />
@@ -3515,13 +3649,21 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                 </Button>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="Amount Received (KES)">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <Field label="Amount Received (KES) *">
                   <TextInput
                     value={amount}
                     inputMode="decimal"
                     onChange={(e) => setAmount(e.target.value)}
                     placeholder="0.00"
+                  />
+                </Field>
+
+                <Field label="Payment Date *">
+                  <TextInput
+                    type="date"
+                    value={paidOn}
+                    onChange={(e) => setPaidOn(e.target.value)}
                   />
                 </Field>
 
@@ -3572,7 +3714,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                           amountCents: parseKes(amount) ?? 0,
                           method,
                           reference,
-                          paidOn: todayNairobi(),
+                          paidOn,
                         },
                       }).then((res) => navigate({ to: "/payments/$receiptId", params: { receiptId: res.receiptId } })),
                     )

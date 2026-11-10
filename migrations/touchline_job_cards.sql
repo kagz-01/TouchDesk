@@ -30,3 +30,4 @@ CREATE TABLE IF NOT EXISTS job_cards (
 );
 
 CREATE INDEX IF NOT EXISTS jc_company_idx ON job_cards (company_id);
+

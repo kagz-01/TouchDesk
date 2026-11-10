@@ -660,6 +660,7 @@ export function QuoteEditor({
   const [notes, setNotes] = useState("");
   const [costNotes, setCostNotes] = useState("");
   const [tender, setTender] = useState(false);
+  const [customPaymentDate, setCustomPaymentDate] = useState("");
   const [lines, setLines] = useState<Draft[]>([blank()]);
   const [status, setStatus] = useState("draft");
   const [number, setNumber] = useState("");
@@ -1558,14 +1559,100 @@ export function QuoteEditor({
           {/* ════════════════════════════════════════
               PANEL 4: Terms & notes
               ════════════════════════════════════════ */}
-          <Panel title="Terms & Notes">
+          <Panel title="Payment Terms, Tender Terms & Notes">
             <div className="grid gap-4">
               <div>
+                <label className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Quick Payment Terms Preset
+                </label>
+                <div className="flex flex-wrap gap-2 mb-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTerms("50% deposit on approval. Balance due on delivery.");
+                      setTender(false);
+                      setCustomPaymentDate("");
+                    }}
+                    className="rounded-xl border border-line bg-background/50 px-3 py-1.5 text-xs font-semibold text-muted hover:border-action/50 hover:text-ink transition-all"
+                  >
+                    ⚡ Standard 50% Deposit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTerms("Payment terms: 100% upon delivery and handover.");
+                      setTender(false);
+                      setCustomPaymentDate("");
+                    }}
+                    className="rounded-xl border border-line bg-background/50 px-3 py-1.5 text-xs font-semibold text-muted hover:border-action/50 hover:text-ink transition-all"
+                  >
+                    💵 Cash on Delivery
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTerms("Tender terms: Pre-financed supply by Touchline. Full payment strictly due within 30 days of delivery.");
+                      setTender(true);
+                      setCustomPaymentDate("");
+                    }}
+                    className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-1.5 text-xs font-bold text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 transition-all"
+                  >
+                    🏛️ Net 30 Days (Tender Credit)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTerms("Tender terms: Pre-financed supply by Touchline. Full payment strictly due within 60 days of delivery.");
+                      setTender(true);
+                      setCustomPaymentDate("");
+                    }}
+                    className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-1.5 text-xs font-bold text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 transition-all"
+                  >
+                    🏛️ Net 60 Days (Tender Credit)
+                  </button>
+                </div>
+
+                {/* Custom Agreed Tender Payment Date */}
+                <div className="rounded-xl border border-line/60 bg-card/60 p-3 mb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <span className="text-xs font-bold text-ink">
+                      📅 Custom Agreed Tender Payment Date
+                    </span>
+                    <span className="text-[11px] text-muted">
+                      For supply-first tenders paying on an agreed milestone or future date
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <TextInput
+                      type="date"
+                      value={customPaymentDate}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setCustomPaymentDate(val);
+                        if (val) {
+                          setTender(true);
+                          setTerms(`Tender terms: Pre-financed supply by Touchline. Agreed full payment date on or before ${val}.`);
+                        }
+                      }}
+                      className="max-w-xs"
+                    />
+                    {customPaymentDate ? (
+                      <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                        ✓ Payment agreed on or before {customPaymentDate} (Tender flag enabled)
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted">
+                        Pick an agreed date to automatically configure tender payment terms
+                      </span>
+                    )}
+                  </div>
+                </div>
+
                 <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
                   Terms &amp; conditions
-                  <span className="ml-1 normal-case font-normal opacity-60">(printed on quote)</span>
+                  <span className="ml-1 normal-case font-normal opacity-60">(printed on quote &amp; inherited by invoice)</span>
                 </label>
-                <TextArea value={terms} onChange={(e) => setTerms(e.target.value)} rows={5} />
+                <TextArea value={terms} onChange={(e) => setTerms(e.target.value)} rows={4} />
               </div>
               <div>
                 <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">

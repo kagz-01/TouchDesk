@@ -12,3 +12,4 @@ export const Route = createFileRoute("/job-cards/$jobCardId")({
     );
   },
 });
+

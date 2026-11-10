@@ -296,7 +296,17 @@ export const getInvoice = createServerFn({ method: "GET" })
 
 export const createInvoice = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { quoteId?: string; jobId?: string; kind?: string; percent?: number }) => input)
+  .validator(
+    (input: {
+      quoteId?: string;
+      jobId?: string;
+      kind?: string;
+      percent?: number;
+      dueDate?: string;
+      terms?: string;
+      lpoNumber?: string;
+    }) => input,
+  )
   .handler(async ({ context, data: input }) => (await data()).createInvoice(context.userId, input));
 
 export const saveInvoice = createServerFn({ method: "POST" })
