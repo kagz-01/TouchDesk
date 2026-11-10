@@ -478,7 +478,7 @@ export function PrintButton({
 
 export interface DocumentActionsBarProps {
   title: string;
-  docKind?: "delivery" | "quote" | "invoice" | "receipt" | "statement";
+  docKind?: "delivery" | "quote" | "invoice" | "receipt" | "statement" | "jobcard";
   docNumber?: string;
   clientName?: string;
   companyPhones?: string;
@@ -501,6 +501,7 @@ export interface DocumentActionsBarProps {
  */
 export function DocumentActionsBar({
   title,
+  docKind,
   docNumber,
   clientName,
   companyPhones,
@@ -527,10 +528,10 @@ export function DocumentActionsBar({
   const currentUrl = typeof window !== "undefined" ? window.location.href : "";
 
   const defaultWaText = isSigned
-    ? `*Touchline Document Service — Delivery Handover Confirmed*
+    ? `*Touchline Document Service — ${docKind === "jobcard" ? "Job Card Approved & Signed" : "Delivery Handover Confirmed"}*
 📄 *Document:* ${title} ${docNumber ? `(${docNumber})` : ""}
 🏢 *Client:* ${clientName || "Client"}
-👤 *Received by:* ${signerName || "Receiver"}${signedAt ? ` · ${new Date(signedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" })}` : ""}
+👤 *${docKind === "jobcard" ? "Approved by" : "Received by"}:* ${signerName || "Client"}${signedAt ? ` · ${new Date(signedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" })}` : ""}
 ✅ *Status:* Officially Signed & Acknowledged
 🔗 *View Signed Copy:* ${currentUrl}`
     : `*Touchline Document Service — Document Inquiry*

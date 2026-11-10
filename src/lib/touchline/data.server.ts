@@ -16,6 +16,8 @@ import type {
   FileMeta,
   Invoice,
   Job,
+  JobCard,
+  JobCardLine,
   PriceBreak,
   Purchase,
   Quotation,
@@ -128,6 +130,7 @@ function mapCompany(row: Row): Company {
     quotePrefixBranding: s(row, "quote_prefix_branding") || "TBR-Q",
     quotePrefixSignage: s(row, "quote_prefix_signage") || "TSG-Q",
     jobPrefix: s(row, "job_prefix") || "JOB",
+    jcPrefix: s(row, "jc_prefix") || "JC",
     dnPrefix: s(row, "dn_prefix") || "DN",
     invPrefix: s(row, "inv_prefix") || "INV",
     rctPrefix: s(row, "rct_prefix") || "RCT",
@@ -1846,6 +1849,306 @@ export async function signDelivery(userId: string, deliveryId: string, signedNam
   return getDelivery(userId, current.id);
 }
 
+// ─── Job Cards (Workshop & Field Sign-off) ──────────────────────────────────
+
+function mapJobCard(row: Row): JobCard {
+  return {
+    id: s(row, "id"),
+    companyId: s(row, "company_id"),
+    number: s(row, "number"),
+    jobId: s(row, "job_id"),
+    quoteId: s(row, "quote_id"),
+    clientId: s(row, "client_id"),
+    division: divisionOf(s(row, "division")),
+    status: s(row, "status") || "draft",
+    docDate: s(row, "doc_date"),
+    dateWorkReady: s(row, "date_work_ready"),
+    repairsWorks: s(row, "repairs_works"),
+    companyRep: s(row, "company_rep"),
+    companyRepDate: s(row, "company_rep_date"),
+    pricingMode: s(row, "pricing_mode") === "technical_no_prices" ? "technical_no_prices" : "with_prices",
+    lines: j<JobCardLine[]>(s(row, "lines_json"), []),
+    subtotalCents: n(row, "subtotal_cents"),
+    vatCents: n(row, "vat_cents"),
+    grandCents: n(row, "grand_cents"),
+    clientComments: s(row, "client_comments"),
+    clientName: s(row, "client_name"),
+    clientDesignation: s(row, "client_designation"),
+    clientSignature: s(row, "client_signature"),
+    clientSignedAt: s(row, "client_signed_at"),
+    internalNotes: s(row, "internal_notes"),
+    createdAt: s(row, "created_at"),
+    clientTitle: s(row, "client_title") || s(row, "client_name"),
+    clientPhone: s(row, "client_phone") || s(row, "primary_contact_phone"),
+    clientTown: s(row, "client_town") || s(row, "town"),
+    jobNumber: s(row, "job_number"),
+    quoteNumber: s(row, "quote_number"),
+  };
+}
+
+export async function listJobCards(userId: string) {
+  const c = await contextFor(userId);
+  const rows = await c.sql<Row>`select jc.*, cl.name as client_title, cl.primary_contact_phone, cl.town, j.number as job_number, q.number as quote_number
+    from job_cards jc
+    left join clients cl on cl.id = jc.client_id
+    left join jobs j on j.id = jc.job_id
+    left join quotations q on q.id = jc.quote_id
+    where jc.company_id = ${c.companyId}
+    order by jc.created_at desc`;
+  return rows.map(mapJobCard);
+}
+
+export async function getJobCard(userId: string, jobCardId: string) {
+  const c = await contextFor(userId);
+  const row = (
+    await c.sql<Row>`select jc.*, cl.name as client_title, cl.primary_contact_phone, cl.town, j.number as job_number, q.number as quote_number
+      from job_cards jc
+      left join clients cl on cl.id = jc.client_id
+      left join jobs j on j.id = jc.job_id
+      left join quotations q on q.id = jc.quote_id
+      where jc.company_id = ${c.companyId} and jc.id = ${jobCardId}`
+  )[0];
+  if (!row) throw new Error("Job card not found.");
+  return mapJobCard(row);
+}
+
+export async function createDirectJobCard(
+  userId: string,
+  input: {
+    clientId: string;
+    division?: "branding" | "signage";
+    jobId?: string;
+    quoteId?: string;
+    dateWorkReady?: string;
+    repairsWorks?: string;
+    companyRep?: string;
+    pricingMode?: "with_prices" | "technical_no_prices";
+    lines: { description: string; qty: number; unitPriceCents?: number }[];
+  }
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  if (!input.clientId) throw new Error("Select a client first.");
+
+  const lines: JobCardLine[] = (input.lines || []).map((l) => {
+    const qty = Math.max(1, Number(l.qty) || 1);
+    const unitPrice = Math.max(0, Number(l.unitPriceCents) || 0);
+    return {
+      id: id(),
+      description: clip(l.description, 400),
+      qty,
+      unitPriceCents: unitPrice,
+      totalCents: qty * unitPrice,
+    };
+  });
+
+  if (lines.length === 0) {
+    throw new Error("Add at least one item description.");
+  }
+
+  const subtotalCents = lines.reduce((acc, curr) => acc + curr.totalCents, 0);
+  const grandCents = subtotalCents;
+  const cardId = id();
+  const prefix = c.company.jcPrefix || "JC";
+  const number = await nextNumber(c.sql, c.companyId, prefix);
+  const today = todayNairobi();
+  const division = input.division || "branding";
+  const pricingMode = input.pricingMode === "technical_no_prices" ? "technical_no_prices" : "with_prices";
+
+  await c.sql`insert into job_cards (
+    id, company_id, number, job_id, quote_id, client_id, division, status, doc_date,
+    date_work_ready, repairs_works, company_rep, company_rep_date, pricing_mode,
+    lines_json, subtotal_cents, vat_cents, grand_cents
+  ) values (
+    ${cardId}, ${c.companyId}, ${number}, ${input.jobId || ""}, ${input.quoteId || ""}, ${input.clientId}, ${division}, ${"draft"}, ${today},
+    ${clip(input.dateWorkReady, 80)}, ${clip(input.repairsWorks, 1000)}, ${clip(input.companyRep, 120)}, ${today}, ${pricingMode},
+    ${JSON.stringify(lines)}, ${subtotalCents}, ${0}, ${grandCents}
+  )`;
+
+  await audit(c, "create", "job_card", cardId, number);
+  return getJobCard(userId, cardId);
+}
+
+export async function createJobCardFromJob(userId: string, jobId: string) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const job = await getJob(userId, jobId);
+  const quote = job.job.quoteId ? await quoteById(c, job.job.quoteId) : null;
+
+  let lines: JobCardLine[] = [];
+  if (quote && quote.lines.length > 0) {
+    lines = quote.lines.map((l) => {
+      const qty = Math.max(1, Math.round(l.qtyMilli / 1000));
+      const unit = l.unitPriceCents;
+      return {
+        id: id(),
+        description: l.spec ? `${l.description} (${l.spec})` : l.description,
+        qty,
+        unitPriceCents: unit,
+        totalCents: qty * unit,
+      };
+    });
+  } else {
+    lines = [{
+      id: id(),
+      description: job.job.title,
+      qty: 1,
+      unitPriceCents: 0,
+      totalCents: 0,
+    }];
+  }
+
+  const subtotalCents = lines.reduce((acc, curr) => acc + curr.totalCents, 0);
+  const cardId = id();
+  const prefix = c.company.jcPrefix || "JC";
+  const number = await nextNumber(c.sql, c.companyId, prefix);
+  const today = todayNairobi();
+
+  await c.sql`insert into job_cards (
+    id, company_id, number, job_id, quote_id, client_id, division, status, doc_date,
+    date_work_ready, repairs_works, company_rep, company_rep_date, pricing_mode,
+    lines_json, subtotal_cents, vat_cents, grand_cents
+  ) values (
+    ${cardId}, ${c.companyId}, ${number}, ${jobId}, ${job.job.quoteId || ""}, ${job.job.clientId}, ${job.job.division}, ${"draft"}, ${today},
+    ${job.job.deadline || ""}, ${""}, ${c.userName || ""}, ${today}, ${"with_prices"},
+    ${JSON.stringify(lines)}, ${subtotalCents}, ${0}, ${subtotalCents}
+  )`;
+
+  await audit(c, "create", "job_card", cardId, number);
+  return getJobCard(userId, cardId);
+}
+
+export async function createJobCardFromQuote(userId: string, quoteId: string) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const quote = await quoteById(c, quoteId);
+
+  const lines: JobCardLine[] = quote.lines
+    .filter((l) => {
+      const summaryLine = quote.totals.lines.find((t) => t.id === l.id);
+      return summaryLine ? summaryLine.included : true;
+    })
+    .map((l) => {
+      const qty = Math.max(1, Math.round(l.qtyMilli / 1000));
+      const unit = l.unitPriceCents;
+      return {
+        id: id(),
+        description: l.spec ? `${l.description} (${l.spec})` : l.description,
+        qty,
+        unitPriceCents: unit,
+        totalCents: qty * unit,
+      };
+    });
+
+  const subtotalCents = lines.reduce((acc, curr) => acc + curr.totalCents, 0);
+  const cardId = id();
+  const prefix = c.company.jcPrefix || "JC";
+  const number = await nextNumber(c.sql, c.companyId, prefix);
+  const today = todayNairobi();
+
+  await c.sql`insert into job_cards (
+    id, company_id, number, job_id, quote_id, client_id, division, status, doc_date,
+    date_work_ready, repairs_works, company_rep, company_rep_date, pricing_mode,
+    lines_json, subtotal_cents, vat_cents, grand_cents
+  ) values (
+    ${cardId}, ${c.companyId}, ${number}, ${""}, ${quoteId}, ${quote.clientId}, ${quote.division}, ${"draft"}, ${today},
+    ${""}, ${""}, ${c.userName || ""}, ${today}, ${"with_prices"},
+    ${JSON.stringify(lines)}, ${subtotalCents}, ${0}, ${subtotalCents}
+  )`;
+
+  await audit(c, "create", "job_card", cardId, number);
+  return getJobCard(userId, cardId);
+}
+
+export async function saveJobCard(
+  userId: string,
+  input: {
+    id: string;
+    docDate?: string;
+    dateWorkReady?: string;
+    repairsWorks?: string;
+    companyRep?: string;
+    companyRepDate?: string;
+    pricingMode?: "with_prices" | "technical_no_prices";
+    status?: string;
+    lines?: JobCardLine[];
+  }
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const current = await getJobCard(userId, input.id);
+  if (current.status === "signed") throw new Error("A signed job card is locked.");
+
+  const lines = (input.lines ?? current.lines).map((l) => ({
+    id: clip(l.id, 80) || id(),
+    description: clip(l.description, 400),
+    qty: Math.max(1, Number(l.qty) || 1),
+    unitPriceCents: Math.max(0, Number(l.unitPriceCents) || 0),
+    totalCents: Math.max(1, Number(l.qty) || 1) * Math.max(0, Number(l.unitPriceCents) || 0),
+  }));
+
+  const subtotalCents = lines.reduce((acc, curr) => acc + curr.totalCents, 0);
+  const grandCents = subtotalCents;
+  const docDate = input.docDate || current.docDate;
+  const dateWorkReady = input.dateWorkReady !== undefined ? clip(input.dateWorkReady, 80) : current.dateWorkReady;
+  const repairsWorks = input.repairsWorks !== undefined ? clip(input.repairsWorks, 1000) : current.repairsWorks;
+  const companyRep = input.companyRep !== undefined ? clip(input.companyRep, 120) : current.companyRep;
+  const companyRepDate = input.companyRepDate !== undefined ? clip(input.companyRepDate, 80) : current.companyRepDate;
+  const pricingMode = input.pricingMode || current.pricingMode;
+  const status = input.status || current.status;
+
+  await c.sql`update job_cards set
+    doc_date = ${docDate},
+    date_work_ready = ${dateWorkReady},
+    repairs_works = ${repairsWorks},
+    company_rep = ${companyRep},
+    company_rep_date = ${companyRepDate},
+    pricing_mode = ${pricingMode},
+    status = ${status},
+    lines_json = ${JSON.stringify(lines)},
+    subtotal_cents = ${subtotalCents},
+    grand_cents = ${grandCents}
+    where id = ${current.id} and company_id = ${c.companyId}`;
+
+  await audit(c, "update", "job_card", current.id, `Status: ${status}`);
+  return getJobCard(userId, current.id);
+}
+
+export async function publicSignJobCard(
+  shareToken: string,
+  clientName: string,
+  designation?: string,
+  comments?: string,
+  signatureData?: string,
+) {
+  const sql = await getSql();
+  const link = (await sql<Row>`select * from share_links where token = ${shareToken}`)[0];
+  if (!link) throw new Error("This link is not valid or has expired.");
+  if (s(link, "kind") !== "jobcard") throw new Error("This link is not a job card.");
+  const docId = s(link, "doc_id");
+  const row = (await sql<Row>`select * from job_cards where id = ${docId}`)[0];
+  if (!row) throw new Error("Job card not found.");
+  if (s(row, "status") === "signed") throw new Error("This job card has already been signed.");
+  if (!signatureData || !signatureData.startsWith("data:image/")) throw new Error("Please sign on screen first.");
+  if (signatureData.length > 1_500_000) throw new Error("Signature data is too large.");
+
+  const name = must(clientName, "Client Name", 160);
+  const title = clip(designation, 120);
+  const comm = clip(comments, 600);
+  const when = new Date().toISOString();
+
+  await sql`update job_cards set
+    status = 'signed',
+    client_name = ${name},
+    client_designation = ${title},
+    client_comments = ${comm},
+    client_signature = ${signatureData},
+    client_signed_at = ${when}
+    where id = ${docId}`;
+
+  return loadPublic(shareToken);
+}
+
 export async function listInvoices(userId: string) {
   const c = await contextFor(userId);
   const { paid, credited } = await paidMaps(c);
@@ -2604,7 +2907,7 @@ export async function deleteFile(userId: string, fileId: string) {
 export async function createShareLink(userId: string, kind: string, docId: string) {
   const c = await contextFor(userId);
   assertWrite(c.role);
-  const safeKind = ["quote", "invoice", "delivery", "receipt", "statement"].includes(kind) ? kind : "";
+  const safeKind = ["quote", "invoice", "delivery", "receipt", "statement", "jobcard"].includes(kind) ? kind : "";
   if (!safeKind) throw new Error("Unknown document.");
   const link = token();
   await c.sql`insert into share_links (token, company_id, kind, doc_id) values (${link}, ${c.companyId}, ${safeKind}, ${docId})`;
@@ -2646,6 +2949,21 @@ export async function lookupShareMeta(shareToken: string): Promise<{ title: stri
       return {
         title: `${brandName} — Delivery Note ${num}`,
         description: `Delivery Note for ${client}. Review and acknowledge receipt online.`,
+        image,
+      };
+    }
+
+    if (kind === "jobcard") {
+      const row = (await sql<Row>`select jc.number, jc.division, cl.name as client_name from job_cards jc left join clients cl on cl.id = jc.client_id where jc.id = ${docId}`)[0];
+      if (!row) return null;
+      const division = s(row, "division");
+      const num = s(row, "number") || "Job Card";
+      const client = s(row, "client_name") || "Client";
+      const brandName = division === "signage" ? "Touchline Signage" : division === "branding" ? "Touchline Branding" : "Touchline";
+      const image = division === "signage" ? "/brand/og-signage.jpg" : division === "branding" ? "/brand/og-branding.jpg" : "/og.jpg";
+      return {
+        title: `${brandName} — Job Card ${num}`,
+        description: `Job Card for ${client}. Review and sign off work completion online.`,
         image,
       };
     }
@@ -2755,6 +3073,16 @@ export async function loadPublic(shareToken: string) {
     const row = (await sql<Row>`select d.*, cl.name as client_name from delivery_notes d left join clients cl on cl.id = d.client_id where d.id = ${docId}`)[0];
     if (!row) throw new Error("Delivery note not found.");
     return { kind, company, delivery: mapDelivery(row) };
+  }
+  if (kind === "jobcard") {
+    const row = (await sql<Row>`select jc.*, cl.name as client_title, cl.primary_contact_name, cl.primary_contact_phone, cl.physical_address, cl.town, j.number as job_number, q.number as quote_number
+      from job_cards jc
+      left join clients cl on cl.id = jc.client_id
+      left join jobs j on j.id = jc.job_id
+      left join quotations q on q.id = jc.quote_id
+      where jc.id = ${docId}`)[0];
+    if (!row) throw new Error("Job card not found.");
+    return { kind, company, jobCard: mapJobCard(row) };
   }
   if (kind === "receipt") {
     const row = (await sql<Row>`select r.*, p.method, p.reference, p.paid_on, cl.name as client_name, i.number as invoice_number
@@ -2939,8 +3267,31 @@ export async function dashboard(userId: string) {
     clientName: s(r, "client_name") || "Client",
   }));
 
+  const signedJobCards = (
+    await c.sql<Row>`select jc.id, jc.number, jc.client_name, jc.client_signed_at, jc.client_designation, cl.name as client_title
+      from job_cards jc
+      left join clients cl on cl.id = jc.client_id
+      where jc.company_id = ${c.companyId} and jc.status = 'signed' and jc.client_signed_at != ''
+      order by jc.client_signed_at desc
+      limit 6`
+  ).map((r) => ({
+    id: s(r, "id"),
+    number: s(r, "number"),
+    clientName: s(r, "client_name"),
+    clientSignedAt: s(r, "client_signed_at"),
+    clientDesignation: s(r, "client_designation"),
+    clientTitle: s(r, "client_title") || "Client",
+  }));
+
   const reminders: { tone: string; text: string; href: string }[] = [];
-  for (const del of signedDeliveries.slice(0, 3)) {
+  for (const jc of signedJobCards.slice(0, 2)) {
+    reminders.push({
+      tone: "ok",
+      text: `✅ ${jc.number} (${jc.clientTitle}): Job Card signed by ${jc.clientName}.`,
+      href: `/job-cards/${jc.id}`,
+    });
+  }
+  for (const del of signedDeliveries.slice(0, 2)) {
     reminders.push({
       tone: "ok",
       text: `✅ ${del.number} (${del.clientName}): Handover signed by ${del.signedName}.`,
@@ -2988,6 +3339,7 @@ export async function dashboard(userId: string) {
     sentCount: sentish.length,
     reminders: reminders.slice(0, 8),
     recentSignedDeliveries: signedDeliveries,
+    recentSignedJobCards: signedJobCards,
     recentQuotes: quotes.slice(0, 5).map((q) => ({
       id: s(q, "id"),
       number: s(q, "number") || "Draft",

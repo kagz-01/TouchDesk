@@ -15,6 +15,7 @@ import {
 import {
   createInvoice,
   createDeliveryFromQuote,
+  createJobCardFromQuote,
   deleteQuote,
   duplicateQuote,
   getClient,
@@ -1645,6 +1646,17 @@ export function QuoteEditor({
                         }
                       >
                         🗂 Open Production Job
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        onClick={() =>
+                          void run("Job Card ready", async () => {
+                            const card = await createJobCardFromQuote({ data: quoteId });
+                            navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: card.id } });
+                          })
+                        }
+                      >
+                        🛠 Create Job Card
                       </Button>
                       <Button
                         variant="ghost"

@@ -1,6 +1,6 @@
 import { measureMilli } from "@/lib/touchline/calc";
 import { formatKes, formatMilli, mulDivRound, todayNairobi } from "@/lib/touchline/money";
-import type { Company, DeliveryNote, Division, DocLine, Invoice, Quotation, StatementLedgerEntry, StatementSummary } from "@/lib/touchline/types";
+import type { Company, DeliveryNote, Division, DocLine, Invoice, JobCard, Quotation, StatementLedgerEntry, StatementSummary } from "@/lib/touchline/types";
 import { CompanyAuthority, CustomerStampBox } from "./stamps";
 
 function logoFor(company: Company, division: Division) {
@@ -534,6 +534,185 @@ export function DeliveryPaper({ company, note }: { company: Company; note: Deliv
       </div>
 
       <p className="mt-3 text-xs font-semibold text-muted">E&amp;OE — This document serves as official proof of delivery. Retain a copy for your records.</p>
+      <Footer company={company} />
+    </article>
+  );
+}
+
+export function JobCardPaper({ company, jobCard }: { company: Company; jobCard: JobCard }) {
+  const isTechnical = jobCard.pricingMode === "technical_no_prices";
+
+  return (
+    <article className="document-sheet mx-auto max-w-4xl rounded-2xl border border-line bg-card p-6 shadow-sm sm:p-8">
+      <Letterhead
+        company={company}
+        division={jobCard.division}
+        title="JOB CARD"
+        number={jobCard.number || "DRAFT"}
+      />
+
+      {/* Mode Indicator banner (only in technical mode) */}
+      {isTechnical && (
+        <div className="mt-4 rounded-lg border border-sky-400/60 bg-sky-50/80 dark:bg-sky-950/20 px-4 py-2 text-xs font-semibold text-sky-800 dark:text-sky-300">
+          ⚙️ WORKSHOP TECHNICAL SHEET — Pricing suppressed for fabrication and installation crew.
+        </div>
+      )}
+
+      {/* Meta Grid matching booklet boxes */}
+      <div className="mt-5 grid gap-3 sm:grid-cols-2">
+        <Meta
+          rows={[
+            { label: "TO", value: jobCard.clientTitle || jobCard.clientName || "" },
+            { label: "TEL", value: jobCard.clientPhone || "—" },
+            { label: "LOCATION", value: jobCard.clientTown || "Nairobi" },
+            { label: "JOB REF", value: jobCard.jobNumber ? `Job ${jobCard.jobNumber}` : jobCard.quoteNumber ? `Quote ${jobCard.quoteNumber}` : "Direct Work" },
+          ]}
+        />
+        <Meta
+          rows={[
+            { label: "DATE", value: jobCard.docDate },
+            { label: "CARD NO.", value: jobCard.number || "DRAFT" },
+            { label: "DATE WORK READY", value: jobCard.dateWorkReady || "Pending Production" },
+            { label: "STATUS", value: jobCard.status.toUpperCase() },
+          ]}
+        />
+      </div>
+
+      {/* Items & Work Table */}
+      <table className="mt-5 w-full border-collapse text-sm">
+        <thead>
+          <tr className="bg-action/10">
+            <th className="border border-line px-3 py-2 text-left font-display text-xs uppercase tracking-wide w-12">NO.</th>
+            <th className="border border-line px-3 py-2 text-left font-display text-xs uppercase tracking-wide">DETAILS</th>
+            <th className="border border-line px-3 py-2 text-center font-display text-xs uppercase tracking-wide w-20">QTY</th>
+            {!isTechnical && (
+              <>
+                <th className="border border-line px-3 py-2 text-right font-display text-xs uppercase tracking-wide w-28">@ RATE</th>
+                <th className="border border-line px-3 py-2 text-right font-display text-xs font-bold uppercase tracking-wide w-32">KSHS.</th>
+              </>
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {jobCard.lines.map((line, index) => (
+            <tr key={line.id}>
+              <td className="border border-line px-3 py-2.5 text-muted font-mono">{index + 1}</td>
+              <td className="border border-line px-3 py-2.5 font-medium">{line.description}</td>
+              <td className="border border-line px-3 py-2.5 text-center font-bold tabular-nums">{line.qty}</td>
+              {!isTechnical && (
+                <>
+                  <td className="border border-line px-3 py-2.5 text-right font-mono text-muted tabular-nums">
+                    {formatKes(line.unitPriceCents)}
+                  </td>
+                  <td className="border border-line px-3 py-2.5 text-right font-mono font-bold tabular-nums text-ink">
+                    {formatKes(line.totalCents)}
+                  </td>
+                </>
+              )}
+            </tr>
+          ))}
+          {!isTechnical && (
+            <tr className="bg-paper font-bold">
+              <td colSpan={4} className="border border-line px-3 py-2.5 text-right text-xs uppercase tracking-wider text-muted">
+                Total Amount (KES)
+              </td>
+              <td className="border border-line px-3 py-2.5 text-right font-mono text-base font-black text-action">
+                {formatKes(jobCard.grandCents)}
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+
+      {/* Repairs works section matching Touchline booklet */}
+      <div className="mt-4 rounded-xl border border-line bg-background/30 p-3 sm:p-4">
+        <p className="text-xs font-bold uppercase tracking-wider text-muted">
+          Repairs works / Special Workshop Instructions:
+        </p>
+        <p className="mt-1.5 text-sm font-medium text-ink min-h-8">
+          {jobCard.repairsWorks || "Standard production / fabrication as detailed above."}
+        </p>
+      </div>
+
+      {/* Two-Column Sign-Off section matching Touchline booklet */}
+      <div className="print-avoid-break mt-5 grid gap-4 rounded-xl border-2 border-line bg-background/20 p-4 text-sm sm:grid-cols-2">
+        {/* Left: Touchline Representative & Ready Date */}
+        <div className="flex flex-col justify-between">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-action">Production / Company Representative</p>
+            <div className="mt-3 space-y-2">
+              <div>
+                <span className="text-xs text-muted block">Date Work Ready:</span>
+                <strong className="font-semibold text-ink text-sm">
+                  {jobCard.dateWorkReady || "To be confirmed"}
+                </strong>
+              </div>
+              <div>
+                <span className="text-xs text-muted block">Representative:</span>
+                <strong className="font-semibold text-ink text-sm">
+                  {jobCard.companyRep || "Touchline Production Lead"}
+                </strong>
+              </div>
+              <div>
+                <span className="text-xs text-muted block">Date:</span>
+                <span className="font-mono text-xs text-ink">{jobCard.companyRepDate || jobCard.docDate}</span>
+              </div>
+            </div>
+          </div>
+          <div className="mt-4 pt-3 border-t border-line/60">
+            <CompanyAuthority date={jobCard.docDate} />
+          </div>
+        </div>
+
+        {/* Right: Client Acknowledgement & Signature on Glass */}
+        <div className="flex flex-col justify-between">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-muted">Client Inspection &amp; Approval</p>
+            <div className="mt-2 space-y-1.5">
+              <div>
+                <span className="text-xs text-muted block">Client Comments:</span>
+                <p className="text-xs text-ink font-medium italic min-h-6">
+                  {jobCard.clientComments || "Work completed and inspected to satisfaction."}
+                </p>
+              </div>
+              <p className="text-muted text-xs">
+                Name: <strong className="text-ink">{jobCard.clientName || "____________________________"}</strong>
+              </p>
+              {jobCard.clientDesignation && (
+                <p className="text-muted text-xs">
+                  Designation: <strong className="text-ink">{jobCard.clientDesignation}</strong>
+                </p>
+              )}
+              <p className="text-muted text-xs">
+                Date: <strong className="font-mono text-ink">{jobCard.clientSignedAt ? new Date(jobCard.clientSignedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) : "__________"}</strong>
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-3">
+            {jobCard.clientSignature ? (
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 block mb-1">
+                  ✓ Verified Digital Signature
+                </span>
+                <img
+                  src={jobCard.clientSignature}
+                  alt="Client signature"
+                  className="h-20 rounded border border-emerald-500/40 bg-white object-contain p-1 shadow-xs"
+                />
+              </div>
+            ) : (
+              <div className="h-20 rounded border border-dashed border-line flex items-center justify-center bg-background/50">
+                <span className="text-xs text-muted">Client Signature Box</span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <p className="mt-3 text-[11px] font-semibold text-muted">
+        E&amp;OE — This Job Card certifies workshop instructions and client site acceptance. Retain for records.
+      </p>
       <Footer company={company} />
     </article>
   );

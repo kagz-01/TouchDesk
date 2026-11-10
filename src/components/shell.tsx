@@ -19,6 +19,7 @@ import {
   Truck,
   Users,
   Wallet,
+  Wrench,
   X,
   RotateCw,
 } from "lucide-react";
@@ -37,6 +38,7 @@ const LINKS = [
   ["/clients",    "Clients",     Users],
   ["/quotes",     "Quotations",  FileText],
   ["/jobs",       "Jobs",        Briefcase],
+  ["/job-cards",  "Job Cards",   Wrench],
   ["/deliveries", "Deliveries",  Truck],
   ["/invoices",   "Invoices",    Receipt],
   ["/payments",   "Payments",    Wallet],

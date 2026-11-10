@@ -35,6 +35,7 @@ export type Company = {
   quotePrefixBranding: string;
   quotePrefixSignage: string;
   jobPrefix: string;
+  jcPrefix: string;
   dnPrefix: string;
   invPrefix: string;
   rctPrefix: string;
@@ -214,6 +215,47 @@ export type DeliveryNote = {
   stampData: string;
   goodsCondition: string;
   clientName?: string;
+};
+
+export type JobCardLine = {
+  id: string;
+  description: string;
+  qty: number;
+  unitPriceCents: number;
+  totalCents: number;
+};
+
+export type JobCard = {
+  id: string;
+  companyId: string;
+  number: string;
+  jobId: string;
+  quoteId: string;
+  clientId: string;
+  division: Division;
+  status: string;
+  docDate: string;
+  dateWorkReady: string;
+  repairsWorks: string;
+  companyRep: string;
+  companyRepDate: string;
+  pricingMode: "with_prices" | "technical_no_prices";
+  lines: JobCardLine[];
+  subtotalCents: number;
+  vatCents: number;
+  grandCents: number;
+  clientComments: string;
+  clientName: string;
+  clientDesignation: string;
+  clientSignature: string;
+  clientSignedAt: string;
+  internalNotes: string;
+  createdAt: string;
+  clientTitle?: string;
+  clientPhone?: string;
+  clientTown?: string;
+  jobNumber?: string;
+  quoteNumber?: string;
 };
 
 export type Invoice = {

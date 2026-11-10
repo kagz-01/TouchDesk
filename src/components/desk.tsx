@@ -41,11 +41,12 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  Wrench,
 } from "lucide-react";
 import { PageTitle } from "./shell";
 import { QuoteEditor } from "./quote-editor";
 import { AttachmentsPanel } from "./attachments-panel";
-import { DeliveryPaper, InvoicePaper, QuotePaper, ReceiptPaper, StatementPaper } from "./paper";
+import { DeliveryPaper, InvoicePaper, JobCardPaper, QuotePaper, ReceiptPaper, StatementPaper } from "./paper";
 import { CompanyAuthority } from "./stamps";
 import { SendDialog } from "./send-dialog";
 import { MobileShareButton } from "./mobile-share-button";
@@ -65,7 +66,10 @@ import {
   createDelivery,
   createDeliveryFromQuote,
   createDirectDelivery,
+  createDirectJobCard,
   createInvoice,
+  createJobCardFromJob,
+  createJobCardFromQuote,
   createShareLink,
   dashboard,
   deleteCatalogItem,
@@ -80,6 +84,7 @@ import {
   getDelivery,
   getInvoice,
   getJob,
+  getJobCard,
   getQuote,
   getReceipt,
   getWorkspace,
@@ -93,6 +98,7 @@ import {
   listDeliveries,
   listFiles,
   listInvoices,
+  listJobCards,
   listJobs,
   listPayments,
   listQuotes,
@@ -102,6 +108,7 @@ import {
   loadPublic,
   publicAcceptQuote,
   publicSignDelivery,
+  publicSignJobCard,
   recordDirectPayment,
   recordPayment,
   report,
@@ -112,6 +119,7 @@ import {
   saveContact,
   saveDelivery,
   saveInvoice,
+  saveJobCard,
   savePurchase,
   saveSite,
   saveSupplier,
@@ -123,7 +131,7 @@ import {
   voidReceipt,
 } from "@/lib/touchline/api";
 import { formatKes, parseKes, todayNairobi } from "@/lib/touchline/money";
-import type { Workspace, Invoice, StatementLedgerEntry, StatementSummary } from "@/lib/touchline/types";
+import type { Workspace, Invoice, JobCard, JobCardLine, StatementLedgerEntry, StatementSummary } from "@/lib/touchline/types";
 import { CLIENT_TYPES } from "@/lib/touchline/types";
 
 function useWs() {
@@ -510,6 +518,55 @@ export function DashboardPage() {
                   )}
                 </div>
                 <span className="text-muted text-xs group-hover:text-emerald-600">→</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Recent Signed Job Cards */}
+      {(data as any).recentSignedJobCards?.length > 0 && (
+        <section className="rounded-2xl border border-sky-500/30 bg-sky-50/40 dark:bg-sky-950/20 p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <div className="flex items-center gap-2">
+              <span className="text-xl">🛠</span>
+              <h2 className="font-display text-base font-bold text-ink">Recent Signed Job Cards</h2>
+              <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-xs font-bold text-sky-700 dark:text-sky-400">
+                {(data as any).recentSignedJobCards.length} signed
+              </span>
+            </div>
+            <Link to="/job-cards" className="flex items-center gap-1 text-xs font-semibold text-sky-700 dark:text-sky-400 hover:underline">
+              All Job Cards <ChevronRight className="size-3" />
+            </Link>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {(data as any).recentSignedJobCards.map((jc: any) => (
+              <Link
+                key={jc.id}
+                to="/job-cards/$jobCardId"
+                params={{ jobCardId: jc.id }}
+                className="group flex items-start justify-between gap-2.5 rounded-xl border border-line bg-card p-3 shadow-2xs hover:border-sky-500/50 hover:shadow-sm transition-all"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono text-xs font-black text-ink">{jc.number}</span>
+                    <span className="rounded-sm bg-sky-100 dark:bg-sky-900/40 px-1 py-0.2 text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                      Signed
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs font-medium text-ink truncate">{jc.clientTitle}</p>
+                  <p className="mt-1 text-[11px] text-muted">
+                    Approved by: <strong className="text-ink font-semibold">{jc.clientName}</strong>
+                    {jc.clientDesignation ? ` (${jc.clientDesignation})` : ""}
+                  </p>
+                  {jc.clientSignedAt && (
+                    <p className="text-[10px] text-muted font-mono mt-0.5">
+                      🕒 {new Date(jc.clientSignedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                    </p>
+                  )}
+                </div>
+                <span className="text-muted text-xs group-hover:text-sky-600">→</span>
               </Link>
             ))}
           </div>
@@ -1490,6 +1547,11 @@ export function JobPage({ jobId }: { jobId: string }) {
         </div>
         <div className="flex flex-wrap gap-2">
           {!isCompleted && (
+            <Button variant="ghost" onClick={() => void run("Job card ready", () => createJobCardFromJob({ data: jobId }).then((card) => navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: card.id } })))}>
+              🛠 Job Card
+            </Button>
+          )}
+          {!isCompleted && (
             <Button onClick={() => void run("Delivery note ready", () => createDelivery({ data: jobId }).then((note) => navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: note.id } })))}>
               🚚 Delivery Note
             </Button>
@@ -2440,6 +2502,702 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
         }}
         onSuccess={setNote}
       />
+    </div>
+  );
+}
+
+// ─── Job Cards (Workshop & Field Sign-off) ──────────────────────────────────
+
+export function JobCardsPage() {
+  const navigate = useNavigate();
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof listJobCards>> | null>(null);
+  const [clients, setClients] = useState<Awaited<ReturnType<typeof listClients>>>([]);
+  const [jobs, setJobs] = useState<Awaited<ReturnType<typeof listJobs>>>([]);
+  const [quotes, setQuotes] = useState<Awaited<ReturnType<typeof listQuotes>>>([]);
+  const [error, setError] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+
+  // Create Modal State
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [creationMode, setCreationMode] = useState<"direct" | "job" | "quote">("direct");
+  const [selectedClientId, setSelectedClientId] = useState("");
+  const [selectedJobId, setSelectedJobId] = useState("");
+  const [selectedQuoteId, setSelectedQuoteId] = useState("");
+  const [division, setDivision] = useState<"branding" | "signage">("branding");
+  const [pricingMode, setPricingMode] = useState<"with_prices" | "technical_no_prices">("with_prices");
+  const [dateWorkReady, setDateWorkReady] = useState("");
+  const [companyRep, setCompanyRep] = useState("");
+  const [repairsWorks, setRepairsWorks] = useState("");
+  const [lines, setLines] = useState<{ description: string; qty: string; unitPrice: string }[]>([
+    { description: "", qty: "1", unitPrice: "0" },
+  ]);
+
+  const load = () => {
+    listJobCards()
+      .then(setRows)
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load job cards"));
+  };
+
+  useEffect(() => {
+    load();
+    listClients({ data: "" }).then(setClients).catch(() => undefined);
+    listJobs().then(setJobs).catch(() => undefined);
+    listQuotes().then(setQuotes).catch(() => undefined);
+  }, []);
+
+  const handleExtractFromJob = async (jobId: string) => {
+    setSelectedJobId(jobId);
+    if (!jobId) return;
+    try {
+      const res = await getJob({ data: jobId });
+      const j = res.job;
+      setSelectedClientId(j.clientId);
+      setDivision(j.division);
+      if (j.deadline) setDateWorkReady(j.deadline);
+      if (j.assignee) setCompanyRep(j.assignee);
+      if (j.quoteId) {
+        const qRes = await getQuote({ data: j.quoteId });
+        const q = qRes.quote;
+        const qLines = q.lines.map((l) => ({
+          description: l.spec ? `${l.description} (${l.spec})` : l.description,
+          qty: String(Math.round(l.qtyMilli / 1000) || 1),
+          unitPrice: String(l.unitPriceCents / 100),
+        }));
+        if (qLines.length > 0) setLines(qLines);
+      } else {
+        setLines([{ description: j.title, qty: "1", unitPrice: "0" }]);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleExtractFromQuote = async (quoteId: string) => {
+    setSelectedQuoteId(quoteId);
+    if (!quoteId) return;
+    try {
+      const res = await getQuote({ data: quoteId });
+      const q = res.quote;
+      setSelectedClientId(q.clientId);
+      setDivision(q.division);
+      const qLines = q.lines.map((l) => ({
+        description: l.spec ? `${l.description} (${l.spec})` : l.description,
+        qty: String(Math.round(l.qtyMilli / 1000) || 1),
+        unitPrice: String(l.unitPriceCents / 100),
+      }));
+      if (qLines.length > 0) setLines(qLines);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleAddLine = () => {
+    setLines((prev) => [...prev, { description: "", qty: "1", unitPrice: "0" }]);
+  };
+
+  const handleRemoveLine = (idx: number) => {
+    setLines((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleLineChange = (idx: number, patch: Partial<{ description: string; qty: string; unitPrice: string }>) => {
+    setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
+  };
+
+  const handleCreateCard = async () => {
+    if (!selectedClientId) {
+      alert("Please select a client.");
+      return;
+    }
+    const validLines = lines
+      .filter((l) => l.description.trim())
+      .map((l) => ({
+        description: l.description.trim(),
+        qty: Math.max(1, Number(l.qty) || 1),
+        unitPriceCents: Math.round((Number(l.unitPrice) || 0) * 100),
+      }));
+
+    if (validLines.length === 0) {
+      alert("Please add at least one line item description.");
+      return;
+    }
+
+    setCreating(true);
+    await run("Job card created", async () => {
+      const card = await createDirectJobCard({
+        data: {
+          clientId: selectedClientId,
+          division,
+          jobId: selectedJobId || undefined,
+          quoteId: selectedQuoteId || undefined,
+          dateWorkReady: dateWorkReady.trim(),
+          repairsWorks: repairsWorks.trim(),
+          companyRep: companyRep.trim(),
+          pricingMode,
+          lines: validLines,
+        },
+      });
+      setShowCreateModal(false);
+      navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: card.id } });
+    });
+    setCreating(false);
+  };
+
+  const filtered = (rows || []).filter((jc) => {
+    if (statusFilter === "active") return jc.status !== "signed" && jc.status !== "cancelled";
+    if (statusFilter === "ready") return jc.status === "ready";
+    if (statusFilter === "signed") return jc.status === "signed";
+    return true;
+  });
+
+  return (
+    <div className="grid gap-4">
+      <PageTitle title="Job Cards" onRefresh={load}>
+        <Button variant="gold" onClick={() => setShowCreateModal(true)}>
+          <Plus className="size-4" /> New Job Card
+        </Button>
+      </PageTitle>
+
+      <div className="flex gap-1.5 flex-wrap items-center">
+        {[
+          { key: "all", label: "📋 All" },
+          { key: "active", label: "🛠 In Progress" },
+          { key: "ready", label: "📦 Work Ready" },
+          { key: "signed", label: "✅ Signed" },
+        ].map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            onClick={() => setStatusFilter(f.key)}
+            className={[
+              "rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all",
+              statusFilter === f.key
+                ? "border-action/60 bg-action/10 text-action"
+                : "border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink",
+            ].join(" ")}
+          >
+            {f.label}
+          </button>
+        ))}
+        {rows && (
+          <span className="ml-2 self-center text-xs text-muted">
+            {filtered.length} card{filtered.length !== 1 ? "s" : ""}
+          </span>
+        )}
+      </div>
+
+      {!rows ? (
+        <Wait error={error} text="Loading job cards…" />
+      ) : filtered.length === 0 ? (
+        <Empty
+          text={
+            statusFilter === "all"
+              ? "No job cards created yet. Tap '+ New Job Card' above to start one."
+              : "No job cards match this filter."
+          }
+        />
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {filtered.map((jc) => (
+            <Link
+              key={jc.id}
+              to="/job-cards/$jobCardId"
+              params={{ jobCardId: jc.id }}
+              className="group block rounded-2xl border border-line bg-card p-4 shadow-2xs transition-all hover:border-action/40 hover:shadow-sm"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-base">🛠</span>
+                    <span className="font-mono text-sm font-black text-ink group-hover:text-action">
+                      {jc.number}
+                    </span>
+                    <Pill tone={statusTone(jc.status)}>{jc.status}</Pill>
+                  </div>
+                  <h3 className="mt-1 font-semibold text-sm text-ink truncate">{jc.clientTitle}</h3>
+                  <p className="text-xs text-muted">
+                    Date: <span className="text-ink font-mono">{jc.docDate}</span>
+                    {jc.jobNumber ? <span> · Job: {jc.jobNumber}</span> : null}
+                  </p>
+                </div>
+                <div className="text-right">
+                  {jc.pricingMode === "with_prices" ? (
+                    <span className="font-mono text-xs font-bold text-action block">
+                      <Money cents={jc.grandCents} />
+                    </span>
+                  ) : (
+                    <span className="rounded bg-sky-50 dark:bg-sky-950/40 text-[10px] font-bold text-sky-700 dark:text-sky-300 px-1.5 py-0.5">
+                      Technical
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {jc.dateWorkReady && (
+                <div className="mt-2.5 flex items-center gap-1.5 text-xs text-muted bg-background/50 rounded-lg px-2.5 py-1 border border-line/60">
+                  <Clock className="size-3 text-gold-deep" />
+                  <span>Work Ready: <strong className="text-ink">{jc.dateWorkReady}</strong></span>
+                </div>
+              )}
+
+              {jc.status === "signed" ? (
+                <p className="mt-2 text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
+                  <span>✅ Approved by</span>
+                  <span className="font-bold underline text-ink">{jc.clientName}</span>
+                </p>
+              ) : (
+                <p className="mt-2 text-[11px] text-muted flex items-center gap-1">
+                  <span>Rep:</span>
+                  <span className="text-ink font-medium">{jc.companyRep || "Touchline Production"}</span>
+                </p>
+              )}
+            </Link>
+          ))}
+        </div>
+      )}
+
+      {/* New Job Card Modal */}
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-line bg-card p-5 sm:p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-line pb-4">
+              <div className="flex items-center gap-2">
+                <span className="text-2xl">🛠</span>
+                <div>
+                  <h2 className="font-display text-lg font-bold text-ink">Create Job Card</h2>
+                  <p className="text-xs text-muted">Generate workshop fabrication and client sign-off card</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(false)}
+                className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-ink"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mt-4 grid gap-4">
+              {/* Creation Source Mode */}
+              <div className="flex gap-2">
+                {[
+                  { key: "direct", label: "✍️ Direct / Walk-in" },
+                  { key: "job", label: "📋 From Production Job" },
+                  { key: "quote", label: "📄 From Quotation" },
+                ].map((m) => (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => {
+                      setCreationMode(m.key as any);
+                      if (m.key === "direct") {
+                        setSelectedJobId("");
+                        setSelectedQuoteId("");
+                      }
+                    }}
+                    className={[
+                      "flex-1 rounded-xl border px-3 py-2 text-xs font-bold transition-all",
+                      creationMode === m.key
+                        ? "border-action bg-action/10 text-action"
+                        : "border-line bg-background/50 text-muted hover:text-ink",
+                    ].join(" ")}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
+              {creationMode === "job" && (
+                <Field label="Select Production Job">
+                  <Select
+                    value={selectedJobId}
+                    onChange={(e) => void handleExtractFromJob(e.target.value)}
+                  >
+                    <option value="">Choose an active job…</option>
+                    {jobs.map((j) => (
+                      <option key={j.id} value={j.id}>
+                        {j.number} — {j.title} ({j.clientName})
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
+
+              {creationMode === "quote" && (
+                <Field label="Select Quotation">
+                  <Select
+                    value={selectedQuoteId}
+                    onChange={(e) => void handleExtractFromQuote(e.target.value)}
+                  >
+                    <option value="">Choose a quotation…</option>
+                    {quotes.map((q) => (
+                      <option key={q.id} value={q.id}>
+                        {q.number} — {q.projectTitle || "Quotation"} ({q.clientName})
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Client *">
+                  <Select
+                    value={selectedClientId}
+                    onChange={(e) => setSelectedClientId(e.target.value)}
+                  >
+                    <option value="">Select client…</option>
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} {c.primaryPhone ? `(${c.primaryPhone})` : ""}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+
+                <Field label="Division">
+                  <Select
+                    value={division}
+                    onChange={(e) => setDivision(e.target.value as any)}
+                  >
+                    <option value="branding">Promotional Branding</option>
+                    <option value="signage">Signage &amp; Fabrication</option>
+                  </Select>
+                </Field>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Pricing Mode (Hybrid Choice)">
+                  <Select
+                    value={pricingMode}
+                    onChange={(e) => setPricingMode(e.target.value as any)}
+                  >
+                    <option value="with_prices">Commercial (@ Rates &amp; KSHS Totals)</option>
+                    <option value="technical_no_prices">Workshop Technical (Quantities Only — Hide Prices)</option>
+                  </Select>
+                </Field>
+
+                <Field label="Date Work Ready (Committed Date)">
+                  <TextInput
+                    type="date"
+                    value={dateWorkReady}
+                    onChange={(e) => setDateWorkReady(e.target.value)}
+                  />
+                </Field>
+              </div>
+
+              <Field label="Company Representative (Production Lead)">
+                <TextInput
+                  value={companyRep}
+                  onChange={(e) => setCompanyRep(e.target.value)}
+                  placeholder="e.g. Silas Irungu / Workshop Lead"
+                />
+              </Field>
+
+              <Field label="Repairs works / Special Instructions (from Booklet)">
+                <TextArea
+                  value={repairsWorks}
+                  onChange={(e) => setRepairsWorks(e.target.value)}
+                  placeholder="e.g. Replace fascia lighting modules, reinforce mounting brackets, ensure vinyl lamination…"
+                  rows={2}
+                />
+              </Field>
+
+              {/* Line items table */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-xs font-bold uppercase tracking-wider text-muted">
+                    Work Details &amp; Items
+                  </label>
+                  <Button variant="ghost" className="text-xs h-7 px-2" onClick={handleAddLine}>
+                    + Add Item
+                  </Button>
+                </div>
+                <div className="grid gap-2">
+                  {lines.map((line, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <div className="flex-1">
+                        <TextInput
+                          value={line.description}
+                          onChange={(e) => handleLineChange(idx, { description: e.target.value })}
+                          placeholder={`Item ${idx + 1} description / details…`}
+                        />
+                      </div>
+                      <div className="w-18">
+                        <TextInput
+                          type="number"
+                          value={line.qty}
+                          onChange={(e) => handleLineChange(idx, { qty: e.target.value })}
+                          placeholder="Qty"
+                        />
+                      </div>
+                      {pricingMode === "with_prices" && (
+                        <div className="w-28">
+                          <TextInput
+                            type="number"
+                            value={line.unitPrice}
+                            onChange={(e) => handleLineChange(idx, { unitPrice: e.target.value })}
+                            placeholder="Rate (KES)"
+                          />
+                        </div>
+                      )}
+                      {lines.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveLine(idx)}
+                          className="text-muted hover:text-danger p-1 text-sm"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-6 flex justify-end gap-2 border-t border-line pt-4">
+              <Button variant="ghost" onClick={() => setShowCreateModal(false)}>
+                Cancel
+              </Button>
+              <Button variant="gold" onClick={() => void handleCreateCard()} disabled={creating}>
+                {creating ? "Creating Job Card…" : "Generate Job Card"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function JobCardPage({ jobCardId }: { jobCardId: string }) {
+  const { ws, error } = useWs();
+  const [card, setCard] = useState<Awaited<ReturnType<typeof getJobCard>> | null>(null);
+  const [err, setErr] = useState("");
+  const [signerName, setSignerName] = useState("");
+  const [signerTitle, setSignerTitle] = useState("");
+  const [signerComments, setSignerComments] = useState("");
+  const [signatureData, setSignatureData] = useState("");
+  const [shareLink, setShareLink] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    getJobCard({ data: jobCardId })
+      .then(setCard)
+      .catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found"));
+  }, [jobCardId]);
+
+  if (!ws || !card) return <Wait error={error || err} text="Opening the job card…" />;
+
+  const isSigned = card.status === "signed";
+  const isTechnical = card.pricingMode === "technical_no_prices";
+
+  const handleTogglePricingMode = async () => {
+    const nextMode = isTechnical ? "with_prices" : "technical_no_prices";
+    await run("Mode updated", async () => {
+      const updated = await saveJobCard({
+        data: {
+          id: card.id,
+          pricingMode: nextMode,
+        },
+      });
+      setCard(updated);
+    });
+  };
+
+  const handleOfficeSign = async () => {
+    if (!signerName.trim()) {
+      alert("Please enter the client representative name.");
+      return;
+    }
+    if (!signatureData) {
+      alert("Please have the client draw their signature inside the box.");
+      return;
+    }
+
+    await run("Job card signed", async () => {
+      const updated = await saveJobCard({
+        data: {
+          id: card.id,
+          status: "signed",
+          lines: card.lines,
+        },
+      });
+      // Update client signature details
+      await publicSignJobCard({
+        data: {
+          shareToken: shareLink ? shareLink.replace("/d/", "") : "",
+          clientName: signerName.trim(),
+          designation: signerTitle.trim() || undefined,
+          comments: signerComments.trim() || undefined,
+          signatureData,
+        },
+      });
+      getJobCard({ data: card.id }).then(setCard);
+    });
+  };
+
+  const handleGenerateShare = async () => {
+    try {
+      const link = await createShareLink({ data: { kind: "jobcard", docId: card.id } });
+      const fullUrl = `${window.location.origin}${link.path}`;
+      setShareLink(fullUrl);
+      return fullUrl;
+    } catch (e) {
+      alert("Could not generate share link");
+      return "";
+    }
+  };
+
+  const handleCopyLink = async () => {
+    let url = shareLink;
+    if (!url) url = await handleGenerateShare();
+    if (url) {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  return (
+    <div className="grid gap-4">
+      {/* Document Action Bar (Save PDF / WhatsApp / Print Options) */}
+      <DocumentActionsBar
+        title={`Job Card ${card.number}`}
+        docKind="jobcard"
+        docNumber={card.number}
+        clientName={card.clientTitle}
+        companyPhones={ws.company.phones}
+        isSigned={isSigned}
+        signerName={card.clientName}
+        signedAt={card.clientSignedAt}
+      />
+
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="ghost" onClick={() => void handleTogglePricingMode()}>
+            {isTechnical ? "💰 Show Commercial Rates" : "⚙️ Switch to Technical (Hide Prices)"}
+          </Button>
+
+          {card.status === "draft" && (
+            <Button
+              variant="gold"
+              onClick={() =>
+                void run("Status updated", async () => {
+                  const updated = await saveJobCard({ data: { id: card.id, status: "ready" } });
+                  setCard(updated);
+                })
+              }
+            >
+              📦 Mark Work Ready
+            </Button>
+          )}
+
+          <Button variant="ghost" onClick={() => void handleCopyLink()}>
+            {copied ? "✓ Copied Client Link!" : "🔗 Copy Client Link"}
+          </Button>
+        </div>
+
+        {card.jobNumber && (
+          <Link
+            to="/jobs/$jobId"
+            params={{ jobId: card.jobId }}
+            className="text-xs font-semibold text-action hover:underline"
+          >
+            ← View Job {card.jobNumber}
+          </Link>
+        )}
+      </div>
+
+      {isSigned && (
+        <div className="no-print rounded-2xl border-2 border-emerald-500/40 bg-emerald-50/80 dark:bg-emerald-950/20 p-4 sm:p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="text-3xl">✅</span>
+              <div>
+                <p className="font-display font-black text-emerald-800 dark:text-emerald-300 text-sm sm:text-base">
+                  Officially Signed &amp; Approved Job Card
+                </p>
+                <p className="text-xs text-muted mt-0.5">
+                  Approved by: <strong className="text-ink">{card.clientName}</strong>
+                  {card.clientDesignation ? <span> ({card.clientDesignation})</span> : null}
+                  {card.clientSignedAt ? (
+                    <span> · {new Date(card.clientSignedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" })}</span>
+                  ) : null}
+                </p>
+                {card.clientComments ? (
+                  <p className="text-xs text-ink/80 mt-1 bg-background/50 px-2 py-1 rounded border border-line">
+                    <span className="font-semibold text-muted">Comments:</span> {card.clientComments}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => triggerSavePdf()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#c4962c] px-3.5 py-2 text-xs font-black text-[#1c1914] shadow-xs hover:bg-[#b08422] transition-all"
+            >
+              <Download className="size-3.5 stroke-[2.5]" />
+              <span>Save PDF to Phone</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Printable Sheet */}
+      <JobCardPaper company={ws.company} jobCard={card} />
+
+      {/* In-Office Customer Sign-Off Panel */}
+      {!isSigned && (
+        <Panel title="In-Office or On-Site Client Sign-Off">
+          <p className="text-xs text-muted mb-3">
+            Have the client inspect work details above, enter comments, and sign on screen to officially accept the job.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Client Contact Name *">
+              <TextInput
+                value={signerName}
+                onChange={(e) => setSignerName(e.target.value)}
+                placeholder="e.g. John Kamau"
+              />
+            </Field>
+            <Field label="Designation / Title">
+              <TextInput
+                value={signerTitle}
+                onChange={(e) => setSignerTitle(e.target.value)}
+                placeholder="e.g. Operations Manager"
+              />
+            </Field>
+          </div>
+
+          <Field label="Client Comments / Site Notes (optional)">
+            <TextInput
+              value={signerComments}
+              onChange={(e) => setSignerComments(e.target.value)}
+              placeholder="e.g. Work inspected and approved on site"
+            />
+          </Field>
+
+          <div className="mt-3">
+            <label className="block text-xs font-semibold text-muted mb-1">
+              Client Signature — sign with finger or stylus *
+            </label>
+            <SignatureCanvas value={signatureData} onChange={setSignatureData} />
+          </div>
+
+          <div className="mt-4 flex justify-end">
+            <Button
+              variant="gold"
+              onClick={() => void handleOfficeSign()}
+              disabled={!signerName.trim() || !signatureData}
+            >
+              Record Client Sign-Off
+            </Button>
+          </div>
+        </Panel>
+      )}
+
+      <AttachmentsPanel entity="job_card" entityId={card.id} />
     </div>
   );
 }
@@ -6287,6 +7045,13 @@ export function PublicDoc({ token }: { token: string }) {
   const [acceptingQuote, setAcceptingQuote] = useState(false);
   const [printModalOpen, setPrintModalOpen] = useState(false);
 
+  // Job Card Public Sign State
+  const [jobCardComments, setJobCardComments] = useState("");
+  const [jobCardSignerName, setJobCardSignerName] = useState("");
+  const [jobCardSignerTitle, setJobCardSignerTitle] = useState("");
+  const [jobCardSignature, setJobCardSignature] = useState("");
+  const [signingJobCard, setSigningJobCard] = useState(false);
+
   useEffect(() => {
     loadPublic({ data: token }).then(setDoc).catch((err: unknown) => setError(err instanceof Error ? err.message : "Link not valid"));
   }, [token]);
@@ -6373,19 +7138,64 @@ export function PublicDoc({ token }: { token: string }) {
     }
   };
 
-  const docTitle =
-    doc.kind === "delivery" && doc.delivery
-      ? `Delivery Note ${doc.delivery.number || ""}`
-      : doc.kind === "quote" && doc.quote
-        ? `Quotation ${doc.quote.number || ""}`
-        : doc.kind === "invoice" && doc.invoice
-          ? `Invoice ${doc.invoice.number || ""}`
-          : doc.kind === "receipt" && doc.receipt
-            ? `Receipt ${doc.receipt.number || ""}`
-            : "Touchline Document";
+  const handleJobCardSign = async () => {
+    if (!jobCardSignerName.trim()) {
+      alert("Please enter your name.");
+      return;
+    }
+    if (!jobCardSignature) {
+      alert("Please draw your signature inside the box.");
+      return;
+    }
+    setSigningJobCard(true);
+    try {
+      const updated = await publicSignJobCard({
+        data: {
+          shareToken: token,
+          clientName: jobCardSignerName.trim(),
+          designation: jobCardSignerTitle.trim() || undefined,
+          comments: jobCardComments.trim() || undefined,
+          signatureData: jobCardSignature,
+        },
+      });
+      setDoc(updated);
+      import("sonner").then(({ toast }) => toast.success("Job Card approved and signed!"));
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to sign job card");
+    } finally {
+      setSigningJobCard(false);
+    }
+  };
 
-  const docNumber = doc.delivery?.number || doc.quote?.number || doc.invoice?.number || doc.receipt?.number || "";
-  const clientName = doc.delivery?.clientName || doc.quote?.clientName || doc.invoice?.clientName || doc.receipt?.clientName || "";
+  const docTitle =
+    doc.kind === "jobcard" && (doc as any).jobCard
+      ? `Job Card ${(doc as any).jobCard.number || ""}`
+      : doc.kind === "delivery" && doc.delivery
+        ? `Delivery Note ${doc.delivery.number || ""}`
+        : doc.kind === "quote" && doc.quote
+          ? `Quotation ${doc.quote.number || ""}`
+          : doc.kind === "invoice" && doc.invoice
+            ? `Invoice ${doc.invoice.number || ""}`
+            : doc.kind === "receipt" && doc.receipt
+              ? `Receipt ${doc.receipt.number || ""}`
+              : "Touchline Document";
+
+  const docNumber =
+    (doc as any).jobCard?.number ||
+    doc.delivery?.number ||
+    doc.quote?.number ||
+    doc.invoice?.number ||
+    doc.receipt?.number ||
+    "";
+  const clientName =
+    (doc as any).jobCard?.clientTitle ||
+    (doc as any).jobCard?.clientName ||
+    doc.delivery?.clientName ||
+    doc.quote?.clientName ||
+    doc.invoice?.clientName ||
+    doc.receipt?.clientName ||
+    "";
+  const isJobCardSigned = doc.kind === "jobcard" && (doc as any).jobCard?.status === "signed";
   const isDeliverySigned = doc.kind === "delivery" && doc.delivery?.status === "signed";
   const isQuoteAccepted = doc.kind === "quote" && doc.quote?.status === "accepted";
 
@@ -6401,9 +7211,9 @@ export function PublicDoc({ token }: { token: string }) {
           docNumber={docNumber}
           clientName={clientName}
           companyPhones={doc.company.phones}
-          isSigned={isDeliverySigned || isQuoteAccepted}
-          signerName={doc.delivery?.signedName}
-          signedAt={doc.delivery?.signedAt}
+          isSigned={isDeliverySigned || isQuoteAccepted || isJobCardSigned}
+          signerName={(doc as any).jobCard?.clientName || doc.delivery?.signedName}
+          signedAt={(doc as any).jobCard?.clientSignedAt || doc.delivery?.signedAt}
         />
       </div>
 
@@ -6657,6 +7467,121 @@ export function PublicDoc({ token }: { token: string }) {
                   <Sliders className="size-3.5" />
                   <span>Print Paper Options (A4 / A3 / Custom)</span>
                 </button>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {doc.kind === "jobcard" && (doc as any).jobCard ? (
+        <div className="mx-auto max-w-4xl grid gap-5">
+          <JobCardPaper company={doc.company} jobCard={(doc as any).jobCard} />
+
+          {/* Interactive E-Signing Box on Public Link */}
+          {(doc as any).jobCard.status !== "signed" ? (
+            <div className="no-print rounded-2xl border-2 border-action/40 bg-card p-5 shadow-lg">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="text-xl">✍️</span>
+                <div>
+                  <h3 className="font-display text-lg font-black text-ink">Approve &amp; Sign Job Card</h3>
+                  <p className="text-xs text-muted">
+                    Please inspect your work details and specifications above. Enter your name, optional inspection comments, and sign on screen to approve the work.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid gap-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Your Full Name (Client Officer) *">
+                    <TextInput
+                      value={jobCardSignerName}
+                      onChange={(e) => setJobCardSignerName(e.target.value)}
+                      placeholder="e.g. Samuel Mwangi"
+                      autoFocus
+                    />
+                  </Field>
+                  <Field label="Designation / Role">
+                    <TextInput
+                      value={jobCardSignerTitle}
+                      onChange={(e) => setJobCardSignerTitle(e.target.value)}
+                      placeholder="e.g. Facilities Manager / Store Lead"
+                    />
+                  </Field>
+                </div>
+
+                <Field label="Inspection Comments / Acceptance Remarks (optional)">
+                  <TextInput
+                    value={jobCardComments}
+                    onChange={(e) => setJobCardComments(e.target.value)}
+                    placeholder="e.g. Work inspected on site and completed to satisfaction"
+                  />
+                </Field>
+
+                <div>
+                  <label className="block text-xs font-semibold text-muted mb-1">
+                    Your Signature — sign with finger or stylus *
+                  </label>
+                  <SignatureCanvas
+                    value={jobCardSignature}
+                    onChange={setJobCardSignature}
+                  />
+                </div>
+
+                <div className="pt-2">
+                  <Button
+                    variant="gold"
+                    onClick={() => void handleJobCardSign()}
+                    disabled={signingJobCard || !jobCardSignerName.trim() || !jobCardSignature}
+                    className="w-full text-base py-3 shadow-md"
+                  >
+                    {signingJobCard ? "Recording Approval…" : "✓ Approve & Sign Job Card"}
+                  </Button>
+                  <p className="mt-2 text-center text-[11px] text-muted">
+                    This certifies acceptance of the fabrication and installation work. Touchline receives immediate digital confirmation.
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : (
+            /* ── Post-Signing Confirmation Card with Instant WhatsApp Return & Save PDF ── */
+            <div className="no-print rounded-2xl border-2 border-emerald-500/50 bg-emerald-50/90 dark:bg-emerald-950/40 p-5 shadow-lg text-center space-y-4">
+              <div className="inline-flex items-center justify-center size-14 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-3xl mx-auto shadow-inner">
+                ✓
+              </div>
+              <div>
+                <h3 className="font-display text-xl font-black text-ink">
+                  Job Card Officially Approved &amp; Signed!
+                </h3>
+                <p className="text-xs text-muted mt-1">
+                  Approved by <strong className="text-ink">{(doc as any).jobCard.clientName}</strong>
+                  {(doc as any).jobCard.clientDesignation ? ` (${(doc as any).jobCard.clientDesignation})` : ""} on{" "}
+                  <span className="font-mono font-semibold text-ink">
+                    {(doc as any).jobCard.clientSignedAt ? new Date((doc as any).jobCard.clientSignedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) : ""}
+                  </span>
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5 justify-center max-w-lg mx-auto">
+                <Button
+                  variant="gold"
+                  onClick={() => triggerSavePdf()}
+                  className="flex-1 py-3 text-xs font-black shadow-xs flex items-center justify-center gap-1.5"
+                >
+                  <Download className="size-3.5 stroke-[2.5]" />
+                  <span>Save PDF to Phone</span>
+                </Button>
+
+                <a
+                  href={touchlineWhatsAppUrl({
+                    phone: doc.company.phones,
+                    text: `*Touchline Document Service — Job Card Signed & Approved*\n📄 *Job Card:* ${(doc as any).jobCard.number}\n🏢 *Client:* ${(doc as any).jobCard.clientTitle || (doc as any).jobCard.clientName || "Client"}\n👤 *Approved by:* ${(doc as any).jobCard.clientName}\n✅ *Status:* Officially Signed & Acknowledged\n🔗 *View Approved Job Card:* ${currentHref}`,
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-3 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 transition-all"
+                >
+                  <span>💬 Send to Touchline Desk</span>
+                </a>
               </div>
             </div>
           )}

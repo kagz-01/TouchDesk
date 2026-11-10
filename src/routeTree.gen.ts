@@ -28,6 +28,8 @@ import { Route as DeliveriesIndexRouteImport } from './routes/deliveries/index'
 import { Route as DeliveriesDeliveryIdRouteImport } from './routes/deliveries/$deliveryId'
 import { Route as InvoicesIndexRouteImport } from './routes/invoices/index'
 import { Route as InvoicesInvoiceIdRouteImport } from './routes/invoices/$invoiceId'
+import { Route as JobCardsIndexRouteImport } from './routes/job-cards/index'
+import { Route as JobCardsJobCardIdRouteImport } from './routes/job-cards/$jobCardId'
 import { Route as JobsIndexRouteImport } from './routes/jobs/index'
 import { Route as JobsJobIdRouteImport } from './routes/jobs/$jobId'
 import { Route as PaymentsIndexRouteImport } from './routes/payments/index'
@@ -133,6 +135,16 @@ const InvoicesInvoiceIdRoute = InvoicesInvoiceIdRouteImport.update({
   path: '/invoices/$invoiceId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const JobCardsIndexRoute = JobCardsIndexRouteImport.update({
+  id: '/job-cards/',
+  path: '/job-cards/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JobCardsJobCardIdRoute = JobCardsJobCardIdRouteImport.update({
+  id: '/job-cards/$jobCardId',
+  path: '/job-cards/$jobCardId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const JobsIndexRoute = JobsIndexRouteImport.update({
   id: '/jobs/',
   path: '/jobs/',
@@ -196,6 +208,7 @@ export interface FileRoutesByFullPath {
   '/d/$token': typeof DTokenRoute
   '/deliveries/$deliveryId': typeof DeliveriesDeliveryIdRoute
   '/invoices/$invoiceId': typeof InvoicesInvoiceIdRoute
+  '/job-cards/$jobCardId': typeof JobCardsJobCardIdRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/payments/$receiptId': typeof PaymentsReceiptIdRoute
   '/quotes/$quoteId': typeof QuotesQuoteIdRoute
@@ -203,6 +216,7 @@ export interface FileRoutesByFullPath {
   '/clients/': typeof ClientsIndexRoute
   '/deliveries/': typeof DeliveriesIndexRoute
   '/invoices/': typeof InvoicesIndexRoute
+  '/job-cards/': typeof JobCardsIndexRoute
   '/jobs/': typeof JobsIndexRoute
   '/payments/': typeof PaymentsIndexRoute
   '/quotes/': typeof QuotesIndexRoute
@@ -226,6 +240,7 @@ export interface FileRoutesByTo {
   '/d/$token': typeof DTokenRoute
   '/deliveries/$deliveryId': typeof DeliveriesDeliveryIdRoute
   '/invoices/$invoiceId': typeof InvoicesInvoiceIdRoute
+  '/job-cards/$jobCardId': typeof JobCardsJobCardIdRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/payments/$receiptId': typeof PaymentsReceiptIdRoute
   '/quotes/$quoteId': typeof QuotesQuoteIdRoute
@@ -233,6 +248,7 @@ export interface FileRoutesByTo {
   '/clients': typeof ClientsIndexRoute
   '/deliveries': typeof DeliveriesIndexRoute
   '/invoices': typeof InvoicesIndexRoute
+  '/job-cards': typeof JobCardsIndexRoute
   '/jobs': typeof JobsIndexRoute
   '/payments': typeof PaymentsIndexRoute
   '/quotes': typeof QuotesIndexRoute
@@ -257,6 +273,7 @@ export interface FileRoutesById {
   '/d/$token': typeof DTokenRoute
   '/deliveries/$deliveryId': typeof DeliveriesDeliveryIdRoute
   '/invoices/$invoiceId': typeof InvoicesInvoiceIdRoute
+  '/job-cards/$jobCardId': typeof JobCardsJobCardIdRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/payments/$receiptId': typeof PaymentsReceiptIdRoute
   '/quotes/$quoteId': typeof QuotesQuoteIdRoute
@@ -264,6 +281,7 @@ export interface FileRoutesById {
   '/clients/': typeof ClientsIndexRoute
   '/deliveries/': typeof DeliveriesIndexRoute
   '/invoices/': typeof InvoicesIndexRoute
+  '/job-cards/': typeof JobCardsIndexRoute
   '/jobs/': typeof JobsIndexRoute
   '/payments/': typeof PaymentsIndexRoute
   '/quotes/': typeof QuotesIndexRoute
@@ -289,6 +307,7 @@ export interface FileRouteTypes {
     | '/d/$token'
     | '/deliveries/$deliveryId'
     | '/invoices/$invoiceId'
+    | '/job-cards/$jobCardId'
     | '/jobs/$jobId'
     | '/payments/$receiptId'
     | '/quotes/$quoteId'
@@ -296,6 +315,7 @@ export interface FileRouteTypes {
     | '/clients/'
     | '/deliveries/'
     | '/invoices/'
+    | '/job-cards/'
     | '/jobs/'
     | '/payments/'
     | '/quotes/'
@@ -319,6 +339,7 @@ export interface FileRouteTypes {
     | '/d/$token'
     | '/deliveries/$deliveryId'
     | '/invoices/$invoiceId'
+    | '/job-cards/$jobCardId'
     | '/jobs/$jobId'
     | '/payments/$receiptId'
     | '/quotes/$quoteId'
@@ -326,6 +347,7 @@ export interface FileRouteTypes {
     | '/clients'
     | '/deliveries'
     | '/invoices'
+    | '/job-cards'
     | '/jobs'
     | '/payments'
     | '/quotes'
@@ -349,6 +371,7 @@ export interface FileRouteTypes {
     | '/d/$token'
     | '/deliveries/$deliveryId'
     | '/invoices/$invoiceId'
+    | '/job-cards/$jobCardId'
     | '/jobs/$jobId'
     | '/payments/$receiptId'
     | '/quotes/$quoteId'
@@ -356,6 +379,7 @@ export interface FileRouteTypes {
     | '/clients/'
     | '/deliveries/'
     | '/invoices/'
+    | '/job-cards/'
     | '/jobs/'
     | '/payments/'
     | '/quotes/'
@@ -380,6 +404,7 @@ export interface RootRouteChildren {
   DTokenRoute: typeof DTokenRoute
   DeliveriesDeliveryIdRoute: typeof DeliveriesDeliveryIdRoute
   InvoicesInvoiceIdRoute: typeof InvoicesInvoiceIdRoute
+  JobCardsJobCardIdRoute: typeof JobCardsJobCardIdRoute
   JobsJobIdRoute: typeof JobsJobIdRoute
   PaymentsReceiptIdRoute: typeof PaymentsReceiptIdRoute
   QuotesQuoteIdRoute: typeof QuotesQuoteIdRoute
@@ -387,6 +412,7 @@ export interface RootRouteChildren {
   ClientsIndexRoute: typeof ClientsIndexRoute
   DeliveriesIndexRoute: typeof DeliveriesIndexRoute
   InvoicesIndexRoute: typeof InvoicesIndexRoute
+  JobCardsIndexRoute: typeof JobCardsIndexRoute
   JobsIndexRoute: typeof JobsIndexRoute
   PaymentsIndexRoute: typeof PaymentsIndexRoute
   QuotesIndexRoute: typeof QuotesIndexRoute
@@ -529,6 +555,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InvoicesInvoiceIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/job-cards/': {
+      id: '/job-cards/'
+      path: '/job-cards'
+      fullPath: '/job-cards/'
+      preLoaderRoute: typeof JobCardsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/job-cards/$jobCardId': {
+      id: '/job-cards/$jobCardId'
+      path: '/job-cards/$jobCardId'
+      fullPath: '/job-cards/$jobCardId'
+      preLoaderRoute: typeof JobCardsJobCardIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/jobs/': {
       id: '/jobs/'
       path: '/jobs'
@@ -612,6 +652,7 @@ const rootRouteChildren: RootRouteChildren = {
   DTokenRoute: DTokenRoute,
   DeliveriesDeliveryIdRoute: DeliveriesDeliveryIdRoute,
   InvoicesInvoiceIdRoute: InvoicesInvoiceIdRoute,
+  JobCardsJobCardIdRoute: JobCardsJobCardIdRoute,
   JobsJobIdRoute: JobsJobIdRoute,
   PaymentsReceiptIdRoute: PaymentsReceiptIdRoute,
   QuotesQuoteIdRoute: QuotesQuoteIdRoute,
@@ -619,6 +660,7 @@ const rootRouteChildren: RootRouteChildren = {
   ClientsIndexRoute: ClientsIndexRoute,
   DeliveriesIndexRoute: DeliveriesIndexRoute,
   InvoicesIndexRoute: InvoicesIndexRoute,
+  JobCardsIndexRoute: JobCardsIndexRoute,
   JobsIndexRoute: JobsIndexRoute,
   PaymentsIndexRoute: PaymentsIndexRoute,
   QuotesIndexRoute: QuotesIndexRoute,

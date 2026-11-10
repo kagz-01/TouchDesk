@@ -224,6 +224,67 @@ export const signDelivery = createServerFn({ method: "POST" })
     (await data()).signDelivery(context.userId, input.id, input.signedName, input.signatureData, input.receiverTitle, input.stampData, input.goodsCondition),
   );
 
+export const listJobCards = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listJobCards(context.userId));
+
+export const getJobCard = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).getJobCard(context.userId, id));
+
+export const createDirectJobCard = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(
+    (input: {
+      clientId: string;
+      division?: "branding" | "signage";
+      jobId?: string;
+      quoteId?: string;
+      dateWorkReady?: string;
+      repairsWorks?: string;
+      companyRep?: string;
+      pricingMode?: "with_prices" | "technical_no_prices";
+      lines: { description: string; qty: number; unitPriceCents?: number }[];
+    }) => input,
+  )
+  .handler(async ({ context, data: input }) => (await data()).createDirectJobCard(context.userId, input));
+
+export const createJobCardFromJob = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((jobId: string) => jobId)
+  .handler(async ({ context, data: jobId }) => (await data()).createJobCardFromJob(context.userId, jobId));
+
+export const createJobCardFromQuote = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((quoteId: string) => quoteId)
+  .handler(async ({ context, data: quoteId }) => (await data()).createJobCardFromQuote(context.userId, quoteId));
+
+export const saveJobCard = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) => (await data()).saveJobCard(context.userId, input as never));
+
+export const publicSignJobCard = createServerFn({ method: "POST" })
+  .validator(
+    (input: {
+      shareToken: string;
+      clientName: string;
+      designation?: string;
+      comments?: string;
+      signatureData?: string;
+    }) => input,
+  )
+  .handler(async ({ data: input }) =>
+    (await data()).publicSignJobCard(
+      input.shareToken,
+      input.clientName,
+      input.designation,
+      input.comments,
+      input.signatureData,
+    ),
+  );
+
 export const listInvoices = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => (await data()).listInvoices(context.userId));
