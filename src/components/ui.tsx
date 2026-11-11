@@ -397,3 +397,102 @@ export function NetworkBanner() {
     </div>
   );
 }
+
+/**
+ * Stamp / Logo uploader allowing both Device File/Gallery selection AND live camera snapshot,
+ * with real-time auto-fitting preview.
+ */
+export function StampUploadField({
+  value,
+  onChange,
+  label = "Company Stamp or Seal (optional)",
+  hint = "Upload your company rubber stamp, seal, or logo from device files or take a live photo. It will automatically fit onto the document.",
+}: {
+  value: string;
+  onChange: (dataUrl: string) => void;
+  label?: string;
+  hint?: string;
+}) {
+  const handleFile = (file?: File) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => onChange((ev.target?.result as string) ?? "");
+    reader.readAsDataURL(file);
+  };
+
+  return (
+    <div>
+      {label && <label className="block text-xs font-semibold text-muted mb-1">{label}</label>}
+      {hint && <p className="text-[11px] text-muted mb-2">{hint}</p>}
+
+      {!value ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {/* Option 1: File / Gallery Picker (NO capture attribute - lets user choose files from device) */}
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line bg-background/50 px-3 py-3 text-xs font-semibold text-ink hover:border-action/60 hover:bg-background transition-all text-center">
+            <span className="text-base">📁</span>
+            <span>Choose from Device / Files</span>
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={(e) => handleFile(e.target.files?.[0])}
+            />
+          </label>
+
+          {/* Option 2: Live Camera Snapshot (Direct camera prompt) */}
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line bg-background/50 px-3 py-3 text-xs font-semibold text-ink hover:border-action/60 hover:bg-background transition-all text-center">
+            <span className="text-base">📸</span>
+            <span>Take Photo with Camera</span>
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="sr-only"
+              onChange={(e) => handleFile(e.target.files?.[0])}
+            />
+          </label>
+        </div>
+      ) : (
+        <div className="flex items-center gap-3 rounded-xl border border-emerald-500/40 bg-emerald-50/40 dark:bg-emerald-950/20 p-2.5">
+          <div className="h-20 w-28 rounded-lg border border-line bg-white p-1 flex items-center justify-center shadow-xs overflow-hidden shrink-0">
+            <img src={value} alt="Stamp preview" className="h-full w-full object-contain" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">✅ Stamp Uploaded</p>
+            <p className="text-[11px] text-muted truncate">Autofitted to official document stamp box</p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <label className="cursor-pointer text-[11px] font-semibold text-action hover:underline">
+                Replace from Device
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={(e) => handleFile(e.target.files?.[0])}
+                />
+              </label>
+              <span className="text-muted text-xs">·</span>
+              <label className="cursor-pointer text-[11px] font-semibold text-action hover:underline">
+                Retake Photo
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="sr-only"
+                  onChange={(e) => handleFile(e.target.files?.[0])}
+                />
+              </label>
+              <span className="text-muted text-xs">·</span>
+              <button
+                type="button"
+                onClick={() => onChange("")}
+                className="text-[11px] font-semibold text-red-600 hover:underline"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

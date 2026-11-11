@@ -54,7 +54,7 @@ import { DocumentActionsBar, PrintButton, PrintSetupModal, touchlineWhatsAppUrl,
 import { PublicDocError } from "./error-pages";
 import { ConfirmDeleteDialog } from "./confirm-delete";
 import { SignatureCanvas } from "./signature-canvas";
-import { Button, BottomSheet, Empty, Field, Money, Panel, Pill, Select, Spinner, StickyDetailBar, TextArea, TextInput, run, statusTone } from "./ui";
+import { Button, BottomSheet, Empty, Field, Money, Panel, Pill, Select, Spinner, StampUploadField, StickyDetailBar, TextArea, TextInput, run, statusTone } from "./ui";
 import { useFormDraft } from "@/lib/use-form-draft";
 import {
   addExpense,
@@ -2759,6 +2759,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
   const [note, setNote] = useState<Awaited<ReturnType<typeof getDelivery>> | null>(null);
   const [name, setName] = useState("");
   const [sig, setSig] = useState("");
+  const [stampData, setStampData] = useState("");
   const [err, setErr] = useState("");
   const [showDispatchModal, setShowDispatchModal] = useState(false);
 
@@ -2926,12 +2927,20 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
             <SignatureCanvas value={sig} onChange={setSig} />
           </div>
           <div className="mt-3">
+            <StampUploadField
+              value={stampData}
+              onChange={setStampData}
+              label="Recipient Company Stamp (optional)"
+              hint="Upload the company rubber stamp, seal, or logo from device files or take a photo. It autofits cleanly onto the delivery note."
+            />
+          </div>
+          <div className="mt-4">
             <Button
               variant="gold"
               disabled={!name.trim() || !sig}
               onClick={() =>
                 void run("Signed", () =>
-                  signDelivery({ data: { id: note.id, signedName: name, signatureData: sig } }).then(setNote)
+                  signDelivery({ data: { id: note.id, signedName: name, signatureData: sig, stampData: stampData || undefined } }).then(setNote)
                 )
               }
             >
@@ -3642,43 +3651,12 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
           </div>
 
           <div className="mt-3">
-            <label className="block text-xs font-semibold text-muted mb-1">
-              Client Company Stamp / Seal (optional)
-            </label>
-            <p className="text-[11px] text-muted mb-2">
-              Photograph or upload the client company rubber stamp. It autofits cleanly into the job card certificate.
-            </p>
-            <label className="flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-line bg-background/40 px-4 py-3 text-sm font-medium text-muted hover:border-action/50 hover:text-ink transition-colors">
-              <span className="text-xl">🖼</span>
-              <span>{stampData ? "✅ Stamp uploaded — tap to replace" : "Tap to upload stamp photo"}</span>
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                className="sr-only"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  const reader = new FileReader();
-                  reader.onload = (ev) => setStampData(ev.target?.result as string ?? "");
-                  reader.readAsDataURL(file);
-                }}
-              />
-            </label>
-            {stampData && (
-              <div className="mt-2 flex items-center gap-3">
-                <div className="h-24 w-32 rounded-xl border-2 border-emerald-500/40 bg-white p-1 flex items-center justify-center shadow-xs overflow-hidden">
-                  <img src={stampData} alt="Stamp preview" className="h-full w-full object-contain" />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setStampData("")}
-                  className="text-xs text-red-600 hover:underline font-semibold"
-                >
-                  ✕ Remove Stamp
-                </button>
-              </div>
-            )}
+            <StampUploadField
+              value={stampData}
+              onChange={setStampData}
+              label="Client Company Stamp / Seal (optional)"
+              hint="Upload the client company rubber stamp, seal, or logo from device files or snap a live photo. It autofits cleanly into the job card certificate."
+            />
           </div>
 
           <div className="mt-4 flex justify-end">
@@ -8055,32 +8033,12 @@ export function PublicDoc({ token }: { token: string }) {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-muted mb-1">
-                    Company Stamp — photograph or scan (optional)
-                  </label>
-                  <p className="text-[11px] text-muted mb-2">Take a photo of your company rubber stamp and upload it here for official confirmation.</p>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-line bg-background/40 px-4 py-3 text-sm font-medium text-muted hover:border-action/50 hover:text-ink transition-colors">
-                    <span className="text-xl">🖼</span>
-                    <span>{stampData ? "✅ Stamp uploaded — tap to replace" : "Tap to upload stamp photo"}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      className="sr-only"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        const reader = new FileReader();
-                        reader.onload = (ev) => setStampData(ev.target?.result as string ?? "");
-                        reader.readAsDataURL(file);
-                      }}
-                    />
-                  </label>
-                  {stampData && (
-                    <img src={stampData} alt="Stamp preview" className="mt-2 h-24 rounded border border-line bg-white object-contain p-1" />
-                  )}
-                </div>
+                <StampUploadField
+                  value={stampData}
+                  onChange={setStampData}
+                  label="Company Stamp or Seal (optional)"
+                  hint="Upload your company rubber stamp, seal, or logo from your device files, or snap a live photo. It will automatically fit onto the delivery note."
+                />
 
                 <div className="pt-2">
                   <Button
@@ -8208,49 +8166,12 @@ export function PublicDoc({ token }: { token: string }) {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-muted mb-1">
-                    Company Stamp or Seal — photograph or scan (optional)
-                  </label>
-                  <p className="text-[11px] text-muted mb-2">
-                    Take a photo or upload your company rubber stamp / seal for official verification. It will automatically fit onto the job card.
-                  </p>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-line bg-background/40 px-4 py-3 text-sm font-medium text-muted hover:border-action/50 hover:text-ink transition-colors">
-                    <span className="text-xl">🖼</span>
-                    <span>{jobCardStamp ? "✅ Stamp uploaded — tap to replace" : "Tap to upload stamp photo"}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      className="sr-only"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        const reader = new FileReader();
-                        reader.onload = (ev) => setJobCardStamp(ev.target?.result as string ?? "");
-                        reader.readAsDataURL(file);
-                      }}
-                    />
-                  </label>
-                  {jobCardStamp && (
-                    <div className="mt-2 flex items-center gap-3">
-                      <div className="h-24 w-32 rounded-xl border-2 border-emerald-500/40 bg-white p-1 flex items-center justify-center shadow-xs overflow-hidden">
-                        <img
-                          src={jobCardStamp}
-                          alt="Stamp preview"
-                          className="h-full w-full object-contain"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setJobCardStamp("")}
-                        className="text-xs text-red-600 hover:underline font-semibold"
-                      >
-                        ✕ Remove Stamp
-                      </button>
-                    </div>
-                  )}
-                </div>
+                <StampUploadField
+                  value={jobCardStamp}
+                  onChange={setJobCardStamp}
+                  label="Company Stamp or Seal (optional)"
+                  hint="Upload your company rubber stamp, seal, or logo from your device files, or snap a live photo. It will automatically fit onto the job card."
+                />
 
                 <div className="pt-2">
                   <Button
