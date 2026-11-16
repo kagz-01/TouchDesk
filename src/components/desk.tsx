@@ -8530,6 +8530,150 @@ export function GuidePage() {
               </div>
             </Panel>
           )}
+
+        {/* 11. Operations Alarm Center */}
+        {(activeCategory === "all" || activeCategory === "sop") &&
+          matchesSearch("alarm bell urgency jobs overdue expired quotes triage dismiss radar alert") && (
+            <Panel
+              title="11. Operations Alarm Center — Urgency Radar"
+              action={<BellRing className="size-5 text-danger" />}
+            >
+              <ul className="grid gap-2.5 text-xs sm:text-sm text-pretty text-muted">
+                <li>
+                  <strong className="text-ink">Live Urgency Radar:</strong> The dashboard bell icon shows a live count of items needing immediate attention — overdue invoices, expired quotes, jobs with missed deadlines, and compliance documents nearing expiry.
+                </li>
+                <li>
+                  <strong className="text-ink">Colour-coded Severity:</strong> Each alarm card uses a traffic-light system —{" "}
+                  <span className="text-danger font-semibold">🔴 Critical</span> (overdue / expired),{" "}
+                  <span className="text-amber-600 font-semibold">🟡 Warning</span> (due soon / expiring),{" "}
+                  <span className="text-sky-600 font-semibold">🔵 Info</span> (pending action). Click any alarm to jump straight to the affected document.
+                </li>
+                <li>
+                  <strong className="text-ink">Triage Filters:</strong> Filter alarms by category — <em>All · Overdue · Expiring · Deadlines · Compliance</em> — to focus on what matters most right now.
+                </li>
+                <li>
+                  <strong className="text-ink">Session Dismiss &amp; Restore:</strong> Acknowledge an alarm with the ✕ button to clear it for the current session without deleting the underlying record. Tap <em>Restore dismissed</em> at any time to re-surface it.
+                </li>
+                <li>
+                  <strong className="text-ink">Persistent Header Bell:</strong> The 🔔 bell in the top navigation bar always shows the live unread alarm count, even when you're on other pages.
+                </li>
+              </ul>
+            </Panel>
+          )}
+
+        {/* 12. Dashboard — Command Centre */}
+        {(activeCategory === "all" || activeCategory === "sop") &&
+          matchesSearch("dashboard home command centre win rate gauge stat cards keyboard shortcuts skeleton search") && (
+            <Panel
+              title="12. Dashboard Command Centre &amp; Keyboard Shortcuts"
+              action={<Activity className="size-5 text-action" />}
+            >
+              <ul className="grid gap-2.5 text-xs sm:text-sm text-pretty text-muted">
+                <li>
+                  <strong className="text-ink">Win-Rate Arc Gauge:</strong> The circular arc gauge on the dashboard shows your quote conversion rate (Approved ÷ Closed) at a glance, colour-shifting from red to gold to green as performance improves.
+                </li>
+                <li>
+                  <strong className="text-ink">Navigable Stat Cards:</strong> Every KPI card (Revenue, Collected, Overdue, Active Jobs, etc.) is a clickable shortcut that jumps directly to the relevant module — tap the card instead of navigating through the sidebar.
+                </li>
+                <li>
+                  <strong className="text-ink">Live Quote Search:</strong> The dashboard quote list supports instant debounced search by client name, project title, or quote number — results appear as you type with no page reload.
+                </li>
+                <li>
+                  <strong className="text-ink">Keyboard Shortcuts:</strong>
+                  <div className="mt-1.5 grid grid-cols-2 gap-1 font-mono text-2xs">
+                    <span><kbd className="rounded bg-line/60 px-1.5 py-0.5 text-ink">N</kbd> → New Quote</span>
+                    <span><kbd className="rounded bg-line/60 px-1.5 py-0.5 text-ink">J</kbd> → Jobs Board</span>
+                    <span><kbd className="rounded bg-line/60 px-1.5 py-0.5 text-ink">I</kbd> → Invoices</span>
+                    <span><kbd className="rounded bg-line/60 px-1.5 py-0.5 text-ink">/</kbd> → Focus Search</span>
+                  </div>
+                </li>
+                <li>
+                  <strong className="text-ink">Skeleton Loading:</strong> The dashboard uses structured skeleton placeholders while data loads — you always see a coherent layout instantly, never a blank screen.
+                </li>
+                <li>
+                  <strong className="text-ink">Recent Signed Deliveries &amp; Job Cards:</strong> The dashboard surfaces the latest signed delivery notes and completed job cards with client names and timestamps so you know what's been handed over today.
+                </li>
+              </ul>
+            </Panel>
+          )}
+
+        {/* 13. Rate Card Spreadsheet Import */}
+        {(activeCategory === "all" || activeCategory === "rates") &&
+          matchesSearch("spreadsheet import excel csv xlsx rate card items bulk upload tariff") && (
+            <Panel
+              title="13. Bulk Rate Card Import — Excel &amp; CSV"
+              action={<FileSpreadsheet className="size-5 text-action" />}
+            >
+              <ul className="grid gap-2.5 text-xs sm:text-sm text-pretty text-muted">
+                <li>
+                  <strong className="text-ink">Supported Formats:</strong> Import rate card items from Excel (.xlsx, .xls) or plain CSV/TSV files. The smart parser auto-detects column headers regardless of order.
+                </li>
+                <li>
+                  <strong className="text-ink">Column Mapping:</strong> The parser recognises standard column names like <em>Name, Category, Unit, Rate, Floor Cost, Size Spec, Pricing Type</em> and maps them automatically. Columns it doesn't recognise are safely ignored.
+                </li>
+                <li>
+                  <strong className="text-ink">Preview Before Save:</strong> After selecting a file, a full preview table shows all parsed rows with auto-detected values highlighted. Review and adjust before committing.
+                </li>
+                <li>
+                  <strong className="text-ink">Bulk Replace or Merge:</strong> Choose to replace all existing items in the rate card, or merge new rows alongside existing ones (duplicates are detected by name + category).
+                </li>
+                <li>
+                  <strong className="text-ink">Dual-Layer Margin (Boss Only):</strong> Each imported item can carry a <em>Floor Cost</em> (minimum acceptable cost in KES cents) alongside the client-facing base rate. The system auto-calculates margin and prevents quotes from dipping below floor cost.
+                </li>
+              </ul>
+            </Panel>
+          )}
+
+        {/* 14. Client Statements & Aging */}
+        {(activeCategory === "all" || activeCategory === "billing") &&
+          matchesSearch("statement aging ledger balance client account history payments reconciliation") && (
+            <Panel
+              title="14. Client Account Statements &amp; Aging Ledger"
+              action={<List className="size-5 text-action" />}
+            >
+              <ul className="grid gap-2.5 text-xs sm:text-sm text-pretty text-muted">
+                <li>
+                  <strong className="text-ink">Running Ledger:</strong> Every client has a full running statement — invoices issued, payments received, credit notes, and the net balance — in chronological order.
+                </li>
+                <li>
+                  <strong className="text-ink">Aging Buckets:</strong> Outstanding balances are automatically bucketed into Current, 1–30 days, 31–60 days, 61–90 days, and 90+ days overdue for fast collections triage.
+                </li>
+                <li>
+                  <strong className="text-ink">Share via WhatsApp / Email:</strong> Generate a printable statement PDF and share it instantly to the client's contact via WhatsApp or email directly from the client record.
+                </li>
+                <li>
+                  <strong className="text-ink">Credit Limit Enforcement:</strong> If a client has a credit limit set, the system warns when new invoices would breach it. The boss can override with a note.
+                </li>
+              </ul>
+            </Panel>
+          )}
+
+        {/* 15. PWA — Install as Native App */}
+        {(activeCategory === "all" || activeCategory === "sop") &&
+          matchesSearch("pwa install app home screen offline mobile native android ios shortcut") && (
+            <Panel
+              title="15. Install TouchDesk as a Native App (PWA)"
+              action={<Smartphone className="size-5 text-action" />}
+            >
+              <ul className="grid gap-2.5 text-xs sm:text-sm text-pretty text-muted">
+                <li>
+                  <strong className="text-ink">Android (Chrome):</strong> Open <em>desk.touchlineltd.co.ke</em> in Chrome → tap the three-dot menu → <em>Add to Home Screen</em>. TouchDesk installs as a standalone full-screen app with the Touchline gold icon.
+                </li>
+                <li>
+                  <strong className="text-ink">iPhone / iPad (Safari):</strong> Open in Safari → tap the Share icon → <em>Add to Home Screen</em>. The app opens without the Safari toolbar.
+                </li>
+                <li>
+                  <strong className="text-ink">Desktop (Chrome / Edge):</strong> Look for the install icon in the address bar and click <em>Install TouchDesk</em>. Opens as a standalone window.
+                </li>
+                <li>
+                  <strong className="text-ink">Offline Outbox:</strong> Actions taken while offline (signing, form edits) are queued in the outbox and automatically synced when connectivity is restored — no data is lost.
+                </li>
+                <li>
+                  <strong className="text-ink">Session Security:</strong> The app auto-locks after the configured idle timeout (default 60 minutes). Passkey / biometric authentication re-unlocks instantly without a password.
+                </li>
+              </ul>
+            </Panel>
+          )}
       </div>
     </div>
   );
