@@ -18,7 +18,24 @@ import { dirname, join } from "node:path";
 import pg from "pg";
 import { pendingMigrations } from "./migration-plan.mjs";
 
-const databaseUrl = process.env.DATABASE_URL;
+let databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  try {
+    const envPath = join(dirname(fileURLToPath(import.meta.url)), "..", ".env");
+    const envContent = await readFile(envPath, "utf8");
+    for (const line of envContent.split("\n")) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith("DATABASE_URL=")) {
+        const val = trimmed.slice("DATABASE_URL=".length).trim();
+        databaseUrl = val.replace(/^["']|["']$/g, "");
+        break;
+      }
+    }
+  } catch {
+    // .env not present or unreadable
+  }
+}
+
 if (!databaseUrl) {
   console.log(
     "[migrate] DATABASE_URL not set — skipping (the PGLite fallback migrates itself).",
