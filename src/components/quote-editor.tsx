@@ -32,8 +32,7 @@ import {
 } from "@/lib/touchline/api";
 import type { CatalogItem, Client, Company, DocLine, Quotation } from "@/lib/touchline/types";
 import { QuotePaper } from "./paper";
-import { SendDialog } from "./send-dialog";
-import { MobileShareButton } from "./mobile-share-button";
+import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { PrintButton } from "./print-dialog";
 import { Button, Field, Money, Panel, Select, TextArea, TextInput, run } from "./ui";
 import { ConfirmDeleteDialog } from "./confirm-delete";
@@ -1259,7 +1258,7 @@ export function QuoteEditor({
                 >
                   🚚 Generate Delivery Note
                 </Button>
-                <MobileShareButton
+                <CopyLinkButton
                   kind="quote"
                   docId={quoteId}
                   title={`Quotation ${number || ""}`.trim()}

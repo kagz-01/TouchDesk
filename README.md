@@ -33,10 +33,20 @@ The app boots with a local **PGLite** (Postgres-in-WASM) database and full authe
 - Templates — save reusable quote layouts (e.g. standard signage packages)
 - Tender flag — mark quotes as tender/government work
 - Share via link — clients get a branded, mobile-friendly public page to view, comment, and digitally accept the quote
+- 1-Tap "Copy Link" with instant clipboard confirmation and haptic feedback
 - WhatsApp share — one-tap share with pre-filled message and link
 - Acceptance trail — when client accepts online, their name, LPO, and timestamp are recorded
 - Status flow: **Draft → Sent → Accepted → Open (Job created)**
 - PDF-ready print layout
+
+### 🏷️ Rate Cards & Framework Agreements
+- **Master Tariffs** — company-wide catalog rates across Touchline Branding and Signage divisions
+- **Client Framework Agreements (SLAs)** — contract-locked, negotiated price schedules per corporate client
+- **Volume Tier Break Matrix** — configure tiered discounts (e.g. 10+ pcs, 50+ pcs, 200+ pcs) per item
+- **Interactive Pricing Sandbox** — live estimator where staff or clients simulate batch quantities and see active volume tiers applied
+- **1-Click "Draft Quotation from Rate Card"** — converts simulated quantities into an official TouchDesk draft quote with locked rates
+- **Public Client Rate Card Portal** (`/d/:token`) — secure shareable link where corporate clients explore contracted tariffs and send instant quote requests via WhatsApp
+- **Formal Paper Tariff Layout** (`RateCardPaper`) — branded Touchline letterhead, agreement number, validity periods, volume matrices, terms, and corporate seal
 
 ### 🏭 Jobs (Production Management)
 - **Instant job creation** — create a job directly without a quotation (direct/walk-in jobs)
@@ -170,14 +180,18 @@ TouchDesk generates secure, single-use share tokens for every shareable document
 | Document | What the Client Can Do |
 |----------|------------------------|
 | **Quotation** | View full quote, comment, accept with digital signature |
-| **Delivery Note** | View items, sign with name + signature canvas, confirm condition |
-| **Job Card** | View job details, sign off on work completed |
+| **Delivery Note** | View items, sign with name + signature canvas, upload rubber stamp, confirm condition |
+| **Job Card** | View job details, inspect specs, sign off + rubber stamp with instant confirmation |
+| **Rate Card** | Explore contracted tariffs, simulate volume discounts in the live sandbox, request quotes via WhatsApp |
 | **Invoice** | View invoice, download PDF |
 | **Statement** | View full account statement |
 
 After a client signs or accepts via the public link, the status updates **live in TouchDesk** — no manual follow-up needed.
 
-### WhatsApp Integration
+### 🔗 Unified 1-Tap "Copy Link" & Direct Sharing
+All documents (Quotes, Job Cards, Deliveries, Invoices, Receipts, Statements, Rate Cards) feature:
+1. **1-Tap "Copy Link" Button** — copies the direct public URL to clipboard with haptic feedback and toast notification, eliminating redundant dialogs.
+2. **Send Dialog** — options for instant WhatsApp pre-formatted messaging and direct email delivery.
 Every shareable document has a **Share via WhatsApp** button that:
 1. Formats a professional message with the document summary
 2. Appends the public link

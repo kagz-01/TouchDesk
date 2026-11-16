@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { createShareLink, logSend, sendDocumentEmail } from "@/lib/touchline/api";
-import { Button, Field, Panel, TextInput } from "./ui";
+import { Button, Field, Panel, TextInput, triggerHaptic } from "./ui";
 
 function normalizeWhatsApp(raw: string): string {
   const digits = raw.replace(/\D/g, "");
@@ -32,6 +33,8 @@ export function SendDialog({
   const [email, setEmail] = useState(defaultEmail);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [shareUrl, setShareUrl] = useState("");
 
   useEffect(() => {
     if (defaultPhone) setPhone(defaultPhone);
@@ -40,6 +43,30 @@ export function SendDialog({
   useEffect(() => {
     if (defaultEmail) setEmail(defaultEmail);
   }, [defaultEmail]);
+
+  const copyLink = async () => {
+    if (busy) return;
+    setBusy(true);
+    setNote("");
+    try {
+      let url = shareUrl;
+      if (!url) {
+        const link = await createShareLink({ data: { kind, docId } });
+        url = `${window.location.origin}${link.path}`;
+        setShareUrl(url);
+      }
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      triggerHaptic("success");
+      toast.success("Public link copied to clipboard!");
+      setTimeout(() => setCopied(false), 2500);
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : "Could not copy link.");
+      toast.error("Could not copy link");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const send = async (channel: "whatsapp" | "email") => {
     if (busy) return;
@@ -140,6 +167,33 @@ export function SendDialog({
               </button>
             }
           >
+            {/* 1-Tap Copy Public Client Link */}
+            <div className="mb-3 flex items-center justify-between gap-2.5 rounded-xl border border-line bg-background/60 p-2.5 shadow-2xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-base shrink-0">🔗</span>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-ink truncate">
+                    {copied ? "✓ Copied to clipboard!" : "Public Client Link"}
+                  </p>
+                  <p className="text-[11px] text-muted truncate">
+                    Direct link for customer to view, accept, or sign
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void copyLink()}
+                disabled={busy}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold shadow-2xs transition-all active:scale-95 ${
+                  copied
+                    ? "bg-emerald-600 text-white"
+                    : "bg-action text-white hover:bg-action/90"
+                }`}
+              >
+                <span>{copied ? "✓ Copied" : "Copy Link"}</span>
+              </button>
+            </div>
+
             {/* Native share — shown on mobile browsers that support it */}
             {supportsNativeShare && (
               <button
@@ -188,5 +242,57 @@ export function SendDialog({
         </div>
       ) : null}
     </>
+  );
+}
+
+/**
+ * Standalone 1-tap Copy Public Link button with instant haptic feedback & toast.
+ * Replaces redundant share / send workflows across document pages.
+ */
+export function CopyLinkButton({
+  kind,
+  docId,
+  className = "",
+  label = "Copy Link",
+  title,
+}: {
+  kind: string;
+  docId: string;
+  className?: string;
+  label?: string;
+  title?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const handleCopy = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const link = await createShareLink({ data: { kind, docId } });
+      const url = `${window.location.origin}${link.path}`;
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      triggerHaptic("success");
+      toast.success("Public link copied to clipboard!");
+      setTimeout(() => setCopied(false), 2500);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not copy link");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Button
+      variant="ghost"
+      onClick={() => void handleCopy()}
+      disabled={busy}
+      className={className}
+      title={title || "Copy public link to clipboard"}
+    >
+      <span>🔗</span>
+      <span>{copied ? "✓ Copied!" : label}</span>
+    </Button>
   );
 }

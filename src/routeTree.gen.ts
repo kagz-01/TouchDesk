@@ -37,6 +37,8 @@ import { Route as PaymentsReceiptIdRouteImport } from './routes/payments/$receip
 import { Route as QuotesIndexRouteImport } from './routes/quotes/index'
 import { Route as QuotesQuoteIdRouteImport } from './routes/quotes/$quoteId'
 import { Route as QuotesNewRouteImport } from './routes/quotes/new'
+import { Route as RateCardsIndexRouteImport } from './routes/rate-cards/index'
+import { Route as RateCardsRateCardIdRouteImport } from './routes/rate-cards/$rateCardId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiPublicRequestRouteImport } from './routes/api/public/request'
 
@@ -180,6 +182,16 @@ const QuotesNewRoute = QuotesNewRouteImport.update({
   path: '/quotes/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RateCardsIndexRoute = RateCardsIndexRouteImport.update({
+  id: '/rate-cards/',
+  path: '/rate-cards/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RateCardsRateCardIdRoute = RateCardsRateCardIdRouteImport.update({
+  id: '/rate-cards/$rateCardId',
+  path: '/rate-cards/$rateCardId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -213,6 +225,7 @@ export interface FileRoutesByFullPath {
   '/payments/$receiptId': typeof PaymentsReceiptIdRoute
   '/quotes/$quoteId': typeof QuotesQuoteIdRoute
   '/quotes/new': typeof QuotesNewRoute
+  '/rate-cards/$rateCardId': typeof RateCardsRateCardIdRoute
   '/clients/': typeof ClientsIndexRoute
   '/deliveries/': typeof DeliveriesIndexRoute
   '/invoices/': typeof InvoicesIndexRoute
@@ -220,6 +233,7 @@ export interface FileRoutesByFullPath {
   '/jobs/': typeof JobsIndexRoute
   '/payments/': typeof PaymentsIndexRoute
   '/quotes/': typeof QuotesIndexRoute
+  '/rate-cards/': typeof RateCardsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
@@ -245,6 +259,7 @@ export interface FileRoutesByTo {
   '/payments/$receiptId': typeof PaymentsReceiptIdRoute
   '/quotes/$quoteId': typeof QuotesQuoteIdRoute
   '/quotes/new': typeof QuotesNewRoute
+  '/rate-cards/$rateCardId': typeof RateCardsRateCardIdRoute
   '/clients': typeof ClientsIndexRoute
   '/deliveries': typeof DeliveriesIndexRoute
   '/invoices': typeof InvoicesIndexRoute
@@ -252,6 +267,7 @@ export interface FileRoutesByTo {
   '/jobs': typeof JobsIndexRoute
   '/payments': typeof PaymentsIndexRoute
   '/quotes': typeof QuotesIndexRoute
+  '/rate-cards': typeof RateCardsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
@@ -278,6 +294,7 @@ export interface FileRoutesById {
   '/payments/$receiptId': typeof PaymentsReceiptIdRoute
   '/quotes/$quoteId': typeof QuotesQuoteIdRoute
   '/quotes/new': typeof QuotesNewRoute
+  '/rate-cards/$rateCardId': typeof RateCardsRateCardIdRoute
   '/clients/': typeof ClientsIndexRoute
   '/deliveries/': typeof DeliveriesIndexRoute
   '/invoices/': typeof InvoicesIndexRoute
@@ -285,6 +302,7 @@ export interface FileRoutesById {
   '/jobs/': typeof JobsIndexRoute
   '/payments/': typeof PaymentsIndexRoute
   '/quotes/': typeof QuotesIndexRoute
+  '/rate-cards/': typeof RateCardsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
@@ -312,6 +330,7 @@ export interface FileRouteTypes {
     | '/payments/$receiptId'
     | '/quotes/$quoteId'
     | '/quotes/new'
+    | '/rate-cards/$rateCardId'
     | '/clients/'
     | '/deliveries/'
     | '/invoices/'
@@ -319,6 +338,7 @@ export interface FileRouteTypes {
     | '/jobs/'
     | '/payments/'
     | '/quotes/'
+    | '/rate-cards/'
     | '/api/auth/$'
     | '/api/public/request'
   fileRoutesByTo: FileRoutesByTo
@@ -344,6 +364,7 @@ export interface FileRouteTypes {
     | '/payments/$receiptId'
     | '/quotes/$quoteId'
     | '/quotes/new'
+    | '/rate-cards/$rateCardId'
     | '/clients'
     | '/deliveries'
     | '/invoices'
@@ -351,6 +372,7 @@ export interface FileRouteTypes {
     | '/jobs'
     | '/payments'
     | '/quotes'
+    | '/rate-cards'
     | '/api/auth/$'
     | '/api/public/request'
   id:
@@ -376,6 +398,7 @@ export interface FileRouteTypes {
     | '/payments/$receiptId'
     | '/quotes/$quoteId'
     | '/quotes/new'
+    | '/rate-cards/$rateCardId'
     | '/clients/'
     | '/deliveries/'
     | '/invoices/'
@@ -383,6 +406,7 @@ export interface FileRouteTypes {
     | '/jobs/'
     | '/payments/'
     | '/quotes/'
+    | '/rate-cards/'
     | '/api/auth/$'
     | '/api/public/request'
   fileRoutesById: FileRoutesById
@@ -409,6 +433,7 @@ export interface RootRouteChildren {
   PaymentsReceiptIdRoute: typeof PaymentsReceiptIdRoute
   QuotesQuoteIdRoute: typeof QuotesQuoteIdRoute
   QuotesNewRoute: typeof QuotesNewRoute
+  RateCardsRateCardIdRoute: typeof RateCardsRateCardIdRoute
   ClientsIndexRoute: typeof ClientsIndexRoute
   DeliveriesIndexRoute: typeof DeliveriesIndexRoute
   InvoicesIndexRoute: typeof InvoicesIndexRoute
@@ -416,6 +441,7 @@ export interface RootRouteChildren {
   JobsIndexRoute: typeof JobsIndexRoute
   PaymentsIndexRoute: typeof PaymentsIndexRoute
   QuotesIndexRoute: typeof QuotesIndexRoute
+  RateCardsIndexRoute: typeof RateCardsIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiPublicRequestRoute: typeof ApiPublicRequestRoute
 }
@@ -618,6 +644,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof QuotesNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/rate-cards/': {
+      id: '/rate-cards/'
+      path: '/rate-cards'
+      fullPath: '/rate-cards/'
+      preLoaderRoute: typeof RateCardsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rate-cards/$rateCardId': {
+      id: '/rate-cards/$rateCardId'
+      path: '/rate-cards/$rateCardId'
+      fullPath: '/rate-cards/$rateCardId'
+      preLoaderRoute: typeof RateCardsRateCardIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -657,6 +697,7 @@ const rootRouteChildren: RootRouteChildren = {
   PaymentsReceiptIdRoute: PaymentsReceiptIdRoute,
   QuotesQuoteIdRoute: QuotesQuoteIdRoute,
   QuotesNewRoute: QuotesNewRoute,
+  RateCardsRateCardIdRoute: RateCardsRateCardIdRoute,
   ClientsIndexRoute: ClientsIndexRoute,
   DeliveriesIndexRoute: DeliveriesIndexRoute,
   InvoicesIndexRoute: InvoicesIndexRoute,
@@ -664,6 +705,7 @@ const rootRouteChildren: RootRouteChildren = {
   JobsIndexRoute: JobsIndexRoute,
   PaymentsIndexRoute: PaymentsIndexRoute,
   QuotesIndexRoute: QuotesIndexRoute,
+  RateCardsIndexRoute: RateCardsIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiPublicRequestRoute: ApiPublicRequestRoute,
 }

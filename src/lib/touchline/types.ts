@@ -423,3 +423,50 @@ export type StatementSummary = {
   closingBalanceCents: number;
 };
 
+export type RateCardTier = {
+  minQty: number;
+  maxQty: number | null;
+  rateCents: number;
+};
+
+export type RateCardItem = {
+  id: string;
+  rateCardId: string;
+  category: string;
+  name: string;
+  description: string;
+  pricingType: PricingType;
+  unit: string;
+  baseRateCents: number;
+  setupFeeCents: number;
+  minOrderQty: number;
+  leadTimeDays?: number;
+  tiers: RateCardTier[];
+  notes: string;
+  sortOrder: number;
+};
+
+export type RateCard = {
+  id: string;
+  companyId: string;
+  code?: string;
+  title: string;
+  kind: "master" | "client" | "client_contract";
+  division: Division | "all";
+  clientId: string;
+  clientName?: string;
+  status: "draft" | "active" | "archived";
+  validFrom?: string;
+  validUntil?: string;
+  currency: string;
+  vatMode: VatMode;
+  description?: string;
+  terms: string;
+  version?: number;
+  itemsCount?: number;
+  categories?: string[];
+  items?: RateCardItem[];
+  createdAt: string;
+  updatedAt: string;
+};
+

@@ -42,14 +42,19 @@ import {
   UserPlus,
   Users,
   Wrench,
+  Calculator,
+  Check,
+  Copy,
+  ExternalLink,
+  Layers,
+  Percent,
 } from "lucide-react";
 import { PageTitle } from "./shell";
 import { QuoteEditor } from "./quote-editor";
 import { AttachmentsPanel } from "./attachments-panel";
-import { DeliveryPaper, InvoicePaper, JobCardPaper, QuotePaper, ReceiptPaper, StatementPaper } from "./paper";
+import { DeliveryPaper, InvoicePaper, JobCardPaper, QuotePaper, RateCardPaper, ReceiptPaper, StatementPaper } from "./paper";
 import { CompanyAuthority } from "./stamps";
-import { SendDialog } from "./send-dialog";
-import { MobileShareButton } from "./mobile-share-button";
+import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { DocumentActionsBar, PrintButton, PrintSetupModal, touchlineWhatsAppUrl, triggerSavePdf } from "./print-dialog";
 import { PublicDocError } from "./error-pages";
 import { ConfirmDeleteDialog } from "./confirm-delete";
@@ -71,6 +76,7 @@ import {
   createInvoice,
   createJobCardFromJob,
   createJobCardFromQuote,
+  createQuoteFromRateCard,
   createShareLink,
   dashboard,
   deleteCatalogItem,
@@ -78,15 +84,20 @@ import {
   deleteCompliance,
   deleteFile,
   deleteQuote,
+  deleteRateCard,
+  deleteRateCardItem,
   deleteSupplier,
   duplicateQuote,
+  duplicateRateCard,
   getFile,
   getClient,
+  getClientActiveRateCard,
   getDelivery,
   getInvoice,
   getJob,
   getJobCard,
   getQuote,
+  getRateCard,
   getReceipt,
   getWorkspace,
   issueInvoice,
@@ -103,6 +114,7 @@ import {
   listJobs,
   listPayments,
   listQuotes,
+  listRateCards,
   listRequests,
   listSuppliers,
   listTeam,
@@ -122,6 +134,8 @@ import {
   saveInvoice,
   saveJobCard,
   savePurchase,
+  saveRateCard,
+  saveRateCardItem,
   saveSite,
   saveSupplier,
   setRequestStatus,
@@ -133,7 +147,7 @@ import {
   voidReceipt,
 } from "@/lib/touchline/api";
 import { addDays, formatKes, parseKes, todayNairobi } from "@/lib/touchline/money";
-import type { Workspace, Invoice, JobCard, JobCardLine, StatementLedgerEntry, StatementSummary } from "@/lib/touchline/types";
+import type { Workspace, Invoice, JobCard, JobCardLine, RateCard, RateCardItem, RateCardTier, StatementLedgerEntry, StatementSummary } from "@/lib/touchline/types";
 import { CLIENT_TYPES } from "@/lib/touchline/types";
 
 function useWs() {
@@ -1332,7 +1346,7 @@ export function QuotesPage() {
                     >
                       <span>🚚 Delivery</span>
                     </button>
-                    <MobileShareButton
+                    <CopyLinkButton
                       kind="quote"
                       docId={quote.id}
                       title={`Quotation ${quote.number || "Draft"}`}
@@ -2784,7 +2798,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
         badge={<Pill tone={statusTone(note.status)}>{note.status}</Pill>}
       >
         <PrintButton variant="gold" />
-        <MobileShareButton kind="delivery" docId={note.id} title={`Delivery ${note.number}`} />
+        <CopyLinkButton kind="delivery" docId={note.id} title={`Delivery ${note.number}`} />
         <SendDialog kind="delivery" entity="delivery" docId={note.id} title={`Delivery ${note.number}`} />
       </StickyDetailBar>
 
@@ -3868,7 +3882,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
         badge={<Pill tone={statusTone(invoice.status)}>{invoice.status}</Pill>}
       >
         <PrintButton variant="gold" />
-        <MobileShareButton kind="invoice" docId={invoice.id} title={`Invoice ${invoice.number}`} />
+        <CopyLinkButton kind="invoice" docId={invoice.id} title={`Invoice ${invoice.number}`} />
         <SendDialog
           kind="invoice"
           entity="invoice"
@@ -3895,7 +3909,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
         </div>
         <div className="flex flex-wrap gap-2">
           <PrintButton variant="gold" />
-          <MobileShareButton kind="invoice" docId={invoice.id} title={`Invoice ${invoice.number}`} />
+          <CopyLinkButton kind="invoice" docId={invoice.id} title={`Invoice ${invoice.number}`} />
           <SendDialog
             kind="invoice"
             entity="invoice"
@@ -4074,7 +4088,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                     </span>
                   </div>
                   <div className="flex items-center gap-1">
-                    <MobileShareButton kind="receipt" docId={r.id} title={`Receipt ${r.number}`} />
+                    <CopyLinkButton kind="receipt" docId={r.id} title={`Receipt ${r.number}`} />
                     <Link
                       to="/payments/$receiptId"
                       params={{ receiptId: r.id }}
@@ -4420,7 +4434,7 @@ function RecordPaymentModal({
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-              <MobileShareButton
+              <CopyLinkButton
                 kind="receipt"
                 docId={result.receiptId}
                 title={`Receipt ${result.receiptNumber}`}
@@ -4717,7 +4731,7 @@ export function PaymentsPage() {
                     </p>
                     <div className="mt-2 flex items-center gap-2">
                       {row.receiptId && (
-                        <MobileShareButton
+                        <CopyLinkButton
                           kind="receipt"
                           docId={row.receiptId}
                           title={`Receipt ${row.receiptNumber}`}
@@ -4778,7 +4792,7 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
         badge={<Pill tone={statusTone(receipt.status)}>{receipt.status}</Pill>}
       >
         <PrintButton variant="gold" />
-        <MobileShareButton kind="receipt" docId={receipt.id} title={`Receipt ${receipt.number}`} />
+        <CopyLinkButton kind="receipt" docId={receipt.id} title={`Receipt ${receipt.number}`} />
         <SendDialog
           kind="receipt"
           entity="receipt"
@@ -4796,7 +4810,7 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
         </div>
         <div className="flex flex-wrap gap-2">
           <PrintButton variant="gold" />
-          <MobileShareButton kind="receipt" docId={receipt.id} title={`Receipt ${receipt.number}`} />
+          <CopyLinkButton kind="receipt" docId={receipt.id} title={`Receipt ${receipt.number}`} />
           <SendDialog
             kind="receipt"
             entity="receipt"
@@ -7827,19 +7841,22 @@ export function PublicDoc({ token }: { token: string }) {
   };
 
   const docTitle =
-    doc.kind === "jobcard" && (doc as any).jobCard
-      ? `Job Card ${(doc as any).jobCard.number || ""}`
-      : doc.kind === "delivery" && doc.delivery
-        ? `Delivery Note ${doc.delivery.number || ""}`
-        : doc.kind === "quote" && doc.quote
-          ? `Quotation ${doc.quote.number || ""}`
-          : doc.kind === "invoice" && doc.invoice
-            ? `Invoice ${doc.invoice.number || ""}`
-            : doc.kind === "receipt" && doc.receipt
-              ? `Receipt ${doc.receipt.number || ""}`
-              : "Touchline Document";
+    doc.kind === "ratecard" && (doc as any).rateCard
+      ? `${(doc as any).rateCard.kind === "client" ? "Framework Agreement" : "Master Tariff Card"} ${(doc as any).rateCard.code || ""}`
+      : doc.kind === "jobcard" && (doc as any).jobCard
+        ? `Job Card ${(doc as any).jobCard.number || ""}`
+        : doc.kind === "delivery" && doc.delivery
+          ? `Delivery Note ${doc.delivery.number || ""}`
+          : doc.kind === "quote" && doc.quote
+            ? `Quotation ${doc.quote.number || ""}`
+            : doc.kind === "invoice" && doc.invoice
+              ? `Invoice ${doc.invoice.number || ""}`
+              : doc.kind === "receipt" && doc.receipt
+                ? `Receipt ${doc.receipt.number || ""}`
+                : "Touchline Document";
 
   const docNumber =
+    (doc as any).rateCard?.code ||
     (doc as any).jobCard?.number ||
     doc.delivery?.number ||
     doc.quote?.number ||
@@ -7847,6 +7864,7 @@ export function PublicDoc({ token }: { token: string }) {
     doc.receipt?.number ||
     "";
   const clientName =
+    (doc as any).rateCard?.clientName ||
     (doc as any).jobCard?.clientTitle ||
     (doc as any).jobCard?.clientName ||
     doc.delivery?.clientName ||
@@ -8234,6 +8252,13 @@ export function PublicDoc({ token }: { token: string }) {
         </div>
       ) : null}
 
+      {doc.kind === "ratecard" && (doc as any).rateCard ? (
+        <div className="mx-auto max-w-4xl grid gap-5">
+          <RateCardPaper company={doc.company} card={(doc as any).rateCard} />
+          <PublicRateCardEstimator card={(doc as any).rateCard} company={doc.company} currentHref={currentHref} />
+        </div>
+      ) : null}
+
       {doc.kind === "receipt" && doc.receipt ? (
         <ReceiptPaper company={doc.company} number={doc.receipt.number} clientName={doc.receipt.clientName} amountCents={doc.receipt.amountCents} words={doc.receipt.words} method={doc.receipt.method} reference={doc.receipt.reference} paidOn={doc.receipt.paidOn} invoiceNumber={doc.receipt.invoiceNumber} status={doc.receipt.status} />
       ) : null}
@@ -8378,3 +8403,1327 @@ export function StatementButton({ clientId }: { clientId: string }) {
     </>
   );
 }
+
+// ---------------------------------------------------------------------------
+// Rate Cards & Framework Agreements (Master Tariffs & Negotiated Client SLAs)
+// ---------------------------------------------------------------------------
+
+function PublicRateCardEstimator({ card, company, currentHref }: { card: RateCard; company: any; currentHref: string }) {
+  const cardItems = card.items || [];
+  const [selectedItemId, setSelectedItemId] = useState<string>(cardItems[0]?.id || "");
+  const [qty, setQty] = useState<number>(10);
+
+  const selectedItem = cardItems.find((i) => i.id === selectedItemId) || cardItems[0];
+
+  const effectiveRate = useMemo(() => {
+    if (!selectedItem) return 0;
+    let rate = selectedItem.baseRateCents;
+    const sortedTiers = [...(selectedItem.tiers || [])].sort((a, b) => b.minQty - a.minQty);
+    for (const tier of sortedTiers) {
+      if (qty >= tier.minQty) {
+        rate = tier.rateCents;
+        break;
+      }
+    }
+    return rate;
+  }, [selectedItem, qty]);
+
+  const baseRate = selectedItem ? selectedItem.baseRateCents : 0;
+  const isDiscounted = effectiveRate < baseRate;
+  const savingsPerUnit = baseRate - effectiveRate;
+  const totalSavings = savingsPerUnit * qty;
+  const subtotalCents = effectiveRate * qty;
+  const vatCents = Math.round(subtotalCents * 0.16);
+  const totalWithVatCents = subtotalCents + vatCents;
+
+  const quickSteps = [10, 25, 50, 100, 250, 500];
+
+  return (
+    <div className="no-print rounded-2xl border-2 border-action/40 bg-card p-5 shadow-lg">
+      <div className="flex items-center gap-2 mb-3">
+        <span className="text-xl">🧮</span>
+        <div>
+          <h3 className="font-display text-lg font-black text-ink">Interactive Rate Estimator Sandbox</h3>
+          <p className="text-xs text-muted">
+            Simulate volume pricing under this tariff. See instant tier breaks and request an official quote in 1 tap.
+          </p>
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <Field label="Select Item / Specification">
+            <Select value={selectedItemId} onChange={(e) => setSelectedItemId(e.target.value)}>
+              {cardItems.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.category ? `[${item.category}] ` : ""}{item.name} — base {formatKes(item.baseRateCents)}/{item.unit}
+                </option>
+              ))}
+            </Select>
+          </Field>
+
+          {selectedItem && (
+            <div className="mt-3 rounded-lg border border-line bg-background/50 p-3 text-xs space-y-1">
+              <div className="flex justify-between text-muted">
+                <span>Unit:</span>
+                <span className="font-semibold text-ink">{selectedItem.unit}</span>
+              </div>
+              <div className="flex justify-between text-muted">
+                <span>Base Rate:</span>
+                <span className="font-mono font-semibold text-ink">{formatKes(selectedItem.baseRateCents)}</span>
+              </div>
+              <div className="flex justify-between text-muted">
+                <span>Min Order Qty (MOQ):</span>
+                <span className="font-semibold text-ink">{selectedItem.minOrderQty || 1} {selectedItem.unit}</span>
+              </div>
+              {selectedItem.leadTimeDays ? (
+                <div className="flex justify-between text-muted">
+                  <span>Standard Lead Time:</span>
+                  <span className="font-semibold text-ink">{selectedItem.leadTimeDays} business days</span>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-3">
+          <Field label={`Quantity (${selectedItem?.unit || "units"})`}>
+            <div className="flex items-center gap-2">
+              <TextInput
+                type="number"
+                min={selectedItem?.minOrderQty || 1}
+                value={qty}
+                onChange={(e) => setQty(Math.max(1, parseInt(e.target.value) || 1))}
+              />
+              <span className="text-xs font-semibold text-muted font-mono">{selectedItem?.unit || "pcs"}</span>
+            </div>
+          </Field>
+
+          {/* Quick Stepper Chips */}
+          <div>
+            <span className="text-[11px] font-semibold text-muted block mb-1">Quick Volume Quantities:</span>
+            <div className="flex flex-wrap gap-1.5">
+              {quickSteps.map((step) => (
+                <button
+                  key={step}
+                  type="button"
+                  onClick={() => setQty(step)}
+                  className={[
+                    "rounded-lg px-2.5 py-1 text-xs font-mono font-bold transition-all",
+                    qty === step
+                      ? "bg-action text-white shadow-xs"
+                      : "border border-line bg-background/50 text-muted hover:border-action/40 hover:text-ink",
+                  ].join(" ")}
+                >
+                  {step} {selectedItem?.unit || "pcs"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Applied Tier Display */}
+          <div className="rounded-xl border-2 border-dashed border-action/40 bg-action/5 p-3 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-medium text-muted">Applied Unit Rate:</span>
+              <span className="font-mono text-base font-black text-ink">{formatKes(effectiveRate)}</span>
+            </div>
+            {isDiscounted && (
+              <p className="mt-1 text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
+                <span>🎉 Volume Tier Activated! You save {formatKes(totalSavings)} on this batch.</span>
+              </p>
+            )}
+            <div className="mt-2 pt-2 border-t border-line/60 flex items-center justify-between text-ink font-bold">
+              <span>Estimated Total (ex VAT):</span>
+              <span className="font-mono text-lg text-action">{formatKes(subtotalCents)}</span>
+            </div>
+            <div className="flex items-center justify-between text-2xs text-muted">
+              <span>Incl. 16% VAT:</span>
+              <span className="font-mono">{formatKes(totalWithVatCents)}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* WhatsApp Quote Request button */}
+      <div className="mt-4 pt-3 border-t border-line/80 flex flex-col sm:flex-row gap-2.5 items-center justify-between">
+        <p className="text-xs text-muted">
+          Want Touchline to execute this run? Send this exact estimate directly to the desk.
+        </p>
+        <a
+          href={touchlineWhatsAppUrl({
+            phone: company.phones,
+            text: `*Touchline Rate Card Quote Request*\n📋 *Rate Card:* ${card.title} (${card.code})\n🏷️ *Item:* ${selectedItem?.name}\n📦 *Quantity:* ${qty} ${selectedItem?.unit}\n💰 *Agreed Rate:* ${formatKes(effectiveRate)}/${selectedItem?.unit}\n💵 *Estimated Subtotal:* ${formatKes(subtotalCents)} (ex VAT)\n🔗 *Rate Card Link:* ${currentHref}\n\nPlease prepare an official Quotation for our approval.`,
+          })}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 transition-all w-full sm:w-auto"
+        >
+          <span>💬 Request Quote for This Estimate</span>
+        </a>
+      </div>
+    </div>
+  );
+}
+
+export function RateCardsPage() {
+  const navigate = useNavigate();
+  const [cards, setCards] = useState<RateCard[] | null>(null);
+  const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
+  const [error, setError] = useState("");
+  const [filter, setFilter] = useState<"all" | "master" | "client" | "branding" | "signage">("all");
+  const [search, setSearch] = useState("");
+  const [newModalOpen, setNewModalOpen] = useState(false);
+  const [deletingCard, setDeletingCard] = useState<RateCard | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+
+  // Form state for new rate card
+  const [newTitle, setNewTitle] = useState("");
+  const [newKind, setNewKind] = useState<"master" | "client">("master");
+  const [newClientId, setNewClientId] = useState("");
+  const [newDivision, setNewDivision] = useState<"branding" | "signage">("branding");
+  const [newCode, setNewCode] = useState("");
+  const [newValidFrom, setNewValidFrom] = useState(todayNairobi());
+  const [newValidUntil, setNewValidUntil] = useState("");
+  const [newDescription, setNewDescription] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const refresh = () => {
+    listRateCards()
+      .then(setCards)
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Failed to load rate cards"));
+  };
+
+  useEffect(() => {
+    refresh();
+    listClients({ data: "" }).then(setClients).catch(() => {});
+  }, []);
+
+  const filtered = useMemo(() => {
+    if (!cards) return [];
+    return cards.filter((c) => {
+      if (filter === "master" && c.kind !== "master") return false;
+      if (filter === "client" && c.kind !== "client") return false;
+      if (filter === "branding" && c.division !== "branding") return false;
+      if (filter === "signage" && c.division !== "signage") return false;
+
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const matchesTitle = c.title.toLowerCase().includes(q);
+        const matchesCode = (c.code || "").toLowerCase().includes(q);
+        const matchesClient = (c.clientName || "").toLowerCase().includes(q);
+        if (!matchesTitle && !matchesCode && !matchesClient) return false;
+      }
+      return true;
+    });
+  }, [cards, filter, search]);
+
+  const handleCreate = async () => {
+    if (!newTitle.trim()) {
+      alert("Please enter a Rate Card Title");
+      return;
+    }
+    setSaving(true);
+    try {
+      const created = await saveRateCard({
+        data: {
+          title: newTitle.trim(),
+          kind: newKind,
+          clientId: newKind === "client" ? newClientId : undefined,
+          division: newDivision,
+          code: newCode.trim() || undefined,
+          validFrom: newValidFrom,
+          validUntil: newValidUntil || undefined,
+          description: newDescription.trim() || undefined,
+        },
+      });
+      setNewModalOpen(false);
+      navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: created.id } });
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to create rate card");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDuplicate = async (card: RateCard) => {
+    try {
+      const dup = await duplicateRateCard({
+        data: { id: card.id, newTitle: `${card.title} (Copy)` },
+      });
+      import("sonner").then(({ toast }) => toast.success("Rate Card duplicated successfully!"));
+      refresh();
+      navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: dup.id } });
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to duplicate rate card");
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deletingCard) return;
+    setDeleteLoading(true);
+    try {
+      await deleteRateCard({ data: deletingCard.id });
+      import("sonner").then(({ toast }) => toast.success("Rate card deleted"));
+      setDeletingCard(null);
+      refresh();
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to delete rate card");
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-4">
+      <PageTitle title="Rate Cards & Framework Agreements" onRefresh={refresh}>
+        <Button variant="gold" onClick={() => setNewModalOpen(true)}>
+          <Plus className="size-4" />
+          <span>New Rate Card</span>
+        </Button>
+      </PageTitle>
+
+      {/* Overview callout banner */}
+      <div className="rounded-xl border border-action/30 bg-action/5 p-4 text-xs text-muted flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div>
+          <p className="font-semibold text-ink">Contracted Pricing &amp; Volume Tariffs</p>
+          <p className="mt-0.5 text-muted">
+            Rate cards lock standard catalog rates and client SLA pricing. Use the interactive sandbox to simulate quantity price breaks and draft quotations in 1 click.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 text-2xs font-bold shrink-0">
+          <span className="rounded-md bg-action/10 px-2 py-1 text-action">🏷️ Master Standard</span>
+          <span className="rounded-md bg-blue-500/10 px-2 py-1 text-blue-700 dark:text-blue-400">🏢 Client SLAs</span>
+        </div>
+      </div>
+
+      {/* Filter Tabs & Search */}
+      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
+        <div className="flex gap-1.5 flex-wrap">
+          {[
+            { key: "all", label: "All Rates" },
+            { key: "master", label: "🏷️ Master Tariffs" },
+            { key: "client", label: "🏢 Client Frameworks" },
+            { key: "branding", label: "🎨 Branding" },
+            { key: "signage", label: "🔨 Signage" },
+          ].map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setFilter(f.key as any)}
+              className={[
+                "rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all",
+                filter === f.key
+                  ? "border-action/60 bg-action/10 text-action"
+                  : "border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink",
+              ].join(" ")}
+            >
+              {f.label}
+            </button>
+          ))}
+          {cards && (
+            <span className="ml-1 self-center text-xs text-muted">
+              {filtered.length} card{filtered.length !== 1 ? "s" : ""}
+            </span>
+          )}
+        </div>
+
+        <div className="w-full sm:w-64">
+          <TextInput
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search rate code or client…"
+          />
+        </div>
+      </div>
+
+      {!cards ? (
+        <Wait error={error} text="Loading rate cards…" />
+      ) : filtered.length === 0 ? (
+        <Empty text={search ? "No rate cards match your search." : "No rate cards found in this view."} />
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {filtered.map((card) => {
+            const isClient = card.kind === "client";
+            const itemCount = card.items?.length || 0;
+            const categories = Array.from(new Set(card.items?.map((i) => i.category || "General") || []));
+
+            return (
+              <div
+                key={card.id}
+                className="group relative rounded-2xl border border-line bg-card p-5 shadow-xs hover:border-action/50 hover:shadow-md transition-all flex flex-col justify-between gap-4"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="font-mono text-2xs font-bold uppercase tracking-wider text-action">
+                        {card.code}
+                      </span>
+                      <h3 className="font-display text-base font-bold text-ink mt-0.5 line-clamp-1">
+                        <Link to="/rate-cards/$rateCardId" params={{ rateCardId: card.id }} className="hover:underline">
+                          {card.title}
+                        </Link>
+                      </h3>
+                    </div>
+                    <span
+                      className={[
+                        "rounded-full px-2 py-0.5 text-2xs font-bold uppercase tracking-wider",
+                        isClient
+                          ? "bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/30"
+                          : "bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30",
+                      ].join(" ")}
+                    >
+                      {isClient ? "Client SLA" : "Master"}
+                    </span>
+                  </div>
+
+                  {isClient && (
+                    <p className="mt-2 text-xs font-semibold text-ink flex items-center gap-1.5">
+                      <Building className="size-3.5 text-muted shrink-0" />
+                      <span>{card.clientName || "Assigned Client"}</span>
+                    </p>
+                  )}
+
+                  {card.description && (
+                    <p className="mt-1.5 text-xs text-muted line-clamp-2 leading-relaxed">
+                      {card.description}
+                    </p>
+                  )}
+
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {categories.slice(0, 3).map((cat) => (
+                      <span key={cat} className="rounded bg-background/80 border border-line px-2 py-0.5 text-2xs text-muted">
+                        {cat}
+                      </span>
+                    ))}
+                    {categories.length > 3 && (
+                      <span className="rounded bg-background/80 border border-line px-1.5 py-0.5 text-2xs text-muted">
+                        +{categories.length - 3}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-line/70 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2 text-muted text-2xs">
+                    <span>{itemCount} item{itemCount !== 1 ? "s" : ""}</span>
+                    <span>·</span>
+                    <span className="capitalize">{card.division}</span>
+                    {card.validUntil && (
+                      <>
+                        <span>·</span>
+                        <span>Exp {card.validUntil}</span>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <CopyLinkButton kind="ratecard" docId={card.id} title={card.title} />
+                    <button
+                      type="button"
+                      title="Duplicate Rate Card"
+                      onClick={() => void handleDuplicate(card)}
+                      className="rounded-lg p-1.5 text-muted hover:text-ink hover:bg-muted/10 transition-colors"
+                    >
+                      <Copy className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Delete Rate Card"
+                      onClick={() => setDeletingCard(card)}
+                      className="rounded-lg p-1.5 text-muted hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-colors"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                    <Link
+                      to="/rate-cards/$rateCardId"
+                      params={{ rateCardId: card.id }}
+                      className="rounded-lg bg-action/10 px-2.5 py-1 text-2xs font-bold text-action hover:bg-action hover:text-white transition-colors"
+                    >
+                      Open
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* New Rate Card Bottom Sheet */}
+      <BottomSheet isOpen={newModalOpen} onClose={() => setNewModalOpen(false)} title="Create New Rate Card">
+        <div className="grid gap-4 max-h-[80vh] overflow-y-auto pr-1">
+          <Field label="Rate Card Title *">
+            <TextInput
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              placeholder="e.g. Standard Apparel & Uniform Tariff 2026 or Safaricom Retail SLA"
+              autoFocus
+            />
+          </Field>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Tariff Type *">
+              <Select value={newKind} onChange={(e) => setNewKind(e.target.value as any)}>
+                <option value="master">🏷️ Master Tariff (General catalog pricing)</option>
+                <option value="client">🏢 Client Framework SLA (Contract locked rates)</option>
+              </Select>
+            </Field>
+
+            <Field label="Division *">
+              <Select value={newDivision} onChange={(e) => setNewDivision(e.target.value as any)}>
+                <option value="branding">Touchline Branding</option>
+                <option value="signage">Touchline Signage</option>
+              </Select>
+            </Field>
+          </div>
+
+          {newKind === "client" && (
+            <Field label="Assigned Client *">
+              <Select value={newClientId} onChange={(e) => setNewClientId(e.target.value)}>
+                <option value="">— Select Client —</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Rate Code (optional)">
+              <TextInput
+                value={newCode}
+                onChange={(e) => setNewCode(e.target.value)}
+                placeholder="e.g. TC-RATE-SAF-2026"
+              />
+            </Field>
+            <Field label="Effective From">
+              <TextInput
+                type="date"
+                value={newValidFrom}
+                onChange={(e) => setNewValidFrom(e.target.value)}
+              />
+            </Field>
+            <Field label="Valid Until (optional)">
+              <TextInput
+                type="date"
+                value={newValidUntil}
+                onChange={(e) => setNewValidUntil(e.target.value)}
+              />
+            </Field>
+          </div>
+
+          <Field label="Description & Agreement Scope">
+            <TextArea
+              value={newDescription}
+              onChange={(e) => setNewDescription(e.target.value)}
+              rows={2}
+              placeholder="Describe the contracted scope, eligible products, and SLA terms..."
+            />
+          </Field>
+
+          <div className="pt-2 flex justify-end gap-2 border-t border-line">
+            <Button variant="ghost" onClick={() => setNewModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="gold" onClick={() => void handleCreate()} disabled={saving || !newTitle.trim()}>
+              {saving ? "Creating…" : "Create Rate Card"}
+            </Button>
+          </div>
+        </div>
+      </BottomSheet>
+
+      {/* Confirm Delete Dialog */}
+      {deletingCard && (
+        <ConfirmDeleteDialog
+          isOpen={!!deletingCard}
+          title={`Delete ${deletingCard.title}?`}
+          message="Are you sure you want to delete this rate card? All configured line items and volume breaks will be removed. Existing quotes previously created will retain their locked pricing."
+          loading={deleteLoading}
+          onConfirm={() => void handleDelete()}
+          onCancel={() => setDeletingCard(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+export function RateCardPage({ rateCardId }: { rateCardId: string }) {
+  const navigate = useNavigate();
+  const [card, setCard] = useState<RateCard | null>(null);
+  const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [activeTab, setActiveTab] = useState<"estimator" | "matrix" | "paper" | "details">("estimator");
+  const [savingCard, setSavingCard] = useState(false);
+  const { ws } = useWs();
+
+  // Estimator state
+  const [estimatorQuantities, setEstimatorQuantities] = useState<Record<string, number>>({});
+  const [draftingQuote, setDraftingQuote] = useState(false);
+
+  // New item modal state
+  const [itemModalOpen, setItemModalOpen] = useState(false);
+  const [newItemName, setNewItemName] = useState("");
+  const [newItemCategory, setNewItemCategory] = useState("Apparel & Uniforms");
+  const [newItemDescription, setNewItemDescription] = useState("");
+  const [newItemUnit, setNewItemUnit] = useState("pcs");
+  const [newItemRate, setNewItemRate] = useState("");
+  const [newItemMoq, setNewItemMoq] = useState("1");
+  const [newItemLeadTime, setNewItemLeadTime] = useState("");
+  const [newItemTiers, setNewItemTiers] = useState<{ minQty: number; rate: string }[]>([]);
+  const [savingItem, setSavingItem] = useState(false);
+
+  // Editable details state
+  const [title, setTitle] = useState("");
+  const [code, setCode] = useState("");
+  const [clientId, setClientId] = useState("");
+  const [division, setDivision] = useState<"branding" | "signage">("branding");
+  const [validFrom, setValidFrom] = useState("");
+  const [validUntil, setValidUntil] = useState("");
+  const [description, setDescription] = useState("");
+  const [terms, setTerms] = useState("");
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await getRateCard({ data: rateCardId });
+      setCard(data);
+      setTitle(data.title);
+      setCode(data.code || "");
+      setClientId(data.clientId || "");
+      setDivision(data.division === "signage" ? "signage" : "branding");
+      setValidFrom(data.validFrom || todayNairobi());
+      setValidUntil(data.validUntil || "");
+      setDescription(data.description || "");
+      setTerms(data.terms || "");
+
+      // Initialise default quantities for first item
+      const initialQtys: Record<string, number> = {};
+      const dataItems = data.items || [];
+      if (dataItems.length > 0) {
+        initialQtys[dataItems[0].id] = 50;
+      }
+      setEstimatorQuantities(initialQtys);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to load rate card");
+    } finally {
+      setLoading(false);
+    }
+  }, [rateCardId]);
+
+  useEffect(() => {
+    void loadData();
+    listClients({ data: "" }).then(setClients).catch(() => {});
+  }, [loadData]);
+
+  if (loading || !card) {
+    return <Wait error={error} text="Loading rate card..." />;
+  }
+
+  const cardItems = card.items || [];
+
+  // Calculate estimator totals
+  const estimatorItems = cardItems
+    .filter((item) => (estimatorQuantities[item.id] || 0) > 0)
+    .map((item) => {
+      const qty = estimatorQuantities[item.id] || 0;
+      let effectiveRate = item.baseRateCents;
+      const sortedTiers = [...(item.tiers || [])].sort((a, b) => b.minQty - a.minQty);
+      for (const t of sortedTiers) {
+        if (qty >= t.minQty) {
+          effectiveRate = t.rateCents;
+          break;
+        }
+      }
+      const lineTotal = effectiveRate * qty;
+      const baseTotal = item.baseRateCents * qty;
+      const savings = Math.max(0, baseTotal - lineTotal);
+      return {
+        item,
+        qty,
+        effectiveRate,
+        lineTotal,
+        savings,
+        isTierApplied: effectiveRate < item.baseRateCents,
+      };
+    });
+
+  const grandSubtotalCents = estimatorItems.reduce((acc, row) => acc + row.lineTotal, 0);
+  const grandSavingsCents = estimatorItems.reduce((acc, row) => acc + row.savings, 0);
+  const grandVatCents = Math.round(grandSubtotalCents * 0.16);
+  const grandTotalCents = grandSubtotalCents + grandVatCents;
+
+  const handleSaveDetails = async () => {
+    setSavingCard(true);
+    try {
+      const updated = await saveRateCard({
+        data: {
+          id: card.id,
+          title: title.trim(),
+          code: code.trim(),
+          clientId: card.kind === "client" ? clientId : undefined,
+          division,
+          validFrom,
+          validUntil: validUntil || undefined,
+          description: description.trim() || undefined,
+          terms: terms.trim() || undefined,
+        },
+      });
+      setCard(updated);
+      import("sonner").then(({ toast }) => toast.success("Rate card details updated"));
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to save details");
+    } finally {
+      setSavingCard(false);
+    }
+  };
+
+  const handleSaveNewItem = async () => {
+    if (!newItemName.trim()) {
+      alert("Please enter item name");
+      return;
+    }
+    const baseCents = parseKes(newItemRate) || 0;
+    if (baseCents <= 0) {
+      alert("Please enter a valid base rate in KES");
+      return;
+    }
+
+    const tiers = newItemTiers
+      .filter((t) => t.minQty > 1 && (parseKes(t.rate) || 0) > 0)
+      .map((t) => ({
+        minQty: t.minQty,
+        rateCents: parseKes(t.rate) || 0,
+      }));
+
+    setSavingItem(true);
+    try {
+      await saveRateCardItem({
+        data: {
+          rateCardId: card.id,
+          name: newItemName.trim(),
+          category: newItemCategory.trim() || "General",
+          description: newItemDescription.trim() || undefined,
+          unit: newItemUnit.trim() || "pcs",
+          baseRateCents: baseCents,
+          tiers,
+          minOrderQty: parseInt(newItemMoq) || 1,
+          leadTimeDays: parseInt(newItemLeadTime) || undefined,
+        },
+      });
+      setItemModalOpen(false);
+      // Reset form
+      setNewItemName("");
+      setNewItemDescription("");
+      setNewItemRate("");
+      setNewItemTiers([]);
+      import("sonner").then(({ toast }) => toast.success("Rate card item added"));
+      void loadData();
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to save item");
+    } finally {
+      setSavingItem(false);
+    }
+  };
+
+  const handleDeleteItem = async (itemId: string) => {
+    if (!confirm("Are you sure you want to remove this item from the rate card?")) return;
+    try {
+      await deleteRateCardItem({ data: itemId });
+      import("sonner").then(({ toast }) => toast.success("Item removed"));
+      void loadData();
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to remove item");
+    }
+  };
+
+  const handleDraftQuote = async () => {
+    if (estimatorItems.length === 0) {
+      alert("Please select at least one item and enter a quantity.");
+      return;
+    }
+    setDraftingQuote(true);
+    try {
+      const res = await createQuoteFromRateCard({
+        data: {
+          rateCardId: card.id,
+          itemQuantities: estimatorItems.map((e) => ({
+            itemId: e.item.id,
+            quantity: e.qty,
+          })),
+        },
+      });
+      import("sonner").then(({ toast }) =>
+        toast.success(`Quotation ${res.quote.number || ""} created from Rate Card!`)
+      );
+      navigate({ to: "/quotes/$quoteId", params: { quoteId: res.quote.id } });
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to generate quote");
+    } finally {
+      setDraftingQuote(false);
+    }
+  };
+
+  const categories = Array.from(new Set(cardItems.map((i) => i.category || "General")));
+
+  return (
+    <div className="grid gap-4 pb-20">
+      <StickyDetailBar
+        backTo="/rate-cards"
+        backLabel="Rate Cards"
+        title={card.title}
+        subtitle={`${card.code} · ${card.kind === "client" ? `Client SLA (${card.clientName || "Client"})` : "Master Standard Tariff"}`}
+        badge={
+          <span className="rounded-full bg-action/10 border border-action/30 px-2.5 py-0.5 text-2xs font-bold uppercase text-action">
+            {card.division}
+          </span>
+        }
+      >
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <CopyLinkButton kind="ratecard" docId={card.id} title={card.title} />
+          <PrintButton variant="ghost" label="Print / PDF" />
+          <button
+            type="button"
+            onClick={() =>
+              void run("Duplicating rate card", async () => {
+                const dup = await duplicateRateCard({ data: { id: card.id } });
+                navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: dup.id } });
+              })
+            }
+            className="inline-flex items-center gap-1 rounded-xl border border-line bg-background/50 px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink transition-colors"
+          >
+            <Copy className="size-3.5" />
+            <span>Duplicate</span>
+          </button>
+        </div>
+      </StickyDetailBar>
+
+      {/* Tab Navigation */}
+      <div className="flex gap-1.5 border-b border-line pb-3 flex-wrap">
+        {[
+          { key: "estimator", label: "🧮 Interactive Pricing Sandbox & Quote Drafter" },
+          { key: "matrix", label: `📋 Tariff Items & Tiers (${cardItems.length})` },
+          { key: "paper", label: "📄 Formal Paper Document" },
+          { key: "details", label: "⚙️ Agreement Terms & Meta" },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setActiveTab(tab.key as any)}
+            className={[
+              "rounded-xl px-3.5 py-2 text-xs font-bold transition-all",
+              activeTab === tab.key
+                ? "bg-action text-white shadow-xs"
+                : "border border-line bg-card text-muted hover:border-action/40 hover:text-ink",
+            ].join(" ")}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* ── Tab 1: Interactive Pricing Sandbox & 1-Click Quote Drafter ── */}
+      {activeTab === "estimator" && (
+        <div className="grid gap-5 lg:grid-cols-3">
+          <div className="lg:col-span-2 space-y-4">
+            <div className="rounded-2xl border border-line bg-card p-5 shadow-xs">
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <div>
+                  <h3 className="font-display text-base font-bold text-ink">Volume Pricing Estimator</h3>
+                  <p className="text-xs text-muted">
+                    Input expected batch quantities. Volume discounts apply automatically according to active tiers.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEstimatorQuantities({})}
+                  className="text-2xs text-muted hover:text-action font-semibold underline"
+                >
+                  Clear All
+                </button>
+              </div>
+
+              <div className="space-y-4">
+                {categories.map((cat) => {
+                  const catItems = cardItems.filter((i) => (i.category || "General") === cat);
+                  return (
+                    <div key={cat} className="rounded-xl border border-line/70 bg-background/40 p-4">
+                      <h4 className="font-display text-xs font-bold uppercase tracking-wider text-action mb-3">
+                        {cat}
+                      </h4>
+                      <div className="space-y-3">
+                        {catItems.map((item) => {
+                          const currentQty = estimatorQuantities[item.id] || 0;
+                          let activeRate = item.baseRateCents;
+                          const sortedTiers = [...(item.tiers || [])].sort((a, b) => b.minQty - a.minQty);
+                          for (const t of sortedTiers) {
+                            if (currentQty >= t.minQty) {
+                              activeRate = t.rateCents;
+                              break;
+                            }
+                          }
+                          const hasDiscount = activeRate < item.baseRateCents;
+
+                          return (
+                            <div
+                              key={item.id}
+                              className={[
+                                "rounded-xl border p-3.5 transition-all",
+                                currentQty > 0
+                                  ? "border-action/60 bg-card shadow-2xs"
+                                  : "border-line/60 bg-card/60 opacity-80 hover:opacity-100",
+                              ].join(" ")}
+                            >
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div>
+                                  <p className="font-semibold text-ink text-sm">{item.name}</p>
+                                  {item.description && (
+                                    <p className="text-2xs text-muted mt-0.5 line-clamp-1">{item.description}</p>
+                                  )}
+                                  <div className="mt-1 flex items-center gap-2 text-2xs">
+                                    <span className="font-mono text-muted">
+                                      Base: {formatKes(item.baseRateCents)}/{item.unit}
+                                    </span>
+                                    {item.tiers && item.tiers.length > 0 && (
+                                      <span className="text-action font-semibold">
+                                        ({item.tiers.length} volume break{item.tiers.length > 1 ? "s" : ""})
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <div className="w-24">
+                                    <TextInput
+                                      type="number"
+                                      min="0"
+                                      value={currentQty === 0 ? "" : currentQty}
+                                      placeholder="0"
+                                      onChange={(e) => {
+                                        const val = Math.max(0, parseInt(e.target.value) || 0);
+                                        setEstimatorQuantities((prev) => ({ ...prev, [item.id]: val }));
+                                      }}
+                                    />
+                                  </div>
+                                  <span className="w-10 text-xs font-mono text-muted">{item.unit}</span>
+                                </div>
+                              </div>
+
+                              {/* Tiers guide chips */}
+                              {item.tiers && item.tiers.length > 0 && (
+                                <div className="mt-2.5 pt-2 border-t border-line/40 flex flex-wrap items-center gap-1.5">
+                                  <span className="text-2xs text-muted font-medium">Breaks:</span>
+                                  {item.tiers.map((t, idx) => {
+                                    const isApplied = currentQty >= t.minQty;
+                                    return (
+                                      <button
+                                        key={idx}
+                                        type="button"
+                                        onClick={() =>
+                                          setEstimatorQuantities((prev) => ({ ...prev, [item.id]: t.minQty }))
+                                        }
+                                        className={[
+                                          "rounded px-2 py-0.5 text-2xs font-mono font-bold transition-all",
+                                          isApplied
+                                            ? "bg-emerald-600 text-white shadow-2xs"
+                                            : "bg-background/80 border border-line text-muted hover:border-action/40",
+                                        ].join(" ")}
+                                      >
+                                        {t.minQty}+ {item.unit} → {formatKes(t.rateCents)}
+                                      </button>
+                                    );
+                                  })}
+                                  {hasDiscount && (
+                                    <span className="text-2xs text-emerald-600 font-bold ml-auto">
+                                      ✓ Active Tier: {formatKes(activeRate)}/{item.unit}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Estimator Summary & Quote Drafter Card */}
+          <div className="space-y-4">
+            <div className="sticky top-20 rounded-2xl border-2 border-action/40 bg-card p-5 shadow-lg space-y-4">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">🧾</span>
+                <h3 className="font-display text-base font-black text-ink">Estimate Calculation</h3>
+              </div>
+
+              {estimatorItems.length === 0 ? (
+                <p className="text-xs text-muted py-6 text-center">
+                  Enter quantities on the left to see live tier pricing and draft an official quote.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
+                    {estimatorItems.map(({ item, qty, effectiveRate, lineTotal, savings, isTierApplied }) => (
+                      <div key={item.id} className="rounded-lg border border-line bg-background/50 p-2.5 text-xs">
+                        <div className="flex justify-between font-semibold text-ink">
+                          <span>{item.name}</span>
+                          <span className="font-mono">{formatKes(lineTotal)}</span>
+                        </div>
+                        <div className="flex justify-between text-2xs text-muted mt-0.5">
+                          <span>
+                            {qty} {item.unit} @ {formatKes(effectiveRate)}
+                          </span>
+                          {isTierApplied && (
+                            <span className="text-emerald-600 font-bold">Saved {formatKes(savings)}</span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="pt-3 border-t border-line space-y-1.5 text-xs">
+                    <div className="flex justify-between text-muted">
+                      <span>Subtotal (ex VAT):</span>
+                      <span className="font-mono font-bold text-ink">{formatKes(grandSubtotalCents)}</span>
+                    </div>
+                    {grandSavingsCents > 0 && (
+                      <div className="flex justify-between text-emerald-600 font-semibold">
+                        <span>Volume Discount Savings:</span>
+                        <span className="font-mono">− {formatKes(grandSavingsCents)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-muted">
+                      <span>VAT (16%):</span>
+                      <span className="font-mono">{formatKes(grandVatCents)}</span>
+                    </div>
+                    <div className="pt-2 border-t border-line flex justify-between font-display text-sm font-black text-ink">
+                      <span>Grand Total:</span>
+                      <span className="font-mono text-action text-base">{formatKes(grandTotalCents)}</span>
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-line/80 space-y-2">
+                    <Button
+                      variant="gold"
+                      onClick={() => void handleDraftQuote()}
+                      disabled={draftingQuote}
+                      className="w-full py-3 text-xs font-black shadow-md flex items-center justify-center gap-1.5"
+                    >
+                      <span>⚡ Draft Official Quotation from Rate Card</span>
+                    </Button>
+                    <p className="text-[11px] text-center text-muted">
+                      Creates a quote with these exact lines and locked tier rates.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Tab 2: Tariff Items & Volume Tier Matrix ── */}
+      {activeTab === "matrix" && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-base font-bold text-ink">Configured Products &amp; Volume Matrix</h3>
+              <p className="text-xs text-muted">
+                Define specifications, baseline unit prices, and volume discount breaks for each item.
+              </p>
+            </div>
+            <Button variant="gold" onClick={() => setItemModalOpen(true)}>
+              <Plus className="size-4" />
+              <span>Add Item</span>
+            </Button>
+          </div>
+
+          {categories.map((cat) => {
+            const catItems = cardItems.filter((i) => (i.category || "General") === cat);
+            return (
+              <div key={cat} className="rounded-2xl border border-line bg-card p-5 shadow-xs">
+                <h4 className="font-display text-sm font-bold uppercase tracking-wider text-ink border-b border-line pb-2 mb-3 flex items-center justify-between">
+                  <span>{cat}</span>
+                  <span className="text-xs text-muted font-normal">{catItems.length} items</span>
+                </h4>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-xs sm:text-sm">
+                    <thead>
+                      <tr className="bg-action/10">
+                        <th className="border border-line px-3 py-2 text-left font-display text-xs uppercase tracking-wide">Item Name</th>
+                        <th className="border border-line px-3 py-2 text-center font-display text-xs uppercase tracking-wide w-20">Unit</th>
+                        <th className="border border-line px-3 py-2 text-right font-display text-xs font-bold uppercase tracking-wide w-28">Base Rate</th>
+                        <th className="border border-line px-3 py-2 text-left font-display text-xs uppercase tracking-wide">Volume Tier Breaks</th>
+                        <th className="border border-line px-3 py-2 text-center font-display text-xs uppercase tracking-wide w-24">MOQ / Lead</th>
+                        <th className="border border-line px-3 py-2 text-right font-display text-xs uppercase tracking-wide w-20">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {catItems.map((item) => (
+                        <tr key={item.id} className="hover:bg-muted/10 transition-colors">
+                          <td className="border border-line px-3 py-2.5">
+                            <p className="font-semibold text-ink">{item.name}</p>
+                            {item.description && <p className="text-2xs text-muted mt-0.5">{item.description}</p>}
+                          </td>
+                          <td className="border border-line px-3 py-2.5 text-center font-mono text-muted">{item.unit}</td>
+                          <td className="border border-line px-3 py-2.5 text-right font-mono font-bold text-ink">
+                            {formatKes(item.baseRateCents)}
+                          </td>
+                          <td className="border border-line px-3 py-2.5">
+                            {item.tiers && item.tiers.length > 0 ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                {item.tiers.map((t, idx) => (
+                                  <span key={idx} className="inline-flex items-center gap-1 rounded bg-action/10 px-2 py-0.5 font-mono text-2xs font-semibold text-ink">
+                                    <span>{t.minQty}+ {item.unit}:</span>
+                                    <span className="text-action font-bold">{formatKes(t.rateCents)}</span>
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted">Flat standard</span>
+                            )}
+                          </td>
+                          <td className="border border-line px-3 py-2.5 text-center text-xs text-muted">
+                            <div>MOQ: {item.minOrderQty || 1}</div>
+                            {item.leadTimeDays ? <div className="text-2xs">{item.leadTimeDays}d lead</div> : null}
+                          </td>
+                          <td className="border border-line px-3 py-2.5 text-right">
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteItem(item.id)}
+                              className="rounded-lg p-1 text-muted hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20 transition-colors"
+                              title="Delete Item"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Add Item BottomSheet */}
+          <BottomSheet isOpen={itemModalOpen} onClose={() => setItemModalOpen(false)} title="Add Rate Card Item">
+            <div className="grid gap-4 max-h-[80vh] overflow-y-auto pr-1">
+              <Field label="Item Name *">
+                <TextInput
+                  value={newItemName}
+                  onChange={(e) => setNewItemName(e.target.value)}
+                  placeholder="e.g. Heavyweight Pique Cotton Polo Shirt"
+                  autoFocus
+                />
+              </Field>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Category *">
+                  <TextInput
+                    value={newItemCategory}
+                    onChange={(e) => setNewItemCategory(e.target.value)}
+                    placeholder="e.g. Apparel & Uniforms, Signage, Large Format"
+                  />
+                </Field>
+
+                <Field label="Unit of Measure *">
+                  <TextInput
+                    value={newItemUnit}
+                    onChange={(e) => setNewItemUnit(e.target.value)}
+                    placeholder="pcs, sqm, linear metre, set"
+                  />
+                </Field>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Base Rate (KES) *">
+                  <TextInput
+                    value={newItemRate}
+                    onChange={(e) => setNewItemRate(e.target.value)}
+                    placeholder="e.g. 850"
+                  />
+                </Field>
+                <Field label="Min Order Qty (MOQ)">
+                  <TextInput
+                    type="number"
+                    value={newItemMoq}
+                    onChange={(e) => setNewItemMoq(e.target.value)}
+                    placeholder="1"
+                  />
+                </Field>
+                <Field label="Lead Time (Days)">
+                  <TextInput
+                    type="number"
+                    value={newItemLeadTime}
+                    onChange={(e) => setNewItemLeadTime(e.target.value)}
+                    placeholder="3"
+                  />
+                </Field>
+              </div>
+
+              <Field label="Specification & Artwork Details">
+                <TextArea
+                  value={newItemDescription}
+                  onChange={(e) => setNewItemDescription(e.target.value)}
+                  rows={2}
+                  placeholder="Includes single position embroidery up to 8,000 stitches..."
+                />
+              </Field>
+
+              {/* Volume Discount Tiers builder */}
+              <div className="rounded-xl border border-line bg-background/50 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h5 className="font-display text-xs font-bold uppercase tracking-wider text-ink">
+                    Volume Tier Discount Breaks
+                  </h5>
+                  <button
+                    type="button"
+                    onClick={() => setNewItemTiers((prev) => [...prev, { minQty: 50, rate: "" }])}
+                    className="text-xs font-bold text-action hover:underline inline-flex items-center gap-1"
+                  >
+                    <Plus className="size-3" />
+                    <span>Add Tier</span>
+                  </button>
+                </div>
+
+                {newItemTiers.length === 0 ? (
+                  <p className="text-2xs text-muted">No volume breaks added. Item will be priced at base rate flat.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {newItemTiers.map((tier, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <span className="text-xs text-muted font-medium w-16">Min Qty:</span>
+                        <div className="w-24">
+                          <TextInput
+                            type="number"
+                            value={tier.minQty}
+                            onChange={(e) => {
+                              const val = parseInt(e.target.value) || 0;
+                              setNewItemTiers((prev) =>
+                                prev.map((t, i) => (i === idx ? { ...t, minQty: val } : t))
+                              );
+                            }}
+                          />
+                        </div>
+                        <span className="text-xs text-muted font-medium w-12">Rate:</span>
+                        <div className="flex-1">
+                          <TextInput
+                            value={tier.rate}
+                            placeholder="Discounted KES"
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setNewItemTiers((prev) =>
+                                prev.map((t, i) => (i === idx ? { ...t, rate: val } : t))
+                              );
+                            }}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setNewItemTiers((prev) => prev.filter((_, i) => i !== idx))}
+                          className="rounded p-1 text-muted hover:text-rose-600"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2 border-t border-line">
+                <Button variant="ghost" onClick={() => setItemModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button variant="gold" onClick={() => void handleSaveNewItem()} disabled={savingItem}>
+                  {savingItem ? "Saving…" : "Save Item to Rate Card"}
+                </Button>
+              </div>
+            </div>
+          </BottomSheet>
+        </div>
+      )}
+
+      {/* ── Tab 3: Formal Paper Layout View ── */}
+      {activeTab === "paper" && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-muted">
+              Official Touchline corporate letterhead layout with client chop and terms.
+            </p>
+            <PrintButton variant="gold" label="Print / Export PDF" />
+          </div>
+          {ws && <RateCardPaper company={ws.company} card={card} />}
+        </div>
+      )}
+
+      {/* ── Tab 4: Agreement Terms & Meta ── */}
+      {activeTab === "details" && (
+        <div className="rounded-2xl border border-line bg-card p-6 shadow-xs max-w-2xl space-y-4">
+          <h3 className="font-display text-base font-bold text-ink">Rate Card Agreement Metadata</h3>
+
+          <Field label="Rate Card Title *">
+            <TextInput value={title} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Rate Code *">
+              <TextInput value={code} onChange={(e) => setCode(e.target.value)} />
+            </Field>
+
+            <Field label="Division *">
+              <Select value={division} onChange={(e) => setDivision(e.target.value as any)}>
+                <option value="branding">Touchline Branding</option>
+                <option value="signage">Touchline Signage</option>
+              </Select>
+            </Field>
+          </div>
+
+          {card.kind === "client" && (
+            <Field label="Client SLA Partner">
+              <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
+                <option value="">— Select Client —</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Effective From">
+              <TextInput type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
+            </Field>
+            <Field label="Valid Until (blank = ongoing)">
+              <TextInput type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
+            </Field>
+          </div>
+
+          <Field label="Scope & Agreement Description">
+            <TextArea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
+          </Field>
+
+          <Field label="Framework Terms & Conditions">
+            <TextArea value={terms} onChange={(e) => setTerms(e.target.value)} rows={4} />
+          </Field>
+
+          <div className="pt-3 border-t border-line flex justify-end">
+            <Button variant="gold" onClick={() => void handleSaveDetails()} disabled={savingCard}>
+              {savingCard ? "Saving…" : "Save Rate Card Details"}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+

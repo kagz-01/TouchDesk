@@ -21,6 +21,9 @@ import type {
   PriceBreak,
   Purchase,
   Quotation,
+  RateCard,
+  RateCardItem,
+  RateCardTier,
   Receipt,
   RequestRow,
   Role,
@@ -3080,7 +3083,7 @@ export async function deleteFile(userId: string, fileId: string) {
 export async function createShareLink(userId: string, kind: string, docId: string) {
   const c = await contextFor(userId);
   assertWrite(c.role);
-  const safeKind = ["quote", "invoice", "delivery", "receipt", "statement", "jobcard"].includes(kind) ? kind : "";
+  const safeKind = ["quote", "invoice", "delivery", "receipt", "statement", "jobcard", "ratecard"].includes(kind) ? kind : "";
   if (!safeKind) throw new Error("Unknown document.");
   const link = token();
   await c.sql`insert into share_links (token, company_id, kind, doc_id) values (${link}, ${c.companyId}, ${safeKind}, ${docId})`;
@@ -3192,6 +3195,21 @@ export async function lookupShareMeta(shareToken: string): Promise<{ title: stri
         title: `Touchline — Statement of Account`,
         description: `Statement of account for ${client}.`,
         image: "/og.jpg",
+      };
+    }
+
+    if (kind === "ratecard") {
+      const row = (await sql<Row>`select r.title, r.division, cl.name as client_name from rate_cards r left join clients cl on cl.id = r.client_id where r.id = ${docId}`)[0];
+      if (!row) return null;
+      const division = s(row, "division");
+      const title = s(row, "title") || "Rate Card";
+      const client = s(row, "client_name");
+      const brandName = division === "signage" ? "Touchline Signage" : division === "branding" ? "Touchline Branding" : "Touchline";
+      const image = division === "signage" ? "/brand/og-signage.jpg" : division === "branding" ? "/brand/og-branding.jpg" : "/og.jpg";
+      return {
+        title: `${brandName} — ${title}`,
+        description: client ? `Official Negotiated Tariff & Rate Card for ${client}` : `Official Master Rate Card & Pricing Tariff`,
+        image,
       };
     }
 
@@ -3397,6 +3415,14 @@ export async function loadPublic(shareToken: string) {
     };
 
     return { kind, company, clientName: s(cl, "name"), invoices, ledger, summary };
+  }
+  if (kind === "ratecard") {
+    const row = (await sql<Row>`select r.*, cl.name as client_name from rate_cards r left join clients cl on cl.id = r.client_id where r.id = ${docId}`)[0];
+    if (!row) throw new Error("Rate card not found.");
+    const itemRows = await sql<Row>`select * from rate_card_items where rate_card_id = ${docId} order by category asc, sort_order asc, name asc`;
+    const items = itemRows.map(mapRateCardItem);
+    const card = mapRateCard(row, items);
+    return { kind, company, rateCard: card };
   }
   throw new Error("Unsupported link.");
 }
@@ -3634,6 +3660,567 @@ export async function listAudit(userId: string) {
     userId: s(row, "user_id"),
     userName: s(row, "user_name") || "System",
   }));
+}
+
+// ─── Rate Cards (Master Tariffs & Negotiated Framework Agreements) ──────────
+
+function mapRateCardItem(row: Row): RateCardItem {
+  return {
+    id: s(row, "id"),
+    rateCardId: s(row, "rate_card_id"),
+    category: s(row, "category") || "General",
+    name: s(row, "name"),
+    description: s(row, "description"),
+    pricingType: (s(row, "pricing_type") as PricingType) || "piece",
+    unit: s(row, "unit") || "pcs",
+    baseRateCents: n(row, "base_rate_cents"),
+    setupFeeCents: n(row, "setup_fee_cents"),
+    minOrderQty: Math.max(1, n(row, "min_order_qty") || 1),
+    tiers: j<RateCardTier[]>(s(row, "tiers_json"), []),
+    notes: s(row, "notes"),
+    sortOrder: n(row, "sort_order"),
+  };
+}
+
+function mapRateCard(row: Row, items?: RateCardItem[]): RateCard {
+  return {
+    id: s(row, "id"),
+    companyId: s(row, "company_id"),
+    title: s(row, "title"),
+    kind: (s(row, "kind") as "master" | "client_contract") || "master",
+    division: (s(row, "division") as Division | "all") || "all",
+    clientId: s(row, "client_id"),
+    clientName: s(row, "client_name") || undefined,
+    status: (s(row, "status") as "draft" | "active" | "archived") || "active",
+    validFrom: s(row, "valid_from") || undefined,
+    validUntil: s(row, "valid_until") || undefined,
+    currency: s(row, "currency") || "KES",
+    vatMode: (s(row, "vat_mode") as VatMode) || "exclusive",
+    terms: s(row, "terms"),
+    itemsCount: items ? items.length : n(row, "items_count") || 0,
+    categories: j<string[]>(s(row, "categories_json"), []),
+    items: items || [],
+    createdAt: s(row, "created_at"),
+    updatedAt: s(row, "updated_at"),
+  };
+}
+
+// Initial bootstrap templates for Touchline standard tariffs if company has 0 rate cards
+async function ensureRateCardsBootstrapped(c: Ctx) {
+  const existing = await c.sql<Row>`select count(*) as cnt from rate_cards where company_id = ${c.companyId}`;
+  if (n(existing[0] ?? {}, "cnt") > 0) return;
+
+  const masterId = id();
+  const year = nairobiYear();
+  await c.sql`insert into rate_cards (
+    id, company_id, title, kind, division, client_id, status, valid_from, valid_until, currency, vat_mode, terms, created_by
+  ) values (
+    ${masterId}, ${c.companyId}, ${`Touchline Standard Master Tariff ${year}`},
+    'master', 'all', '', 'active',
+    ${`${year}-01-01`}, ${`${year}-12-31`}, 'KES', 'exclusive',
+    'Rates are based on standard production turnarounds (3-5 business days). Rush orders attract a 25% surcharge. Quantities subject to +/- 5% fabrication variance.',
+    ${c.userId}
+  )`;
+
+  const seedItems: Omit<RateCardItem, "id" | "rateCardId">[] = [
+    {
+      category: "Corporate Apparel & Embroidery",
+      name: "Pique Cotton Heavy Polo (220gsm) + Left Chest Embroidery",
+      description: "Pre-shrunk 100% combed cotton, 2-button placket, reinforced collar & cuffs.",
+      pricingType: "apparel",
+      unit: "pcs",
+      baseRateCents: 145000,
+      setupFeeCents: 150000,
+      minOrderQty: 10,
+      tiers: [
+        { minQty: 10, maxQty: 50, rateCents: 145000 },
+        { minQty: 51, maxQty: 150, rateCents: 125000 },
+        { minQty: 151, maxQty: 500, rateCents: 110000 },
+        { minQty: 501, maxQty: null, rateCents: 95000 },
+      ],
+      notes: "Includes up to 8,000 stitches left chest embroidery.",
+      sortOrder: 1,
+    },
+    {
+      category: "Corporate Apparel & Embroidery",
+      name: "Heavyweight Cotton Crewneck T-Shirt (180gsm) + Screen Print",
+      description: "Round neck unisex cotton t-shirt with 2-color front screen print.",
+      pricingType: "apparel",
+      unit: "pcs",
+      baseRateCents: 75000,
+      setupFeeCents: 200000,
+      minOrderQty: 25,
+      tiers: [
+        { minQty: 25, maxQty: 99, rateCents: 75000 },
+        { minQty: 100, maxQty: 299, rateCents: 62000 },
+        { minQty: 300, maxQty: 999, rateCents: 52000 },
+        { minQty: 1000, maxQty: null, rateCents: 45000 },
+      ],
+      notes: "Assorted sizes S-3XL available.",
+      sortOrder: 2,
+    },
+    {
+      category: "Large Format & Outdoor Printing",
+      name: "Teardrop / Feather Banner 3.5m (Single Sided)",
+      description: "Knitted polyester fabric, fiberglass pole set, ground spike / cross base & carry bag.",
+      pricingType: "piece",
+      unit: "set",
+      baseRateCents: 450000,
+      setupFeeCents: 0,
+      minOrderQty: 1,
+      tiers: [
+        { minQty: 1, maxQty: 4, rateCents: 450000 },
+        { minQty: 5, maxQty: 19, rateCents: 380000 },
+        { minQty: 20, maxQty: null, rateCents: 340000 },
+      ],
+      notes: "Double-sided blockout fabric available at +35%.",
+      sortOrder: 10,
+    },
+    {
+      category: "Large Format & Outdoor Printing",
+      name: "Pull-Up / Roll-Up Banner Standard Aluminium Base (85cm × 200cm)",
+      description: "Non-curl PET satin media print, tear-resistant, with luxury padded carry bag.",
+      pricingType: "piece",
+      unit: "set",
+      baseRateCents: 550000,
+      setupFeeCents: 0,
+      minOrderQty: 1,
+      tiers: [
+        { minQty: 1, maxQty: 4, rateCents: 550000 },
+        { minQty: 5, maxQty: 14, rateCents: 480000 },
+        { minQty: 15, maxQty: null, rateCents: 420000 },
+      ],
+      notes: "Broad base luxury cassette option available at KES 7,500.",
+      sortOrder: 11,
+    },
+    {
+      category: "Large Format & Outdoor Printing",
+      name: "Outdoor SAV Vinyl Sticker + Gloss/Matte Lamination",
+      description: "High-resolution eco-solvent print on polymeric vinyl with UV protective laminate.",
+      pricingType: "sqm",
+      unit: "sqm",
+      baseRateCents: 160000,
+      setupFeeCents: 0,
+      minOrderQty: 1,
+      tiers: [
+        { minQty: 1, maxQty: 10, rateCents: 160000 },
+        { minQty: 11, maxQty: 50, rateCents: 135000 },
+        { minQty: 51, maxQty: null, rateCents: 115000 },
+      ],
+      notes: "Per square metre rate.",
+      sortOrder: 12,
+    },
+    {
+      category: "3D Signage & Fabrication",
+      name: "3D Fabricated Acrylic Backlit LED Channel Letters",
+      description: "Cast acrylic face, aluminum composite returns, waterproof Samsung LED modules, power supply.",
+      pricingType: "linear",
+      unit: "metre",
+      baseRateCents: 1800000,
+      setupFeeCents: 0,
+      minOrderQty: 1,
+      tiers: [
+        { minQty: 1, maxQty: 5, rateCents: 1800000 },
+        { minQty: 6, maxQty: 15, rateCents: 1550000 },
+        { minQty: 16, maxQty: null, rateCents: 1400000 },
+      ],
+      notes: "Rate per running metre of letter development.",
+      sortOrder: 20,
+    },
+    {
+      category: "Promotional Gifts & Giveaways",
+      name: "Branded Thermal Stainless Steel Vacuum Flask 500ml",
+      description: "Double-wall insulated flask with laser engraving or full-color UV print.",
+      pricingType: "piece",
+      unit: "pcs",
+      baseRateCents: 125000,
+      setupFeeCents: 100000,
+      minOrderQty: 20,
+      tiers: [
+        { minQty: 20, maxQty: 49, rateCents: 125000 },
+        { minQty: 50, maxQty: 199, rateCents: 105000 },
+        { minQty: 200, maxQty: 499, rateCents: 92000 },
+        { minQty: 500, maxQty: null, rateCents: 82000 },
+      ],
+      notes: "Gift boxed individually.",
+      sortOrder: 30,
+    },
+  ];
+
+  for (const item of seedItems) {
+    await c.sql`insert into rate_card_items (
+      id, company_id, rate_card_id, category, name, description, pricing_type, unit, base_rate_cents, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
+    ) values (
+      ${id()}, ${c.companyId}, ${masterId}, ${item.category}, ${item.name}, ${item.description},
+      ${item.pricingType}, ${item.unit}, ${item.baseRateCents}, ${item.setupFeeCents}, ${item.minOrderQty},
+      ${JSON.stringify(item.tiers)}, ${item.notes}, ${item.sortOrder}
+    )`;
+  }
+}
+
+export async function listRateCards(userId: string, clientId?: string) {
+  const c = await contextFor(userId);
+  await ensureRateCardsBootstrapped(c);
+
+  const rows = await c.sql<Row>`
+    select r.*, cl.name as client_name,
+      (select count(*) from rate_card_items where rate_card_id = r.id and company_id = r.company_id) as items_count,
+      (select json_agg(distinct category) from rate_card_items where rate_card_id = r.id and company_id = r.company_id) as categories_json
+    from rate_cards r
+    left join clients cl on cl.id = r.client_id
+    where r.company_id = ${c.companyId}
+      ${clientId ? c.sql`and (r.client_id = ${clientId} or r.kind = 'master')` : c.sql``}
+    order by (case when r.kind = 'master' then 0 else 1 end) asc, r.updated_at desc
+  `;
+  return rows.map((row) => mapRateCard(row));
+}
+
+export async function getRateCard(userId: string, rateCardId: string) {
+  const c = await contextFor(userId);
+  await ensureRateCardsBootstrapped(c);
+
+  const row = (
+    await c.sql<Row>`select r.*, cl.name as client_name
+      from rate_cards r
+      left join clients cl on cl.id = r.client_id
+      where r.id = ${rateCardId} and r.company_id = ${c.companyId}`
+  )[0];
+  if (!row) throw new Error("Rate card not found.");
+
+  const itemRows = await c.sql<Row>`
+    select * from rate_card_items
+    where rate_card_id = ${rateCardId} and company_id = ${c.companyId}
+    order by category asc, sort_order asc, name asc
+  `;
+  const items = itemRows.map(mapRateCardItem);
+  return mapRateCard(row, items);
+}
+
+export async function saveRateCard(
+  userId: string,
+  input: {
+    id?: string;
+    title: string;
+    kind?: "master" | "client_contract";
+    division?: "branding" | "signage" | "all";
+    clientId?: string;
+    status?: "draft" | "active" | "archived";
+    validFrom?: string;
+    validUntil?: string;
+    currency?: string;
+    vatMode?: "exclusive" | "inclusive";
+    terms?: string;
+  }
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+
+  const cardId = input.id ? clip(input.id, 80) : id();
+  const title = must(input.title, "Rate Card Title", 200);
+  const kind = input.kind === "client_contract" ? "client_contract" : "master";
+  const division = ["branding", "signage", "all"].includes(String(input.division)) ? String(input.division) : "all";
+  const clientId = kind === "client_contract" ? clip(input.clientId, 80) : "";
+  const status = ["draft", "active", "archived"].includes(String(input.status)) ? String(input.status) : "active";
+  const validFrom = dateOrNull(clip(input.validFrom, 10));
+  const validUntil = dateOrNull(clip(input.validUntil, 10));
+  const vatMode = input.vatMode === "inclusive" ? "inclusive" : "exclusive";
+  const terms = clip(input.terms, 3000);
+
+  if (input.id) {
+    await c.sql`update rate_cards set
+      title = ${title}, kind = ${kind}, division = ${division}, client_id = ${clientId},
+      status = ${status}, valid_from = ${validFrom}, valid_until = ${validUntil},
+      vat_mode = ${vatMode}, terms = ${terms}, updated_at = now()
+      where id = ${cardId} and company_id = ${c.companyId}`;
+    await audit(c, "update", "rate_card", cardId, title);
+  } else {
+    await c.sql`insert into rate_cards (
+      id, company_id, title, kind, division, client_id, status, valid_from, valid_until, currency, vat_mode, terms, created_by
+    ) values (
+      ${cardId}, ${c.companyId}, ${title}, ${kind}, ${division}, ${clientId},
+      ${status}, ${validFrom}, ${validUntil}, 'KES', ${vatMode}, ${terms}, ${c.userId}
+    )`;
+    await audit(c, "create", "rate_card", cardId, title);
+  }
+
+  return getRateCard(userId, cardId);
+}
+
+export async function duplicateRateCard(
+  userId: string,
+  inputOrId:
+    | {
+        rateCardId?: string;
+        id?: string;
+        title?: string;
+        newTitle?: string;
+        kind?: "master" | "client_contract";
+        clientId?: string;
+      }
+    | string,
+  maybeTitle?: string
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+
+  const cardId = typeof inputOrId === "string" ? inputOrId : inputOrId.rateCardId || inputOrId.id || "";
+  const source = await getRateCard(userId, cardId);
+  const newId = id();
+  const rawTitle =
+    typeof inputOrId === "string"
+      ? maybeTitle
+      : inputOrId.title || inputOrId.newTitle || maybeTitle;
+  const title = clip(rawTitle?.trim() || `${source.title} (Copy)`, 200);
+  const kind =
+    typeof inputOrId === "object"
+      ? inputOrId.kind || (inputOrId.clientId ? "client_contract" : source.kind)
+      : source.kind;
+  const clientId =
+    typeof inputOrId === "object"
+      ? inputOrId.clientId || (kind === "client_contract" ? source.clientId : "")
+      : source.clientId;
+
+  await c.sql`insert into rate_cards (
+    id, company_id, title, kind, division, client_id, status, valid_from, valid_until, currency, vat_mode, terms, created_by
+  ) values (
+    ${newId}, ${c.companyId}, ${title}, ${kind}, ${source.division}, ${clientId},
+    'active', ${source.validFrom || null}, ${source.validUntil || null}, ${source.currency}, ${source.vatMode}, ${source.terms}, ${c.userId}
+  )`;
+
+  for (const item of source.items || []) {
+    await c.sql`insert into rate_card_items (
+      id, company_id, rate_card_id, category, name, description, pricing_type, unit, base_rate_cents, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
+    ) values (
+      ${id()}, ${c.companyId}, ${newId}, ${item.category}, ${item.name}, ${item.description},
+      ${item.pricingType}, ${item.unit}, ${item.baseRateCents}, ${item.setupFeeCents}, ${item.minOrderQty},
+      ${JSON.stringify(item.tiers)}, ${item.notes}, ${item.sortOrder}
+    )`;
+  }
+
+  await audit(c, "create", "rate_card", newId, `Cloned from ${source.title}`);
+  return getRateCard(userId, newId);
+}
+
+export async function deleteRateCard(userId: string, rateCardId: string) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+
+  const row = (await c.sql<Row>`select title from rate_cards where id = ${rateCardId} and company_id = ${c.companyId}`)[0];
+  if (!row) throw new Error("Rate card not found.");
+
+  await c.sql`delete from rate_card_items where rate_card_id = ${rateCardId} and company_id = ${c.companyId}`;
+  await c.sql`delete from rate_cards where id = ${rateCardId} and company_id = ${c.companyId}`;
+  await audit(c, "delete", "rate_card", rateCardId, s(row, "title"));
+  return { ok: true };
+}
+
+export async function saveRateCardItem(
+  userId: string,
+  input: {
+    id?: string;
+    rateCardId: string;
+    category: string;
+    name: string;
+    description?: string;
+    pricingType: PricingType;
+    unit?: string;
+    baseRateCents: number;
+    setupFeeCents?: number;
+    minOrderQty?: number;
+    tiers?: RateCardTier[];
+    notes?: string;
+    sortOrder?: number;
+  }
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+
+  const rateCardId = must(input.rateCardId, "Rate Card ID", 80);
+  const card = (await c.sql<Row>`select id from rate_cards where id = ${rateCardId} and company_id = ${c.companyId}`)[0];
+  if (!card) throw new Error("Rate card not found.");
+
+  const itemId = input.id ? clip(input.id, 80) : id();
+  const category = clip(input.category.trim() || "General", 80);
+  const name = must(input.name, "Item Name", 200);
+  const description = clip(input.description, 600);
+  const pricingType = input.pricingType || "piece";
+  const unit = clip(input.unit?.trim() || "pcs", 20);
+  const baseRateCents = Math.max(0, int(input.baseRateCents));
+  const setupFeeCents = Math.max(0, int(input.setupFeeCents ?? 0));
+  const minOrderQty = Math.max(1, int(input.minOrderQty ?? 1));
+  const tiers = (input.tiers || []).map((t) => ({
+    minQty: Math.max(1, int(t.minQty)),
+    maxQty: t.maxQty ? Math.max(1, int(t.maxQty)) : null,
+    rateCents: Math.max(0, int(t.rateCents)),
+  }));
+  const notes = clip(input.notes, 500);
+  const sortOrder = int(input.sortOrder ?? 0);
+
+  if (input.id) {
+    await c.sql`update rate_card_items set
+      category = ${category}, name = ${name}, description = ${description},
+      pricing_type = ${pricingType}, unit = ${unit}, base_rate_cents = ${baseRateCents},
+      setup_fee_cents = ${setupFeeCents}, min_order_qty = ${minOrderQty},
+      tiers_json = ${JSON.stringify(tiers)}, notes = ${notes}, sort_order = ${sortOrder}
+      where id = ${itemId} and rate_card_id = ${rateCardId} and company_id = ${c.companyId}`;
+  } else {
+    await c.sql`insert into rate_card_items (
+      id, company_id, rate_card_id, category, name, description, pricing_type, unit,
+      base_rate_cents, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
+    ) values (
+      ${itemId}, ${c.companyId}, ${rateCardId}, ${category}, ${name}, ${description},
+      ${pricingType}, ${unit}, ${baseRateCents}, ${setupFeeCents}, ${minOrderQty},
+      ${JSON.stringify(tiers)}, ${notes}, ${sortOrder}
+    )`;
+  }
+
+  await c.sql`update rate_cards set updated_at = now() where id = ${rateCardId} and company_id = ${c.companyId}`;
+  return getRateCard(userId, rateCardId);
+}
+
+export async function deleteRateCardItem(
+  userId: string,
+  input: { rateCardId?: string; itemId: string } | string
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+
+  const itemId = typeof input === "string" ? input : input.itemId;
+  const row = (
+    await c.sql<Row>`select rate_card_id from rate_card_items where id = ${itemId} and company_id = ${c.companyId}`
+  )[0];
+  if (!row) return;
+  const rateCardId = s(row, "rate_card_id");
+  await c.sql`delete from rate_card_items where id = ${itemId} and company_id = ${c.companyId}`;
+  await c.sql`update rate_cards set updated_at = now() where id = ${rateCardId} and company_id = ${c.companyId}`;
+  return getRateCard(userId, rateCardId);
+}
+
+export async function createQuoteFromRateCard(
+  userId: string,
+  inputOrId:
+    | {
+        rateCardId: string;
+        clientId?: string;
+        projectTitle?: string;
+        items?: { itemId: string; qty: number; widthMm?: number; heightMm?: number }[];
+        itemQuantities?: { itemId: string; quantity: number }[];
+      }
+    | string,
+  maybeItemQuantities?: { itemId: string; quantity: number }[]
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+
+  const rateCardId = typeof inputOrId === "string" ? inputOrId : inputOrId.rateCardId;
+  const card = await getRateCard(userId, rateCardId);
+
+  let clientId = typeof inputOrId === "object" ? inputOrId.clientId || card.clientId : card.clientId;
+  if (!clientId) {
+    const firstClient = (
+      await c.sql<Row>`select id from clients where company_id = ${c.companyId} order by created_at asc limit 1`
+    )[0];
+    if (firstClient) clientId = s(firstClient, "id");
+  }
+  if (!clientId) throw new Error("Please add a client first before creating a quotation.");
+
+  const cardItemsMap = new Map((card.items || []).map((item) => [item.id, item]));
+
+  const rawItems =
+    typeof inputOrId === "object"
+      ? inputOrId.items ||
+        (inputOrId.itemQuantities || []).map((iq) => ({ itemId: iq.itemId, qty: iq.quantity }))
+      : (maybeItemQuantities || []).map((iq) => ({ itemId: iq.itemId, qty: iq.quantity }));
+
+  const lines: DocLine[] = [];
+  for (const requested of rawItems) {
+    const item = cardItemsMap.get(requested.itemId);
+    if (!item) continue;
+
+    const qty = Math.max(item.minOrderQty, requested.qty || 1);
+    let applicableRateCents = item.baseRateCents;
+
+    for (const tier of item.tiers) {
+      if (qty >= tier.minQty && (tier.maxQty === null || qty <= tier.maxQty)) {
+        applicableRateCents = tier.rateCents;
+        break;
+      }
+    }
+
+    lines.push({
+      id: id(),
+      pricingType: item.pricingType,
+      qtyMilli: qty * 1000,
+      unitPriceCents: applicableRateCents,
+      widthMm: (requested as any).widthMm || 0,
+      heightMm: (requested as any).heightMm || 0,
+      vatCategory: "standard",
+      lineDiscountKind: "none",
+      lineDiscountValue: 0,
+      optional: false,
+      optionGroup: "",
+      setupFeeCents: item.setupFeeCents,
+      unitCostCents: 0,
+      description: item.name,
+      spec: item.description,
+      unit: item.unit,
+      siteId: "",
+      siteName: "",
+      apparel: [],
+    });
+  }
+
+  if (lines.length === 0) throw new Error("Please select at least one item from the rate card.");
+
+  const division = card.division === "all" ? "branding" : card.division;
+  const prefix = division === "signage" ? c.company.quotePrefixSignage : c.company.quotePrefixBranding;
+  const quoteNumber = await nextNumber(c.sql, c.companyId, prefix);
+  const quoteId = id();
+  const totals = calculate({
+    lines,
+    vatMode: card.vatMode,
+    vatRateBps: 1600,
+    discountKind: "none",
+    discountValue: 0,
+    selectedOptions: [],
+    withholdingBps: 0,
+    withholdingVatBps: 0,
+    paymentsCents: 0,
+    creditsCents: 0,
+  });
+
+  const projectTitle = clip(
+    (typeof inputOrId === "object" ? inputOrId.projectTitle : undefined) || `Order from ${card.title}`,
+    200
+  );
+
+  await c.sql`insert into quotations (
+    id, company_id, root_id, number, revision, division, client_id, contact_id, project_title, client_ref,
+    status, vat_mode, discount_kind, discount_value, cost_notes, prepared_by, lines_json, totals_json,
+    is_template, template_name, tender, created_by
+  ) values (
+    ${quoteId}, ${c.companyId}, ${quoteId}, ${quoteNumber}, 1, ${division}, ${clientId}, ${""},
+    ${projectTitle}, ${""}, 'draft', ${card.vatMode}, 'none', 0,
+    ${`Generated from Rate Card: ${card.title}`}, ${c.userName}, ${JSON.stringify(lines)}, ${JSON.stringify(totals)},
+    false, '', false, ${c.userId}
+  )`;
+
+  await audit(c, "create", "quotation", quoteId, quoteNumber);
+  return getQuote(userId, quoteId);
+}
+
+export async function getClientActiveRateCard(userId: string, clientId: string): Promise<RateCard | null> {
+  const c = await contextFor(userId);
+  const row = (
+    await c.sql<Row>`select r.*, cl.name as client_name
+      from rate_cards r
+      left join clients cl on cl.id = r.client_id
+      where r.company_id = ${c.companyId} and r.client_id = ${clientId} and r.status = 'active'
+      order by r.updated_at desc limit 1`
+  )[0];
+  if (!row) return null;
+  const items = (await c.sql<Row>`select * from rate_card_items where rate_card_id = ${s(row, "id")} and company_id = ${c.companyId} order by category asc, sort_order asc`).map(mapRateCardItem);
+  return mapRateCard(row, items);
 }
 
 export async function checkMpesa(userId: string, code: string) {

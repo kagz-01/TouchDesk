@@ -553,3 +553,59 @@ export const checkMpesa = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((code: string) => code)
   .handler(async ({ context, data: code }) => (await data()).checkMpesa(context.userId, code));
+
+// ---------------------------------------------------------------------------
+// Rate Cards API
+// ---------------------------------------------------------------------------
+
+export const listRateCards = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((clientId?: string) => clientId)
+  .handler(async ({ context, data: clientId }) => (await data()).listRateCards(context.userId, clientId));
+
+export const getRateCard = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).getRateCard(context.userId, id));
+
+export const saveRateCard = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) => (await data()).saveRateCard(context.userId, input as never));
+
+export const duplicateRateCard = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string; newTitle?: string }) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).duplicateRateCard(context.userId, input.id, input.newTitle)
+  );
+
+export const deleteRateCard = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).deleteRateCard(context.userId, id));
+
+export const saveRateCardItem = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) => (await data()).saveRateCardItem(context.userId, input as never));
+
+export const deleteRateCardItem = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((itemId: string) => itemId)
+  .handler(async ({ context, data: itemId }) => (await data()).deleteRateCardItem(context.userId, itemId));
+
+export const createQuoteFromRateCard = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { rateCardId: string; itemQuantities: { itemId: string; quantity: number }[] }) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).createQuoteFromRateCard(context.userId, input.rateCardId, input.itemQuantities)
+  );
+
+export const getClientActiveRateCard = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((clientId: string) => clientId)
+  .handler(async ({ context, data: clientId }) =>
+    (await data()).getClientActiveRateCard(context.userId, clientId)
+  );
+
