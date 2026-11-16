@@ -3452,6 +3452,20 @@ export async function dashboard(userId: string) {
   const compliance = await listCompliance(userId);
   const soon = addDays(today, 30);
 
+  const rateCards = await c.sql<Row>`select id, title, kind, division, code, client_id from rate_cards where company_id = ${c.companyId}`;
+  const masterRateCardsCount = rateCards.filter((r) => s(r, "kind") === "master").length;
+  const clientRateCardsCount = rateCards.filter((r) => s(r, "kind") === "client" || s(r, "kind") === "client_contract").length;
+
+  const paymentsThisMonth = (
+    await c.sql<Row>`select coalesce(sum(amount_cents), 0) as total_cents from payments where company_id = ${c.companyId} and status = 'posted' and paid_on like ${`${month}%`}`
+  )[0];
+  const collectedThisMonthCents = n(paymentsThisMonth, "total_cents");
+
+  const brandingQuotesCount = quotes.filter((q) => s(q, "division") === "branding").length;
+  const signageQuotesCount = quotes.filter((q) => s(q, "division") === "signage").length;
+  const brandingJobsCount = jobs.filter((j) => s(j, "division") === "branding").length;
+  const signageJobsCount = jobs.filter((j) => s(j, "division") === "signage").length;
+
   const signedDeliveries = (
     await c.sql<Row>`select d.id, d.number, d.signed_name, d.signed_at, d.receiver_title, cl.name as client_name
       from delivery_notes d
@@ -3538,6 +3552,17 @@ export async function dashboard(userId: string) {
     owedCents: owed,
     overdueCents: overdue,
     sentCount: sentish.length,
+    collectedThisMonthCents,
+    masterRateCardsCount,
+    clientRateCardsCount,
+    brandingStats: {
+      quotes: brandingQuotesCount,
+      jobs: brandingJobsCount,
+    },
+    signageStats: {
+      quotes: signageQuotesCount,
+      jobs: signageJobsCount,
+    },
     reminders: reminders.slice(0, 8),
     recentSignedDeliveries: signedDeliveries,
     recentSignedJobCards: signedJobCards,
@@ -3674,8 +3699,10 @@ function mapRateCardItem(row: Row): RateCardItem {
     pricingType: (s(row, "pricing_type") as PricingType) || "piece",
     unit: s(row, "unit") || "pcs",
     baseRateCents: n(row, "base_rate_cents"),
+    floorCostCents: n(row, "floor_cost_cents"),
     setupFeeCents: n(row, "setup_fee_cents"),
     minOrderQty: Math.max(1, n(row, "min_order_qty") || 1),
+    sizeSpec: s(row, "size_spec") || "",
     tiers: j<RateCardTier[]>(s(row, "tiers_json"), []),
     notes: s(row, "notes"),
     sortOrder: n(row, "sort_order"),
@@ -3849,11 +3876,93 @@ async function ensureRateCardsBootstrapped(c: Ctx) {
 
   for (const item of seedItems) {
     await c.sql`insert into rate_card_items (
-      id, company_id, rate_card_id, category, name, description, pricing_type, unit, base_rate_cents, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
+      id, company_id, rate_card_id, category, name, description, pricing_type, unit, base_rate_cents, floor_cost_cents, size_spec, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
     ) values (
       ${id()}, ${c.companyId}, ${masterId}, ${item.category}, ${item.name}, ${item.description},
-      ${item.pricingType}, ${item.unit}, ${item.baseRateCents}, ${item.setupFeeCents}, ${item.minOrderQty},
+      ${item.pricingType}, ${item.unit}, ${item.baseRateCents}, ${(item as any).floorCostCents || 0}, ${(item as any).sizeSpec || ""}, ${item.setupFeeCents}, ${item.minOrderQty},
       ${JSON.stringify(item.tiers)}, ${item.notes}, ${item.sortOrder}
+    )`;
+  }
+
+  // Seed Touchline Signage Standard Tariff from actual 2026-2027 rate cards
+  const signageId = id();
+  await c.sql`insert into rate_cards (
+    id, company_id, title, kind, division, client_id, status, valid_from, valid_until, currency, vat_mode, terms, created_by
+  ) values (
+    ${signageId}, ${c.companyId}, ${"Touchline Signage Standard Tariff 2026-2027"},
+    'master', 'signage', '', 'active',
+    ${`${year}-01-01`}, ${`${year}-12-31`}, 'KES', 'inclusive',
+    'All rates VAT inclusive. Supply, fabricate, deliver and install. Rates subject to site survey. Regional call-out charges may apply. +/- 5% fabrication variance. Rush surcharge 25%.',
+    ${c.userId}
+  )`;
+
+  const signageItems: Array<{
+    category: string; name: string; description: string; sizeSpec: string;
+    unit: string; baseRateCents: number; floorCostCents: number; pricingType: PricingType; sortOrder: number;
+  }> = [
+    // ── NEW SIGNS: FLEX MATERIAL ─────────────────────────────────────────────
+    { category: "New Signs — Flex Material", name: "Fascia Sign (Flex)", description: "Complete with mainframe, LED tubes and 600gsm flex. Supply, fabricate, deliver and install.", sizeSpec: "Per Square Metre", unit: "sqm", baseRateCents: 1350000, floorCostCents: 850000, pricingType: "sqm", sortOrder: 1 },
+    { category: "New Signs — Flex Material", name: "Retail / Corporate Branch Undercanopy Sign", description: "Double sided complete with mainframe, LED tubes and flex.", sizeSpec: "1220mm × 600mm", unit: "each", baseRateCents: 2500000, floorCostCents: 1250000, pricingType: "piece", sortOrder: 2 },
+    { category: "New Signs — Flex Material", name: "Cash Point Undercanopy Sign", description: "Double sided complete with mainframe, LED tubes and flex.", sizeSpec: "1220mm × 600mm", unit: "each", baseRateCents: 2500000, floorCostCents: 1250000, pricingType: "piece", sortOrder: 3 },
+    { category: "New Signs — Flex Material", name: "ABC Under Canopy Sign with LED", description: "Double sided complete with mainframe, LED tubes and flex.", sizeSpec: "1220mm × 600mm", unit: "each", baseRateCents: 2500000, floorCostCents: 1250000, pricingType: "piece", sortOrder: 4 },
+    { category: "New Signs — Flex Material", name: "Photocell (ABB)", description: "Or equivalent and approved.", sizeSpec: "Standard", unit: "each", baseRateCents: 250000, floorCostCents: 120000, pricingType: "piece", sortOrder: 5 },
+    { category: "New Signs — Flex Material", name: "Contactor (ABB)", description: "Or equivalent and approved.", sizeSpec: "Standard", unit: "each", baseRateCents: 350000, floorCostCents: 350000, pricingType: "piece", sortOrder: 6 },
+    { category: "New Signs — Flex Material", name: "Circuit Breaker (ABB)", description: "Or equivalent and approved.", sizeSpec: "Standard", unit: "each", baseRateCents: 350000, floorCostCents: 150000, pricingType: "piece", sortOrder: 7 },
+    { category: "New Signs — Flex Material", name: "LED Tubes (4ft)", description: "Replacement LED tubes for fascia signs.", sizeSpec: "4ft", unit: "each", baseRateCents: 40000, floorCostCents: 23000, pricingType: "piece", sortOrder: 8 },
+    { category: "New Signs — Flex Material", name: "Electrical Cables / Wiring", description: "All cables from source to sign.", sizeSpec: "Per Metre", unit: "metre", baseRateCents: 45000, floorCostCents: 28000, pricingType: "linear", sortOrder: 9 },
+    { category: "New Signs — Flex Material", name: "Road Sign", description: "Double sided.", sizeSpec: "8ft × 4ft", unit: "each", baseRateCents: 3784000, floorCostCents: 2160000, pricingType: "piece", sortOrder: 10 },
+    // ── NEW SIGNS: 2D ALUCOBOND MATERIAL ────────────────────────────────────
+    { category: "New Signs — 2D Alucobond", name: "Fascia Sign (2D Alucobond + 20mm Acrylic LED)", description: "Supply, fabricate, deliver and install. 4mm ACP backing on RHS steel structure. 20mm thick 2D face-lit acrylic letters/logo, LED modules, drivers, transformers, testing & commissioning.", sizeSpec: "Per Square Metre", unit: "sqm", baseRateCents: 1800000, floorCostCents: 950000, pricingType: "sqm", sortOrder: 11 },
+    { category: "New Signs — 2D Alucobond", name: "Forex / Mastercard / ATM Undercanopy Sign", description: "Double sided illuminated 2D external fascia sign, white Alucobond with illuminated logo and letters.", sizeSpec: "1220mm × 600mm", unit: "each", baseRateCents: 3200000, floorCostCents: 1750000, pricingType: "piece", sortOrder: 12 },
+    { category: "New Signs — 2D Alucobond", name: "Cash Point Undercanopy Sign (ACP + 20mm Acrylic)", description: "Cashpoint ATM 20mm facelit letters on ACP backing, double sided illuminated.", sizeSpec: "1600mm × 400mm", unit: "each", baseRateCents: 2800000, floorCostCents: 950000, pricingType: "piece", sortOrder: 13 },
+    { category: "New Signs — 2D Alucobond", name: "Backlit Perspex Brand Artwork", description: "Supply and install backlit perspex brand artwork.", sizeSpec: "1200mm × 1800mm", unit: "each", baseRateCents: 3200000, floorCostCents: 1500000, pricingType: "piece", sortOrder: 14 },
+    { category: "New Signs — 2D Alucobond", name: "ABC Under Canopy Sign with LED (Alucobond)", description: "Double sided illuminated 2D external fascia sign, white Alucobond with illuminated logo and letters.", sizeSpec: "1220mm × 600mm", unit: "each", baseRateCents: 2500000, floorCostCents: 1250000, pricingType: "piece", sortOrder: 15 },
+    // ── INTERNAL SIGNS ────────────────────────────────────────────────────────
+    { category: "Internal Signs", name: "Welcome Counter Sign", description: "Fabricated and installed welcome counter sign.", sizeSpec: "Standard", unit: "each", baseRateCents: 1250000, floorCostCents: 650000, pricingType: "piece", sortOrder: 20 },
+    { category: "Internal Signs", name: "Hours of Business Sign", description: "Standard hours of business sign.", sizeSpec: "330mm × 230mm", unit: "each", baseRateCents: 680000, floorCostCents: 250000, pricingType: "piece", sortOrder: 21 },
+    { category: "Internal Signs", name: "Senior Officers Board", description: "Standard senior officers board.", sizeSpec: "400mm × 300mm", unit: "each", baseRateCents: 750000, floorCostCents: 420000, pricingType: "piece", sortOrder: 22 },
+    { category: "Internal Signs", name: "Door Sign", description: "Printed and fabricated door sign.", sizeSpec: "450mm × 80mm", unit: "each", baseRateCents: 350000, floorCostCents: 160000, pricingType: "piece", sortOrder: 23 },
+    { category: "Internal Signs", name: "Teller Signs", description: "Standard teller position sign.", sizeSpec: "Standard", unit: "each", baseRateCents: 250000, floorCostCents: 35000, pricingType: "piece", sortOrder: 24 },
+    { category: "Internal Signs", name: "Teller Sign Swoosh", description: "Teller sign with swoosh branding element.", sizeSpec: "500mm × 1800mm", unit: "each", baseRateCents: 650000, floorCostCents: 420000, pricingType: "piece", sortOrder: 25 },
+    { category: "Internal Signs", name: "Internal Hanging Signs", description: "Standard internal hanging directional signs.", sizeSpec: "750mm standard", unit: "each", baseRateCents: 250000, floorCostCents: 180000, pricingType: "piece", sortOrder: 26 },
+    { category: "Internal Signs", name: "Huddle Board", description: "5×3ft internal huddle / meeting room board.", sizeSpec: "5ft × 3ft", unit: "each", baseRateCents: 1800000, floorCostCents: 750000, pricingType: "piece", sortOrder: 27 },
+    // ── DESK / REGULATORY SIGNS ───────────────────────────────────────────────
+    { category: "Desk & Regulatory Signs", name: "Aluminium Desk Signage with Printed Insert", description: "Aluminium desk sign with printed branded insert.", sizeSpec: "Standard", unit: "each", baseRateCents: 350000, floorCostCents: 170000, pricingType: "piece", sortOrder: 30 },
+    { category: "Desk & Regulatory Signs", name: "Thank You for Not Smoking Sign", description: "Printed regulatory sign.", sizeSpec: "380mm × 125mm", unit: "each", baseRateCents: 550000, floorCostCents: 180000, pricingType: "piece", sortOrder: 31 },
+    { category: "Desk & Regulatory Signs", name: "Gents Pictogram", description: "Standard gents pictogram door sign.", sizeSpec: "160mm × 120mm", unit: "each", baseRateCents: 350000, floorCostCents: 130000, pricingType: "piece", sortOrder: 32 },
+    { category: "Desk & Regulatory Signs", name: "Ladies Pictogram", description: "Standard ladies pictogram door sign.", sizeSpec: "160mm × 120mm", unit: "each", baseRateCents: 350000, floorCostCents: 130000, pricingType: "piece", sortOrder: 33 },
+    { category: "Desk & Regulatory Signs", name: "Fire Exit Signs", description: "Compliant illuminated fire exit sign.", sizeSpec: "300mm × 80mm", unit: "each", baseRateCents: 320000, floorCostCents: 220000, pricingType: "piece", sortOrder: 34 },
+    // ── WINDOW GRAPHICS ───────────────────────────────────────────────────────
+    { category: "Window Graphics", name: "Window Branding (SAV)", description: "High-resolution SAV vinyl print applied to windows.", sizeSpec: "Per SqM", unit: "sqm", baseRateCents: 150000, floorCostCents: 75000, pricingType: "sqm", sortOrder: 40 },
+    { category: "Window Graphics", name: "Window Debranding (Removal)", description: "Removal of existing window vinyl branding.", sizeSpec: "Per SqM", unit: "sqm", baseRateCents: 60000, floorCostCents: 35000, pricingType: "sqm", sortOrder: 41 },
+    { category: "Window Graphics", name: "Window Tinting (Decorative / Reflective / Dual)", description: "Decorative or reflective window tint film, applied.", sizeSpec: "Per SqM", unit: "sqm", baseRateCents: 125000, floorCostCents: 65000, pricingType: "sqm", sortOrder: 42 },
+    // ── OTHER ITEMS ──────────────────────────────────────────────────────────
+    { category: "Other Items & Accessories", name: "Snapper Frame A4", description: "Front-loading aluminium snap frame.", sizeSpec: "A4", unit: "each", baseRateCents: 487000, floorCostCents: 280000, pricingType: "piece", sortOrder: 50 },
+    { category: "Other Items & Accessories", name: "Snapper Frame A3", description: "Front-loading aluminium snap frame.", sizeSpec: "A3", unit: "each", baseRateCents: 520000, floorCostCents: 335000, pricingType: "piece", sortOrder: 51 },
+    { category: "Other Items & Accessories", name: "Snapper Frame A2", description: "Front-loading aluminium snap frame.", sizeSpec: "A2", unit: "each", baseRateCents: 570000, floorCostCents: 370000, pricingType: "piece", sortOrder: 52 },
+    { category: "Other Items & Accessories", name: "Snapper Frame A1", description: "Front-loading aluminium snap frame.", sizeSpec: "A1", unit: "each", baseRateCents: 650000, floorCostCents: 420000, pricingType: "piece", sortOrder: 53 },
+    { category: "Other Items & Accessories", name: "Paper Stand / Brochure Holder (3-Pocket)", description: "600mm 3-pocket freestanding brochure holder.", sizeSpec: "600mm, 3 Pocket", unit: "each", baseRateCents: 850000, floorCostCents: 350000, pricingType: "piece", sortOrder: 54 },
+    { category: "Other Items & Accessories", name: "Suggestion Box", description: "Standard branded suggestion box.", sizeSpec: "Standard", unit: "each", baseRateCents: 950000, floorCostCents: 450000, pricingType: "piece", sortOrder: 55 },
+    { category: "Other Items & Accessories", name: "Cheque Book / Deposit Box", description: "Standard branded deposit/cheque box.", sizeSpec: "300mm standard", unit: "each", baseRateCents: 950000, floorCostCents: 450000, pricingType: "piece", sortOrder: 56 },
+    { category: "Other Items & Accessories", name: "Wall Mount Notice Board", description: "Wall-mounted notice board.", sizeSpec: "900mm × 600mm", unit: "each", baseRateCents: 650000, floorCostCents: 320000, pricingType: "piece", sortOrder: 57 },
+    // ── REPAIRS & MAINTENANCE ────────────────────────────────────────────────
+    { category: "Repairs & Maintenance", name: "New Flex for Fascia Sign (Replacement)", description: "Supply and install replacement 600gsm flex on existing fascia sign mainframe.", sizeSpec: "Per SqM", unit: "sqm", baseRateCents: 180000, floorCostCents: 150000, pricingType: "sqm", sortOrder: 60 },
+    { category: "Repairs & Maintenance", name: "Replacement LED Tubes / Modules (2D Fascia)", description: "Supply and install replacement LED tubes or modules.", sizeSpec: "Each", unit: "each", baseRateCents: 45000, floorCostCents: 30000, pricingType: "piece", sortOrder: 61 },
+    { category: "Repairs & Maintenance", name: "Fascia Repainting", description: "Repaint existing fascia sign metalwork.", sizeSpec: "Per SqM", unit: "sqm", baseRateCents: 280000, floorCostCents: 150000, pricingType: "sqm", sortOrder: 62 },
+    { category: "Repairs & Maintenance", name: "Replacing Mainframes", description: "Supply and install replacement mainframe extrusions.", sizeSpec: "Per LM", unit: "metre", baseRateCents: 950000, floorCostCents: 650000, pricingType: "linear", sortOrder: 63 },
+    { category: "Repairs & Maintenance", name: "Undercanopy Sign Refurbishment (Retail/Corporate)", description: "Full refurbishment of undercanopy sign.", sizeSpec: "1220mm × 600mm", unit: "lot", baseRateCents: 1800000, floorCostCents: 950000, pricingType: "piece", sortOrder: 64 },
+    { category: "Repairs & Maintenance", name: "Road Signs Rebranding", description: "Rebrand and reinstall road/pole sign.", sizeSpec: "8ft × 4ft", unit: "lot", baseRateCents: 1850000, floorCostCents: 1350000, pricingType: "piece", sortOrder: 65 },
+    { category: "Repairs & Maintenance", name: "Fascia Cleaning & Preventive Maintenance", description: "Professional cleaning and PM service.", sizeSpec: "Per SqM", unit: "sqm", baseRateCents: 450000, floorCostCents: 300000, pricingType: "sqm", sortOrder: 66 },
+  ];
+
+  for (const item of signageItems) {
+    await c.sql`insert into rate_card_items (
+      id, company_id, rate_card_id, category, name, description, pricing_type, unit,
+      base_rate_cents, floor_cost_cents, size_spec, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
+    ) values (
+      ${id()}, ${c.companyId}, ${signageId}, ${item.category}, ${item.name}, ${item.description},
+      ${item.pricingType}, ${item.unit}, ${item.baseRateCents}, ${item.floorCostCents}, ${item.sizeSpec},
+      0, 1, '[]', '', ${item.sortOrder}
     )`;
   }
 }
@@ -3989,10 +4098,10 @@ export async function duplicateRateCard(
 
   for (const item of source.items || []) {
     await c.sql`insert into rate_card_items (
-      id, company_id, rate_card_id, category, name, description, pricing_type, unit, base_rate_cents, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
+      id, company_id, rate_card_id, category, name, description, pricing_type, unit, base_rate_cents, floor_cost_cents, size_spec, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
     ) values (
       ${id()}, ${c.companyId}, ${newId}, ${item.category}, ${item.name}, ${item.description},
-      ${item.pricingType}, ${item.unit}, ${item.baseRateCents}, ${item.setupFeeCents}, ${item.minOrderQty},
+      ${item.pricingType}, ${item.unit}, ${item.baseRateCents}, ${item.floorCostCents || 0}, ${item.sizeSpec || ""}, ${item.setupFeeCents}, ${item.minOrderQty},
       ${JSON.stringify(item.tiers)}, ${item.notes}, ${item.sortOrder}
     )`;
   }
@@ -4022,9 +4131,11 @@ export async function saveRateCardItem(
     category: string;
     name: string;
     description?: string;
+    sizeSpec?: string;
     pricingType: PricingType;
     unit?: string;
     baseRateCents: number;
+    floorCostCents?: number;
     setupFeeCents?: number;
     minOrderQty?: number;
     tiers?: RateCardTier[];
@@ -4056,20 +4167,24 @@ export async function saveRateCardItem(
   const notes = clip(input.notes, 500);
   const sortOrder = int(input.sortOrder ?? 0);
 
+  const floorCostCents = Math.max(0, int(input.floorCostCents ?? 0));
+  const sizeSpec = clip(input.sizeSpec?.trim() || "", 100);
+
   if (input.id) {
     await c.sql`update rate_card_items set
       category = ${category}, name = ${name}, description = ${description},
       pricing_type = ${pricingType}, unit = ${unit}, base_rate_cents = ${baseRateCents},
+      floor_cost_cents = ${floorCostCents}, size_spec = ${sizeSpec},
       setup_fee_cents = ${setupFeeCents}, min_order_qty = ${minOrderQty},
       tiers_json = ${JSON.stringify(tiers)}, notes = ${notes}, sort_order = ${sortOrder}
       where id = ${itemId} and rate_card_id = ${rateCardId} and company_id = ${c.companyId}`;
   } else {
     await c.sql`insert into rate_card_items (
       id, company_id, rate_card_id, category, name, description, pricing_type, unit,
-      base_rate_cents, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
+      base_rate_cents, floor_cost_cents, size_spec, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
     ) values (
       ${itemId}, ${c.companyId}, ${rateCardId}, ${category}, ${name}, ${description},
-      ${pricingType}, ${unit}, ${baseRateCents}, ${setupFeeCents}, ${minOrderQty},
+      ${pricingType}, ${unit}, ${baseRateCents}, ${floorCostCents}, ${sizeSpec}, ${setupFeeCents}, ${minOrderQty},
       ${JSON.stringify(tiers)}, ${notes}, ${sortOrder}
     )`;
   }
@@ -4221,6 +4336,73 @@ export async function getClientActiveRateCard(userId: string, clientId: string):
   if (!row) return null;
   const items = (await c.sql<Row>`select * from rate_card_items where rate_card_id = ${s(row, "id")} and company_id = ${c.companyId} order by category asc, sort_order asc`).map(mapRateCardItem);
   return mapRateCard(row, items);
+}
+
+export async function importRateCardItems(
+  userId: string,
+  input: {
+    rateCardId: string;
+    rows: Array<{
+      category: string;
+      name: string;
+      description?: string;
+      sizeSpec?: string;
+      unit: string;
+      baseRateCents: number;
+      floorCostCents?: number;
+      pricingType?: string;
+    }>;
+    mode: "merge" | "replace";
+  }
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+
+  const rateCardId = must(input.rateCardId, "Rate Card ID", 80);
+  const card = (await c.sql<Row>`select id from rate_cards where id = ${rateCardId} and company_id = ${c.companyId}`)[0];
+  if (!card) throw new Error("Rate card not found.");
+
+  if (input.mode === "replace") {
+    await c.sql`delete from rate_card_items where rate_card_id = ${rateCardId} and company_id = ${c.companyId}`;
+  }
+
+  let sortOrder = 0;
+  for (const row of input.rows) {
+    if (!row.name?.trim()) continue;
+    const category = clip(row.category?.trim() || "General", 80);
+    const name = clip(row.name.trim(), 200);
+    const description = clip(row.description?.trim() || "", 600);
+    const sizeSpec = clip(row.sizeSpec?.trim() || "", 100);
+    const unit = clip(row.unit?.trim() || "pcs", 20);
+    const baseRateCents = Math.max(0, int(row.baseRateCents));
+    const floorCostCents = Math.max(0, int(row.floorCostCents ?? 0));
+    const validTypes: PricingType[] = ["piece", "sqm", "letter", "linear", "lump", "apparel"];
+    const pricingType: PricingType = validTypes.includes(row.pricingType as PricingType) ? (row.pricingType as PricingType) : "piece";
+
+    if (input.mode === "merge") {
+      const existing = (await c.sql<Row>`select id from rate_card_items where rate_card_id = ${rateCardId} and company_id = ${c.companyId} and lower(name) = ${name.toLowerCase()} and lower(category) = ${category.toLowerCase()}`)[0];
+      if (existing) {
+        await c.sql`update rate_card_items set
+          description = ${description}, size_spec = ${sizeSpec}, unit = ${unit},
+          base_rate_cents = ${baseRateCents}, floor_cost_cents = ${floorCostCents}, pricing_type = ${pricingType}
+          where id = ${s(existing, "id")} and company_id = ${c.companyId}`;
+        continue;
+      }
+    }
+
+    await c.sql`insert into rate_card_items (
+      id, company_id, rate_card_id, category, name, description, pricing_type, unit,
+      base_rate_cents, floor_cost_cents, size_spec, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
+    ) values (
+      ${id()}, ${c.companyId}, ${rateCardId}, ${category}, ${name}, ${description},
+      ${pricingType}, ${unit}, ${baseRateCents}, ${floorCostCents}, ${sizeSpec}, 0, 1, '[]', '', ${sortOrder}
+    )`;
+    sortOrder++;
+  }
+
+  await c.sql`update rate_cards set updated_at = now() where id = ${rateCardId} and company_id = ${c.companyId}`;
+  await audit(c, "update", "rate_card", rateCardId, `Imported ${input.rows.length} items (${input.mode})`);
+  return getRateCard(userId, rateCardId);
 }
 
 export async function checkMpesa(userId: string, code: string) {

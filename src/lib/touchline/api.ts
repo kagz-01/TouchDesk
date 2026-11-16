@@ -590,6 +590,11 @@ export const saveRateCardItem = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) => (await data()).saveRateCardItem(context.userId, input as never));
 
+export const importRateCardItems = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) => (await data()).importRateCardItems(context.userId, input as never));
+
 export const deleteRateCardItem = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((itemId: string) => itemId)

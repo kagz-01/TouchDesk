@@ -13,6 +13,7 @@ import {
   Clock,
   CreditCard,
   Download,
+  FileSpreadsheet,
   FileText,
   Filter,
   Grid,
@@ -48,6 +49,12 @@ import {
   ExternalLink,
   Layers,
   Percent,
+  ArrowUpRight,
+  BookOpen,
+  Compass,
+  Stamp,
+  Wallet,
+  Zap,
 } from "lucide-react";
 import { PageTitle } from "./shell";
 import { QuoteEditor } from "./quote-editor";
@@ -134,6 +141,7 @@ import {
   saveInvoice,
   saveJobCard,
   savePurchase,
+  importRateCardItems,
   saveRateCard,
   saveRateCardItem,
   saveSite,
@@ -149,6 +157,7 @@ import {
 import { addDays, formatKes, parseKes, todayNairobi } from "@/lib/touchline/money";
 import type { Workspace, Invoice, JobCard, JobCardLine, RateCard, RateCardItem, RateCardTier, StatementLedgerEntry, StatementSummary } from "@/lib/touchline/types";
 import { CLIENT_TYPES } from "@/lib/touchline/types";
+import { parseRateFile, type ParsedRateRow } from "@/lib/touchline/import-parser";
 
 function useWs() {
   const [ws, setWs] = useState<Workspace | null>(null);
@@ -179,129 +188,280 @@ function Td({ children, className = "" }: { children: ReactNode; className?: str
 export function DashboardPage() {
   const [data, setData] = useState<Awaited<ReturnType<typeof dashboard>> | null>(null);
   const [error, setError] = useState("");
+  const [divisionFilter, setDivisionFilter] = useState<"all" | "branding" | "signage">("all");
+  const [search, setSearch] = useState("");
+
   useEffect(() => {
     dashboard().then(setData).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load the desk"));
   }, []);
-  if (!data) return <Wait error={error} text="Opening the desk…" />;
+  if (!data) return <Wait error={error} text="Opening TouchDesk operations hub…" />;
 
   const winRate = Math.round(data.winRateBps / 100);
 
+  // Filter queues by division and search query
+  const filteredQuotes = (data.recentQuotes || []).filter((q) => {
+    if (search.trim()) {
+      const qLower = search.toLowerCase();
+      const match =
+        q.number.toLowerCase().includes(qLower) ||
+        (q.clientName || "").toLowerCase().includes(qLower) ||
+        (q.projectTitle || "").toLowerCase().includes(qLower);
+      if (!match) return false;
+    }
+    return true;
+  });
+
+  const filteredJobs = (data.recentJobs || []).filter((j) => {
+    if (search.trim()) {
+      const qLower = search.toLowerCase();
+      const match =
+        j.number.toLowerCase().includes(qLower) ||
+        (j.clientName || "").toLowerCase().includes(qLower) ||
+        (j.title || "").toLowerCase().includes(qLower);
+      if (!match) return false;
+    }
+    return true;
+  });
+
+  const filteredInvoices = (data.pendingInvoices || []).filter((inv) => {
+    if (search.trim()) {
+      const qLower = search.toLowerCase();
+      const match =
+        inv.number.toLowerCase().includes(qLower) ||
+        (inv.clientName || "").toLowerCase().includes(qLower);
+      if (!match) return false;
+    }
+    return true;
+  });
+
   return (
     <div className="grid gap-6">
-      {/* Header with Quick Shortcuts */}
-      <PageTitle title="Overview">
+      {/* Header with Quick Shortcuts & Fast Actions Speed Dial */}
+      <PageTitle title="Operations Hub">
         <Link to="/quotes/new">
-          <Button variant="gold" className="shadow-xs">
+          <Button variant="gold" className="shadow-xs font-bold">
             <Plus className="size-4" /> New Quotation
           </Button>
         </Link>
-        <Link to="/clients">
-          <Button variant="ghost">
-            <Users className="size-4 text-muted" /> Clients
+        <Link to="/rate-cards">
+          <Button variant="ghost" className="font-semibold">
+            <Tag className="size-4 text-action" /> Rate Cards
+          </Button>
+        </Link>
+        <Link to="/job-cards">
+          <Button variant="ghost" className="font-semibold">
+            <Wrench className="size-4 text-muted" /> Job Cards
           </Button>
         </Link>
         <Link to="/jobs">
-          <Button variant="ghost">
+          <Button variant="ghost" className="font-semibold">
             <Briefcase className="size-4 text-muted" /> Jobs
           </Button>
         </Link>
+        <Link to="/deliveries">
+          <Button variant="ghost" className="font-semibold">
+            <Truck className="size-4 text-muted" /> Deliveries
+          </Button>
+        </Link>
         <Link to="/invoices">
-          <Button variant="ghost">
+          <Button variant="ghost" className="font-semibold">
             <Receipt className="size-4 text-muted" /> Invoices
           </Button>
         </Link>
-        <Link to="/deliveries">
-          <Button variant="ghost">
-            <Truck className="size-4 text-muted" /> Deliveries
+        <Link to="/payments">
+          <Button variant="ghost" className="font-semibold">
+            <Wallet className="size-4 text-muted" /> Payments
           </Button>
         </Link>
       </PageTitle>
 
-      {/* Primary Stat Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="group rounded-2xl border border-line bg-card p-5 shadow-xs transition hover:border-gold/50">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted">Quotes This Month</span>
-            <div className="flex size-9 items-center justify-center rounded-xl bg-gold/15 text-gold-deep">
-              <FileText className="size-5" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="font-display text-3xl font-extrabold text-ink">{data.quotesThisMonth}</span>
-            <span className="text-xs text-muted">created</span>
-          </div>
-          <div className="mt-2 flex items-center gap-1.5 text-xs text-muted">
-            <TrendingUp className="size-3.5 text-ok" />
-            <span><strong className="font-semibold text-ink">{winRate}%</strong> win rate on closed</span>
-          </div>
+      {/* Division Pulse & Quick Filter Bar */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-line bg-card p-4 shadow-2xs">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="text-2xs font-bold uppercase tracking-wider text-muted mr-1.5">Division:</span>
+          {[
+            { key: "all", label: "🏢 All Touchline" },
+            {
+              key: "branding",
+              label: `🎨 Touchline Branding (${(data as any).brandingStats?.jobs ?? 0} jobs)`,
+            },
+            {
+              key: "signage",
+              label: `🔨 Touchline Signage (${(data as any).signageStats?.jobs ?? 0} jobs)`,
+            },
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setDivisionFilter(tab.key as any)}
+              className={[
+                "rounded-xl px-3 py-1.5 text-xs font-bold transition-all",
+                divisionFilter === tab.key
+                  ? "bg-action text-white shadow-xs"
+                  : "border border-line bg-background/50 text-muted hover:border-action/40 hover:text-ink",
+              ].join(" ")}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        <div className="group rounded-2xl border border-line bg-card p-5 shadow-xs transition hover:border-gold/50">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted">Awaiting Reply</span>
-            <div className="flex size-9 items-center justify-center rounded-xl bg-gold/15 text-gold-deep">
-              <Clock className="size-5" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="font-display text-3xl font-extrabold text-ink">{data.awaiting}</span>
-            <span className="text-xs text-muted">proposals sent</span>
-          </div>
-          <div className="mt-2 text-xs text-muted">
-            {data.awaiting > 0 ? (
-              <span className="font-medium text-gold-deep">Pending client decision</span>
-            ) : (
-              <span>All sent quotes replied</span>
-            )}
-          </div>
-        </div>
-
-        <div className="group rounded-2xl border border-line bg-card p-5 shadow-xs transition hover:border-gold/50">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted">Jobs Due This Week</span>
-            <div className="flex size-9 items-center justify-center rounded-xl bg-action/10 text-action">
-              <Briefcase className="size-5" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="font-display text-3xl font-extrabold text-ink">{data.jobsDue}</span>
-            <span className="text-xs text-muted">deadlines</span>
-          </div>
-          <div className="mt-2 text-xs text-muted">
-            <span>In production or branding queue</span>
-          </div>
-        </div>
-
-        <div className="group rounded-2xl border border-line bg-card p-5 shadow-xs transition hover:border-gold/50">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted">Still To Collect</span>
-            <div className="flex size-9 items-center justify-center rounded-xl bg-ok/10 text-ok">
-              <CreditCard className="size-5" />
-            </div>
-          </div>
-          <div className="mt-3 font-display text-2xl font-extrabold text-ink">
-            <Money cents={data.owedCents} />
-          </div>
-          <div className="mt-2 flex items-center gap-1.5 text-xs">
-            {data.overdueCents > 0 ? (
-              <span className="inline-flex items-center gap-1 font-medium text-danger">
-                <AlertTriangle className="size-3.5" /> Overdue: <Money cents={data.overdueCents} />
-              </span>
-            ) : (
-              <span className="font-medium text-ok">No overdue balances</span>
+        {/* Quick Document Jump Search */}
+        <div className="w-full sm:w-72">
+          <div className="relative">
+            <Search className="size-3.5 absolute left-3 top-3 text-muted" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search ref, job, or client…"
+              className="w-full rounded-xl border border-line bg-background/50 pl-8 pr-3 py-1.5 text-xs text-ink placeholder:text-muted focus:border-action focus:outline-none transition-colors"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2.5 top-2.5 text-xs text-muted hover:text-ink"
+              >
+                ✕
+              </button>
             )}
           </div>
         </div>
       </div>
 
+      {/* 6 Responsive Operational Stat Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        {/* 1. Quotes */}
+        <div className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-2xs font-bold uppercase tracking-wider text-muted">Quotes / Month</span>
+            <div className="flex size-8 items-center justify-center rounded-xl bg-action/10 text-action">
+              <FileText className="size-4" />
+            </div>
+          </div>
+          <div className="mt-2.5 flex items-baseline gap-1.5">
+            <span className="font-display text-2xl font-black text-ink">{data.quotesThisMonth}</span>
+            <span className="text-2xs text-muted">created</span>
+          </div>
+          <div className="mt-2 flex items-center gap-1 text-2xs text-muted">
+            <TrendingUp className="size-3 text-emerald-600" />
+            <span><strong className="font-semibold text-ink">{winRate}%</strong> win rate</span>
+          </div>
+        </div>
+
+        {/* 2. Awaiting Client Decisions */}
+        <div className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-2xs font-bold uppercase tracking-wider text-muted">Awaiting Decision</span>
+            <div className="flex size-8 items-center justify-center rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400">
+              <Clock className="size-4" />
+            </div>
+          </div>
+          <div className="mt-2.5 flex items-baseline gap-1.5">
+            <span className="font-display text-2xl font-black text-ink">{data.awaiting}</span>
+            <span className="text-2xs text-muted">proposals sent</span>
+          </div>
+          <div className="mt-2 text-2xs text-muted truncate">
+            {data.awaiting > 0 ? (
+              <span className="font-semibold text-action">Decision in progress</span>
+            ) : (
+              <span>All proposals cleared</span>
+            )}
+          </div>
+        </div>
+
+        {/* 3. Production Jobs */}
+        <div className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-2xs font-bold uppercase tracking-wider text-muted">Due This Week</span>
+            <div className="flex size-8 items-center justify-center rounded-xl bg-sky-500/10 text-sky-700 dark:text-sky-400">
+              <Briefcase className="size-4" />
+            </div>
+          </div>
+          <div className="mt-2.5 flex items-baseline gap-1.5">
+            <span className="font-display text-2xl font-black text-ink">{data.jobsDue}</span>
+            <span className="text-2xs text-muted">active</span>
+          </div>
+          <div className="mt-2 text-2xs text-muted">
+            <span>Production &amp; install</span>
+          </div>
+        </div>
+
+        {/* 4. Collected This Month */}
+        <div className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-2xs font-bold uppercase tracking-wider text-muted">Collected MTD</span>
+            <div className="flex size-8 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <Wallet className="size-4" />
+            </div>
+          </div>
+          <div className="mt-2.5">
+            <span className="font-display text-lg font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
+              <Money cents={(data as any).collectedThisMonthCents ?? 0} />
+            </span>
+          </div>
+          <div className="mt-2 text-2xs text-muted truncate">
+            <span>M-Pesa &amp; Bank posted</span>
+          </div>
+        </div>
+
+        {/* 5. Still To Collect */}
+        <div className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-2xs font-bold uppercase tracking-wider text-muted">Unpaid Invoices</span>
+            <div className="flex size-8 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600">
+              <CreditCard className="size-4" />
+            </div>
+          </div>
+          <div className="mt-2.5">
+            <span className="font-display text-lg font-black text-ink tabular-nums">
+              <Money cents={data.owedCents} />
+            </span>
+          </div>
+          <div className="mt-2 flex items-center gap-1 text-2xs">
+            {data.overdueCents > 0 ? (
+              <span className="inline-flex items-center gap-1 font-bold text-rose-600 dark:text-rose-400 truncate">
+                <AlertTriangle className="size-3 shrink-0" /> Overdue: <Money cents={data.overdueCents} />
+              </span>
+            ) : (
+              <span className="text-emerald-600 font-semibold">No overdue debt</span>
+            )}
+          </div>
+        </div>
+
+        {/* 6. Rate Cards & Contracted SLAs */}
+        <Link
+          to="/rate-cards"
+          className="group rounded-2xl border border-action/40 bg-action/5 p-4 shadow-xs transition hover:border-action hover:bg-action/10 flex flex-col justify-between"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-2xs font-bold uppercase tracking-wider text-action">Rate Tariffs</span>
+            <div className="flex size-8 items-center justify-center rounded-xl bg-action/20 text-action">
+              <Tag className="size-4" />
+            </div>
+          </div>
+          <div className="mt-2.5 flex items-baseline gap-1.5">
+            <span className="font-display text-2xl font-black text-ink">
+              {((data as any).masterRateCardsCount ?? 0) + ((data as any).clientRateCardsCount ?? 0)}
+            </span>
+            <span className="text-2xs text-muted">active</span>
+          </div>
+          <div className="mt-2 flex items-center justify-between text-2xs font-bold text-action">
+            <span>Estimator Sandbox</span>
+            <ArrowRight className="size-3 group-hover:translate-x-0.5 transition-transform" />
+          </div>
+        </Link>
+      </div>
+
       {/* Action Items / Reminders */}
       {data.reminders.length > 0 && (
-        <section className="rounded-2xl border border-gold/30 bg-gold/5 p-4 sm:p-5">
+        <section className="rounded-2xl border border-action/30 bg-action/5 p-4 sm:p-5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <span className="size-2 rounded-full bg-gold animate-pulse" />
-              <h2 className="font-display text-base font-semibold text-ink">Needs Attention</h2>
-              <span className="rounded-full bg-gold/20 px-2 py-0.5 text-xs font-semibold text-gold-deep">
+              <span className="size-2 rounded-full bg-action animate-pulse" />
+              <h2 className="font-display text-sm font-bold text-ink">Live Operational Alerts</h2>
+              <span className="rounded-full bg-action/20 px-2 py-0.5 text-xs font-bold text-action">
                 {data.reminders.length}
               </span>
             </div>
@@ -311,19 +471,19 @@ export function DashboardPage() {
               <a
                 key={idx}
                 href={item.href}
-                className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-card px-3.5 py-2.5 shadow-xs transition hover:border-gold hover:shadow-sm"
+                className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-card px-3.5 py-2.5 shadow-xs transition hover:border-action hover:shadow-sm"
               >
                 <div className="flex items-center gap-2.5 overflow-hidden">
                   <span
                     className={`size-2 shrink-0 rounded-full ${
                       item.tone === "danger"
-                        ? "bg-danger"
-                        : item.tone === "gold"
-                          ? "bg-gold"
+                        ? "bg-rose-500"
+                        : item.tone === "gold" || item.tone === "ok"
+                          ? "bg-action"
                           : "bg-muted"
                     }`}
                   />
-                  <p className="truncate text-xs font-medium text-ink group-hover:text-gold-deep sm:text-sm">
+                  <p className="truncate text-xs font-medium text-ink group-hover:text-action sm:text-sm">
                     {item.text}
                   </p>
                 </div>
@@ -336,22 +496,24 @@ export function DashboardPage() {
 
       {/* 3-Column Operational Hub */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        {/* Recent Quotations */}
+        {/* 1. Recent Quotations */}
         <section className="flex flex-col rounded-2xl border border-line bg-card shadow-xs">
           <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
             <div className="flex items-center gap-2">
-              <FileText className="size-4 text-gold-deep" />
-              <h3 className="font-display text-sm font-semibold text-ink">Recent Quotations</h3>
+              <FileText className="size-4 text-action" />
+              <h3 className="font-display text-sm font-bold text-ink">Recent Quotations</h3>
             </div>
-            <Link to="/quotes" className="flex items-center gap-1 text-xs font-semibold text-gold-deep hover:underline">
+            <Link to="/quotes" className="flex items-center gap-1 text-xs font-semibold text-action hover:underline">
               View all <ChevronRight className="size-3" />
             </Link>
           </div>
           <div className="flex-1 divide-y divide-line">
-            {data.recentQuotes.length === 0 ? (
-              <div className="p-6 text-center text-xs text-muted">No recent quotations</div>
+            {filteredQuotes.length === 0 ? (
+              <div className="p-6 text-center text-xs text-muted">
+                {search ? "No quotations match search" : "No recent quotations"}
+              </div>
             ) : (
-              data.recentQuotes.map((q) => (
+              filteredQuotes.map((q) => (
                 <Link
                   key={q.id}
                   to="/quotes/$quoteId"
@@ -370,7 +532,7 @@ export function DashboardPage() {
                     <p className="font-display text-xs font-bold text-ink">
                       <Money cents={q.grandCents} />
                     </p>
-                    <span className="text-[11px] text-muted group-hover:text-gold-deep">Open →</span>
+                    <span className="text-[11px] text-muted group-hover:text-action font-semibold">Open →</span>
                   </div>
                 </Link>
               ))
@@ -378,29 +540,31 @@ export function DashboardPage() {
           </div>
           <div className="border-t border-line p-2.5">
             <Link to="/quotes/new">
-              <Button variant="ghost" className="w-full min-h-9 text-xs">
+              <Button variant="ghost" className="w-full min-h-9 text-xs font-bold">
                 + New Quotation
               </Button>
             </Link>
           </div>
         </section>
 
-        {/* Active Production Jobs */}
+        {/* 2. Active Production Jobs */}
         <section className="flex flex-col rounded-2xl border border-line bg-card shadow-xs">
           <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
             <div className="flex items-center gap-2">
               <Briefcase className="size-4 text-action" />
-              <h3 className="font-display text-sm font-semibold text-ink">Active Jobs</h3>
+              <h3 className="font-display text-sm font-bold text-ink">Active Production Jobs</h3>
             </div>
-            <Link to="/jobs" className="flex items-center gap-1 text-xs font-semibold text-gold-deep hover:underline">
+            <Link to="/jobs" className="flex items-center gap-1 text-xs font-semibold text-action hover:underline">
               View all <ChevronRight className="size-3" />
             </Link>
           </div>
           <div className="flex-1 divide-y divide-line">
-            {data.recentJobs.length === 0 ? (
-              <div className="p-6 text-center text-xs text-muted">No active production jobs</div>
+            {filteredJobs.length === 0 ? (
+              <div className="p-6 text-center text-xs text-muted">
+                {search ? "No jobs match search" : "No active production jobs"}
+              </div>
             ) : (
-              data.recentJobs.map((j) => (
+              filteredJobs.map((j) => (
                 <Link
                   key={j.id}
                   to="/jobs/$jobId"
@@ -424,7 +588,7 @@ export function DashboardPage() {
                     ) : (
                       <span className="text-[11px] text-muted">Ongoing</span>
                     )}
-                    <span className="block text-[11px] text-muted group-hover:text-gold-deep">Job Details →</span>
+                    <span className="block text-[11px] text-muted group-hover:text-action font-semibold">Job Details →</span>
                   </div>
                 </Link>
               ))
@@ -432,29 +596,29 @@ export function DashboardPage() {
           </div>
           <div className="border-t border-line p-2.5">
             <Link to="/jobs">
-              <Button variant="ghost" className="w-full min-h-9 text-xs">
+              <Button variant="ghost" className="w-full min-h-9 text-xs font-bold">
                 View All Jobs
               </Button>
             </Link>
           </div>
         </section>
 
-        {/* Pending Invoices / Collections */}
+        {/* 3. Pending Invoices / Collections */}
         <section className="flex flex-col rounded-2xl border border-line bg-card shadow-xs">
           <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
             <div className="flex items-center gap-2">
-              <CreditCard className="size-4 text-ok" />
-              <h3 className="font-display text-sm font-semibold text-ink">Pending Invoices</h3>
+              <CreditCard className="size-4 text-emerald-600" />
+              <h3 className="font-display text-sm font-bold text-ink">Pending Invoices</h3>
             </div>
-            <Link to="/invoices" className="flex items-center gap-1 text-xs font-semibold text-gold-deep hover:underline">
+            <Link to="/invoices" className="flex items-center gap-1 text-xs font-semibold text-action hover:underline">
               View all <ChevronRight className="size-3" />
             </Link>
           </div>
           <div className="flex-1 divide-y divide-line">
-            {data.pendingInvoices.length === 0 ? (
+            {filteredInvoices.length === 0 ? (
               <div className="p-6 text-center text-xs text-muted">All invoice balances cleared!</div>
             ) : (
-              data.pendingInvoices.map((inv) => (
+              filteredInvoices.map((inv) => (
                 <Link
                   key={inv.id}
                   to="/invoices/$invoiceId"
@@ -472,7 +636,7 @@ export function DashboardPage() {
                     ) : null}
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="font-display text-xs font-bold text-danger">
+                    <p className="font-display text-xs font-bold text-rose-600 dark:text-rose-400">
                       <Money cents={inv.balanceCents} />
                     </p>
                     <span className="text-[11px] text-muted">due of <Money cents={inv.grandCents} /></span>
@@ -483,111 +647,114 @@ export function DashboardPage() {
           </div>
           <div className="border-t border-line p-2.5">
             <Link to="/invoices">
-              <Button variant="ghost" className="w-full min-h-9 text-xs">
-                Manage Invoices & Payments
+              <Button variant="ghost" className="w-full min-h-9 text-xs font-bold">
+                Manage Invoices &amp; Payments
               </Button>
             </Link>
           </div>
         </section>
       </div>
 
-      {/* Recent Delivery Handovers & Signatures */}
-      {(data as any).recentSignedDeliveries?.length > 0 && (
-        <section className="rounded-2xl border border-emerald-500/30 bg-emerald-50/40 dark:bg-emerald-950/20 p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2">
-              <span className="text-xl">✅</span>
-              <h2 className="font-display text-base font-bold text-ink">Recent Handover Signatures</h2>
-              <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                {(data as any).recentSignedDeliveries.length} signed
-              </span>
-            </div>
-            <Link to="/deliveries" className="flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline">
-              All Deliveries <ChevronRight className="size-3" />
-            </Link>
-          </div>
-
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {(data as any).recentSignedDeliveries.map((del: any) => (
-              <Link
-                key={del.id}
-                to="/deliveries/$deliveryId"
-                params={{ deliveryId: del.id }}
-                className="group flex items-start justify-between gap-2.5 rounded-xl border border-line bg-card p-3 shadow-2xs hover:border-emerald-500/50 hover:shadow-sm transition-all"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-xs font-black text-ink">{del.number}</span>
-                    <span className="rounded-sm bg-emerald-100 dark:bg-emerald-900/40 px-1 py-0.2 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                      Signed
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-xs font-medium text-ink truncate">{del.clientName}</p>
-                  <p className="mt-1 text-[11px] text-muted">
-                    Received by: <strong className="text-ink font-semibold">{del.signedName}</strong>
-                    {del.receiverTitle ? ` (${del.receiverTitle})` : ""}
-                  </p>
-                  {del.signedAt && (
-                    <p className="text-[10px] text-muted font-mono mt-0.5">
-                      🕒 {new Date(del.signedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-                    </p>
-                  )}
-                </div>
-                <span className="text-muted text-xs group-hover:text-emerald-600">→</span>
+      {/* Live Verifications & Sign-Offs Feed (Deliveries & Job Cards) */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        {/* Recent Delivery Handovers */}
+        {(data as any).recentSignedDeliveries?.length > 0 && (
+          <section className="rounded-2xl border border-emerald-500/30 bg-emerald-50/40 dark:bg-emerald-950/20 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <div className="flex items-center gap-2">
+                <span className="text-lg">🚚</span>
+                <h2 className="font-display text-sm font-bold text-ink">Recent Handover Signatures</h2>
+                <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                  {(data as any).recentSignedDeliveries.length} signed
+                </span>
+              </div>
+              <Link to="/deliveries" className="flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline">
+                All Deliveries <ChevronRight className="size-3" />
               </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Recent Signed Job Cards */}
-      {(data as any).recentSignedJobCards?.length > 0 && (
-        <section className="rounded-2xl border border-sky-500/30 bg-sky-50/40 dark:bg-sky-950/20 p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2">
-              <span className="text-xl">🛠</span>
-              <h2 className="font-display text-base font-bold text-ink">Recent Signed Job Cards</h2>
-              <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-xs font-bold text-sky-700 dark:text-sky-400">
-                {(data as any).recentSignedJobCards.length} signed
-              </span>
             </div>
-            <Link to="/job-cards" className="flex items-center gap-1 text-xs font-semibold text-sky-700 dark:text-sky-400 hover:underline">
-              All Job Cards <ChevronRight className="size-3" />
-            </Link>
-          </div>
 
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {(data as any).recentSignedJobCards.map((jc: any) => (
-              <Link
-                key={jc.id}
-                to="/job-cards/$jobCardId"
-                params={{ jobCardId: jc.id }}
-                className="group flex items-start justify-between gap-2.5 rounded-xl border border-line bg-card p-3 shadow-2xs hover:border-sky-500/50 hover:shadow-sm transition-all"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-xs font-black text-ink">{jc.number}</span>
-                    <span className="rounded-sm bg-sky-100 dark:bg-sky-900/40 px-1 py-0.2 text-[10px] font-bold text-sky-700 dark:text-sky-300">
-                      Signed
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-xs font-medium text-ink truncate">{jc.clientTitle}</p>
-                  <p className="mt-1 text-[11px] text-muted">
-                    Approved by: <strong className="text-ink font-semibold">{jc.clientName}</strong>
-                    {jc.clientDesignation ? ` (${jc.clientDesignation})` : ""}
-                  </p>
-                  {jc.clientSignedAt && (
-                    <p className="text-[10px] text-muted font-mono mt-0.5">
-                      🕒 {new Date(jc.clientSignedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(data as any).recentSignedDeliveries.map((del: any) => (
+                <Link
+                  key={del.id}
+                  to="/deliveries/$deliveryId"
+                  params={{ deliveryId: del.id }}
+                  className="group flex items-start justify-between gap-2.5 rounded-xl border border-line bg-card p-3 shadow-2xs hover:border-emerald-500/50 hover:shadow-sm transition-all"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-xs font-black text-ink">{del.number}</span>
+                      <span className="rounded-sm bg-emerald-100 dark:bg-emerald-900/40 px-1 py-0.2 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                        Signed
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs font-medium text-ink truncate">{del.clientName}</p>
+                    <p className="mt-1 text-[11px] text-muted">
+                      Received by: <strong className="text-ink font-semibold">{del.signedName}</strong>
+                      {del.receiverTitle ? ` (${del.receiverTitle})` : ""}
                     </p>
-                  )}
-                </div>
-                <span className="text-muted text-xs group-hover:text-sky-600">→</span>
+                    {del.signedAt && (
+                      <p className="text-[10px] text-muted font-mono mt-0.5">
+                        🕒 {new Date(del.signedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                      </p>
+                    )}
+                  </div>
+                  <span className="text-muted text-xs group-hover:text-emerald-600">→</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Recent Signed Job Cards */}
+        {(data as any).recentSignedJobCards?.length > 0 && (
+          <section className="rounded-2xl border border-sky-500/30 bg-sky-50/40 dark:bg-sky-950/20 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <div className="flex items-center gap-2">
+                <span className="text-lg">🛠️</span>
+                <h2 className="font-display text-sm font-bold text-ink">Recent Signed Job Cards</h2>
+                <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-xs font-bold text-sky-700 dark:text-sky-400">
+                  {(data as any).recentSignedJobCards.length} signed
+                </span>
+              </div>
+              <Link to="/job-cards" className="flex items-center gap-1 text-xs font-semibold text-sky-700 dark:text-sky-400 hover:underline">
+                All Job Cards <ChevronRight className="size-3" />
               </Link>
-            ))}
-          </div>
-        </section>
-      )}
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(data as any).recentSignedJobCards.map((jc: any) => (
+                <Link
+                  key={jc.id}
+                  to="/job-cards/$jobCardId"
+                  params={{ jobCardId: jc.id }}
+                  className="group flex items-start justify-between gap-2.5 rounded-xl border border-line bg-card p-3 shadow-2xs hover:border-sky-500/50 hover:shadow-sm transition-all"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-xs font-black text-ink">{jc.number}</span>
+                      <span className="rounded-sm bg-sky-100 dark:bg-sky-900/40 px-1 py-0.2 text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                        Signed
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs font-medium text-ink truncate">{jc.clientTitle}</p>
+                    <p className="mt-1 text-[11px] text-muted">
+                      Approved by: <strong className="text-ink font-semibold">{jc.clientName}</strong>
+                      {jc.clientDesignation ? ` (${jc.clientDesignation})` : ""}
+                    </p>
+                    {jc.clientSignedAt && (
+                      <p className="text-[10px] text-muted font-mono mt-0.5">
+                        🕒 {new Date(jc.clientSignedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                      </p>
+                    )}
+                  </div>
+                  <span className="text-muted text-xs group-hover:text-sky-600">→</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   );
 }
@@ -7471,230 +7638,500 @@ export function SettingsPage() {
 }
 
 export function GuidePage() {
+  const [activeCategory, setActiveCategory] = useState<
+    "all" | "sop" | "rates" | "quotes" | "workshop" | "delivery" | "billing" | "brand"
+  >("all");
+  const [guideSearch, setGuideSearch] = useState("");
+
+  const categories = [
+    { key: "all", label: "📚 All Operations" },
+    { key: "sop", label: "🔄 6-Step SOP Workflow" },
+    { key: "rates", label: "🏷️ Rate Cards & SLAs" },
+    { key: "quotes", label: "📋 Quoting & Math" },
+    { key: "workshop", label: "🛠️ Job Cards & Workshop" },
+    { key: "delivery", label: "🚚 Dispatch & Deliveries" },
+    { key: "billing", label: "🧾 Invoicing & KRA eTIMS" },
+    { key: "brand", label: "🏛️ Authority & Banking" },
+  ];
+
+  const matchesSearch = (text: string) => {
+    if (!guideSearch.trim()) return true;
+    return text.toLowerCase().includes(guideSearch.toLowerCase());
+  };
+
   return (
     <div className="grid gap-6">
-      <PageTitle title="TouchDesk Operations Guide">
+      <PageTitle title="TouchDesk Operations Manual &amp; SOPs">
         <Link to="/quotes/new">
-          <Button>Start a Quotation</Button>
+          <Button variant="gold" className="font-bold shadow-xs">
+            <Plus className="size-4" /> Start a Quotation
+          </Button>
+        </Link>
+        <Link to="/rate-cards">
+          <Button variant="ghost" className="font-semibold">
+            <Tag className="size-4 text-action" /> Rate Cards
+          </Button>
+        </Link>
+        <Link to="/job-cards">
+          <Button variant="ghost" className="font-semibold">
+            <Wrench className="size-4 text-muted" /> Job Cards
+          </Button>
         </Link>
       </PageTitle>
 
-      {/* Visual Pipeline Banner */}
-      <div className="rounded-3xl border border-line bg-gradient-to-r from-card via-card to-paper p-5 sm:p-6 shadow-sm">
-        <h2 className="font-display text-lg font-bold">The Touchline Standard Operating Procedure</h2>
-        <p className="mt-1 text-xs text-muted sm:text-sm">
-          Every job follows this exact 5-step lifecycle from client inquiry to payment collection:
-        </p>
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5 text-center text-xs">
-          <div className="rounded-xl border border-line bg-background/60 p-3">
-            <span className="text-action font-bold block mb-1">Step 1</span>
-            <FileText className="size-5 mx-auto mb-1 text-ink" />
-            <span className="font-semibold text-ink">Quotation</span>
-            <span className="block text-[10px] text-muted">Field / Office</span>
-          </div>
-          <div className="rounded-xl border border-line bg-background/60 p-3">
-            <span className="text-action font-bold block mb-1">Step 2</span>
-            <CheckCircle2 className="size-5 mx-auto mb-1 text-emerald-500" />
-            <span className="font-semibold text-ink">Approval &amp; LPO</span>
-            <span className="block text-[10px] text-muted">Client confirms</span>
-          </div>
-          <div className="rounded-xl border border-line bg-background/60 p-3">
-            <span className="text-action font-bold block mb-1">Step 3</span>
-            <Briefcase className="size-5 mx-auto mb-1 text-sky-500" />
-            <span className="font-semibold text-ink">Open Job</span>
-            <span className="block text-[10px] text-muted">Production &amp; Sourcing</span>
-          </div>
-          <div className="rounded-xl border border-line bg-background/60 p-3">
-            <span className="text-action font-bold block mb-1">Step 4</span>
-            <Truck className="size-5 mx-auto mb-1 text-amber-500" />
-            <span className="font-semibold text-ink">Delivery Note</span>
-            <span className="block text-[10px] text-muted">Customer signs on glass</span>
-          </div>
-          <div className="rounded-xl border border-line bg-background/60 p-3 col-span-2 sm:col-span-1">
-            <span className="text-action font-bold block mb-1">Step 5</span>
-            <Receipt className="size-5 mx-auto mb-1 text-emerald-600" />
-            <span className="font-semibold text-ink">Invoice &amp; Receipt</span>
-            <span className="block text-[10px] text-muted">Stamped with date</span>
+      {/* Category Pills & Search Bar */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-line bg-card p-4 shadow-2xs">
+        <div className="flex gap-1.5 flex-wrap">
+          {categories.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              onClick={() => setActiveCategory(c.key as any)}
+              className={[
+                "rounded-xl px-3 py-1.5 text-xs font-bold transition-all",
+                activeCategory === c.key
+                  ? "bg-action text-white shadow-xs"
+                  : "border border-line bg-background/50 text-muted hover:border-action/40 hover:text-ink",
+              ].join(" ")}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="w-full sm:w-64">
+          <div className="relative">
+            <Search className="size-3.5 absolute left-3 top-3 text-muted" />
+            <input
+              type="text"
+              value={guideSearch}
+              onChange={(e) => setGuideSearch(e.target.value)}
+              placeholder="Search guide (e.g. stamp, rate card, eTIMS)…"
+              className="w-full rounded-xl border border-line bg-background/50 pl-8 pr-3 py-1.5 text-xs text-ink placeholder:text-muted focus:border-action focus:outline-none transition-colors"
+            />
+            {guideSearch && (
+              <button
+                type="button"
+                onClick={() => setGuideSearch("")}
+                className="absolute right-2.5 top-2.5 text-xs text-muted hover:text-ink"
+              >
+                ✕
+              </button>
+            )}
           </div>
         </div>
       </div>
+
+      {/* Visual 6-Step SOP Lifecycle Banner */}
+      {(activeCategory === "all" || activeCategory === "sop") && (
+        <div className="rounded-3xl border border-line bg-gradient-to-r from-card via-card to-paper p-5 sm:p-6 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 className="font-display text-lg font-black text-ink">
+                The Touchline Standard Operating Procedure (SOP)
+              </h2>
+              <p className="text-xs text-muted mt-0.5">
+                Every commercial job follows this strict 6-step lifecycle from client inquiry to payment collection:
+              </p>
+            </div>
+            <span className="rounded-full bg-action/10 px-3 py-1 text-2xs font-bold text-action self-start sm:self-center">
+              ISO-Grade Traceability
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6 text-center text-xs">
+            {/* Step 1 */}
+            <Link
+              to="/quotes/new"
+              className="group rounded-2xl border border-line bg-background/70 p-3.5 hover:border-action/60 hover:bg-card transition-all flex flex-col justify-between"
+            >
+              <div>
+                <span className="text-action font-black block text-2xs mb-1 uppercase tracking-wider">Step 1</span>
+                <div className="size-9 rounded-xl bg-action/10 text-action flex items-center justify-center mx-auto mb-2">
+                  <FileText className="size-4" />
+                </div>
+                <span className="font-bold text-ink block text-xs">Quotation</span>
+                <span className="block text-[11px] text-muted mt-0.5">Or Rate Card Tariff</span>
+              </div>
+              <span className="mt-2 text-[10px] text-action font-semibold group-hover:underline">Start →</span>
+            </Link>
+
+            {/* Step 2 */}
+            <Link
+              to="/quotes"
+              className="group rounded-2xl border border-line bg-background/70 p-3.5 hover:border-action/60 hover:bg-card transition-all flex flex-col justify-between"
+            >
+              <div>
+                <span className="text-action font-black block text-2xs mb-1 uppercase tracking-wider">Step 2</span>
+                <div className="size-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-2">
+                  <CheckCircle2 className="size-4" />
+                </div>
+                <span className="font-bold text-ink block text-xs">Client Approval</span>
+                <span className="block text-[11px] text-muted mt-0.5">LPO / Online Sign</span>
+              </div>
+              <span className="mt-2 text-[10px] text-emerald-600 font-semibold group-hover:underline">Track →</span>
+            </Link>
+
+            {/* Step 3 */}
+            <Link
+              to="/job-cards"
+              className="group rounded-2xl border border-line bg-background/70 p-3.5 hover:border-action/60 hover:bg-card transition-all flex flex-col justify-between"
+            >
+              <div>
+                <span className="text-action font-black block text-2xs mb-1 uppercase tracking-wider">Step 3</span>
+                <div className="size-9 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center mx-auto mb-2">
+                  <Wrench className="size-4" />
+                </div>
+                <span className="font-bold text-ink block text-xs">Job Card (JC)</span>
+                <span className="block text-[11px] text-muted mt-0.5">Workshop Sheet</span>
+              </div>
+              <span className="mt-2 text-[10px] text-sky-600 font-semibold group-hover:underline">Open JC →</span>
+            </Link>
+
+            {/* Step 4 */}
+            <Link
+              to="/jobs"
+              className="group rounded-2xl border border-line bg-background/70 p-3.5 hover:border-action/60 hover:bg-card transition-all flex flex-col justify-between"
+            >
+              <div>
+                <span className="text-action font-black block text-2xs mb-1 uppercase tracking-wider">Step 4</span>
+                <div className="size-9 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400 flex items-center justify-center mx-auto mb-2">
+                  <Briefcase className="size-4" />
+                </div>
+                <span className="font-bold text-ink block text-xs">Production Job</span>
+                <span className="block text-[11px] text-muted mt-0.5">Artwork &amp; Sourcing</span>
+              </div>
+              <span className="mt-2 text-[10px] text-amber-700 dark:text-amber-400 font-semibold group-hover:underline">Jobs Board →</span>
+            </Link>
+
+            {/* Step 5 */}
+            <Link
+              to="/deliveries"
+              className="group rounded-2xl border border-line bg-background/70 p-3.5 hover:border-action/60 hover:bg-card transition-all flex flex-col justify-between"
+            >
+              <div>
+                <span className="text-action font-black block text-2xs mb-1 uppercase tracking-wider">Step 5</span>
+                <div className="size-9 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-2">
+                  <Truck className="size-4" />
+                </div>
+                <span className="font-bold text-ink block text-xs">Delivery Note</span>
+                <span className="block text-[11px] text-muted mt-0.5">Sign &amp; Stamp Glass</span>
+              </div>
+              <span className="mt-2 text-[10px] text-blue-600 font-semibold group-hover:underline">Dispatch →</span>
+            </Link>
+
+            {/* Step 6 */}
+            <Link
+              to="/invoices"
+              className="group rounded-2xl border border-line bg-background/70 p-3.5 hover:border-action/60 hover:bg-card transition-all flex flex-col justify-between"
+            >
+              <div>
+                <span className="text-action font-black block text-2xs mb-1 uppercase tracking-wider">Step 6</span>
+                <div className="size-9 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center justify-center mx-auto mb-2">
+                  <Receipt className="size-4" />
+                </div>
+                <span className="font-bold text-ink block text-xs">Invoice &amp; Receipt</span>
+                <span className="block text-[11px] text-muted mt-0.5">eTIMS &amp; Bank Chop</span>
+              </div>
+              <span className="mt-2 text-[10px] text-emerald-700 font-semibold group-hover:underline">Bill →</span>
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Guide Cards Grid */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        {/* 1. Mobile Quoting */}
-        <Panel
-          title="1. Making Quotations on the Phone"
-          action={<Smartphone className="size-5 text-action" />}
-        >
-          <ul className="grid gap-2 text-xs sm:text-sm text-pretty text-muted">
-            <li>
-              <strong className="text-ink">Walk-in or New Clients:</strong> You don't have to leave the page. Tap <em>+ Quick Add</em> in the client picker, enter their name and WhatsApp number, and proceed immediately.
-            </li>
-            <li>
-              <strong className="text-ink">Signage Measurements:</strong> Choose <em>Per sqm</em> for fascia boards or vehicle wraps. Enter Width and Height (in mm, cm, or metres) — the area and price multiply automatically.
-            </li>
-            <li>
-              <strong className="text-ink">Instant WhatsApp Sharing:</strong> Tap <em>Preview</em> then the green <em>WhatsApp Share</em> button. The client's phone number is already typed in with a link to their branded quotation document.
-            </li>
-            <li>
-              <strong className="text-ink">Live Mobile Summary:</strong> While scrolling through items, the bottom bar always displays the live total in KES with 1-tap Save.
-            </li>
-          </ul>
-        </Panel>
+      <div className="grid gap-5 sm:grid-cols-2">
+        {/* 1. Mobile Quoting & Signage Math */}
+        {(activeCategory === "all" || activeCategory === "quotes") &&
+          matchesSearch("quotation phone mobile measurement sqm linear math template revision") && (
+            <Panel
+              title="1. Mobile Quoting &amp; Signage Math Formulas"
+              action={<Smartphone className="size-5 text-action" />}
+            >
+              <ul className="grid gap-2.5 text-xs sm:text-sm text-pretty text-muted">
+                <li>
+                  <strong className="text-ink">Walk-in or Field Clients:</strong> Tap <em>+ Quick Add</em> in the client selector. Enter company name and WhatsApp number without leaving the editor.
+                </li>
+                <li>
+                  <strong className="text-ink">Signage Area Math (Per sqm):</strong> Select <em>Per sqm</em> for fascia boards, lightboxes, or vehicle graphics. Enter Width and Height (in mm, cm, or metres) — TouchDesk auto-calculates square meterage and multiplies the exact unit price with zero float errors.
+                </li>
+                <li>
+                  <strong className="text-ink">Linear &amp; Letter Pricing:</strong> For neon, LED channel letters, or perimeter aluminium extrusions, select <em>Per linear metre</em> or <em>Per letter</em>.
+                </li>
+                <li>
+                  <strong className="text-ink">1-Tap "Copy Link":</strong> Tap the instant <em>🔗 Copy Link</em> button in the editor. Share via SMS, WhatsApp, or email. The link opens a mobile-ready approval sheet for the client.
+                </li>
+                <li>
+                  <strong className="text-ink">Revisions vs. Templates:</strong> When a client requests changes to an existing quote, tap <em>Revise</em> to create Rev 2, Rev 3 while preserving audit history. To reuse standard signage packages for other clients, tap <em>📄 Use as Template</em>.
+                </li>
+              </ul>
+            </Panel>
+          )}
 
-        {/* 2. Using Past Quotes as Templates */}
-        <Panel
-          title="2. Reusing Quotations as Templates"
-          action={<Sparkles className="size-5 text-action" />}
-        >
-          <ul className="grid gap-2 text-xs sm:text-sm text-pretty text-muted">
-            <li>
-              <strong className="text-ink">From the Quotations List:</strong> Click the <em>📄 Use as template</em> button beside any quotation. A fresh draft is made instantly with all lines and pricing intact with today's date.
-            </li>
-            <li>
-              <strong className="text-ink">From Inside an Existing Quote:</strong> When viewing any quote, tap <em>📄 Use as Template</em> in the header to create a new quote copy.
-            </li>
-            <li>
-              <strong className="text-ink">Starting a New Quote:</strong> At the top of <em>/quotes/new</em>, select any past quote from the dropdown to automatically prefill all lines and specs.
-            </li>
-            <li>
-              <strong className="text-ink">Revisions vs. Templates:</strong> If a client requests price tweaks to an existing quote, use <em>Revise</em> to create Rev 2, Rev 3 preserving the quote number.
-            </li>
-          </ul>
-        </Panel>
+        {/* 2. Rate Cards & Client Framework Agreements */}
+        {(activeCategory === "all" || activeCategory === "rates") &&
+          matchesSearch("rate card framework agreement sla tariff master volume discount tier sandbox") && (
+            <Panel
+              title="2. Rate Cards &amp; Contracted Framework SLAs"
+              action={<Tag className="size-5 text-action" />}
+            >
+              <ul className="grid gap-2.5 text-xs sm:text-sm text-pretty text-muted">
+                <li>
+                  <strong className="text-ink">Master Tariffs vs. Client SLAs:</strong> Master Tariffs set standard baseline company rates (Apparel, Large Format, 3D Signage). Client Frameworks lock negotiated SLA rates for key enterprise partners (e.g. Safaricom, Banks).
+                </li>
+                <li>
+                  <strong className="text-ink">Volume Tier Breaks:</strong> Each tariff item supports volume breaks (e.g. 10+ pcs @ KES 850, 50+ pcs @ KES 750, 200+ pcs @ KES 650). The system automatically selects the best tier discount.
+                </li>
+                <li>
+                  <strong className="text-ink">Interactive Pricing Sandbox:</strong> Staff or clients can use the live quantity calculator with stepper chips (+10, +50, +100) to simulate batch costs, see volume savings, and review VAT breakdowns.
+                </li>
+                <li>
+                  <strong className="text-ink">1-Click Quote Conversion:</strong> From inside the sandbox, tap <em>⚡ Draft Official Quotation from Rate Card</em>. All selected items and locked volume prices populate into an official draft quote instantly.
+                </li>
+                <li>
+                  <strong className="text-ink">Public Client Portal:</strong> Share rate cards securely via <em>/d/:token</em>. Clients can simulate their own run sizes and send formal quote requests directly to Touchline via WhatsApp.
+                </li>
+              </ul>
+            </Panel>
+          )}
 
-        {/* 3. Production Jobs & Site Photos */}
-        <Panel
-          title="3. Jobs &amp; Site Photo Documentation"
-          action={<Camera className="size-5 text-action" />}
-        >
-          <ul className="grid gap-2 text-xs sm:text-sm text-pretty text-muted">
-            <li>
-              <strong className="text-ink">Opening a Job:</strong> Once a quote is marked <em>Approved</em>, tap <em>Open job</em> and input the client's LPO number.
-            </li>
-            <li>
-              <strong className="text-ink">Taking Site Photos:</strong> Use the <em>📷 Take Photo</em> button in the job's Attachments panel. On phones, this opens the rear camera directly to capture measurements, before/after site conditions, or artwork proofs.
-            </li>
-            <li>
-              <strong className="text-ink">Tracking Stages:</strong> Update stages from <em>Artwork</em> to <em>Production / Sourcing</em> to <em>Ready</em> so everyone knows progress.
-            </li>
-            <li>
-              <strong className="text-ink">Job Expenses:</strong> Log material purchases or transport costs to track net profit per job (boss view).
-            </li>
-          </ul>
-        </Panel>
+        {/* 3. Digital Job Cards & Workshop Technical Mode */}
+        {(activeCategory === "all" || activeCategory === "workshop") &&
+          matchesSearch("job card jc workshop technical repairs serial sign glass fabrication") && (
+            <Panel
+              title="3. Workshop Job Cards &amp; Technical Mode"
+              action={<Wrench className="size-5 text-action" />}
+            >
+              <ul className="grid gap-2.5 text-xs sm:text-sm text-pretty text-muted">
+                <li>
+                  <strong className="text-ink">Auto-Generated Serial Numbers:</strong> Replaces the old carbon-copy paper book. Every job card receives an official auto-incrementing serial number (e.g. <code>JC-1318</code>).
+                </li>
+                <li>
+                  <strong className="text-ink">Technical Mode (Hide Prices):</strong> Toggle <em>⚙️ Switch to Technical</em> to suppress all financial and commercial rates. Print or share this version with workshop fabricators, welders, and on-site riggers.
+                </li>
+                <li>
+                  <strong className="text-ink">Standalone vs. Quote-Linked:</strong> Create job cards linked to production jobs or generate standalone cards for urgent walk-in repairs, retrofits, and maintenance work.
+                </li>
+                <li>
+                  <strong className="text-ink">On-Screen Client Sign-Off:</strong> Hand the phone or tablet to the client representative to inspect completed work and sign directly on glass with finger or stylus.
+                </li>
+                <li>
+                  <strong className="text-ink">Remote Approval via Link:</strong> If the client is off-site, copy the public link. The client inspects specifications and approves with signature and comments remotely.
+                </li>
+              </ul>
+            </Panel>
+          )}
 
-        {/* 4. Customer Signature on Delivery Glass */}
-        <Panel
-          title="4. Deliveries &amp; Digital Finger Signing"
-          action={<PenTool className="size-5 text-action" />}
-        >
-          <ul className="grid gap-2 text-xs sm:text-sm text-pretty text-muted">
-            <li>
-              <strong className="text-ink">Generating Delivery Notes:</strong> From any Job, tap <em>Delivery note</em>. All items are pulled directly into the note.
-            </li>
-            <li>
-              <strong className="text-ink">Signing on Glass:</strong> Hand the phone to the receiving client. They enter their name and sign with their finger on the digital signature pad.
-            </li>
-            <li>
-              <strong className="text-ink">Mistake Correction:</strong> If the client slips, tap <em>Clear signature</em> to reset the canvas without reloading the page.
-            </li>
-            <li>
-              <strong className="text-ink">Delivery Handover Photos:</strong> Use the <em>Take Photo</em> button on the delivery note to photograph the installed sign or delivered items as proof.
-            </li>
-          </ul>
-        </Panel>
+        {/* 4. Company Rubber Stamp & Official Seal Upload */}
+        {(activeCategory === "all" || activeCategory === "brand" || activeCategory === "workshop" || activeCategory === "delivery") &&
+          matchesSearch("stamp rubber seal chop camera photo upload signature received authority") && (
+            <Panel
+              title="4. Company Rubber Stamp &amp; Official Seal Protocol"
+              action={<Shield className="size-5 text-action" />}
+            >
+              <ul className="grid gap-2.5 text-xs sm:text-sm text-pretty text-muted">
+                <li>
+                  <strong className="text-ink">Dual-Option Stamp Upload:</strong> When signing Job Cards or Delivery Notes, clients can either:
+                  <div className="mt-1 flex flex-col gap-1 pl-2">
+                    <span>📁 <strong>Choose from Files / Device:</strong> Upload clean graphic scans, PDF snippets, or PNG logos.</span>
+                    <span>📷 <strong>Snap with Camera:</strong> Take a live photo of a physical ink rubber stamp or embossed company seal.</span>
+                  </div>
+                </li>
+                <li>
+                  <strong className="text-ink">Auto-Fit Certificate Box:</strong> The uploaded stamp automatically fits into the designated recipient acceptance box, preserving crisp contrast without distorting layout.
+                </li>
+                <li>
+                  <strong className="text-ink">Touchline Corporate Authority Chop:</strong> Quotes, invoices, and receipts feature Touchline's rectangular authorised signature stamp (auto-dated with today's Nairobi date) and the circular company seal.
+                </li>
+                <li>
+                  <strong className="text-danger font-bold">Strict Rule:</strong> Touchline stamps only certify our company side. They are <em>never</em> placed inside the customer's received-by box.
+                </li>
+              </ul>
+            </Panel>
+          )}
 
-        {/* 5. Invoicing & Recording Payments */}
-        <Panel
-          title="5. Invoicing &amp; Official Receipts"
-          action={<CreditCard className="size-5 text-action" />}
-        >
-          <ul className="grid gap-2 text-xs sm:text-sm text-pretty text-muted">
-            <li>
-              <strong className="text-ink">Issuing Invoices:</strong> Raise full or partial deposit invoices from approved quotes or jobs. Terms are set to 30 days by default.
-            </li>
-            <li>
-              <strong className="text-ink">1-Tap Balance Payment:</strong> When entering payment, click <em>Pay full balance</em> to fill in the exact remaining amount automatically.
-            </li>
-            <li>
-              <strong className="text-ink">Automatic Official Receipt:</strong> Once payment is saved, TouchDesk automatically generates a numbered receipt stamped with the boss's signature chop and today's date in Nairobi time.
-            </li>
-            <li>
-              <strong className="text-ink">M-Pesa Verification:</strong> For M-Pesa payments, use <em>Check code shape</em> to verify valid 10-character transaction reference formats.
-            </li>
-          </ul>
-        </Panel>
+        {/* 5. Production Jobs, Stages & Mobile Photo Logs */}
+        {(activeCategory === "all" || activeCategory === "workshop") &&
+          matchesSearch("production job stages site photos camera artwork proof assignee lpo") && (
+            <Panel
+              title="5. Production Pipeline &amp; Site Photo Logs"
+              action={<Camera className="size-5 text-action" />}
+            >
+              <ul className="grid gap-2.5 text-xs sm:text-sm text-pretty text-muted">
+                <li>
+                  <strong className="text-ink">Opening a Production Job:</strong> From an approved quotation or client LPO, tap <em>Open Job</em>. The job inherits client details, delivery terms, and line specifications.
+                </li>
+                <li>
+                  <strong className="text-ink">Stage Flow:</strong> Track progress from <em>Approved → Artwork → Production / Sourcing → Ready → Delivery / Installation → Completed</em>.
+                </li>
+                <li>
+                  <strong className="text-ink">Mobile Site Photo Attachments:</strong> In the job's Attachments panel, tap <em>📷 Take Photo</em>. Opens the rear phone camera directly to capture site measurements, hoarding conditions, or artwork proofs.
+                </li>
+                <li>
+                  <strong className="text-ink">Financials &amp; Cost Logger (Boss Only):</strong> Log material procurement, transport, and subcontracting costs against the job to calculate live net profit margins.
+                </li>
+              </ul>
+            </Panel>
+          )}
 
-        {/* 6. Company Banking & Accounts */}
-        <Panel
-          title="6. Official Touchline Payment Channels"
-          action={<ShieldCheck className="size-5 text-action" />}
-        >
-          <div className="grid gap-2 text-xs sm:text-sm">
-            <div className="rounded-xl border border-line bg-card p-3">
-              <span className="font-semibold text-ink block">M-Pesa Paybill</span>
-              <span className="text-muted">Business Number: </span><strong className="text-ink">222111</strong><br />
-              <span className="text-muted">Account Number: </span><strong className="text-ink">2058527</strong> (or Job/Invoice Number)<br />
-              <span className="text-muted">Account Name: </span><strong className="text-ink">TOUCHLINE BRANDING</strong>
-            </div>
-            <div className="rounded-xl border border-line bg-card p-3">
-              <span className="font-semibold text-ink block">Bank Details</span>
-              <span className="text-muted">Bank: </span><strong className="text-ink">Family Bank</strong><br />
-              <span className="text-muted">Branch: </span><strong className="text-ink">Donholm Branch (70-033)</strong><br />
-              <span className="text-muted">Account Name: </span><strong className="text-ink">TOUCHLINE BRANDING LIMITED</strong><br />
-              <span className="text-muted">Account Number: </span><strong className="text-ink">033000036952</strong>
-            </div>
-            <p className="text-xs text-muted">
-              KRA PIN: <strong className="text-ink">P051549952X</strong>
-            </p>
-          </div>
-        </Panel>
+        {/* 6. Deliveries, Dispatch & Driver Logging */}
+        {(activeCategory === "all" || activeCategory === "delivery") &&
+          matchesSearch("delivery dispatch driver vehicle registration partial note handover glass") && (
+            <Panel
+              title="6. Deliveries, Driver Dispatch &amp; Handover"
+              action={<Truck className="size-5 text-action" />}
+            >
+              <ul className="grid gap-2.5 text-xs sm:text-sm text-pretty text-muted">
+                <li>
+                  <strong className="text-ink">Partial Deliveries:</strong> Deliver items as batches are manufactured. Remaining undelivered items stay queued on the job.
+                </li>
+                <li>
+                  <strong className="text-ink">Dispatch Panel:</strong> Before the driver departs, log the driver's name, mobile number, and vehicle registration (e.g. <code>KDA 123X</code>).
+                </li>
+                <li>
+                  <strong className="text-ink">Customer Signing on Glass:</strong> Driver presents the delivery note on their phone. The receiving officer inspects the goods, enters their name, and signs on screen.
+                </li>
+                <li>
+                  <strong className="text-ink">Goods Condition Field:</strong> Confirm whether items were received in good condition, or note packaging damage directly on the handover record.
+                </li>
+                <li>
+                  <strong className="text-ink">Instant Desk Notification:</strong> Once signed, TouchDesk updates status to <em>Signed</em> in real-time, ready for immediate invoicing.
+                </li>
+              </ul>
+            </Panel>
+          )}
+
+        {/* 7. Invoicing, KRA eTIMS & Official Receipts */}
+        {(activeCategory === "all" || activeCategory === "billing") &&
+          matchesSearch("invoice etims kra vat wht receipt payment balance mpesa") && (
+            <Panel
+              title="7. Invoicing, KRA eTIMS &amp; Official Receipts"
+              action={<CreditCard className="size-5 text-action" />}
+            >
+              <ul className="grid gap-2.5 text-xs sm:text-sm text-pretty text-muted">
+                <li>
+                  <strong className="text-ink">Deposit &amp; Milestone Invoices:</strong> Issue full or deposit invoices (e.g. 50% upfront before production begins). Terms default to 30 days unless custom terms apply.
+                </li>
+                <li>
+                  <strong className="text-ink">VAT Modes (Exclusive vs. Inclusive):</strong> Exclusive mode adds 16% VAT on top. Inclusive mode reverse-calculates the taxable subtotal and VAT portions with exact integer rounding.
+                </li>
+                <li>
+                  <strong className="text-ink">KRA eTIMS Integration:</strong> Official invoices transmit to the Kenya Revenue Authority eTIMS service to generate verification control codes and QR payloads.
+                </li>
+                <li>
+                  <strong className="text-ink">Withholding Tax (WHT):</strong> Support for standard 5% Withholding Tax and 2% VAT Withholding for corporate and government clients.
+                </li>
+                <li>
+                  <strong className="text-ink">Auto-Stamped Official Receipts:</strong> When recording payments (Cash, M-Pesa, Bank, Cheque), TouchDesk generates an official receipt stamped with the boss's dated signature chop.
+                </li>
+              </ul>
+            </Panel>
+          )}
+
+        {/* 8. Payment Channels & Banking Verification */}
+        {(activeCategory === "all" || activeCategory === "brand" || activeCategory === "billing") &&
+          matchesSearch("bank mpesa paybill account number kra pin family bank donholm") && (
+            <Panel
+              title="8. Official Touchline Payment Channels"
+              action={<ShieldCheck className="size-5 text-action" />}
+            >
+              <div className="grid gap-3 text-xs sm:text-sm">
+                <div className="rounded-xl border border-line bg-card p-3.5 shadow-2xs">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="size-2 rounded-full bg-emerald-500" />
+                    <span className="font-bold text-ink">M-Pesa Lipa Na M-Pesa (Official Paybill)</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 mt-2 font-mono text-xs">
+                    <div>
+                      <span className="text-muted block text-2xs uppercase">Business No:</span>
+                      <strong className="text-ink text-sm">222111</strong>
+                    </div>
+                    <div>
+                      <span className="text-muted block text-2xs uppercase">Account No:</span>
+                      <strong className="text-ink text-sm">2058527</strong>
+                    </div>
+                  </div>
+                  <p className="mt-2 text-2xs text-muted">
+                    Account Name: <strong className="text-ink">TOUCHLINE BRANDING</strong> · Or enter Job/Invoice Ref.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-line bg-card p-3.5 shadow-2xs">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="size-2 rounded-full bg-action" />
+                    <span className="font-bold text-ink">Family Bank (Corporate Account)</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 mt-2 font-mono text-xs">
+                    <div>
+                      <span className="text-muted block text-2xs uppercase">Branch:</span>
+                      <strong className="text-ink text-xs">Donholm (70-033)</strong>
+                    </div>
+                    <div>
+                      <span className="text-muted block text-2xs uppercase">Account No:</span>
+                      <strong className="text-ink text-xs">033000036952</strong>
+                    </div>
+                  </div>
+                  <p className="mt-2 text-2xs text-muted">
+                    Account Name: <strong className="text-ink">TOUCHLINE BRANDING LIMITED</strong>
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between rounded-xl border border-line/60 bg-background/50 px-3.5 py-2 text-xs">
+                  <span className="text-muted">KRA PIN Number:</span>
+                  <span className="font-mono font-bold text-ink">P051549952X</span>
+                </div>
+              </div>
+            </Panel>
+          )}
+
+        {/* 9. User Roles & Security */}
+        {(activeCategory === "all" || activeCategory === "brand") &&
+          matchesSearch("roles permissions boss admin office viewer technician access security") && (
+            <Panel
+              title="9. User Roles &amp; Security Permissions"
+              action={<KeyRound className="size-5 text-action" />}
+            >
+              <div className="grid gap-2.5 text-xs sm:text-sm">
+                <div className="rounded-xl border border-action/40 bg-action/5 p-3">
+                  <span className="font-bold text-action block">👑 Boss (Executive Access)</span>
+                  <p className="mt-1 text-muted text-2xs leading-relaxed">
+                    Full visibility into profit margins, cost build-ups, supplier purchases, audit logs, team invites, bank settings, and receipt voiding.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-line bg-card p-3">
+                  <span className="font-bold text-ink block">🛠️ Admin / Office Staff</span>
+                  <p className="mt-1 text-muted text-2xs leading-relaxed">
+                    Creates and manages quotations, rate cards, job cards, deliveries, invoices, and records payments. Private profit margins and cost pricing remain masked.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-line bg-card p-3">
+                  <span className="font-bold text-muted block">👁️ Viewer / Field Installation Crew</span>
+                  <p className="mt-1 text-muted text-2xs leading-relaxed">
+                    Read-only access for technicians, welders, and installers on-site to inspect drawings, measurements, site photos, and delivery addresses without pricing.
+                  </p>
+                </div>
+              </div>
+            </Panel>
+          )}
+
+        {/* 10. Live Authority Stamp Preview */}
+        {(activeCategory === "all" || activeCategory === "brand") &&
+          matchesSearch("stamps authority preview signature seal nairobi date") && (
+            <Panel
+              title="10. Live Authority Stamp &amp; Company Seal Preview"
+              action={<Stamp className="size-5 text-action" />}
+            >
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-line bg-paper p-5">
+                <CompanyAuthority date={todayNairobi()} caption="Authorised Signature & Company Seal" />
+                <p className="text-2xs text-muted text-center mt-3 max-w-sm">
+                  Rendered dynamically on official quotations, invoices, delivery notes, and receipts using Nairobi local time (<code className="text-action">DD-MM-YYYY</code>).
+                </p>
+              </div>
+            </Panel>
+          )}
       </div>
-
-      {/* Official Stamps Rules & Preview */}
-      <Panel title="7. Company Authority Stamps &amp; Seal Rules">
-        <div className="grid gap-4 lg:grid-cols-[1fr_auto]">
-          <div className="grid gap-2 text-xs sm:text-sm text-pretty text-muted">
-            <p>
-              <strong className="text-ink">The Rectangular Signature Stamp:</strong> Contains the boss's authentic signature. The date inside the stamp fills itself automatically from the document date (or today's Nairobi date in <code className="text-action">DD-MM-YYYY</code> format).
-            </p>
-            <p>
-              <strong className="text-ink">The Circular Corporate Seal:</strong> Sits directly beside the signature stamp to certify company authenticity on quotations, invoices, delivery notes, and receipts.
-            </p>
-            <p>
-              <strong className="text-danger font-semibold">Strict Rule:</strong> Touchline stamps only appear on our side of the document. They are <em>never</em> placed inside the customer's acceptance or received-by box.
-            </p>
-          </div>
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-line bg-paper p-4">
-            <CompanyAuthority date={todayNairobi()} caption="Live Sample Authority" />
-          </div>
-        </div>
-      </Panel>
-
-      {/* Team Roles & Permissions */}
-      <Panel title="8. User Roles &amp; Access Controls">
-        <div className="grid gap-3 sm:grid-cols-3 text-xs sm:text-sm">
-          <div className="rounded-xl border border-line p-3">
-            <span className="font-bold text-action block">👑 Boss</span>
-            <p className="mt-1 text-muted">
-              Full access. Views profit margins, costs build-up, audit logs, team settings, bank configuration, and voids receipts.
-            </p>
-          </div>
-          <div className="rounded-xl border border-line p-3">
-            <span className="font-bold text-ink block">🛠️ Admin / Office</span>
-            <p className="mt-1 text-muted">
-              Creates and manages quotes, jobs, delivery notes, invoices, and records payments. Private costs and profit margins are hidden.
-            </p>
-          </div>
-          <div className="rounded-xl border border-line p-3">
-            <span className="font-bold text-muted block">👁️ Viewer / Field Crew</span>
-            <p className="mt-1 text-muted">
-              Read-only access for technicians and installers to view job details, drawings, and delivery addresses on-site.
-            </p>
-          </div>
-        </div>
-      </Panel>
     </div>
   );
 }
@@ -8254,7 +8691,7 @@ export function PublicDoc({ token }: { token: string }) {
 
       {doc.kind === "ratecard" && (doc as any).rateCard ? (
         <div className="mx-auto max-w-4xl grid gap-5">
-          <RateCardPaper company={doc.company} card={(doc as any).rateCard} />
+          <RateCardPaper company={doc.company} card={(doc as any).rateCard} canViewCosts={false} />
           <PublicRateCardEstimator card={(doc as any).rateCard} company={doc.company} currentHref={currentHref} />
         </div>
       ) : null}
@@ -8576,6 +9013,16 @@ export function RateCardsPage() {
   const [deletingCard, setDeletingCard] = useState<RateCard | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
+  // Import state
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importParsed, setImportParsed] = useState<ParsedRateRow[] | null>(null);
+  const [importError, setImportError] = useState("");
+  const [importTargetCardId, setImportTargetCardId] = useState("");
+  const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
+  const [importLoading, setImportLoading] = useState(false);
+  const importFileRef = useRef<HTMLInputElement>(null);
+
   // Form state for new rate card
   const [newTitle, setNewTitle] = useState("");
   const [newKind, setNewKind] = useState<"master" | "client">("master");
@@ -8597,6 +9044,54 @@ export function RateCardsPage() {
     refresh();
     listClients({ data: "" }).then(setClients).catch(() => {});
   }, []);
+
+  // ── Import handler ──────────────────────────────────────────────────────────
+  const handleImportFile = async (file: File) => {
+    setImportError("");
+    setImportParsed(null);
+    setImportFile(file);
+    try {
+      const rows = await parseRateFile(file);
+      setImportParsed(rows);
+      if (rows.length === 0) setImportError("No valid rate rows detected. Check column headers.");
+    } catch (err: unknown) {
+      setImportError(err instanceof Error ? err.message : "Failed to parse file.");
+    }
+  };
+
+  const handleImportSubmit = async () => {
+    if (!importParsed || importParsed.length === 0) return;
+    if (!importTargetCardId) { setImportError("Please select a Rate Card to import into."); return; }
+    setImportLoading(true);
+    try {
+      await importRateCardItems({
+        data: {
+          rateCardId: importTargetCardId,
+          rows: importParsed.map((r) => ({
+            category: r.category,
+            name: r.name,
+            description: r.description,
+            sizeSpec: r.sizeSpec,
+            unit: r.unit,
+            baseRateCents: r.baseRateCents,
+            floorCostCents: r.floorCostCents,
+            pricingType: r.pricingType,
+          })),
+          mode: importMode,
+        },
+      });
+      import("sonner").then(({ toast }) => toast.success(`Imported ${importParsed.length} items successfully!`));
+      setImportModalOpen(false);
+      setImportFile(null);
+      setImportParsed(null);
+      refresh();
+      navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: importTargetCardId } });
+    } catch (err: unknown) {
+      setImportError(err instanceof Error ? err.message : "Import failed.");
+    } finally {
+      setImportLoading(false);
+    }
+  };
 
   const filtered = useMemo(() => {
     if (!cards) return [];
@@ -8676,10 +9171,16 @@ export function RateCardsPage() {
   return (
     <div className="grid gap-4">
       <PageTitle title="Rate Cards & Framework Agreements" onRefresh={refresh}>
-        <Button variant="gold" onClick={() => setNewModalOpen(true)}>
-          <Plus className="size-4" />
-          <span>New Rate Card</span>
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" onClick={() => setImportModalOpen(true)}>
+            <FileSpreadsheet className="size-4" />
+            <span>Import Spreadsheet</span>
+          </Button>
+          <Button variant="gold" onClick={() => setNewModalOpen(true)}>
+            <Plus className="size-4" />
+            <span>New Rate Card</span>
+          </Button>
+        </div>
       </PageTitle>
 
       {/* Overview callout banner */}
@@ -8934,6 +9435,130 @@ export function RateCardsPage() {
         </div>
       </BottomSheet>
 
+      {/* Import Spreadsheet Bottom Sheet */}
+      <BottomSheet isOpen={importModalOpen} onClose={() => setImportModalOpen(false)} title="Import Rate Card Spreadsheet">
+        <div className="grid gap-4 max-h-[80vh] overflow-y-auto pr-1 text-xs">
+          <div className="rounded-xl border border-action/30 bg-action/5 p-3 text-muted space-y-1">
+            <p className="font-semibold text-ink">Smart Parser for Excel (.xlsx) and CSV / TSV</p>
+            <p>
+              Auto-detects section headers as Categories, Item names, Sizes, Units, Selling Rates (VAT incl/excl), and Floor Costs. Zero manual re-typing required.
+            </p>
+          </div>
+
+          {/* Upload Area */}
+          <div
+            onClick={() => importFileRef.current?.click()}
+            className="cursor-pointer rounded-2xl border-2 border-dashed border-line hover:border-action/60 bg-background/50 hover:bg-action/5 p-6 text-center transition-all flex flex-col items-center justify-center gap-2"
+          >
+            <input
+              ref={importFileRef}
+              type="file"
+              accept=".xlsx,.xls,.csv,.tsv,.txt"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void handleImportFile(f);
+              }}
+            />
+            <div className="rounded-full bg-action/10 p-3 text-action">
+              <FileSpreadsheet className="size-6" />
+            </div>
+            <div>
+              <p className="font-bold text-ink text-sm">
+                {importFile ? importFile.name : "Click to select or drag and drop spreadsheet"}
+              </p>
+              <p className="text-2xs text-muted mt-0.5">
+                Supports Excel (.xlsx, .xls) and CSV (.csv, .tsv) files
+              </p>
+            </div>
+            {importFile && (
+              <span className="rounded bg-muted/10 px-2 py-0.5 text-2xs font-mono text-muted">
+                {(importFile.size / 1024).toFixed(1)} KB
+              </span>
+            )}
+          </div>
+
+          {importError && (
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-rose-700 dark:text-rose-400 font-medium">
+              ⚠️ {importError}
+            </div>
+          )}
+
+          {importParsed && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-2xs text-muted">
+                <span className="font-bold text-ink">
+                  ✓ Successfully parsed {importParsed.length} items across{" "}
+                  {new Set(importParsed.map((p) => p.category)).size} categories
+                </span>
+                <span>Previewing first 5 rows</span>
+              </div>
+
+              {/* Preview Table */}
+              <div className="overflow-x-auto rounded-xl border border-line bg-card max-h-48 overflow-y-auto">
+                <table className="w-full text-2xs">
+                  <thead className="bg-muted/10 sticky top-0">
+                    <tr>
+                      <th className="px-2.5 py-1.5 text-left font-bold">Category</th>
+                      <th className="px-2.5 py-1.5 text-left font-bold">Item Name</th>
+                      <th className="px-2.5 py-1.5 text-left font-bold">Size/Spec</th>
+                      <th className="px-2.5 py-1.5 text-center font-bold">Unit</th>
+                      <th className="px-2.5 py-1.5 text-right font-bold">Selling Rate</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {importParsed.slice(0, 5).map((row, idx) => (
+                      <tr key={idx} className="border-t border-line/60">
+                        <td className="px-2.5 py-1.5 text-action font-semibold">{row.category}</td>
+                        <td className="px-2.5 py-1.5 font-medium text-ink">{row.name}</td>
+                        <td className="px-2.5 py-1.5 text-muted">{row.sizeSpec || "—"}</td>
+                        <td className="px-2.5 py-1.5 text-center font-mono">{row.unit}</td>
+                        <td className="px-2.5 py-1.5 text-right font-mono font-bold text-ink">
+                          {formatKes(row.baseRateCents)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Target Rate Card Selection */}
+              <Field label="Target Rate Card to Ingest Into *">
+                <Select value={importTargetCardId} onChange={(e) => setImportTargetCardId(e.target.value)}>
+                  <option value="">— Select Rate Card —</option>
+                  {(cards || []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title} ({c.kind === "client" ? `Client: ${c.clientName || "SLA"}` : "Master Tariff"})
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+
+              {/* Import Mode */}
+              <Field label="Import Strategy">
+                <Select value={importMode} onChange={(e) => setImportMode(e.target.value as any)}>
+                  <option value="merge">Merge &amp; Update (Add new items and update rates for existing items)</option>
+                  <option value="replace">Replace All (Delete existing items in target rate card first)</option>
+                </Select>
+              </Field>
+            </div>
+          )}
+
+          <div className="pt-2 flex justify-end gap-2 border-t border-line">
+            <Button variant="ghost" onClick={() => setImportModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="gold"
+              onClick={() => void handleImportSubmit()}
+              disabled={importLoading || !importParsed || importParsed.length === 0 || !importTargetCardId}
+            >
+              {importLoading ? "Ingesting Items…" : `Import ${importParsed ? importParsed.length : 0} Items`}
+            </Button>
+          </div>
+        </div>
+      </BottomSheet>
+
       {/* Confirm Delete Dialog */}
       {deletingCard && (
         <ConfirmDeleteDialog
@@ -8968,12 +9593,18 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   const [newItemName, setNewItemName] = useState("");
   const [newItemCategory, setNewItemCategory] = useState("Apparel & Uniforms");
   const [newItemDescription, setNewItemDescription] = useState("");
+  const [newItemSizeSpec, setNewItemSizeSpec] = useState("");
   const [newItemUnit, setNewItemUnit] = useState("pcs");
   const [newItemRate, setNewItemRate] = useState("");
+  const [newItemFloorCost, setNewItemFloorCost] = useState("");
   const [newItemMoq, setNewItemMoq] = useState("1");
   const [newItemLeadTime, setNewItemLeadTime] = useState("");
   const [newItemTiers, setNewItemTiers] = useState<{ minQty: number; rate: string }[]>([]);
   const [savingItem, setSavingItem] = useState(false);
+
+  // Estimator dimensional calculator state
+  const [dimWidthMm, setDimWidthMm] = useState<Record<string, string>>({});
+  const [dimHeightMm, setDimHeightMm] = useState<Record<string, string>>({});
 
   // Editable details state
   const [title, setTitle] = useState("");
@@ -9025,6 +9656,8 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   const cardItems = card.items || [];
 
   // Calculate estimator totals
+  const isBossOrAdmin = ws?.role === "boss" || ws?.role === "admin";
+
   const estimatorItems = cardItems
     .filter((item) => (estimatorQuantities[item.id] || 0) > 0)
     .map((item) => {
@@ -9040,17 +9673,31 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
       const lineTotal = effectiveRate * qty;
       const baseTotal = item.baseRateCents * qty;
       const savings = Math.max(0, baseTotal - lineTotal);
+      const lineCost = (item.floorCostCents || 0) * qty;
+      const lineProfit = Math.max(0, lineTotal - lineCost);
+      const lineMarginPct = lineTotal > 0 && lineCost > 0
+        ? Math.round(((lineTotal - lineCost) / lineTotal) * 100)
+        : null;
+
       return {
         item,
         qty,
         effectiveRate,
         lineTotal,
+        lineCost,
+        lineProfit,
+        lineMarginPct,
         savings,
         isTierApplied: effectiveRate < item.baseRateCents,
       };
     });
 
   const grandSubtotalCents = estimatorItems.reduce((acc, row) => acc + row.lineTotal, 0);
+  const grandCostCents = estimatorItems.reduce((acc, row) => acc + row.lineCost, 0);
+  const grandProfitCents = Math.max(0, grandSubtotalCents - grandCostCents);
+  const grandMarginPct = grandSubtotalCents > 0 && grandCostCents > 0
+    ? Math.round((grandProfitCents / grandSubtotalCents) * 100)
+    : null;
   const grandSavingsCents = estimatorItems.reduce((acc, row) => acc + row.savings, 0);
   const grandVatCents = Math.round(grandSubtotalCents * 0.16);
   const grandTotalCents = grandSubtotalCents + grandVatCents;
@@ -9086,6 +9733,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
       return;
     }
     const baseCents = parseKes(newItemRate) || 0;
+    const floorCents = parseKes(newItemFloorCost) || 0;
     if (baseCents <= 0) {
       alert("Please enter a valid base rate in KES");
       return;
@@ -9106,8 +9754,10 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
           name: newItemName.trim(),
           category: newItemCategory.trim() || "General",
           description: newItemDescription.trim() || undefined,
+          sizeSpec: newItemSizeSpec.trim() || undefined,
           unit: newItemUnit.trim() || "pcs",
           baseRateCents: baseCents,
+          floorCostCents: floorCents,
           tiers,
           minOrderQty: parseInt(newItemMoq) || 1,
           leadTimeDays: parseInt(newItemLeadTime) || undefined,
@@ -9117,7 +9767,9 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
       // Reset form
       setNewItemName("");
       setNewItemDescription("");
+      setNewItemSizeSpec("");
       setNewItemRate("");
+      setNewItemFloorCost("");
       setNewItemTiers([]);
       import("sonner").then(({ toast }) => toast.success("Rate card item added"));
       void loadData();
@@ -9311,6 +9963,49 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                                 </div>
                               </div>
 
+                              {/* Live Dimension Helper for Area items */}
+                              {(item.unit === "sqm" || item.pricingType === "sqm" || item.unit === "metre") && (
+                                <div className="mt-2 pt-2 border-t border-line/40 flex flex-wrap items-center gap-2 text-2xs">
+                                  <span className="font-semibold text-action flex items-center gap-1">
+                                    📐 Dimension Calc:
+                                  </span>
+                                  <div className="flex items-center gap-1">
+                                    <input
+                                      type="number"
+                                      placeholder="W (mm)"
+                                      value={dimWidthMm[item.id] || ""}
+                                      onChange={(e) => setDimWidthMm((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                                      className="w-16 rounded border border-line bg-background px-1.5 py-0.5 text-2xs font-mono"
+                                    />
+                                    <span className="text-muted">×</span>
+                                    <input
+                                      type="number"
+                                      placeholder="H (mm)"
+                                      value={dimHeightMm[item.id] || ""}
+                                      onChange={(e) => setDimHeightMm((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                                      className="w-16 rounded border border-line bg-background px-1.5 py-0.5 text-2xs font-mono"
+                                    />
+                                  </div>
+                                  {dimWidthMm[item.id] && dimHeightMm[item.id] && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const w = parseFloat(dimWidthMm[item.id]) || 0;
+                                        const h = parseFloat(dimHeightMm[item.id]) || 0;
+                                        const sqm = Math.max(1, Math.ceil((w * h) / 1_000_000));
+                                        setEstimatorQuantities((prev) => ({ ...prev, [item.id]: sqm }));
+                                      }}
+                                      className="rounded bg-action/10 border border-action/30 px-2 py-0.5 font-bold text-action hover:bg-action hover:text-white transition-colors"
+                                    >
+                                      = {(((parseFloat(dimWidthMm[item.id]) || 0) * (parseFloat(dimHeightMm[item.id]) || 0)) / 1_000_000).toFixed(2)} m² (Apply)
+                                    </button>
+                                  )}
+                                  {item.sizeSpec && (
+                                    <span className="text-muted ml-auto font-mono">Spec: {item.sizeSpec}</span>
+                                  )}
+                                </div>
+                              )}
+
                               {/* Tiers guide chips */}
                               {item.tiers && item.tiers.length > 0 && (
                                 <div className="mt-2.5 pt-2 border-t border-line/40 flex flex-wrap items-center gap-1.5">
@@ -9405,6 +10100,19 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                       <span>Grand Total:</span>
                       <span className="font-mono text-action text-base">{formatKes(grandTotalCents)}</span>
                     </div>
+
+                    {isBossOrAdmin && grandCostCents > 0 && (
+                      <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-2.5 space-y-1 text-2xs">
+                        <div className="flex justify-between text-muted">
+                          <span>Est. Production Floor Cost:</span>
+                          <span className="font-mono font-medium text-ink">{formatKes(grandCostCents)}</span>
+                        </div>
+                        <div className="flex justify-between text-emerald-700 dark:text-emerald-400 font-bold">
+                          <span>Est. Gross Margin:</span>
+                          <span className="font-mono">+{formatKes(grandProfitCents)} ({grandMarginPct}%)</span>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="pt-3 border-t border-line/80 space-y-2">
@@ -9456,9 +10164,15 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                   <table className="w-full border-collapse text-xs sm:text-sm">
                     <thead>
                       <tr className="bg-action/10">
-                        <th className="border border-line px-3 py-2 text-left font-display text-xs uppercase tracking-wide">Item Name</th>
+                        <th className="border border-line px-3 py-2 text-left font-display text-xs uppercase tracking-wide">Item Name &amp; Spec</th>
                         <th className="border border-line px-3 py-2 text-center font-display text-xs uppercase tracking-wide w-20">Unit</th>
-                        <th className="border border-line px-3 py-2 text-right font-display text-xs font-bold uppercase tracking-wide w-28">Base Rate</th>
+                        <th className="border border-line px-3 py-2 text-right font-display text-xs font-bold uppercase tracking-wide w-28">Selling Rate</th>
+                        {isBossOrAdmin && (
+                          <>
+                            <th className="border border-line px-3 py-2 text-right font-display text-xs uppercase tracking-wide w-28">Floor Cost</th>
+                            <th className="border border-line px-3 py-2 text-center font-display text-xs uppercase tracking-wide w-28">Gross Margin</th>
+                          </>
+                        )}
                         <th className="border border-line px-3 py-2 text-left font-display text-xs uppercase tracking-wide">Volume Tier Breaks</th>
                         <th className="border border-line px-3 py-2 text-center font-display text-xs uppercase tracking-wide w-24">MOQ / Lead</th>
                         <th className="border border-line px-3 py-2 text-right font-display text-xs uppercase tracking-wide w-20">Action</th>
@@ -9469,12 +10183,40 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                         <tr key={item.id} className="hover:bg-muted/10 transition-colors">
                           <td className="border border-line px-3 py-2.5">
                             <p className="font-semibold text-ink">{item.name}</p>
-                            {item.description && <p className="text-2xs text-muted mt-0.5">{item.description}</p>}
+                            {item.sizeSpec && (
+                              <span className="inline-block rounded bg-muted/15 px-1.5 py-0.5 text-2xs font-mono text-muted mr-1 mt-0.5">
+                                {item.sizeSpec}
+                              </span>
+                            )}
+                            {item.description && <p className="text-2xs text-muted mt-0.5 line-clamp-1">{item.description}</p>}
                           </td>
                           <td className="border border-line px-3 py-2.5 text-center font-mono text-muted">{item.unit}</td>
                           <td className="border border-line px-3 py-2.5 text-right font-mono font-bold text-ink">
                             {formatKes(item.baseRateCents)}
                           </td>
+                          {isBossOrAdmin && (
+                            <>
+                              <td className="border border-line px-3 py-2.5 text-right font-mono text-muted">
+                                {(item.floorCostCents ?? 0) > 0 ? formatKes(item.floorCostCents!) : "—"}
+                              </td>
+                              <td className="border border-line px-3 py-2.5 text-center font-mono">
+                                {(() => {
+                                  if (!item.baseRateCents || !item.floorCostCents) return <span className="text-2xs text-muted">—</span>;
+                                  const mPct = Math.round(((item.baseRateCents - item.floorCostCents) / item.baseRateCents) * 100);
+                                  const tone = mPct >= 40
+                                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+                                    : mPct >= 25
+                                    ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30"
+                                    : "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30";
+                                  return (
+                                    <span className={`inline-block rounded-full border px-2 py-0.5 text-2xs font-bold ${tone}`}>
+                                      +{mPct}%
+                                    </span>
+                                  );
+                                })()}
+                              </td>
+                            </>
+                          )}
                           <td className="border border-line px-3 py-2.5">
                             {item.tiers && item.tiers.length > 0 ? (
                               <div className="flex flex-wrap gap-1.5">
@@ -9542,12 +10284,44 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 </Field>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="Base Rate (KES) *">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Selling Rate (KES) *">
                   <TextInput
                     value={newItemRate}
                     onChange={(e) => setNewItemRate(e.target.value)}
-                    placeholder="e.g. 850"
+                    placeholder="e.g. 13500"
+                  />
+                </Field>
+                {isBossOrAdmin ? (
+                  <Field label="Internal Production Cost (KES)">
+                    <TextInput
+                      value={newItemFloorCost}
+                      onChange={(e) => setNewItemFloorCost(e.target.value)}
+                      placeholder="e.g. 8500 (COGS only, hidden from client)"
+                    />
+                    {newItemRate && newItemFloorCost && (() => {
+                      const s = parseKes(newItemRate) || 0;
+                      const c = parseKes(newItemFloorCost) || 0;
+                      if (s <= 0 || c <= 0) return null;
+                      const m = Math.round(((s - c) / s) * 100);
+                      return (
+                        <p className="mt-1 text-2xs font-semibold text-emerald-600">
+                          Gross Margin: +{m}% (+{formatKes(s - c)} profit/unit)
+                        </p>
+                      );
+                    })()}
+                  </Field>
+                ) : (
+                  <div />
+                )}
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Size / Dimension Spec">
+                  <TextInput
+                    value={newItemSizeSpec}
+                    onChange={(e) => setNewItemSizeSpec(e.target.value)}
+                    placeholder="e.g. 1220mm x 600mm or Per SqM"
                   />
                 </Field>
                 <Field label="Min Order Qty (MOQ)">
@@ -9660,7 +10434,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
             </p>
             <PrintButton variant="gold" label="Print / Export PDF" />
           </div>
-          {ws && <RateCardPaper company={ws.company} card={card} />}
+          {ws && <RateCardPaper company={ws.company} card={card} canViewCosts={isBossOrAdmin} />}
         </div>
       )}
 

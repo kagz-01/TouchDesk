@@ -5,6 +5,16 @@ import { BottomSheet, Button } from "./ui";
 export type PaperSizeKey = "a4" | "a3" | "a5" | "a1" | "letter" | "legal" | "custom";
 export type Orientation = "portrait" | "landscape";
 
+export interface PrintVisibility {
+  showCompanyStamp: boolean;   // Authority stamp / seal
+  showClientStamp: boolean;    // Client chop box
+  showTerms: boolean;          // Terms & Conditions block
+  showItemSpecs: boolean;      // Item descriptions / technical specs
+  showVolumeTiers: boolean;    // Volume discount breaks
+  showBankDetails: boolean;    // Bank & M-Pesa details
+  showInternalCosts: boolean;  // Floor cost & Margin (internal staff audit copy only)
+}
+
 export interface PrintSettings {
   paperSize: PaperSizeKey;
   customWidthMm: number;
@@ -13,6 +23,7 @@ export interface PrintSettings {
   marginMm: number;
   scale: number;
   fitToOnePage: boolean;
+  visibility: PrintVisibility;
 }
 
 export const PAPER_SIZE_SPECS: Record<
@@ -28,6 +39,16 @@ export const PAPER_SIZE_SPECS: Record<
   custom: { label: "Custom", widthMm: 210, heightMm: 297, description: "Fluid Custom Dimensions" },
 };
 
+export const DEFAULT_PRINT_VISIBILITY: PrintVisibility = {
+  showCompanyStamp: true,
+  showClientStamp: true,
+  showTerms: true,
+  showItemSpecs: true,
+  showVolumeTiers: true,
+  showBankDetails: true,
+  showInternalCosts: false,
+};
+
 export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   paperSize: "a4",
   customWidthMm: 210,
@@ -36,6 +57,7 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   marginMm: 8,
   scale: 92,
   fitToOnePage: true,
+  visibility: DEFAULT_PRINT_VISIBILITY,
 };
 
 export function cleanWhatsAppNumber(phone?: string): string {
@@ -175,6 +197,15 @@ export function applyPrintStyles(settings: PrintSettings) {
         break-inside: avoid !important;
         page-break-inside: avoid !important;
       }
+
+      /* Visibility Controls (Client vs Internal) */
+      ${!settings.visibility?.showCompanyStamp ? ".print-company-stamp, .authority-stamp, .company-authority { display: none !important; }" : ""}
+      ${!settings.visibility?.showClientStamp ? ".customer-stamp, .client-chop { display: none !important; }" : ""}
+      ${!settings.visibility?.showTerms ? ".print-terms, .document-terms, .terms-box { display: none !important; }" : ""}
+      ${!settings.visibility?.showItemSpecs ? ".print-item-specs, .item-spec, .item-details { display: none !important; }" : ""}
+      ${!settings.visibility?.showVolumeTiers ? ".print-volume-tiers, .volume-tiers, .tiers-col { display: none !important; }" : ""}
+      ${!settings.visibility?.showBankDetails ? ".print-bank-details, .bank-details, .payment-instructions { display: none !important; }" : ""}
+      ${!settings.visibility?.showInternalCosts ? ".print-internal-costs, .floor-cost-col { display: none !important; }" : ".print-internal-costs, .floor-cost-col { display: table-cell !important; }"}
     }
   `;
 }
@@ -405,6 +436,141 @@ export function PrintSetupModal({
               onChange={(e) => setSettings((s) => ({ ...s, scale: Number(e.target.value) }))}
               className="w-full accent-action"
             />
+          </div>
+        </div>
+
+        {/* 5. Document Elements Visibility (Client vs Internal) */}
+        <div className="rounded-xl border border-line bg-background/30 p-3.5 space-y-3">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
+              <span>👁️ What to Show Client on Document</span>
+            </label>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setSettings((s) => ({ ...s, visibility: DEFAULT_PRINT_VISIBILITY }))}
+                className="text-2xs font-semibold text-action hover:underline"
+              >
+                Reset to Client Default
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <label className="flex items-center gap-2 cursor-pointer p-2 rounded-lg border border-line/60 bg-card hover:border-action/40">
+              <input
+                type="checkbox"
+                checked={settings.visibility.showCompanyStamp}
+                onChange={(e) =>
+                  setSettings((s) => ({
+                    ...s,
+                    visibility: { ...s.visibility, showCompanyStamp: e.target.checked },
+                  }))
+                }
+                className="size-4 accent-action rounded"
+              />
+              <span className="text-ink">Company Authority Stamp &amp; Seal</span>
+            </label>
+
+            <label className="flex items-center gap-2 cursor-pointer p-2 rounded-lg border border-line/60 bg-card hover:border-action/40">
+              <input
+                type="checkbox"
+                checked={settings.visibility.showClientStamp}
+                onChange={(e) =>
+                  setSettings((s) => ({
+                    ...s,
+                    visibility: { ...s.visibility, showClientStamp: e.target.checked },
+                  }))
+                }
+                className="size-4 accent-action rounded"
+              />
+              <span className="text-ink">Client Chop &amp; Signature Box</span>
+            </label>
+
+            <label className="flex items-center gap-2 cursor-pointer p-2 rounded-lg border border-line/60 bg-card hover:border-action/40">
+              <input
+                type="checkbox"
+                checked={settings.visibility.showTerms}
+                onChange={(e) =>
+                  setSettings((s) => ({
+                    ...s,
+                    visibility: { ...s.visibility, showTerms: e.target.checked },
+                  }))
+                }
+                className="size-4 accent-action rounded"
+              />
+              <span className="text-ink">Terms &amp; Framework Conditions</span>
+            </label>
+
+            <label className="flex items-center gap-2 cursor-pointer p-2 rounded-lg border border-line/60 bg-card hover:border-action/40">
+              <input
+                type="checkbox"
+                checked={settings.visibility.showItemSpecs}
+                onChange={(e) =>
+                  setSettings((s) => ({
+                    ...s,
+                    visibility: { ...s.visibility, showItemSpecs: e.target.checked },
+                  }))
+                }
+                className="size-4 accent-action rounded"
+              />
+              <span className="text-ink">Item Descriptions &amp; Specs</span>
+            </label>
+
+            <label className="flex items-center gap-2 cursor-pointer p-2 rounded-lg border border-line/60 bg-card hover:border-action/40">
+              <input
+                type="checkbox"
+                checked={settings.visibility.showVolumeTiers}
+                onChange={(e) =>
+                  setSettings((s) => ({
+                    ...s,
+                    visibility: { ...s.visibility, showVolumeTiers: e.target.checked },
+                  }))
+                }
+                className="size-4 accent-action rounded"
+              />
+              <span className="text-ink">Volume Discount Breaks</span>
+            </label>
+
+            <label className="flex items-center gap-2 cursor-pointer p-2 rounded-lg border border-line/60 bg-card hover:border-action/40">
+              <input
+                type="checkbox"
+                checked={settings.visibility.showBankDetails}
+                onChange={(e) =>
+                  setSettings((s) => ({
+                    ...s,
+                    visibility: { ...s.visibility, showBankDetails: e.target.checked },
+                  }))
+                }
+                className="size-4 accent-action rounded"
+              />
+              <span className="text-ink">Bank &amp; M-Pesa Instructions</span>
+            </label>
+          </div>
+
+          {/* Admin Floor Cost & Margin Toggle */}
+          <div className="pt-2 border-t border-line/60">
+            <label className="flex items-center gap-2.5 cursor-pointer p-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/15">
+              <input
+                type="checkbox"
+                checked={settings.visibility.showInternalCosts}
+                onChange={(e) =>
+                  setSettings((s) => ({
+                    ...s,
+                    visibility: { ...s.visibility, showInternalCosts: e.target.checked },
+                  }))
+                }
+                className="size-4 accent-amber-600 rounded"
+              />
+              <div>
+                <span className="font-bold text-amber-900 dark:text-amber-200 text-xs block">
+                  🔒 Include Internal Floor Cost &amp; Gross Margin (Staff Audit Copy)
+                </span>
+                <span className="text-[11px] text-amber-800/80 dark:text-amber-300/80 block">
+                  Off by default. When enabled, prints production costs and margins for internal shop-floor meetings.
+                </span>
+              </div>
+            </label>
           </div>
         </div>
 

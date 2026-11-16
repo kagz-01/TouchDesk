@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { calculate, type CalcLine } from "./calc.ts";
+import {
+  calculate,
+  marginBps,
+  marginPct,
+  markupBps,
+  sqmFromMm,
+  sqmFromSpec,
+  type CalcLine,
+} from "./calc.ts";
 import { amountInWords, dimensionToMm, formatKes, parseKes } from "./money.ts";
 
 function kes(shillings: number): number {
@@ -215,4 +223,23 @@ test("amount in words and shilling parsing", () => {
   assert.equal(parseKes("850"), 85000);
   assert.equal(amountInWords(kes(101)), "Kenya Shillings One Hundred One Only");
   assert.equal(amountInWords(50), "Kenya Shillings Zero and Fifty Cents Only");
+});
+
+test("dual-layer rate card math: margin, markup, and dimensions", () => {
+  // Margin & Markup: Selling 5000, Cost 3000 -> Profit 2000
+  // Margin = 2000 / 5000 = 40% (4000 bps)
+  // Markup = 2000 / 3000 = 66.67% (6667 bps)
+  assert.equal(marginBps(500000, 300000), 4000);
+  assert.equal(markupBps(500000, 300000), 6667);
+  assert.equal(marginPct(500000, 300000), "40.0%");
+
+  // Negative margin (selling below floor cost)
+  assert.equal(marginBps(200000, 300000), -5000);
+
+  // Area dimensional math: 2000mm x 1000mm = 2.0 sqm
+  assert.equal(sqmFromMm(2000, 1000), 2.0);
+  // Spec parsing: "2000 x 1000 mm"
+  assert.equal(sqmFromSpec("2000 x 1000 mm"), 2.0);
+  // Spec parsing in meters: "2m x 1m"
+  assert.equal(sqmFromSpec("2m x 1m"), 2.0);
 });

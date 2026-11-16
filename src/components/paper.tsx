@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { SlidersHorizontal } from "lucide-react";
 import { measureMilli } from "@/lib/touchline/calc";
 import { formatKes, formatMilli, mulDivRound, todayNairobi } from "@/lib/touchline/money";
 import type { Company, DeliveryNote, Division, DocLine, Invoice, JobCard, Quotation, RateCard, StatementLedgerEntry, StatementSummary } from "@/lib/touchline/types";
@@ -935,154 +937,345 @@ function Footer({ company }: { company: Company }) {
   );
 }
 
-export function RateCardPaper({ company, card }: { company: Company; card: RateCard }) {
+export function RateCardPaper({
+  company,
+  card,
+  canViewCosts = true,
+}: {
+  company: Company;
+  card: RateCard;
+  canViewCosts?: boolean;
+}) {
   const cardItems = card.items || [];
   const categories = Array.from(new Set(cardItems.map((i) => i.category || "General")));
   const cardDivision = card.division === "signage" ? "signage" : "branding";
 
-  return (
-    <article className="document-sheet mx-auto max-w-4xl rounded-2xl border border-line bg-card p-6 shadow-sm sm:p-8">
-      <Letterhead
-        company={company}
-        division={cardDivision}
-        title={card.kind === "client" || card.kind === "client_contract" ? "FRAMEWORK RATE CARD" : "STANDARD TARIFF CARD"}
-        number={card.code || "RATE-CARD"}
-      />
+  // Document presentation & client visibility controls
+  const [showSpecs, setShowSpecs] = useState(true);
+  const [showTiers, setShowTiers] = useState(true);
+  const [showMoq, setShowMoq] = useState(true);
+  const [showDescription, setShowDescription] = useState(true);
+  const [showTerms, setShowTerms] = useState(true);
+  const [showStamps, setShowStamps] = useState(true);
+  const [showInternalCosts, setShowInternalCosts] = useState(false);
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        <Meta
-          rows={[
-            { label: "AGREEMENT / TITLE", value: card.title },
-            { label: "TYPE", value: card.kind === "client" || card.kind === "client_contract" ? "Client Framework SLA" : "Master Standard Tariff" },
-            { label: "CLIENT", value: card.clientName || "All Clients / Touchline Standard" },
-            { label: "DIVISION", value: card.division === "branding" ? "Touchline Branding" : card.division === "signage" ? "Touchline Signage" : "All Divisions" },
-          ]}
-        />
-        <Meta
-          rows={[
-            { label: "RATE CODE", value: card.code || "—" },
-            { label: "EFFECTIVE FROM", value: card.validFrom || "Immediate" },
-            { label: "VALID UNTIL", value: card.validUntil || "Ongoing / Subject to Notice" },
-            { label: "CURRENCY", value: `${card.currency || "KES"} (All prices VAT exclusive unless noted)` },
-          ]}
-        />
+  return (
+    <div className="mx-auto max-w-4xl space-y-4">
+      {/* Interactive On-Sheet Client Visibility Bar (Hidden during actual print) */}
+      <div className="no-print rounded-2xl border border-line bg-card/95 p-3.5 shadow-2xs space-y-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-ink">
+            <SlidersHorizontal className="size-4 text-action" />
+            <span>Document Print &amp; Presentation Controls</span>
+            <span className="rounded bg-muted/15 px-2 py-0.5 text-2xs text-muted font-normal">
+              Toggle what the end client sees on print or PDF
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setShowSpecs(true);
+                setShowTiers(true);
+                setShowMoq(true);
+                setShowDescription(true);
+                setShowTerms(true);
+                setShowStamps(true);
+                setShowInternalCosts(false);
+              }}
+              className="rounded-lg border border-line bg-background/60 px-2 py-1 text-2xs font-semibold text-muted hover:text-ink hover:border-action/40 transition-colors"
+            >
+              Client Clean Copy
+            </button>
+            {canViewCosts && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSpecs(true);
+                  setShowTiers(false);
+                  setShowMoq(true);
+                  setShowDescription(false);
+                  setShowTerms(false);
+                  setShowStamps(false);
+                  setShowInternalCosts(true);
+                }}
+                className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-2xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 transition-colors"
+              >
+                🔒 Internal Cost Audit Copy
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-line/60 text-2xs">
+          <label className="flex items-center gap-1.5 cursor-pointer rounded-lg border border-line/70 bg-background/50 px-2.5 py-1 select-none hover:border-action/40">
+            <input
+              type="checkbox"
+              checked={showSpecs}
+              onChange={(e) => setShowSpecs(e.target.checked)}
+              className="size-3.5 accent-action rounded"
+            />
+            <span className="font-medium text-ink">Item Specs &amp; Sizes</span>
+          </label>
+
+          <label className="flex items-center gap-1.5 cursor-pointer rounded-lg border border-line/70 bg-background/50 px-2.5 py-1 select-none hover:border-action/40">
+            <input
+              type="checkbox"
+              checked={showTiers}
+              onChange={(e) => setShowTiers(e.target.checked)}
+              className="size-3.5 accent-action rounded"
+            />
+            <span className="font-medium text-ink">Volume Tiers</span>
+          </label>
+
+          <label className="flex items-center gap-1.5 cursor-pointer rounded-lg border border-line/70 bg-background/50 px-2.5 py-1 select-none hover:border-action/40">
+            <input
+              type="checkbox"
+              checked={showMoq}
+              onChange={(e) => setShowMoq(e.target.checked)}
+              className="size-3.5 accent-action rounded"
+            />
+            <span className="font-medium text-ink">MOQ / Lead</span>
+          </label>
+
+          <label className="flex items-center gap-1.5 cursor-pointer rounded-lg border border-line/70 bg-background/50 px-2.5 py-1 select-none hover:border-action/40">
+            <input
+              type="checkbox"
+              checked={showDescription}
+              onChange={(e) => setShowDescription(e.target.checked)}
+              className="size-3.5 accent-action rounded"
+            />
+            <span className="font-medium text-ink">Scope Box</span>
+          </label>
+
+          <label className="flex items-center gap-1.5 cursor-pointer rounded-lg border border-line/70 bg-background/50 px-2.5 py-1 select-none hover:border-action/40">
+            <input
+              type="checkbox"
+              checked={showTerms}
+              onChange={(e) => setShowTerms(e.target.checked)}
+              className="size-3.5 accent-action rounded"
+            />
+            <span className="font-medium text-ink">Terms &amp; Conditions</span>
+          </label>
+
+          <label className="flex items-center gap-1.5 cursor-pointer rounded-lg border border-line/70 bg-background/50 px-2.5 py-1 select-none hover:border-action/40">
+            <input
+              type="checkbox"
+              checked={showStamps}
+              onChange={(e) => setShowStamps(e.target.checked)}
+              className="size-3.5 accent-action rounded"
+            />
+            <span className="font-medium text-ink">Stamp &amp; Seal</span>
+          </label>
+
+          {canViewCosts && (
+            <label className="flex items-center gap-1.5 cursor-pointer rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 select-none font-bold text-amber-900 dark:text-amber-200 ml-auto">
+              <input
+                type="checkbox"
+                checked={showInternalCosts}
+                onChange={(e) => setShowInternalCosts(e.target.checked)}
+                className="size-3.5 accent-amber-600 rounded"
+              />
+              <span>🔒 Show Production Cost &amp; Margin %</span>
+            </label>
+          )}
+        </div>
       </div>
 
-      {card.description && (
-        <div className="mt-4 rounded-xl border border-line/80 bg-background/50 p-4 text-xs text-muted leading-relaxed">
-          <strong className="text-ink">Scope & Agreement: </strong>
-          {card.description}
+      <article className="document-sheet rounded-2xl border border-line bg-card p-6 shadow-sm sm:p-8">
+        <Letterhead
+          company={company}
+          division={cardDivision}
+          title={card.kind === "client" || card.kind === "client_contract" ? "FRAMEWORK RATE CARD" : "STANDARD TARIFF CARD"}
+          number={card.code || "RATE-CARD"}
+        />
+
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <Meta
+            rows={[
+              { label: "AGREEMENT / TITLE", value: card.title },
+              { label: "TYPE", value: card.kind === "client" || card.kind === "client_contract" ? "Client Framework SLA" : "Master Standard Tariff" },
+              { label: "CLIENT", value: card.clientName || "All Clients / Touchline Standard" },
+              { label: "DIVISION", value: card.division === "branding" ? "Touchline Branding" : card.division === "signage" ? "Touchline Signage" : "All Divisions" },
+            ]}
+          />
+          <Meta
+            rows={[
+              { label: "RATE CODE", value: card.code || "—" },
+              { label: "EFFECTIVE FROM", value: card.validFrom || "Immediate" },
+              { label: "VALID UNTIL", value: card.validUntil || "Ongoing / Subject to Notice" },
+              { label: "CURRENCY", value: `${card.currency || "KES"} (All prices VAT exclusive unless noted)` },
+            ]}
+          />
         </div>
-      )}
 
-      {categories.map((cat) => {
-        const items = cardItems.filter((i) => (i.category || "General") === cat);
-        return (
-          <div key={cat} className="mt-6">
-            <h3 className="border-b-2 border-action/40 pb-1 font-display text-sm font-bold uppercase tracking-wider text-ink flex items-center justify-between">
-              <span>{cat}</span>
-              <span className="text-xs font-normal text-muted lowercase">
-                ({items.length} {items.length === 1 ? "item" : "items"})
-              </span>
-            </h3>
-
-            <div className="mt-2 overflow-x-auto">
-              <table className="w-full border-collapse text-xs sm:text-sm">
-                <thead>
-                  <tr className="bg-action/10">
-                    <th className="border border-line px-3 py-2 text-left font-display text-xs uppercase tracking-wide">
-                      Item & Specification
-                    </th>
-                    <th className="border border-line px-3 py-2 text-center font-display text-xs uppercase tracking-wide w-24">
-                      Unit
-                    </th>
-                    <th className="border border-line px-3 py-2 text-right font-display text-xs font-bold uppercase tracking-wide w-28">
-                      Base Rate ({card.currency})
-                    </th>
-                    <th className="border border-line px-3 py-2 text-left font-display text-xs uppercase tracking-wide">
-                      Volume Tier Breaks
-                    </th>
-                    <th className="border border-line px-3 py-2 text-center font-display text-xs uppercase tracking-wide w-24">
-                      MOQ / Lead
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((item) => (
-                    <tr key={item.id} className="hover:bg-muted/10 transition-colors">
-                      <td className="border border-line px-3 py-2.5">
-                        <p className="font-semibold text-ink">{item.name}</p>
-                        {item.description && <p className="text-xs text-muted mt-0.5">{item.description}</p>}
-                      </td>
-                      <td className="border border-line px-3 py-2.5 text-center font-mono text-muted">{item.unit}</td>
-                      <td className="border border-line px-3 py-2.5 text-right font-mono font-bold text-ink">
-                        {formatKes(item.baseRateCents)}
-                      </td>
-                      <td className="border border-line px-3 py-2.5">
-                        {item.tiers && item.tiers.length > 0 ? (
-                          <div className="flex flex-wrap gap-1.5">
-                            {item.tiers.map((t, idx) => (
-                              <span
-                                key={idx}
-                                className="inline-flex items-center gap-1 rounded bg-action/10 px-2 py-0.5 font-mono text-2xs font-semibold text-ink"
-                              >
-                                <span>{t.minQty}+ {item.unit}:</span>
-                                <span className="text-action font-bold">{formatKes(t.rateCents)}</span>
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-xs text-muted">Standard flat rate</span>
-                        )}
-                      </td>
-                      <td className="border border-line px-3 py-2.5 text-center text-xs text-muted">
-                        <div>MOQ: <span className="font-semibold text-ink">{item.minOrderQty || 1}</span></div>
-                        {item.leadTimeDays ? <div className="text-2xs">{item.leadTimeDays}d lead</div> : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        );
-      })}
-
-      {card.terms && (
-        <section className="mt-6 rounded-xl border border-line bg-background/30 p-4">
-          <h4 className="font-display text-xs font-bold uppercase tracking-wider text-action">
-            Terms & Framework Conditions
-          </h4>
-          <p className="mt-1 text-xs text-muted leading-relaxed whitespace-pre-wrap">{card.terms}</p>
-        </section>
-      )}
-
-      {/* Signature & Stamp Section */}
-      <section className="print-avoid-break mt-6 grid gap-6 border-t border-line/80 pt-6 sm:grid-cols-2">
-        <CompanyAuthority caption="For Touchline Branding Ltd" />
-        {card.kind === "client" ? (
-          <div className="customer-stamp">
-            <p className="font-display text-xs font-bold uppercase tracking-wide text-ink mb-1">
-              {card.clientName || "Client"} Acceptance & Chop
-            </p>
-            <p className="text-2xs text-muted mb-4">Confirmed agreement of contracted rate tariff</p>
-            <div className="h-20 border-2 border-dashed border-line/60 rounded-lg flex items-center justify-center text-xs text-muted/60">
-              Company Stamp / Authorized Signatory
-            </div>
-          </div>
-        ) : (
-          <div className="rounded-xl border border-line/50 p-4 text-xs text-muted flex flex-col justify-between">
-            <p className="font-semibold text-ink">Master Tariff Verification</p>
-            <p className="mt-1 text-2xs">
-              These rates reflect Touchline Branding Ltd approved commercial catalogue rates. Quotes generated under this tariff inherit valid terms.
-            </p>
-            <p className="mt-3 font-mono text-2xs text-muted/80">Ref: {card.code} · v{card.version || 1}</p>
+        {showDescription && card.description && (
+          <div className="mt-4 rounded-xl border border-line/80 bg-background/50 p-4 text-xs text-muted leading-relaxed">
+            <strong className="text-ink">Scope &amp; Agreement: </strong>
+            {card.description}
           </div>
         )}
-      </section>
 
-      <Footer company={company} />
-    </article>
+        {categories.map((cat) => {
+          const items = cardItems.filter((i) => (i.category || "General") === cat);
+          return (
+            <div key={cat} className="mt-6">
+              <h3 className="border-b-2 border-action/40 pb-1 font-display text-sm font-bold uppercase tracking-wider text-ink flex items-center justify-between">
+                <span>{cat}</span>
+                <span className="text-xs font-normal text-muted lowercase">
+                  ({items.length} {items.length === 1 ? "item" : "items"})
+                </span>
+              </h3>
+
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full border-collapse text-xs sm:text-sm">
+                  <thead>
+                    <tr className="bg-action/10">
+                      <th className="border border-line px-3 py-2 text-left font-display text-xs uppercase tracking-wide">
+                        Item &amp; Specification
+                      </th>
+                      <th className="border border-line px-3 py-2 text-center font-display text-xs uppercase tracking-wide w-20">
+                        Unit
+                      </th>
+                      <th className="border border-line px-3 py-2 text-right font-display text-xs font-bold uppercase tracking-wide w-28">
+                        Base Rate ({card.currency})
+                      </th>
+                      {showInternalCosts && (
+                        <>
+                          <th className="border border-line px-3 py-2 text-right font-display text-xs font-bold uppercase tracking-wide w-28 bg-amber-500/10 text-amber-900 dark:text-amber-200">
+                            Floor Cost
+                          </th>
+                          <th className="border border-line px-3 py-2 text-center font-display text-xs font-bold uppercase tracking-wide w-24 bg-amber-500/10 text-amber-900 dark:text-amber-200">
+                            Gross Margin
+                          </th>
+                        </>
+                      )}
+                      {showTiers && (
+                        <th className="border border-line px-3 py-2 text-left font-display text-xs uppercase tracking-wide">
+                          Volume Tier Breaks
+                        </th>
+                      )}
+                      {showMoq && (
+                        <th className="border border-line px-3 py-2 text-center font-display text-xs uppercase tracking-wide w-24">
+                          MOQ / Lead
+                        </th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((item) => (
+                      <tr key={item.id} className="hover:bg-muted/10 transition-colors">
+                        <td className="border border-line px-3 py-2.5">
+                          <p className="font-semibold text-ink">{item.name}</p>
+                          {showSpecs && item.sizeSpec && (
+                            <span className="inline-block rounded bg-muted/15 px-1.5 py-0.5 text-2xs font-mono text-muted mr-1 mt-0.5">
+                              {item.sizeSpec}
+                            </span>
+                          )}
+                          {showSpecs && item.description && (
+                            <p className="text-xs text-muted mt-0.5">{item.description}</p>
+                          )}
+                        </td>
+                        <td className="border border-line px-3 py-2.5 text-center font-mono text-muted">{item.unit}</td>
+                        <td className="border border-line px-3 py-2.5 text-right font-mono font-bold text-ink">
+                          {formatKes(item.baseRateCents)}
+                        </td>
+                        {showInternalCosts && (
+                          <>
+                            <td className="border border-line px-3 py-2.5 text-right font-mono text-muted bg-amber-500/5">
+                              {(item.floorCostCents ?? 0) > 0 ? formatKes(item.floorCostCents!) : "—"}
+                            </td>
+                            <td className="border border-line px-3 py-2.5 text-center font-mono bg-amber-500/5">
+                              {(() => {
+                                if (!item.baseRateCents || !item.floorCostCents) return <span className="text-2xs text-muted">—</span>;
+                                const m = Math.round(((item.baseRateCents - item.floorCostCents) / item.baseRateCents) * 100);
+                                const tone = m >= 40
+                                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+                                  : m >= 25
+                                  ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30"
+                                  : "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30";
+                                return (
+                                  <span className={`inline-block rounded-full border px-2 py-0.5 text-2xs font-bold ${tone}`}>
+                                    +{m}%
+                                  </span>
+                                );
+                              })()}
+                            </td>
+                          </>
+                        )}
+                        {showTiers && (
+                          <td className="border border-line px-3 py-2.5">
+                            {item.tiers && item.tiers.length > 0 ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                {item.tiers.map((t, idx) => (
+                                  <span
+                                    key={idx}
+                                    className="inline-flex items-center gap-1 rounded bg-action/10 px-2 py-0.5 font-mono text-2xs font-semibold text-ink"
+                                  >
+                                    <span>{t.minQty}+ {item.unit}:</span>
+                                    <span className="text-action font-bold">{formatKes(t.rateCents)}</span>
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted">Standard flat rate</span>
+                            )}
+                          </td>
+                        )}
+                        {showMoq && (
+                          <td className="border border-line px-3 py-2.5 text-center text-xs text-muted">
+                            <div>MOQ: <span className="font-semibold text-ink">{item.minOrderQty || 1}</span></div>
+                            {item.leadTimeDays ? <div className="text-2xs">{item.leadTimeDays}d lead</div> : null}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          );
+        })}
+
+        {showTerms && card.terms && (
+          <section className="mt-6 rounded-xl border border-line bg-background/30 p-4">
+            <h4 className="font-display text-xs font-bold uppercase tracking-wider text-action">
+              Terms &amp; Framework Conditions
+            </h4>
+            <p className="mt-1 text-xs text-muted leading-relaxed whitespace-pre-wrap">{card.terms}</p>
+          </section>
+        )}
+
+        {/* Signature & Stamp Section */}
+        {showStamps && (
+          <section className="print-avoid-break mt-6 grid gap-6 border-t border-line/80 pt-6 sm:grid-cols-2">
+            <CompanyAuthority caption="For Touchline Branding Ltd" />
+            {card.kind === "client" ? (
+              <div className="customer-stamp">
+                <p className="font-display text-xs font-bold uppercase tracking-wide text-ink mb-1">
+                  {card.clientName || "Client"} Acceptance &amp; Chop
+                </p>
+                <p className="text-2xs text-muted mb-4">Confirmed agreement of contracted rate tariff</p>
+                <div className="h-20 border-2 border-dashed border-line/60 rounded-lg flex items-center justify-center text-xs text-muted/60">
+                  Company Stamp / Authorized Signatory
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-line/50 p-4 text-xs text-muted flex flex-col justify-between">
+                <p className="font-semibold text-ink">Master Tariff Verification</p>
+                <p className="mt-1 text-2xs">
+                  These rates reflect Touchline Branding Ltd approved commercial catalogue rates. Quotes generated under this tariff inherit valid terms.
+                </p>
+                <p className="mt-3 font-mono text-2xs text-muted/80">Ref: {card.code} · v{card.version || 1}</p>
+              </div>
+            )}
+          </section>
+        )}
+
+        <Footer company={company} />
+      </article>
+    </div>
   );
 }
 

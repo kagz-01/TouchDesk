@@ -266,3 +266,45 @@ export function emptyLine(id: string): CalcLine {
     unitCostCents: 0,
   };
 }
+
+// ── Dimension & Margin Helpers ──────────────────────────────────────────────
+
+/** Convert width × height in mm to square metres, 4 decimal places. */
+export function sqmFromMm(widthMm: number, heightMm: number): number {
+  return Math.round(((widthMm * heightMm) / 1_000_000) * 10000) / 10000;
+}
+
+/** Attempt to parse a dimension string like "16700mm x 850mm", "8ft x 4ft", "1220 x 600mm"
+ *  Returns area in SqM or null if unparseable. */
+export function sqmFromSpec(spec: string): number | null {
+  if (!spec) return null;
+  // Convert ft to mm first (1 ft = 304.8 mm)
+  const normalised = spec.replace(/(\d+(?:\.\d+)?)\s*ft/gi, (_, n) => `${Math.round(parseFloat(n) * 304.8)}mm`);
+  const match = normalised.match(/(\d+(?:\.\d+)?)\s*(?:mm|cm|m)?\s*[xX×*]\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)?/);
+  if (!match) return null;
+  let w = parseFloat(match[1]);
+  let h = parseFloat(match[2]);
+  const unit = (match[3] || "mm").toLowerCase();
+  if (unit === "cm") { w *= 10; h *= 10; }
+  if (unit === "m") { w *= 1000; h *= 1000; }
+  // If numbers are small (likely metres already, not mm), scale up
+  if (w < 20 && h < 20) { w *= 1000; h *= 1000; }
+  return sqmFromMm(w, h);
+}
+
+/** Gross margin in basis points (10000 = 100%). */
+export function marginBps(sellingCents: number, costCents: number): number {
+  if (!sellingCents || costCents <= 0) return 0;
+  return Math.round(((sellingCents - costCents) / sellingCents) * 10_000);
+}
+
+/** Markup (over cost) in basis points. */
+export function markupBps(sellingCents: number, costCents: number): number {
+  if (!costCents || costCents <= 0) return 0;
+  return Math.round(((sellingCents - costCents) / costCents) * 10_000);
+}
+
+/** Gross margin as a percentage string e.g. "47.2%" */
+export function marginPct(sellingCents: number, costCents: number): string {
+  return (marginBps(sellingCents, costCents) / 100).toFixed(1) + "%";
+}

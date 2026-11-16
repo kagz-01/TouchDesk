@@ -438,6 +438,8 @@ export type RateCardItem = {
   pricingType: PricingType;
   unit: string;
   baseRateCents: number;
+  floorCostCents?: number;      // internal COGS / production cost (boss/admin only)
+  sizeSpec?: string;            // e.g. "1220mm x 600mm" or "Per SqM"
   setupFeeCents: number;
   minOrderQty: number;
   leadTimeDays?: number;
