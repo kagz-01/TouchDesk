@@ -185,15 +185,109 @@ function Td({ children, className = "" }: { children: ReactNode; className?: str
   return <td className={`border-t border-line px-3 py-3 align-middle ${className}`}>{children}</td>;
 }
 
+// ─── Dashboard skeleton loader ───────────────────────────────────────────────
+function DashboardSkeleton() {
+  return (
+    <div className="grid gap-6 animate-pulse">
+      {/* title bar */}
+      <div className="h-10 w-64 rounded-xl bg-line/60" />
+      {/* filter row */}
+      <div className="h-14 rounded-2xl bg-line/40" />
+      {/* stat cards */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="h-24 rounded-2xl bg-line/40" />
+        ))}
+      </div>
+      {/* three-col panels */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="h-64 rounded-2xl bg-line/40" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── Win-Rate Arc Gauge (SVG) ─────────────────────────────────────────────────
+function WinRateGauge({ pct }: { pct: number }) {
+  const r = 22;
+  const circ = Math.PI * r; // half-circle arc length
+  const dash = Math.min(pct / 100, 1) * circ;
+  const color =
+    pct >= 60 ? "#16a34a" : pct >= 35 ? "#c4962c" : "#e11d48";
+  return (
+    <svg viewBox="0 0 60 36" className="h-10 w-20" aria-hidden>
+      {/* track */}
+      <path
+        d="M5,30 A25,25,0,0,1,55,30"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={5}
+        className="text-line"
+      />
+      {/* progress */}
+      <path
+        d="M5,30 A25,25,0,0,1,55,30"
+        fill="none"
+        stroke={color}
+        strokeWidth={5}
+        strokeDasharray={`${dash} ${circ}`}
+        strokeLinecap="round"
+      />
+      <text x="30" y="30" textAnchor="middle" fontSize="10" fontWeight="700" fill={color}>
+        {pct}%
+      </text>
+    </svg>
+  );
+}
+
+// ─── Keyboard shortcut hook ───────────────────────────────────────────────────
+function useKeyboardShortcut(key: string, metaOrCtrl: boolean, cb: () => void) {
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (metaOrCtrl && !(e.metaKey || e.ctrlKey)) return;
+      if (e.key.toLowerCase() === key.toLowerCase()) {
+        // ignore if inside an input / textarea
+        if (["INPUT", "TEXTAREA", "SELECT"].includes((e.target as HTMLElement).tagName)) return;
+        e.preventDefault();
+        cb();
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [key, metaOrCtrl, cb]);
+}
+
+// ─── Debounced value ──────────────────────────────────────────────────────────
+function useDebounce<T>(value: T, ms: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return debounced;
+}
+
 export function DashboardPage() {
+  const navigate = useNavigate();
   const [data, setData] = useState<Awaited<ReturnType<typeof dashboard>> | null>(null);
   const [error, setError] = useState("");
   const [divisionFilter, setDivisionFilter] = useState<"all" | "branding" | "signage">("all");
-  const [search, setSearch] = useState("");
+  const [searchRaw, setSearchRaw] = useState("");
+  const search = useDebounce(searchRaw, 300);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     dashboard().then(setData).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load the desk"));
   }, []);
+
+  // ⌘/Ctrl+N → New Quotation
+  useKeyboardShortcut("n", true, useCallback(() => { void navigate({ to: "/quotes/new" }); }, [navigate]));
+  // "/" → Focus search
+  useKeyboardShortcut("/", false, useCallback(() => { searchRef.current?.focus(); }, []));
+
+  if (!data && !error) return <DashboardSkeleton />;
   if (!data) return <Wait error={error} text="Opening TouchDesk operations hub…" />;
 
   const winRate = Math.round(data.winRateBps / 100);
@@ -238,62 +332,76 @@ export function DashboardPage() {
     <div className="grid gap-6">
       {/* Header with Quick Shortcuts & Fast Actions Speed Dial */}
       <PageTitle title="Operations Hub">
-        <Link to="/quotes/new">
+        <Link to="/quotes/new" title="New Quotation (⌘N)">
           <Button variant="gold" className="shadow-xs font-bold">
             <Plus className="size-4" /> New Quotation
           </Button>
         </Link>
-        <Link to="/rate-cards">
+        <Link to="/rate-cards" title="Rate Cards">
           <Button variant="ghost" className="font-semibold">
             <Tag className="size-4 text-action" /> Rate Cards
           </Button>
         </Link>
-        <Link to="/job-cards">
+        <Link to="/job-cards" title="Job Cards">
           <Button variant="ghost" className="font-semibold">
             <Wrench className="size-4 text-muted" /> Job Cards
           </Button>
         </Link>
-        <Link to="/jobs">
+        <Link to="/jobs" title="Production Jobs">
           <Button variant="ghost" className="font-semibold">
             <Briefcase className="size-4 text-muted" /> Jobs
           </Button>
         </Link>
-        <Link to="/deliveries">
+        <Link to="/deliveries" title="Deliveries">
           <Button variant="ghost" className="font-semibold">
             <Truck className="size-4 text-muted" /> Deliveries
           </Button>
         </Link>
-        <Link to="/invoices">
+        <Link to="/invoices" title="Invoices">
           <Button variant="ghost" className="font-semibold">
             <Receipt className="size-4 text-muted" /> Invoices
           </Button>
         </Link>
-        <Link to="/payments">
+        <Link to="/payments" title="Payments">
           <Button variant="ghost" className="font-semibold">
             <Wallet className="size-4 text-muted" /> Payments
           </Button>
         </Link>
       </PageTitle>
 
+      {/* Keyboard-shortcut hint bar */}
+      <div className="flex items-center gap-3 text-[11px] text-muted" role="note" aria-label="Keyboard shortcuts">
+        <span className="inline-flex items-center gap-1 rounded bg-line/60 px-1.5 py-0.5 font-mono font-bold tracking-tight">⌘N</span>
+        <span>New Quote</span>
+        <span className="ml-3 inline-flex items-center gap-1 rounded bg-line/60 px-1.5 py-0.5 font-mono font-bold tracking-tight">/</span>
+        <span>Focus Search</span>
+      </div>
+
       {/* Division Pulse & Quick Filter Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-line bg-card p-4 shadow-2xs">
+      <div
+        role="region"
+        aria-label="Division filter and search"
+        className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-line bg-card p-4 shadow-2xs"
+      >
         <div className="flex items-center gap-1.5 flex-wrap">
           <span className="text-2xs font-bold uppercase tracking-wider text-muted mr-1.5">Division:</span>
           {[
             { key: "all", label: "🏢 All Touchline" },
             {
               key: "branding",
-              label: `🎨 Touchline Branding (${(data as any).brandingStats?.jobs ?? 0} jobs)`,
+              label: `🎨 Branding (${(data as any).brandingStats?.jobs ?? 0} jobs)`,
             },
             {
               key: "signage",
-              label: `🔨 Touchline Signage (${(data as any).signageStats?.jobs ?? 0} jobs)`,
+              label: `🔨 Signage (${(data as any).signageStats?.jobs ?? 0} jobs)`,
             },
           ].map((tab) => (
             <button
               key={tab.key}
               type="button"
-              onClick={() => setDivisionFilter(tab.key as any)}
+              title={tab.label}
+              onClick={() => setDivisionFilter(tab.key as "all" | "branding" | "signage")}
+              aria-pressed={divisionFilter === tab.key}
               className={[
                 "rounded-xl px-3 py-1.5 text-xs font-bold transition-all",
                 divisionFilter === tab.key
@@ -309,18 +417,21 @@ export function DashboardPage() {
         {/* Quick Document Jump Search */}
         <div className="w-full sm:w-72">
           <div className="relative">
-            <Search className="size-3.5 absolute left-3 top-3 text-muted" />
+            <Search className="size-3.5 absolute left-3 top-3 text-muted pointer-events-none" aria-hidden />
             <input
+              ref={searchRef}
               type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search ref, job, or client…"
+              value={searchRaw}
+              onChange={(e) => setSearchRaw(e.target.value)}
+              placeholder="Search ref, job, or client… (/)"
+              aria-label="Search quotations, jobs and invoices"
               className="w-full rounded-xl border border-line bg-background/50 pl-8 pr-3 py-1.5 text-xs text-ink placeholder:text-muted focus:border-action focus:outline-none transition-colors"
             />
-            {search && (
+            {searchRaw && (
               <button
                 type="button"
-                onClick={() => setSearch("")}
+                onClick={() => setSearchRaw("")}
+                aria-label="Clear search"
                 className="absolute right-2.5 top-2.5 text-xs text-muted hover:text-ink"
               >
                 ✕
@@ -330,10 +441,14 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* 6 Responsive Operational Stat Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        {/* 1. Quotes */}
-        <div className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between">
+      {/* 6 Responsive Operational Stat Cards — all navigable */}
+      <div role="region" aria-label="Key performance indicators" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        {/* 1. Quotes — links to quotes list */}
+        <Link
+          to="/quotes"
+          title="Go to Quotations"
+          className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        >
           <div className="flex items-center justify-between">
             <span className="text-2xs font-bold uppercase tracking-wider text-muted">Quotes / Month</span>
             <div className="flex size-8 items-center justify-center rounded-xl bg-action/10 text-action">
@@ -344,14 +459,17 @@ export function DashboardPage() {
             <span className="font-display text-2xl font-black text-ink">{data.quotesThisMonth}</span>
             <span className="text-2xs text-muted">created</span>
           </div>
-          <div className="mt-2 flex items-center gap-1 text-2xs text-muted">
-            <TrendingUp className="size-3 text-emerald-600" />
-            <span><strong className="font-semibold text-ink">{winRate}%</strong> win rate</span>
+          <div className="mt-2 flex items-center gap-2">
+            <WinRateGauge pct={winRate} />
           </div>
-        </div>
+        </Link>
 
-        {/* 2. Awaiting Client Decisions */}
-        <div className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between">
+        {/* 2. Awaiting — links to quotes filtered to sent/viewed */}
+        <Link
+          to="/quotes"
+          title="Quotes awaiting client decision"
+          className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        >
           <div className="flex items-center justify-between">
             <span className="text-2xs font-bold uppercase tracking-wider text-muted">Awaiting Decision</span>
             <div className="flex size-8 items-center justify-center rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400">
@@ -366,30 +484,40 @@ export function DashboardPage() {
             {data.awaiting > 0 ? (
               <span className="font-semibold text-action">Decision in progress</span>
             ) : (
-              <span>All proposals cleared</span>
+              <span className="text-emerald-600 font-semibold">✓ All proposals cleared</span>
             )}
           </div>
-        </div>
+        </Link>
 
-        {/* 3. Production Jobs */}
-        <div className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between">
+        {/* 3. Jobs Due — links to jobs */}
+        <Link
+          to="/jobs"
+          title="Jobs due this week"
+          className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        >
           <div className="flex items-center justify-between">
             <span className="text-2xs font-bold uppercase tracking-wider text-muted">Due This Week</span>
-            <div className="flex size-8 items-center justify-center rounded-xl bg-sky-500/10 text-sky-700 dark:text-sky-400">
+            <div className={`flex size-8 items-center justify-center rounded-xl ${data.jobsDue > 0 ? "bg-rose-500/10 text-rose-600" : "bg-sky-500/10 text-sky-700 dark:text-sky-400"}`}>
               <Briefcase className="size-4" />
             </div>
           </div>
           <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="font-display text-2xl font-black text-ink">{data.jobsDue}</span>
-            <span className="text-2xs text-muted">active</span>
+            <span className={`font-display text-2xl font-black ${data.jobsDue > 0 ? "text-rose-600" : "text-ink"}`}>{data.jobsDue}</span>
+            <span className="text-2xs text-muted">jobs</span>
           </div>
           <div className="mt-2 text-2xs text-muted">
-            <span>Production &amp; install</span>
+            {data.jobsDue > 0
+              ? <span className="text-rose-600 font-semibold">⚠ Needs attention</span>
+              : <span>Production &amp; install</span>}
           </div>
-        </div>
+        </Link>
 
-        {/* 4. Collected This Month */}
-        <div className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between">
+        {/* 4. Collected — links to payments */}
+        <Link
+          to="/payments"
+          title="Payments collected this month"
+          className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        >
           <div className="flex items-center justify-between">
             <span className="text-2xs font-bold uppercase tracking-wider text-muted">Collected MTD</span>
             <div className="flex size-8 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
@@ -404,13 +532,17 @@ export function DashboardPage() {
           <div className="mt-2 text-2xs text-muted truncate">
             <span>M-Pesa &amp; Bank posted</span>
           </div>
-        </div>
+        </Link>
 
-        {/* 5. Still To Collect */}
-        <div className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between">
+        {/* 5. Owed — links to invoices */}
+        <Link
+          to="/invoices"
+          title="Unpaid invoice balances"
+          className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        >
           <div className="flex items-center justify-between">
             <span className="text-2xs font-bold uppercase tracking-wider text-muted">Unpaid Invoices</span>
-            <div className="flex size-8 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600">
+            <div className={`flex size-8 items-center justify-center rounded-xl ${data.overdueCents > 0 ? "bg-rose-500/10 text-rose-600" : "bg-amber-500/10 text-amber-600"}`}>
               <CreditCard className="size-4" />
             </div>
           </div>
@@ -425,15 +557,16 @@ export function DashboardPage() {
                 <AlertTriangle className="size-3 shrink-0" /> Overdue: <Money cents={data.overdueCents} />
               </span>
             ) : (
-              <span className="text-emerald-600 font-semibold">No overdue debt</span>
+              <span className="text-emerald-600 font-semibold">✓ No overdue debt</span>
             )}
           </div>
-        </div>
+        </Link>
 
-        {/* 6. Rate Cards & Contracted SLAs */}
+        {/* 6. Rate Cards — links to rate cards */}
         <Link
           to="/rate-cards"
-          className="group rounded-2xl border border-action/40 bg-action/5 p-4 shadow-xs transition hover:border-action hover:bg-action/10 flex flex-col justify-between"
+          title="Rate Tariffs (Estimator Sandbox)"
+          className="group rounded-2xl border border-action/40 bg-action/5 p-4 shadow-xs transition hover:border-action hover:bg-action/10 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
         >
           <div className="flex items-center justify-between">
             <span className="text-2xs font-bold uppercase tracking-wider text-action">Rate Tariffs</span>
@@ -445,7 +578,7 @@ export function DashboardPage() {
             <span className="font-display text-2xl font-black text-ink">
               {((data as any).masterRateCardsCount ?? 0) + ((data as any).clientRateCardsCount ?? 0)}
             </span>
-            <span className="text-2xs text-muted">active</span>
+            <span className="text-2xs text-muted">active tariffs</span>
           </div>
           <div className="mt-2 flex items-center justify-between text-2xs font-bold text-action">
             <span>Estimator Sandbox</span>
@@ -454,9 +587,9 @@ export function DashboardPage() {
         </Link>
       </div>
 
-      {/* Action Items / Reminders */}
+      {/* Live Operational Alerts */}
       {data.reminders.length > 0 && (
-        <section className="rounded-2xl border border-action/30 bg-action/5 p-4 sm:p-5">
+        <section role="region" aria-label="Live operational alerts" className="rounded-2xl border border-action/30 bg-action/5 p-4 sm:p-5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <span className="size-2 rounded-full bg-action animate-pulse" />
@@ -496,12 +629,16 @@ export function DashboardPage() {
 
       {/* 3-Column Operational Hub */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+
         {/* 1. Recent Quotations */}
-        <section className="flex flex-col rounded-2xl border border-line bg-card shadow-xs">
+        <section role="region" aria-label="Recent quotations" className="flex flex-col rounded-2xl border border-line bg-card shadow-xs">
           <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
             <div className="flex items-center gap-2">
               <FileText className="size-4 text-action" />
               <h3 className="font-display text-sm font-bold text-ink">Recent Quotations</h3>
+              {filteredQuotes.length > 0 && (
+                <span className="rounded-full bg-action/10 px-1.5 py-0.5 text-[10px] font-bold text-action">{filteredQuotes.length}</span>
+              )}
             </div>
             <Link to="/quotes" className="flex items-center gap-1 text-xs font-semibold text-action hover:underline">
               View all <ChevronRight className="size-3" />
@@ -509,8 +646,16 @@ export function DashboardPage() {
           </div>
           <div className="flex-1 divide-y divide-line">
             {filteredQuotes.length === 0 ? (
-              <div className="p-6 text-center text-xs text-muted">
-                {search ? "No quotations match search" : "No recent quotations"}
+              <div className="flex flex-col items-center justify-center gap-2 p-8 text-center">
+                <FileText className="size-8 text-line" />
+                <p className="text-xs font-medium text-muted">
+                  {search ? `No quotations match "${search}"` : "No recent quotations"}
+                </p>
+                {!search && (
+                  <Link to="/quotes/new">
+                    <Button variant="ghost" className="mt-1 text-xs">Create first quotation →</Button>
+                  </Link>
+                )}
               </div>
             ) : (
               filteredQuotes.map((q) => (
@@ -518,7 +663,7 @@ export function DashboardPage() {
                   key={q.id}
                   to="/quotes/$quoteId"
                   params={{ quoteId: q.id }}
-                  className="group flex items-center justify-between gap-3 p-3.5 transition hover:bg-paper"
+                  className="group flex items-center justify-between gap-3 p-3.5 transition hover:bg-paper focus-visible:outline-none focus-visible:bg-paper"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
@@ -548,11 +693,14 @@ export function DashboardPage() {
         </section>
 
         {/* 2. Active Production Jobs */}
-        <section className="flex flex-col rounded-2xl border border-line bg-card shadow-xs">
+        <section role="region" aria-label="Active production jobs" className="flex flex-col rounded-2xl border border-line bg-card shadow-xs">
           <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
             <div className="flex items-center gap-2">
               <Briefcase className="size-4 text-action" />
               <h3 className="font-display text-sm font-bold text-ink">Active Production Jobs</h3>
+              {filteredJobs.length > 0 && (
+                <span className="rounded-full bg-action/10 px-1.5 py-0.5 text-[10px] font-bold text-action">{filteredJobs.length}</span>
+              )}
             </div>
             <Link to="/jobs" className="flex items-center gap-1 text-xs font-semibold text-action hover:underline">
               View all <ChevronRight className="size-3" />
@@ -560,8 +708,11 @@ export function DashboardPage() {
           </div>
           <div className="flex-1 divide-y divide-line">
             {filteredJobs.length === 0 ? (
-              <div className="p-6 text-center text-xs text-muted">
-                {search ? "No jobs match search" : "No active production jobs"}
+              <div className="flex flex-col items-center justify-center gap-2 p-8 text-center">
+                <Briefcase className="size-8 text-line" />
+                <p className="text-xs font-medium text-muted">
+                  {search ? `No jobs match "${search}"` : "No active production jobs"}
+                </p>
               </div>
             ) : (
               filteredJobs.map((j) => (
@@ -569,7 +720,7 @@ export function DashboardPage() {
                   key={j.id}
                   to="/jobs/$jobId"
                   params={{ jobId: j.id }}
-                  className="group flex items-center justify-between gap-3 p-3.5 transition hover:bg-paper"
+                  className="group flex items-center justify-between gap-3 p-3.5 transition hover:bg-paper focus-visible:outline-none focus-visible:bg-paper"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
@@ -581,7 +732,7 @@ export function DashboardPage() {
                   </div>
                   <div className="text-right shrink-0">
                     {j.deadline ? (
-                      <div className="flex items-center justify-end gap-1 text-[11px] text-muted">
+                      <div className={`flex items-center justify-end gap-1 text-[11px] ${j.deadline <= new Date().toISOString().slice(0, 10) ? "text-rose-600 font-bold" : "text-muted"}`}>
                         <Calendar className="size-3" />
                         <span>{j.deadline}</span>
                       </div>
