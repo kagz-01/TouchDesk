@@ -775,14 +775,14 @@ export function QuoteEditor({
     const t = setTimeout(() => { loadedRef.current = true; }, 50);
     return () => clearTimeout(t);
   // Run once on mount
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+   
   }, []);
 
   useEffect(() => {
     if (!loadedRef.current) return;
     setDirty(true);
     savedRef.current = false;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+   
   }, [projectTitle, clientId, clientRef, vatMode, discountKind, discountValue,
       validity, terms, notes, costNotes, tender, division, lines]);
 

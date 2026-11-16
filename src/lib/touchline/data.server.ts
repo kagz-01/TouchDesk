@@ -24,7 +24,7 @@ import type {
   RateCard,
   RateCardItem,
   RateCardTier,
-  Receipt,
+  // Receipt, // removed unused import
   RequestRow,
   Role,
   Site,
@@ -3457,7 +3457,7 @@ export async function dashboard(userId: string) {
   const clientRateCardsCount = rateCards.filter((r) => s(r, "kind") === "client" || s(r, "kind") === "client_contract").length;
 
   const paymentsThisMonth = (
-    await c.sql<Row>`select coalesce(sum(amount_cents), 0) as total_cents from payments where company_id = ${c.companyId} and status = 'posted' and paid_on like ${`${month}%`}`
+    await c.sql<Row>`select coalesce(sum(amount_cents), 0) as total_cents from payments where company_id = ${c.companyId} and status = 'posted' and paid_on::text like ${`${month}%`}`
   )[0];
   const collectedThisMonthCents = n(paymentsThisMonth, "total_cents");
 
@@ -4131,16 +4131,26 @@ export async function listRateCards(userId: string, clientId?: string) {
   const c = await contextFor(userId);
   await ensureRateCardsBootstrapped(c);
 
-  const rows = await c.sql<Row>`
-    select r.*, cl.name as client_name,
-      (select count(*) from rate_card_items where rate_card_id = r.id and company_id = r.company_id) as items_count,
-      (select json_agg(distinct category) from rate_card_items where rate_card_id = r.id and company_id = r.company_id) as categories_json
-    from rate_cards r
-    left join clients cl on cl.id = r.client_id
-    where r.company_id = ${c.companyId}
-      ${clientId ? c.sql`and (r.client_id = ${clientId} or r.kind = 'master')` : c.sql``}
-    order by (case when r.kind = 'master' then 0 else 1 end) asc, r.updated_at desc
-  `;
+  const rows = clientId
+    ? await c.sql<Row>`
+        select r.*, cl.name as client_name,
+          (select count(*) from rate_card_items where rate_card_id = r.id and company_id = r.company_id) as items_count,
+          (select json_agg(distinct category) from rate_card_items where rate_card_id = r.id and company_id = r.company_id) as categories_json
+        from rate_cards r
+        left join clients cl on cl.id = r.client_id
+        where r.company_id = ${c.companyId}
+          and (r.client_id = ${clientId} or r.kind = 'master')
+        order by (case when r.kind = 'master' then 0 else 1 end) asc, r.updated_at desc
+      `
+    : await c.sql<Row>`
+        select r.*, cl.name as client_name,
+          (select count(*) from rate_card_items where rate_card_id = r.id and company_id = r.company_id) as items_count,
+          (select json_agg(distinct category) from rate_card_items where rate_card_id = r.id and company_id = r.company_id) as categories_json
+        from rate_cards r
+        left join clients cl on cl.id = r.client_id
+        where r.company_id = ${c.companyId}
+        order by (case when r.kind = 'master' then 0 else 1 end) asc, r.updated_at desc
+      `;
   return rows.map((row) => mapRateCard(row));
 }
 
