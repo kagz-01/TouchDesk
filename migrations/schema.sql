@@ -286,6 +286,55 @@ CREATE INDEX IF NOT EXISTS quotations_company_idx ON quotations (company_id, cre
 
 
 -- ------------------------------------------------------------------------------
+-- 5b. RATE CARDS & FRAMEWORK TARIFFS
+-- ------------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS rate_cards (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  title text NOT NULL,
+  code text NOT NULL DEFAULT '',
+  kind text NOT NULL DEFAULT 'master',
+  division text NOT NULL DEFAULT 'all',
+  client_id text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'active',
+  valid_from date,
+  valid_until date,
+  currency text NOT NULL DEFAULT 'KES',
+  vat_mode text NOT NULL DEFAULT 'exclusive',
+  terms text NOT NULL DEFAULT '',
+  created_by text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS rc_company_idx ON rate_cards (company_id);
+CREATE INDEX IF NOT EXISTS rc_client_idx ON rate_cards (company_id, client_id);
+
+CREATE TABLE IF NOT EXISTS rate_card_items (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  rate_card_id text NOT NULL,
+  category text NOT NULL DEFAULT 'General',
+  name text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  pricing_type text NOT NULL DEFAULT 'piece',
+  unit text NOT NULL DEFAULT 'pcs',
+  base_rate_cents bigint NOT NULL DEFAULT 0,
+  floor_cost_cents bigint NOT NULL DEFAULT 0,
+  size_spec text NOT NULL DEFAULT '',
+  setup_fee_cents bigint NOT NULL DEFAULT 0,
+  min_order_qty integer NOT NULL DEFAULT 1,
+  tiers_json text NOT NULL DEFAULT '[]',
+  notes text NOT NULL DEFAULT '',
+  sort_order integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS rci_card_idx ON rate_card_items (company_id, rate_card_id);
+
+
+-- ------------------------------------------------------------------------------
 -- 6. JOBS & PRODUCTION
 -- ------------------------------------------------------------------------------
 
@@ -311,6 +360,58 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 
 CREATE INDEX IF NOT EXISTS jobs_company_idx ON jobs (company_id);
+
+
+-- ------------------------------------------------------------------------------
+-- 6b. JOB CARDS (Production Specifications & Sign-Offs)
+-- ------------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS job_cards (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  number text NOT NULL,
+  job_id text,
+  quote_id text,
+  client_id text NOT NULL,
+  status text NOT NULL DEFAULT 'draft',
+  doc_date date NOT NULL,
+  date_work_ready date,
+  repairs_works text NOT NULL DEFAULT '',
+  company_rep text NOT NULL DEFAULT '',
+  company_rep_date date,
+  pricing_mode text NOT NULL DEFAULT 'with_prices',
+  subtotal_cents bigint NOT NULL DEFAULT 0,
+  vat_cents bigint NOT NULL DEFAULT 0,
+  grand_cents bigint NOT NULL DEFAULT 0,
+  client_comments text NOT NULL DEFAULT '',
+  client_name text NOT NULL DEFAULT '',
+  client_designation text NOT NULL DEFAULT '',
+  client_signature text NOT NULL DEFAULT '',
+  client_signed_at timestamptz,
+  internal_notes text NOT NULL DEFAULT '',
+  stamp_data text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS jc_company_idx ON job_cards (company_id);
+CREATE INDEX IF NOT EXISTS jc_job_idx ON job_cards (company_id, job_id);
+
+CREATE TABLE IF NOT EXISTS job_card_lines (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  job_card_id text NOT NULL,
+  job_number text NOT NULL DEFAULT '',
+  description text NOT NULL,
+  quantity numeric NOT NULL DEFAULT 1,
+  unit text NOT NULL DEFAULT 'pcs',
+  unit_price_cents bigint NOT NULL DEFAULT 0,
+  total_cents bigint NOT NULL DEFAULT 0,
+  sort_order integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS jcl_card_idx ON job_card_lines (company_id, job_card_id);
 
 
 -- ------------------------------------------------------------------------------

@@ -3452,7 +3452,7 @@ export async function dashboard(userId: string) {
   const compliance = await listCompliance(userId);
   const soon = addDays(today, 30);
 
-  const rateCards = await c.sql<Row>`select id, title, kind, division, code, client_id from rate_cards where company_id = ${c.companyId}`;
+  const rateCards = await c.sql<Row>`select id, title, kind, division, client_id from rate_cards where company_id = ${c.companyId}`;
   const masterRateCardsCount = rateCards.filter((r) => s(r, "kind") === "master").length;
   const clientRateCardsCount = rateCards.filter((r) => s(r, "kind") === "client" || s(r, "kind") === "client_contract").length;
 
@@ -3872,6 +3872,7 @@ function mapRateCard(row: Row, items?: RateCardItem[]): RateCard {
   return {
     id: s(row, "id"),
     companyId: s(row, "company_id"),
+    code: s(row, "code") || undefined,
     title: s(row, "title"),
     kind: (s(row, "kind") as "master" | "client_contract") || "master",
     division: (s(row, "division") as Division | "all") || "all",
@@ -4169,6 +4170,7 @@ export async function saveRateCard(
   input: {
     id?: string;
     title: string;
+    code?: string;
     kind?: "master" | "client_contract";
     division?: "branding" | "signage" | "all";
     clientId?: string;
@@ -4185,6 +4187,7 @@ export async function saveRateCard(
 
   const cardId = input.id ? clip(input.id, 80) : id();
   const title = must(input.title, "Rate Card Title", 200);
+  const code = clip(input.code || "", 40);
   const kind = input.kind === "client_contract" ? "client_contract" : "master";
   const division = ["branding", "signage", "all"].includes(String(input.division)) ? String(input.division) : "all";
   const clientId = kind === "client_contract" ? clip(input.clientId, 80) : "";
@@ -4196,16 +4199,16 @@ export async function saveRateCard(
 
   if (input.id) {
     await c.sql`update rate_cards set
-      title = ${title}, kind = ${kind}, division = ${division}, client_id = ${clientId},
+      title = ${title}, code = ${code}, kind = ${kind}, division = ${division}, client_id = ${clientId},
       status = ${status}, valid_from = ${validFrom}, valid_until = ${validUntil},
       vat_mode = ${vatMode}, terms = ${terms}, updated_at = now()
       where id = ${cardId} and company_id = ${c.companyId}`;
     await audit(c, "update", "rate_card", cardId, title);
   } else {
     await c.sql`insert into rate_cards (
-      id, company_id, title, kind, division, client_id, status, valid_from, valid_until, currency, vat_mode, terms, created_by
+      id, company_id, title, code, kind, division, client_id, status, valid_from, valid_until, currency, vat_mode, terms, created_by
     ) values (
-      ${cardId}, ${c.companyId}, ${title}, ${kind}, ${division}, ${clientId},
+      ${cardId}, ${c.companyId}, ${title}, ${code}, ${kind}, ${division}, ${clientId},
       ${status}, ${validFrom}, ${validUntil}, 'KES', ${vatMode}, ${terms}, ${c.userId}
     )`;
     await audit(c, "create", "rate_card", cardId, title);
