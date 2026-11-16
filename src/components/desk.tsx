@@ -10147,6 +10147,15 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   const [newItemTiers, setNewItemTiers] = useState<{ minQty: number; rate: string }[]>([]);
   const [savingItem, setSavingItem] = useState(false);
 
+  // Spreadsheet import state
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importParsed, setImportParsed] = useState<ParsedRateRow[] | null>(null);
+  const [importError, setImportError] = useState("");
+  const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
+  const [importLoading, setImportLoading] = useState(false);
+  const importFileRef = useRef<HTMLInputElement>(null);
+
   // Estimator dimensional calculator state
   const [dimWidthMm, setDimWidthMm] = useState<Record<string, string>>({});
   const [dimHeightMm, setDimHeightMm] = useState<Record<string, string>>({});
@@ -10175,11 +10184,13 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
       setDescription(data.description || "");
       setTerms(data.terms || "");
 
-      // Initialise default quantities for first item
+      // Initialise default quantities for first item, or default to matrix tab if empty
       const initialQtys: Record<string, number> = {};
       const dataItems = data.items || [];
       if (dataItems.length > 0) {
         initialQtys[dataItems[0].id] = 50;
+      } else {
+        setActiveTab("matrix");
       }
       setEstimatorQuantities(initialQtys);
     } catch (err: unknown) {
@@ -10363,6 +10374,53 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
     }
   };
 
+  // ── Spreadsheet import handlers ──────────────────────────────────────────
+  const handleImportFile = async (file: File) => {
+    setImportError("");
+    setImportParsed(null);
+    setImportFile(file);
+    try {
+      const rows = await parseRateFile(file);
+      setImportParsed(rows);
+      if (rows.length === 0) setImportError("No valid rate rows detected. Check column headers.");
+    } catch (err: unknown) {
+      setImportError(err instanceof Error ? err.message : "Failed to parse file.");
+    }
+  };
+
+  const handleImportSubmit = async () => {
+    if (!importParsed || importParsed.length === 0 || !card) return;
+    setImportLoading(true);
+    try {
+      await importRateCardItems({
+        data: {
+          rateCardId: card.id,
+          rows: importParsed.map((r) => ({
+            category: r.category,
+            name: r.name,
+            description: r.description,
+            sizeSpec: r.sizeSpec,
+            unit: r.unit,
+            baseRateCents: r.baseRateCents,
+            floorCostCents: r.floorCostCents,
+            pricingType: r.pricingType,
+          })),
+          mode: importMode,
+        },
+      });
+      import("sonner").then(({ toast }) => toast.success(`Imported ${importParsed.length} items successfully!`));
+      setImportModalOpen(false);
+      setImportFile(null);
+      setImportParsed(null);
+      setActiveTab("matrix");
+      await loadData();
+    } catch (err: unknown) {
+      setImportError(err instanceof Error ? err.message : "Import failed.");
+    } finally {
+      setImportLoading(false);
+    }
+  };
+
   const categories = Array.from(new Set(cardItems.map((i) => i.category || "General")));
 
   return (
@@ -10371,7 +10429,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
         backTo="/rate-cards"
         backLabel="Rate Cards"
         title={card.title}
-        subtitle={`${card.code} · ${card.kind === "client" ? `Client SLA (${card.clientName || "Client"})` : "Master Standard Tariff"}`}
+        subtitle={`${card.code ? `${card.code} · ` : ""}${card.kind === "client" ? `Client SLA (${card.clientName || "Client"})` : "Master Standard Tariff"}`}
         badge={
           <span className="rounded-full bg-action/10 border border-action/30 px-2.5 py-0.5 text-2xs font-bold uppercase text-action">
             {card.division}
@@ -10379,6 +10437,15 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
         }
       >
         <div className="flex items-center gap-1.5 flex-wrap">
+          <Button
+            variant="ghost"
+            onClick={() => setImportModalOpen(true)}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-action hover:border-action"
+            title="Import Excel or CSV items into this Rate Card"
+          >
+            <FileSpreadsheet className="size-3.5" />
+            <span>Import (.xlsx)</span>
+          </Button>
           <CopyLinkButton kind="ratecard" docId={card.id} title={card.title} />
           <PrintButton variant="ghost" label="Print / PDF" />
           <button
@@ -10389,7 +10456,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: dup.id } });
               })
             }
-            className="inline-flex items-center gap-1 rounded-xl border border-line bg-background/50 px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink transition-colors"
+            className="inline-flex items-center gap-1 rounded-xl border border-line bg-card px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink transition-colors"
           >
             <Copy className="size-3.5" />
             <span>Duplicate</span>
@@ -10397,13 +10464,13 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
         </div>
       </StickyDetailBar>
 
-      {/* Tab Navigation */}
+      {/* Tab Navigation — Clean, Focused, HCI Benchmarked */}
       <div className="flex gap-1.5 border-b border-line pb-3 flex-wrap">
         {[
-          { key: "estimator", label: "🧮 Interactive Pricing Sandbox & Quote Drafter" },
-          { key: "matrix", label: `📋 Tariff Items & Tiers (${cardItems.length})` },
-          { key: "paper", label: "📄 Formal Paper Document" },
-          { key: "details", label: "⚙️ Agreement Terms & Meta" },
+          { key: "matrix", label: `📋 Tariff Items (${cardItems.length})` },
+          { key: "estimator", label: "⚡ Price Estimator" },
+          { key: "paper", label: "📄 Document Paper" },
+          { key: "details", label: "⚙️ Terms & SLA" },
         ].map((tab) => (
           <button
             key={tab.key}
@@ -10421,284 +10488,360 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
         ))}
       </div>
 
-      {/* ── Tab 1: Interactive Pricing Sandbox & 1-Click Quote Drafter ── */}
+      {/* ── Tab: Price Estimator & 1-Click Quote Drafter ── */}
       {activeTab === "estimator" && (
-        <div className="grid gap-5 lg:grid-cols-3">
-          <div className="lg:col-span-2 space-y-4">
-            <div className="rounded-2xl border border-line bg-card p-5 shadow-xs">
-              <div className="flex items-center justify-between gap-3 mb-4">
-                <div>
-                  <h3 className="font-display text-base font-bold text-ink">Volume Pricing Estimator</h3>
-                  <p className="text-xs text-muted">
-                    Input expected batch quantities. Volume discounts apply automatically according to active tiers.
-                  </p>
+        cardItems.length === 0 ? (
+          <div className="rounded-2xl border-2 border-dashed border-line bg-card p-8 sm:p-12 text-center flex flex-col items-center justify-center max-w-xl mx-auto space-y-4 shadow-2xs">
+            <div className="size-14 rounded-2xl bg-action/10 text-action flex items-center justify-center">
+              <Tag className="size-7" />
+            </div>
+            <div>
+              <h3 className="font-display text-lg font-bold text-ink">No Tariff Items Configured Yet</h3>
+              <p className="text-xs text-muted max-w-sm mx-auto mt-1">
+                This rate card doesn&apos;t have any pricing items or volume tiers. Add items or import your Excel spreadsheet to enable the live price simulator and 1-click quote drafting.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+              <Button
+                variant="gold"
+                onClick={() => setImportModalOpen(true)}
+                className="font-bold flex items-center gap-1.5 shadow-sm text-xs"
+              >
+                <FileSpreadsheet className="size-4" />
+                <span>Import Excel / CSV</span>
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setActiveTab("matrix");
+                  setItemModalOpen(true);
+                }}
+                className="font-semibold flex items-center gap-1.5 text-xs"
+              >
+                <Plus className="size-4 text-action" />
+                <span>Add Item Manually</span>
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid gap-5 lg:grid-cols-3">
+            <div className="lg:col-span-2 space-y-4">
+              <div className="rounded-2xl border border-line bg-card p-5 shadow-xs">
+                <div className="flex items-center justify-between gap-3 mb-4">
+                  <div>
+                    <h3 className="font-display text-base font-bold text-ink">Volume Pricing Estimator</h3>
+                    <p className="text-xs text-muted">
+                      Input expected batch quantities. Volume discounts apply automatically according to active tiers.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEstimatorQuantities({})}
+                    className="text-2xs text-muted hover:text-action font-semibold underline"
+                  >
+                    Clear All
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setEstimatorQuantities({})}
-                  className="text-2xs text-muted hover:text-action font-semibold underline"
-                >
-                  Clear All
-                </button>
-              </div>
 
-              <div className="space-y-4">
-                {categories.map((cat) => {
-                  const catItems = cardItems.filter((i) => (i.category || "General") === cat);
-                  return (
-                    <div key={cat} className="rounded-xl border border-line/70 bg-background/40 p-4">
-                      <h4 className="font-display text-xs font-bold uppercase tracking-wider text-action mb-3">
-                        {cat}
-                      </h4>
-                      <div className="space-y-3">
-                        {catItems.map((item) => {
-                          const currentQty = estimatorQuantities[item.id] || 0;
-                          let activeRate = item.baseRateCents;
-                          const sortedTiers = [...(item.tiers || [])].sort((a, b) => b.minQty - a.minQty);
-                          for (const t of sortedTiers) {
-                            if (currentQty >= t.minQty) {
-                              activeRate = t.rateCents;
-                              break;
+                <div className="space-y-4">
+                  {categories.map((cat) => {
+                    const catItems = cardItems.filter((i) => (i.category || "General") === cat);
+                    return (
+                      <div key={cat} className="rounded-xl border border-line/70 bg-paper/40 p-4">
+                        <h4 className="font-display text-xs font-bold uppercase tracking-wider text-action mb-3">
+                          {cat}
+                        </h4>
+                        <div className="space-y-3">
+                          {catItems.map((item) => {
+                            const currentQty = estimatorQuantities[item.id] || 0;
+                            let activeRate = item.baseRateCents;
+                            const sortedTiers = [...(item.tiers || [])].sort((a, b) => b.minQty - a.minQty);
+                            for (const t of sortedTiers) {
+                              if (currentQty >= t.minQty) {
+                                activeRate = t.rateCents;
+                                break;
+                              }
                             }
-                          }
-                          const hasDiscount = activeRate < item.baseRateCents;
+                            const hasDiscount = activeRate < item.baseRateCents;
 
-                          return (
-                            <div
-                              key={item.id}
-                              className={[
-                                "rounded-xl border p-3.5 transition-all",
-                                currentQty > 0
-                                  ? "border-action/60 bg-card shadow-2xs"
-                                  : "border-line/60 bg-card/60 opacity-80 hover:opacity-100",
-                              ].join(" ")}
-                            >
-                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                <div>
-                                  <p className="font-semibold text-ink text-sm">{item.name}</p>
-                                  {item.description && (
-                                    <p className="text-2xs text-muted mt-0.5 line-clamp-1">{item.description}</p>
-                                  )}
-                                  <div className="mt-1 flex items-center gap-2 text-2xs">
-                                    <span className="font-mono text-muted">
-                                      Base: {formatKes(item.baseRateCents)}/{item.unit}
+                            return (
+                              <div
+                                key={item.id}
+                                className={[
+                                  "rounded-xl border p-3.5 transition-all",
+                                  currentQty > 0
+                                    ? "border-action/60 bg-card shadow-2xs"
+                                    : "border-line/60 bg-card/60 opacity-80 hover:opacity-100",
+                                ].join(" ")}
+                              >
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                  <div>
+                                    <p className="font-semibold text-ink text-sm">{item.name}</p>
+                                    {item.description && (
+                                      <p className="text-2xs text-muted mt-0.5 line-clamp-1">{item.description}</p>
+                                    )}
+                                    <div className="mt-1 flex items-center gap-2 text-2xs">
+                                      <span className="font-mono text-muted">
+                                        Base: {formatKes(item.baseRateCents)}/{item.unit}
+                                      </span>
+                                      {item.tiers && item.tiers.length > 0 && (
+                                        <span className="text-action font-semibold">
+                                          ({item.tiers.length} volume break{item.tiers.length > 1 ? "s" : ""})
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <div className="w-24">
+                                      <TextInput
+                                        type="number"
+                                        min="0"
+                                        value={currentQty === 0 ? "" : currentQty}
+                                        placeholder="0"
+                                        onChange={(e) => {
+                                          const val = Math.max(0, parseInt(e.target.value) || 0);
+                                          setEstimatorQuantities((prev) => ({ ...prev, [item.id]: val }));
+                                        }}
+                                      />
+                                    </div>
+                                    <span className="w-10 text-xs font-mono text-muted">{item.unit}</span>
+                                  </div>
+                                </div>
+
+                                {/* Live Dimension Helper for Area items */}
+                                {(item.unit === "sqm" || item.pricingType === "sqm" || item.unit === "metre") && (
+                                  <div className="mt-2 pt-2 border-t border-line/40 flex flex-wrap items-center gap-2 text-2xs">
+                                    <span className="font-semibold text-action flex items-center gap-1">
+                                      📐 Dimension Calc:
                                     </span>
-                                    {item.tiers && item.tiers.length > 0 && (
-                                      <span className="text-action font-semibold">
-                                        ({item.tiers.length} volume break{item.tiers.length > 1 ? "s" : ""})
+                                    <div className="flex items-center gap-1">
+                                      <input
+                                        type="number"
+                                        placeholder="W (mm)"
+                                        value={dimWidthMm[item.id] || ""}
+                                        onChange={(e) => setDimWidthMm((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                                        className="w-16 rounded border border-line bg-paper px-1.5 py-0.5 text-2xs font-mono text-ink"
+                                      />
+                                      <span className="text-muted">×</span>
+                                      <input
+                                        type="number"
+                                        placeholder="H (mm)"
+                                        value={dimHeightMm[item.id] || ""}
+                                        onChange={(e) => setDimHeightMm((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                                        className="w-16 rounded border border-line bg-paper px-1.5 py-0.5 text-2xs font-mono text-ink"
+                                      />
+                                    </div>
+                                    {dimWidthMm[item.id] && dimHeightMm[item.id] && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const w = parseFloat(dimWidthMm[item.id]) || 0;
+                                          const h = parseFloat(dimHeightMm[item.id]) || 0;
+                                          const sqm = Math.max(1, Math.ceil((w * h) / 1_000_000));
+                                          setEstimatorQuantities((prev) => ({ ...prev, [item.id]: sqm }));
+                                        }}
+                                        className="rounded bg-action/10 border border-action/30 px-2 py-0.5 font-bold text-action hover:bg-action hover:text-on-action transition-colors"
+                                      >
+                                        = {(((parseFloat(dimWidthMm[item.id]) || 0) * (parseFloat(dimHeightMm[item.id]) || 0)) / 1_000_000).toFixed(2)} m² (Apply)
+                                      </button>
+                                    )}
+                                    {item.sizeSpec && (
+                                      <span className="text-muted ml-auto font-mono">Spec: {item.sizeSpec}</span>
+                                    )}
+                                  </div>
+                                )}
+
+                                {/* Tiers guide chips */}
+                                {item.tiers && item.tiers.length > 0 && (
+                                  <div className="mt-2.5 pt-2 border-t border-line/40 flex flex-wrap items-center gap-1.5">
+                                    <span className="text-2xs text-muted font-medium">Breaks:</span>
+                                    {item.tiers.map((t, idx) => {
+                                      const isApplied = currentQty >= t.minQty;
+                                      return (
+                                        <button
+                                          key={idx}
+                                          type="button"
+                                          onClick={() =>
+                                            setEstimatorQuantities((prev) => ({ ...prev, [item.id]: t.minQty }))
+                                          }
+                                          className={[
+                                            "rounded px-2 py-0.5 text-2xs font-mono font-bold transition-all",
+                                            isApplied
+                                              ? "bg-emerald-600 text-white shadow-2xs"
+                                              : "bg-paper border border-line text-muted hover:border-action/40 hover:text-ink",
+                                          ].join(" ")}
+                                        >
+                                          {t.minQty}+ {item.unit} → {formatKes(t.rateCents)}
+                                        </button>
+                                      );
+                                    })}
+                                    {hasDiscount && (
+                                      <span className="text-2xs text-emerald-600 font-bold ml-auto">
+                                        ✓ Active Tier: {formatKes(activeRate)}/{item.unit}
                                       </span>
                                     )}
                                   </div>
-                                </div>
-
-                                <div className="flex items-center gap-2 shrink-0">
-                                  <div className="w-24">
-                                    <TextInput
-                                      type="number"
-                                      min="0"
-                                      value={currentQty === 0 ? "" : currentQty}
-                                      placeholder="0"
-                                      onChange={(e) => {
-                                        const val = Math.max(0, parseInt(e.target.value) || 0);
-                                        setEstimatorQuantities((prev) => ({ ...prev, [item.id]: val }));
-                                      }}
-                                    />
-                                  </div>
-                                  <span className="w-10 text-xs font-mono text-muted">{item.unit}</span>
-                                </div>
+                                )}
                               </div>
-
-                              {/* Live Dimension Helper for Area items */}
-                              {(item.unit === "sqm" || item.pricingType === "sqm" || item.unit === "metre") && (
-                                <div className="mt-2 pt-2 border-t border-line/40 flex flex-wrap items-center gap-2 text-2xs">
-                                  <span className="font-semibold text-action flex items-center gap-1">
-                                    📐 Dimension Calc:
-                                  </span>
-                                  <div className="flex items-center gap-1">
-                                    <input
-                                      type="number"
-                                      placeholder="W (mm)"
-                                      value={dimWidthMm[item.id] || ""}
-                                      onChange={(e) => setDimWidthMm((prev) => ({ ...prev, [item.id]: e.target.value }))}
-                                      className="w-16 rounded border border-line bg-background px-1.5 py-0.5 text-2xs font-mono"
-                                    />
-                                    <span className="text-muted">×</span>
-                                    <input
-                                      type="number"
-                                      placeholder="H (mm)"
-                                      value={dimHeightMm[item.id] || ""}
-                                      onChange={(e) => setDimHeightMm((prev) => ({ ...prev, [item.id]: e.target.value }))}
-                                      className="w-16 rounded border border-line bg-background px-1.5 py-0.5 text-2xs font-mono"
-                                    />
-                                  </div>
-                                  {dimWidthMm[item.id] && dimHeightMm[item.id] && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        const w = parseFloat(dimWidthMm[item.id]) || 0;
-                                        const h = parseFloat(dimHeightMm[item.id]) || 0;
-                                        const sqm = Math.max(1, Math.ceil((w * h) / 1_000_000));
-                                        setEstimatorQuantities((prev) => ({ ...prev, [item.id]: sqm }));
-                                      }}
-                                      className="rounded bg-action/10 border border-action/30 px-2 py-0.5 font-bold text-action hover:bg-action hover:text-on-action transition-colors"
-                                    >
-                                      = {(((parseFloat(dimWidthMm[item.id]) || 0) * (parseFloat(dimHeightMm[item.id]) || 0)) / 1_000_000).toFixed(2)} m² (Apply)
-                                    </button>
-                                  )}
-                                  {item.sizeSpec && (
-                                    <span className="text-muted ml-auto font-mono">Spec: {item.sizeSpec}</span>
-                                  )}
-                                </div>
-                              )}
-
-                              {/* Tiers guide chips */}
-                              {item.tiers && item.tiers.length > 0 && (
-                                <div className="mt-2.5 pt-2 border-t border-line/40 flex flex-wrap items-center gap-1.5">
-                                  <span className="text-2xs text-muted font-medium">Breaks:</span>
-                                  {item.tiers.map((t, idx) => {
-                                    const isApplied = currentQty >= t.minQty;
-                                    return (
-                                      <button
-                                        key={idx}
-                                        type="button"
-                                        onClick={() =>
-                                          setEstimatorQuantities((prev) => ({ ...prev, [item.id]: t.minQty }))
-                                        }
-                                        className={[
-                                          "rounded px-2 py-0.5 text-2xs font-mono font-bold transition-all",
-                                          isApplied
-                                            ? "bg-emerald-600 text-white shadow-2xs"
-                                            : "bg-background/80 border border-line text-muted hover:border-action/40",
-                                        ].join(" ")}
-                                      >
-                                        {t.minQty}+ {item.unit} → {formatKes(t.rateCents)}
-                                      </button>
-                                    );
-                                  })}
-                                  {hasDiscount && (
-                                    <span className="text-2xs text-emerald-600 font-bold ml-auto">
-                                      ✓ Active Tier: {formatKes(activeRate)}/{item.unit}
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Estimator Summary & Quote Drafter Card */}
-          <div className="space-y-4">
-            <div className="sticky top-20 rounded-2xl border-2 border-action/40 bg-card p-5 shadow-lg space-y-4">
-              <div className="flex items-center gap-2">
-                <span className="text-xl">🧾</span>
-                <h3 className="font-display text-base font-black text-ink">Estimate Calculation</h3>
-              </div>
-
-              {estimatorItems.length === 0 ? (
-                <p className="text-xs text-muted py-6 text-center">
-                  Enter quantities on the left to see live tier pricing and draft an official quote.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
-                    {estimatorItems.map(({ item, qty, effectiveRate, lineTotal, savings, isTierApplied }) => (
-                      <div key={item.id} className="rounded-lg border border-line bg-background/50 p-2.5 text-xs">
-                        <div className="flex justify-between font-semibold text-ink">
-                          <span>{item.name}</span>
-                          <span className="font-mono">{formatKes(lineTotal)}</span>
-                        </div>
-                        <div className="flex justify-between text-2xs text-muted mt-0.5">
-                          <span>
-                            {qty} {item.unit} @ {formatKes(effectiveRate)}
-                          </span>
-                          {isTierApplied && (
-                            <span className="text-emerald-600 font-bold">Saved {formatKes(savings)}</span>
-                          )}
+                            );
+                          })}
                         </div>
                       </div>
-                    ))}
-                  </div>
-
-                  <div className="pt-3 border-t border-line space-y-1.5 text-xs">
-                    <div className="flex justify-between text-muted">
-                      <span>Subtotal (ex VAT):</span>
-                      <span className="font-mono font-bold text-ink">{formatKes(grandSubtotalCents)}</span>
-                    </div>
-                    {grandSavingsCents > 0 && (
-                      <div className="flex justify-between text-emerald-600 font-semibold">
-                        <span>Volume Discount Savings:</span>
-                        <span className="font-mono">− {formatKes(grandSavingsCents)}</span>
-                      </div>
-                    )}
-                    <div className="flex justify-between text-muted">
-                      <span>VAT (16%):</span>
-                      <span className="font-mono">{formatKes(grandVatCents)}</span>
-                    </div>
-                    <div className="pt-2 border-t border-line flex justify-between font-display text-sm font-black text-ink">
-                      <span>Grand Total:</span>
-                      <span className="font-mono text-action text-base">{formatKes(grandTotalCents)}</span>
-                    </div>
-
-                    {isBossOrAdmin && grandCostCents > 0 && (
-                      <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-2.5 space-y-1 text-2xs">
-                        <div className="flex justify-between text-muted">
-                          <span>Est. Production Floor Cost:</span>
-                          <span className="font-mono font-medium text-ink">{formatKes(grandCostCents)}</span>
-                        </div>
-                        <div className="flex justify-between text-emerald-700 dark:text-emerald-400 font-bold">
-                          <span>Est. Gross Margin:</span>
-                          <span className="font-mono">+{formatKes(grandProfitCents)} ({grandMarginPct}%)</span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="pt-3 border-t border-line/80 space-y-2">
-                    <Button
-                      variant="gold"
-                      onClick={() => void handleDraftQuote()}
-                      disabled={draftingQuote}
-                      className="w-full py-3 text-xs font-black shadow-md flex items-center justify-center gap-1.5"
-                    >
-                      <span>⚡ Draft Official Quotation from Rate Card</span>
-                    </Button>
-                    <p className="text-[11px] text-center text-muted">
-                      Creates a quote with these exact lines and locked tier rates.
-                    </p>
-                  </div>
+                    );
+                  })}
                 </div>
-              )}
+              </div>
+            </div>
+
+            {/* Estimator Summary & Quote Drafter Card */}
+            <div className="space-y-4">
+              <div className="sticky top-20 rounded-2xl border-2 border-action/40 bg-card p-5 shadow-lg space-y-4">
+                <div className="flex items-center gap-2">
+                  <span className="text-xl">🧾</span>
+                  <h3 className="font-display text-base font-black text-ink">Estimate Calculation</h3>
+                </div>
+
+                {estimatorItems.length === 0 ? (
+                  <p className="text-xs text-muted py-6 text-center">
+                    Enter quantities on the left to see live tier pricing and draft an official quote.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
+                      {estimatorItems.map(({ item, qty, effectiveRate, lineTotal, savings, isTierApplied }) => (
+                        <div key={item.id} className="rounded-lg border border-line bg-paper/50 p-2.5 text-xs">
+                          <div className="flex justify-between font-semibold text-ink">
+                            <span>{item.name}</span>
+                            <span className="font-mono">{formatKes(lineTotal)}</span>
+                          </div>
+                          <div className="flex justify-between text-2xs text-muted mt-0.5">
+                            <span>
+                              {qty} {item.unit} @ {formatKes(effectiveRate)}
+                            </span>
+                            {isTierApplied && (
+                              <span className="text-emerald-600 font-bold">Saved {formatKes(savings)}</span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="pt-3 border-t border-line space-y-1.5 text-xs">
+                      <div className="flex justify-between text-muted">
+                        <span>Subtotal (ex VAT):</span>
+                        <span className="font-mono font-bold text-ink">{formatKes(grandSubtotalCents)}</span>
+                      </div>
+                      {grandSavingsCents > 0 && (
+                        <div className="flex justify-between text-emerald-600 font-semibold">
+                          <span>Volume Discount Savings:</span>
+                          <span className="font-mono">− {formatKes(grandSavingsCents)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between text-muted">
+                        <span>VAT (16%):</span>
+                        <span className="font-mono">{formatKes(grandVatCents)}</span>
+                      </div>
+                      <div className="pt-2 border-t border-line flex justify-between font-display text-sm font-black text-ink">
+                        <span>Grand Total:</span>
+                        <span className="font-mono text-action text-base">{formatKes(grandTotalCents)}</span>
+                      </div>
+
+                      {isBossOrAdmin && grandCostCents > 0 && (
+                        <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-2.5 space-y-1 text-2xs">
+                          <div className="flex justify-between text-muted">
+                            <span>Est. Production Floor Cost:</span>
+                            <span className="font-mono font-medium text-ink">{formatKes(grandCostCents)}</span>
+                          </div>
+                          <div className="flex justify-between text-emerald-700 dark:text-emerald-400 font-bold">
+                            <span>Est. Gross Margin:</span>
+                            <span className="font-mono">+{formatKes(grandProfitCents)} ({grandMarginPct}%)</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-3 border-t border-line/80 space-y-2">
+                      <Button
+                        variant="gold"
+                        onClick={() => void handleDraftQuote()}
+                        disabled={draftingQuote}
+                        className="w-full py-3 text-xs font-black shadow-md flex items-center justify-center gap-1.5"
+                      >
+                        <span>⚡ Draft Official Quotation from Rate Card</span>
+                      </Button>
+                      <p className="text-[11px] text-center text-muted">
+                        Creates a quote with these exact lines and locked tier rates.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        )
       )}
 
-      {/* ── Tab 2: Tariff Items & Volume Tier Matrix ── */}
+      {/* ── Tab: Tariff Items & Volume Tier Matrix ── */}
       {activeTab === "matrix" && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="font-display text-base font-bold text-ink">Configured Products &amp; Volume Matrix</h3>
               <p className="text-xs text-muted">
                 Define specifications, baseline unit prices, and volume discount breaks for each item.
               </p>
             </div>
-            <Button variant="gold" onClick={() => setItemModalOpen(true)}>
-              <Plus className="size-4" />
-              <span>Add Item</span>
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                onClick={() => setImportModalOpen(true)}
+                className="text-xs font-semibold flex items-center gap-1.5"
+              >
+                <FileSpreadsheet className="size-3.5 text-action" />
+                <span>Import (.xlsx)</span>
+              </Button>
+              <Button variant="gold" onClick={() => setItemModalOpen(true)} className="text-xs font-bold shadow-xs flex items-center gap-1.5">
+                <Plus className="size-4" />
+                <span>Add Item</span>
+              </Button>
+            </div>
           </div>
 
-          {categories.map((cat) => {
-            const catItems = cardItems.filter((i) => (i.category || "General") === cat);
-            return (
+          {cardItems.length === 0 ? (
+            <div className="rounded-2xl border-2 border-dashed border-line bg-card p-8 sm:p-12 text-center flex flex-col items-center justify-center max-w-xl mx-auto space-y-4 shadow-2xs">
+              <div className="size-14 rounded-2xl bg-action/10 text-action flex items-center justify-center">
+                <FileSpreadsheet className="size-7" />
+              </div>
+              <div>
+                <h3 className="font-display text-lg font-bold text-ink">Ready to Add Tariff Products</h3>
+                <p className="text-xs text-muted max-w-sm mx-auto mt-1">
+                  Populate this rate card with apparel, signage, banners, or large-format items. Each item supports custom units (pcs, sqm, linear metre) and tier breaks.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                <Button
+                  variant="gold"
+                  onClick={() => setImportModalOpen(true)}
+                  className="font-bold flex items-center gap-1.5 shadow-sm text-xs"
+                >
+                  <FileSpreadsheet className="size-4" />
+                  <span>Import Excel Spreadsheet</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => setItemModalOpen(true)}
+                  className="font-semibold flex items-center gap-1.5 text-xs"
+                >
+                  <Plus className="size-4 text-action" />
+                  <span>Add First Item</span>
+                </Button>
+              </div>
+            </div>
+          ) : (
+            categories.map((cat) => {
+              const catItems = cardItems.filter((i) => (i.category || "General") === cat);
+              return (
               <div key={cat} className="rounded-2xl border border-line bg-card p-5 shadow-xs">
                 <h4 className="font-display text-sm font-bold uppercase tracking-wider text-ink border-b border-line pb-2 mb-3 flex items-center justify-between">
                   <span>{cat}</span>
@@ -10797,7 +10940,8 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 </div>
               </div>
             );
-          })}
+          })
+        )}
 
           {/* Add Item BottomSheet */}
           <BottomSheet isOpen={itemModalOpen} onClose={() => setItemModalOpen(false)} title="Add Rate Card Item">
@@ -10965,6 +11109,142 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                   {savingItem ? "Saving…" : "Save Item to Rate Card"}
                 </Button>
               </div>
+            </div>
+          </BottomSheet>
+
+          {/* Import Spreadsheet into THIS rate card BottomSheet */}
+          <BottomSheet
+            isOpen={importModalOpen}
+            onClose={() => setImportModalOpen(false)}
+            title={`Import into ${card.title}`}
+          >
+            <div className="grid gap-4 max-h-[80vh] overflow-y-auto pr-1 text-xs">
+              <div className="rounded-xl border border-action/30 bg-action/5 p-3 text-muted space-y-1">
+                <p className="font-semibold text-ink">Smart Parser for Excel (.xlsx) and CSV / TSV</p>
+                <p>
+                  Auto-detects categories, items, sizes, units, selling rates, and floor costs. Uploading directly into{" "}
+                  <strong className="text-ink">{card.title}</strong>.
+                </p>
+              </div>
+
+              {/* Upload Dropzone */}
+              <div
+                onClick={() => importFileRef.current?.click()}
+                className="cursor-pointer rounded-2xl border-2 border-dashed border-line hover:border-action/60 bg-paper/60 hover:bg-action/5 p-6 text-center transition-all flex flex-col items-center justify-center gap-2"
+              >
+                <input
+                  ref={importFileRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv,.tsv,.txt"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleImportFile(f);
+                  }}
+                />
+                <div className="rounded-full bg-action/10 p-3 text-action">
+                  <FileSpreadsheet className="size-6" />
+                </div>
+                <div>
+                  <p className="font-bold text-ink text-sm">
+                    {importFile ? importFile.name : "Click to select or drag and drop spreadsheet"}
+                  </p>
+                  <p className="text-2xs text-muted mt-0.5">
+                    Supports Excel (.xlsx, .xls) and CSV (.csv, .tsv) files
+                  </p>
+                </div>
+                {importFile && (
+                  <span className="rounded bg-muted/10 px-2 py-0.5 text-2xs font-mono text-muted">
+                    {(importFile.size / 1024).toFixed(1)} KB
+                  </span>
+                )}
+              </div>
+
+              {importError && (
+                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-rose-700 dark:text-rose-400 font-medium">
+                  ⚠️ {importError}
+                </div>
+              )}
+
+              {importParsed && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between text-2xs text-muted">
+                    <span className="font-bold text-ink">
+                      ✓ Parsed {importParsed.length} items across{" "}
+                      {new Set(importParsed.map((p) => p.category)).size} categories
+                    </span>
+                    <span>Previewing first 5 rows</span>
+                  </div>
+
+                  {/* Preview Table */}
+                  <div className="overflow-x-auto rounded-xl border border-line bg-card max-h-48 overflow-y-auto">
+                    <table className="w-full text-2xs">
+                      <thead className="bg-muted/10 sticky top-0">
+                        <tr>
+                          <th className="px-2.5 py-1.5 text-left font-bold">Category</th>
+                          <th className="px-2.5 py-1.5 text-left font-bold">Item Name</th>
+                          <th className="px-2.5 py-1.5 text-left font-bold">Size/Spec</th>
+                          <th className="px-2.5 py-1.5 text-center font-bold">Unit</th>
+                          <th className="px-2.5 py-1.5 text-right font-bold">Selling Rate</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {importParsed.slice(0, 5).map((row, idx) => (
+                          <tr key={idx} className="border-t border-line/60">
+                            <td className="px-2.5 py-1.5 text-action font-semibold">{row.category}</td>
+                            <td className="px-2.5 py-1.5 font-medium text-ink">{row.name}</td>
+                            <td className="px-2.5 py-1.5 text-muted">{row.sizeSpec || "—"}</td>
+                            <td className="px-2.5 py-1.5 text-center font-mono">{row.unit}</td>
+                            <td className="px-2.5 py-1.5 text-right font-mono font-bold text-ink">
+                              {formatKes(row.baseRateCents)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Ingestion Mode */}
+                  <div className="flex gap-4 p-3 rounded-xl border border-line bg-card">
+                    <label className="flex items-center gap-2 cursor-pointer font-medium text-ink">
+                      <input
+                        type="radio"
+                        name="detailIngestMode"
+                        checked={importMode === "merge"}
+                        onChange={() => setImportMode("merge")}
+                        className="accent-action"
+                      />
+                      <span>Merge (Keep existing, add new)</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer font-medium text-ink">
+                      <input
+                        type="radio"
+                        name="detailIngestMode"
+                        checked={importMode === "replace"}
+                        onChange={() => setImportMode("replace")}
+                        className="accent-action"
+                      />
+                      <span>Replace (Overwrite all items in this card)</span>
+                    </label>
+                  </div>
+
+                  {/* Action Buttons */}
+                  <div className="pt-2 flex justify-end gap-2 border-t border-line">
+                    <Button variant="ghost" onClick={() => setImportModalOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      variant="gold"
+                      onClick={() => void handleImportSubmit()}
+                      disabled={importLoading}
+                      className="font-bold flex items-center gap-1.5"
+                    >
+                      <FileSpreadsheet className="size-4" />
+                      <span>{importLoading ? "Importing…" : `Ingest ${importParsed.length} Items into Rate Card`}</span>
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           </BottomSheet>
         </div>
