@@ -4,6 +4,8 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
+  Bell,
+  BellRing,
   Briefcase,
   Building,
   Calendar,
@@ -56,7 +58,7 @@ import {
   Wallet,
   Zap,
 } from "lucide-react";
-import { PageTitle } from "./shell";
+import { PageTitle, setGlobalAlarmCount } from "./shell";
 import { QuoteEditor } from "./quote-editor";
 import { AttachmentsPanel } from "./attachments-panel";
 import { DeliveryPaper, InvoicePaper, JobCardPaper, QuotePaper, RateCardPaper, ReceiptPaper, StatementPaper } from "./paper";
@@ -155,7 +157,7 @@ import {
   voidReceipt,
 } from "@/lib/touchline/api";
 import { addDays, formatKes, parseKes, todayNairobi } from "@/lib/touchline/money";
-import type { Workspace, Invoice, JobCard, JobCardLine, RateCard, RateCardItem, RateCardTier, StatementLedgerEntry, StatementSummary } from "@/lib/touchline/types";
+import type { Workspace, Invoice, JobCard, JobCardLine, RateCard, RateCardItem, RateCardTier, StatementLedgerEntry, StatementSummary, AlarmItem } from "@/lib/touchline/types";
 import { CLIENT_TYPES } from "@/lib/touchline/types";
 import { parseRateFile, type ParsedRateRow } from "@/lib/touchline/import-parser";
 
@@ -269,6 +271,247 @@ function useDebounce<T>(value: T, ms: number): T {
   return debounced;
 }
 
+// ─── Operations Alarm and Urgency Center ─────────────────────────────────────
+function OperationsAlarmCenter({
+  alarms,
+  dismissedIds,
+  onDismiss,
+  onRestore,
+}: {
+  alarms: AlarmItem[];
+  dismissedIds: Set<string>;
+  onDismiss: (id: string) => void;
+  onRestore: () => void;
+}) {
+  const [filter, setFilter] = useState<"all" | "critical" | "warning" | "info">("all");
+
+  const visibleAlarms = useMemo(() => {
+    return alarms.filter((a) => !dismissedIds.has(a.id));
+  }, [alarms, dismissedIds]);
+
+  const filtered = useMemo(() => {
+    if (filter === "all") return visibleAlarms;
+    return visibleAlarms.filter((a) => a.severity === filter);
+  }, [visibleAlarms, filter]);
+
+  const criticalCount = useMemo(() => visibleAlarms.filter((a) => a.severity === "critical").length, [visibleAlarms]);
+  const warningCount = useMemo(() => visibleAlarms.filter((a) => a.severity === "warning").length, [visibleAlarms]);
+  const infoCount = useMemo(() => visibleAlarms.filter((a) => a.severity === "info").length, [visibleAlarms]);
+
+  const hasUrgent = criticalCount > 0 || warningCount > 0;
+
+  return (
+    <section
+      role="region"
+      aria-label="Operations Alarm and Urgency Center"
+      className={[
+        "rounded-2xl border p-4 sm:p-5 transition-all shadow-xs",
+        criticalCount > 0
+          ? "border-rose-500/40 bg-rose-50/30 dark:bg-rose-950/20"
+          : warningCount > 0
+            ? "border-amber-500/40 bg-amber-50/20 dark:bg-amber-950/15"
+            : "border-line bg-card",
+      ].join(" ")}
+    >
+      {/* Header bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div
+            className={[
+              "flex size-9 items-center justify-center rounded-xl",
+              criticalCount > 0
+                ? "bg-rose-500 text-white animate-bounce"
+                : warningCount > 0
+                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                  : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+            ].join(" ")}
+          >
+            {criticalCount > 0 ? (
+              <BellRing className="size-4.5" />
+            ) : warningCount > 0 ? (
+              <Bell className="size-4.5" />
+            ) : (
+              <CheckCircle2 className="size-4.5" />
+            )}
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="font-display text-sm sm:text-base font-bold text-ink">
+                Operational Urgency &amp; Alarm Center
+              </h2>
+              {hasUrgent && (
+                <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-xs font-black text-rose-700 dark:text-rose-400">
+                  {criticalCount + warningCount} requiring action
+                </span>
+              )}
+            </div>
+            <p className="text-2xs sm:text-xs text-muted">
+              {criticalCount > 0
+                ? `🚨 ${criticalCount} critical blocker${criticalCount > 1 ? "s" : ""} need immediate attention today`
+                : warningCount > 0
+                  ? `⚠️ ${warningCount} item${warningCount > 1 ? "s" : ""} approaching deadline or client milestone`
+                  : "✓ All operational pipelines clear — no urgent bottlenecks"}
+            </p>
+          </div>
+        </div>
+
+        {/* Filter chips & triage actions */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {[
+            { key: "all", label: `All (${visibleAlarms.length})` },
+            { key: "critical", label: `🚨 Critical (${criticalCount})`, hidden: criticalCount === 0 },
+            { key: "warning", label: `⚠️ Attention (${warningCount})`, hidden: warningCount === 0 },
+            { key: "info", label: `💡 Positive (${infoCount})`, hidden: infoCount === 0 },
+          ]
+            .filter((t) => !t.hidden)
+            .map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setFilter(tab.key as any)}
+                className={[
+                  "rounded-xl px-2.5 py-1 text-xs font-bold transition-all",
+                  filter === tab.key
+                    ? "bg-action text-white shadow-xs"
+                    : "border border-line bg-background/60 text-muted hover:border-action/40 hover:text-ink",
+                ].join(" ")}
+              >
+                {tab.label}
+              </button>
+            ))}
+
+          {dismissedIds.size > 0 && (
+            <button
+              type="button"
+              onClick={onRestore}
+              className="text-2xs text-muted underline hover:text-ink ml-1 transition"
+              title="Restore dismissed alarms for this session"
+            >
+              Restore ({dismissedIds.size})
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Alarm Cards List */}
+      <div className="mt-4">
+        {filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-line bg-card/60 p-6 text-center">
+            <CheckCircle2 className="size-6 text-emerald-600 dark:text-emerald-400" />
+            <p className="text-xs font-bold text-ink">
+              {filter === "all" ? "No Active Alarms" : `No ${filter} alarms active`}
+            </p>
+            <p className="text-2xs text-muted">
+              {dismissedIds.size > 0
+                ? "All items have been triaged or acknowledged for this session."
+                : "All operations are running smoothly within schedule."}
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {filtered.map((item) => {
+              const Icon =
+                item.category === "invoice"
+                  ? CreditCard
+                  : item.category === "job"
+                    ? Briefcase
+                    : item.category === "quote"
+                      ? FileText
+                      : item.category === "compliance"
+                        ? Shield
+                        : item.category === "delivery"
+                          ? Truck
+                          : Wrench;
+
+              const isCritical = item.severity === "critical";
+              const isWarning = item.severity === "warning";
+
+              return (
+                <div
+                  key={item.id}
+                  className={[
+                    "group relative flex flex-col justify-between rounded-xl border bg-card p-3.5 shadow-2xs transition-all hover:shadow-xs",
+                    isCritical
+                      ? "border-line border-l-4 border-l-rose-600 hover:border-rose-500/50"
+                      : isWarning
+                        ? "border-line border-l-4 border-l-amber-500 hover:border-amber-500/50"
+                        : "border-line border-l-4 border-l-emerald-500 hover:border-emerald-500/50",
+                  ].join(" ")}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div
+                        className={[
+                          "flex size-7 items-center justify-center rounded-lg",
+                          isCritical
+                            ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                            : isWarning
+                              ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                              : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+                        ].join(" ")}
+                      >
+                        <Icon className="size-3.5" />
+                      </div>
+                      <span
+                        className={[
+                          "rounded-md px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider",
+                          isCritical
+                            ? "bg-rose-500/15 text-rose-700 dark:text-rose-400"
+                            : isWarning
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                              : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+                        ].join(" ")}
+                      >
+                        {isCritical ? "Urgent" : isWarning ? "Warning" : "Signal"}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onDismiss(item.id)}
+                      className="size-5 rounded-md text-muted hover:text-ink hover:bg-line/40 flex items-center justify-center transition text-xs"
+                      title="Dismiss alarm for this session"
+                      aria-label="Dismiss alarm"
+                    >
+                      ✕
+                    </button>
+                  </div>
+
+                  <div className="my-2 min-w-0">
+                    <h3 className="font-display text-xs font-bold text-ink truncate group-hover:text-action">
+                      {item.title}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-muted line-clamp-2">
+                      {item.detail}
+                    </p>
+                    {item.amountCents !== undefined && item.amountCents > 0 && (
+                      <p className="mt-1 font-mono text-xs font-black text-rose-600 dark:text-rose-400">
+                        Balance: <Money cents={item.amountCents} />
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="pt-1.5 border-t border-line/60 flex items-center justify-between">
+                    <span className="text-[10px] font-semibold text-muted uppercase tracking-wider">
+                      {item.category.replace("_", " ")}
+                    </span>
+                    <a
+                      href={item.href}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-action hover:underline"
+                    >
+                      Resolve <ChevronRight className="size-3 group-hover:translate-x-0.5 transition-transform" />
+                    </a>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function DashboardPage() {
   const navigate = useNavigate();
   const [data, setData] = useState<Awaited<ReturnType<typeof dashboard>> | null>(null);
@@ -278,9 +521,46 @@ export function DashboardPage() {
   const search = useDebounce(searchRaw, 300);
   const searchRef = useRef<HTMLInputElement>(null);
 
+  const [dismissedAlarms, setDismissedAlarms] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(sessionStorage.getItem("tl-dismissed-alarms") || "[]"));
+    } catch {
+      return new Set();
+    }
+  });
+
+  const handleDismissAlarm = useCallback((id: string) => {
+    setDismissedAlarms((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      try {
+        sessionStorage.setItem("tl-dismissed-alarms", JSON.stringify([...next]));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  const handleRestoreAlarms = useCallback(() => {
+    setDismissedAlarms(new Set());
+    try {
+      sessionStorage.removeItem("tl-dismissed-alarms");
+    } catch {
+      // ignore
+    }
+  }, []);
+
   useEffect(() => {
     dashboard().then(setData).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load the desk"));
   }, []);
+
+  useEffect(() => {
+    if (!data) return;
+    const allAlarms: AlarmItem[] = (data as any).alarms || [];
+    const activeUrgent = allAlarms.filter((a) => a.severity !== "info" && !dismissedAlarms.has(a.id)).length;
+    setGlobalAlarmCount(activeUrgent);
+  }, [data, dismissedAlarms]);
 
   // ⌘/Ctrl+N → New Quotation
   useKeyboardShortcut("n", true, useCallback(() => { void navigate({ to: "/quotes/new" }); }, [navigate]));
@@ -587,45 +867,13 @@ export function DashboardPage() {
         </Link>
       </div>
 
-      {/* Live Operational Alerts */}
-      {data.reminders.length > 0 && (
-        <section role="region" aria-label="Live operational alerts" className="rounded-2xl border border-action/30 bg-action/5 p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className="size-2 rounded-full bg-action animate-pulse" />
-              <h2 className="font-display text-sm font-bold text-ink">Live Operational Alerts</h2>
-              <span className="rounded-full bg-action/20 px-2 py-0.5 text-xs font-bold text-action">
-                {data.reminders.length}
-              </span>
-            </div>
-          </div>
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            {data.reminders.map((item, idx) => (
-              <a
-                key={idx}
-                href={item.href}
-                className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-card px-3.5 py-2.5 shadow-xs transition hover:border-action hover:shadow-sm"
-              >
-                <div className="flex items-center gap-2.5 overflow-hidden">
-                  <span
-                    className={`size-2 shrink-0 rounded-full ${
-                      item.tone === "danger"
-                        ? "bg-rose-500"
-                        : item.tone === "gold" || item.tone === "ok"
-                          ? "bg-action"
-                          : "bg-muted"
-                    }`}
-                  />
-                  <p className="truncate text-xs font-medium text-ink group-hover:text-action sm:text-sm">
-                    {item.text}
-                  </p>
-                </div>
-                <ChevronRight className="size-4 shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-ink" />
-              </a>
-            ))}
-          </div>
-        </section>
-      )}
+      {/* Operations Alarm and Urgency Center */}
+      <OperationsAlarmCenter
+        alarms={(data as any).alarms || []}
+        dismissedIds={dismissedAlarms}
+        onDismiss={handleDismissAlarm}
+        onRestore={handleRestoreAlarms}
+      />
 
       {/* 3-Column Operational Hub */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">

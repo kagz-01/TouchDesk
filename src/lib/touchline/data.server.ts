@@ -3498,6 +3498,159 @@ export async function dashboard(userId: string) {
     clientTitle: s(r, "client_title") || "Client",
   }));
 
+  // ─── Structured alarm engine ───────────────────────────────────────────────
+  // severity: "critical" = act now | "warning" = act soon | "info" = good news
+  type AlarmItem = {
+    id: string;             // stable key for session-dismiss
+    severity: "critical" | "warning" | "info";
+    category: "invoice" | "job" | "quote" | "compliance" | "delivery" | "job_card";
+    title: string;
+    detail: string;
+    href: string;
+    amountCents?: number;   // for financial alarms
+    daysOverdue?: number;   // for deadline alarms
+  };
+  const alarms: AlarmItem[] = [];
+
+  // CRITICAL – overdue invoices
+  for (const invoice of invoices) {
+    if (invoice.status === "overdue") {
+      const dueMs = invoice.dueDate ? Date.parse(invoice.dueDate) : 0;
+      const daysOverdue = dueMs ? Math.round((Date.now() - dueMs) / 86400000) : 0;
+      alarms.push({
+        id: `inv-overdue-${invoice.id}`,
+        severity: "critical",
+        category: "invoice",
+        title: `Overdue Invoice – ${invoice.number}`,
+        detail: `${invoice.clientName} · ${daysOverdue > 0 ? `${daysOverdue}d overdue` : "overdue"}`,
+        href: `/invoices/${invoice.id}`,
+        amountCents: invoice.balanceCents,
+        daysOverdue,
+      });
+    }
+  }
+
+  // CRITICAL – jobs already past deadline
+  for (const job of jobs) {
+    const deadline = s(job, "deadline");
+    if (deadline && deadline < today && !["Completed", "Cancelled"].includes(s(job, "stage"))) {
+      const daysOverdue = Math.round((Date.now() - Date.parse(deadline)) / 86400000);
+      alarms.push({
+        id: `job-overdue-${s(job, "id")}`,
+        severity: "critical",
+        category: "job",
+        title: `Overdue Job – ${s(job, "number")}`,
+        detail: `${s(job, "title")} · ${s(job, "client_name") || "Client"} · ${daysOverdue}d overdue`,
+        href: `/jobs/${s(job, "id")}`,
+        daysOverdue,
+      });
+    }
+  }
+
+  // CRITICAL – compliance docs already expired
+  for (const doc of compliance) {
+    if (doc.expiresOn && doc.expiresOn < today) {
+      alarms.push({
+        id: `compliance-expired-${doc.id ?? doc.name}`,
+        severity: "critical",
+        category: "compliance",
+        title: `Expired Document – ${doc.name}`,
+        detail: `Expired ${doc.expiresOn} · action required`,
+        href: "/compliance",
+      });
+    }
+  }
+
+  // WARNING – jobs due within 3 days (not yet overdue)
+  for (const job of jobs) {
+    const deadline = s(job, "deadline");
+    if (deadline && deadline >= today && deadline <= addDays(today, 3) && !["Completed", "Cancelled"].includes(s(job, "stage"))) {
+      const daysLeft = Math.round((Date.parse(deadline) - Date.now()) / 86400000);
+      alarms.push({
+        id: `job-due-soon-${s(job, "id")}`,
+        severity: "warning",
+        category: "job",
+        title: `Job Due ${daysLeft === 0 ? "Today" : `in ${daysLeft}d`} – ${s(job, "number")}`,
+        detail: `${s(job, "title")} · ${s(job, "client_name") || "Client"}`,
+        href: `/jobs/${s(job, "id")}`,
+        daysOverdue: -daysLeft,
+      });
+    }
+  }
+
+  // WARNING – compliance docs expiring within 30 days (not yet expired)
+  for (const doc of compliance) {
+    if (doc.expiresOn && doc.expiresOn >= today && doc.expiresOn <= soon) {
+      alarms.push({
+        id: `compliance-expiring-${doc.id ?? doc.name}`,
+        severity: "warning",
+        category: "compliance",
+        title: `Document Expiring Soon – ${doc.name}`,
+        detail: `Expires ${doc.expiresOn}`,
+        href: "/compliance",
+      });
+    }
+  }
+
+  // WARNING – quotes viewed but no decision for >3 days
+  for (const quote of quotes) {
+    if (s(quote, "status") === "viewed") {
+      const updMs = Date.parse(s(quote, "updated_at"));
+      const staleDays = Math.round((Date.now() - updMs) / 86400000);
+      if (staleDays >= 3) {
+        alarms.push({
+          id: `quote-stale-${s(quote, "id")}`,
+          severity: "warning",
+          category: "quote",
+          title: `Quote Opened – No Decision – ${s(quote, "number")}`,
+          detail: `${s(quote, "client_name") || "Client"} viewed ${staleDays}d ago`,
+          href: `/quotes/${s(quote, "id")}`,
+          amountCents: asTotals(s(quote, "totals_json")).grandCents,
+        });
+      }
+    }
+  }
+
+  // INFO – recently accepted quotes
+  for (const quote of quotes) {
+    if (s(quote, "status") === "accepted") {
+      alarms.push({
+        id: `quote-accepted-${s(quote, "id")}`,
+        severity: "info",
+        category: "quote",
+        title: `Quote Accepted – ${s(quote, "number")}`,
+        detail: `${s(quote, "client_name") || "Client"} accepted online`,
+        href: `/quotes/${s(quote, "id")}`,
+        amountCents: asTotals(s(quote, "totals_json")).grandCents,
+      });
+    }
+  }
+
+  // INFO – recently signed job cards
+  for (const jc of signedJobCards.slice(0, 3)) {
+    alarms.push({
+      id: `jc-signed-${jc.id}`,
+      severity: "info",
+      category: "job_card",
+      title: `Job Card Signed – ${jc.number}`,
+      detail: `${jc.clientTitle} · signed by ${jc.clientName}`,
+      href: `/job-cards/${jc.id}`,
+    });
+  }
+
+  // INFO – recently signed deliveries
+  for (const del of signedDeliveries.slice(0, 3)) {
+    alarms.push({
+      id: `del-signed-${del.id}`,
+      severity: "info",
+      category: "delivery",
+      title: `Delivery Signed – ${del.number}`,
+      detail: `${del.clientName} · received by ${del.signedName}`,
+      href: `/deliveries/${del.id}`,
+    });
+  }
+
+  // Keep legacy reminders for backward-compat (old UI may still consume them)
   const reminders: { tone: string; text: string; href: string }[] = [];
   for (const jc of signedJobCards.slice(0, 2)) {
     reminders.push({
@@ -3543,6 +3696,11 @@ export async function dashboard(userId: string) {
       reminders.push({ tone: "danger", text: `${doc.name} expires ${doc.expiresOn}.`, href: "/compliance" });
     }
   }
+  // Sort alarms: critical first, then warning, then info
+  alarms.sort((a, b) => {
+    const order = { critical: 0, warning: 1, info: 2 };
+    return order[a.severity] - order[b.severity];
+  });
   return {
     quotesThisMonth: quotes.filter((q) => s(q, "updated_at").startsWith(month)).length,
     awaiting: quotes.filter((q) => ["sent", "viewed"].includes(s(q, "status"))).length,
@@ -3564,6 +3722,7 @@ export async function dashboard(userId: string) {
       jobs: signageJobsCount,
     },
     reminders: reminders.slice(0, 8),
+    alarms,
     recentSignedDeliveries: signedDeliveries,
     recentSignedJobCards: signedJobCards,
     recentQuotes: quotes.slice(0, 5).map((q) => ({

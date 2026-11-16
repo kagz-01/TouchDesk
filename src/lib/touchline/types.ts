@@ -472,3 +472,18 @@ export type RateCard = {
   updatedAt: string;
 };
 
+export type AlarmSeverity = "critical" | "warning" | "info";
+export type AlarmCategory = "invoice" | "job" | "quote" | "compliance" | "delivery" | "job_card";
+
+export type AlarmItem = {
+  id: string;
+  severity: AlarmSeverity;
+  category: AlarmCategory;
+  title: string;
+  detail: string;
+  href: string;
+  amountCents?: number;
+  daysOverdue?: number;
+};
+
+

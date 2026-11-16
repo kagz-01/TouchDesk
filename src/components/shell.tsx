@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
+  Bell,
   Briefcase,
   ClipboardList,
   FileText,
@@ -27,7 +28,7 @@ import {
 import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { signOut } from "@/lib/auth/client";
-import { getWorkspace, noteLogin } from "@/lib/touchline/api";
+import { getWorkspace, noteLogin, dashboard } from "@/lib/touchline/api";
 import { usePasskeyPrompt, PasskeySetupBanner } from "@/components/passkey-prompt";
 import { NetworkBanner } from "@/components/ui";
 import type { Workspace } from "@/lib/touchline/types";
@@ -69,6 +70,25 @@ let globalWorkspace: Workspace | null = null;
 let globalHasLoaded = false;
 let globalWorkspaceUserId: string | null = null;
 
+// ─── Global alarm count (set by DashboardPage, consumed by Shell header) ─────
+let globalAlarmCount = 0;
+const alarmListeners: Array<(n: number) => void> = [];
+export function setGlobalAlarmCount(n: number) {
+  globalAlarmCount = n;
+  alarmListeners.forEach((cb) => cb(n));
+}
+function useGlobalAlarmCount() {
+  const [count, setCount] = useState(globalAlarmCount);
+  useEffect(() => {
+    alarmListeners.push(setCount);
+    return () => {
+      const idx = alarmListeners.indexOf(setCount);
+      if (idx >= 0) alarmListeners.splice(idx, 1);
+    };
+  }, []);
+  return count;
+}
+
 export function resetWorkspaceCache() {
   globalWorkspace = null;
   globalHasLoaded = false;
@@ -77,6 +97,7 @@ export function resetWorkspaceCache() {
 
 export function Shell({ children }: { children: ReactNode }) {
   const { user, isPending } = useCurrentUserState();
+  const alarmCount = useGlobalAlarmCount();
 
   // If user signed out, reset cached workspace
   if (!user && globalWorkspace) {
@@ -139,6 +160,20 @@ export function Shell({ children }: { children: ReactNode }) {
       sessionStorage.setItem("tl-login-noted", "1");
       noteLogin().catch(() => undefined);
     }
+
+    // Refresh global alarm count on boot for non-dashboard landing pages
+    dashboard()
+      .then((d) => {
+        try {
+          const dismissed = new Set(JSON.parse(sessionStorage.getItem("tl-dismissed-alarms") || "[]"));
+          const active = (d.alarms || []).filter((a: any) => a.severity !== "info" && !dismissed.has(a.id)).length;
+          setGlobalAlarmCount(active);
+        } catch {
+          // ignore
+        }
+      })
+      .catch(() => undefined);
+
     return () => { gone = true; };
   }, [user?.id]);
 
@@ -270,6 +305,23 @@ export function Shell({ children }: { children: ReactNode }) {
               </button>
               <p className="font-display text-sm font-semibold tracking-wide">{ws?.company.tradingName ?? "Touchline"}</p>
               <div className="flex items-center gap-2">
+                {/* Alarm bell — links to dashboard alarm center */}
+                <Link
+                  to="/"
+                  aria-label={alarmCount > 0 ? `${alarmCount} active alarm${alarmCount > 1 ? "s" : ""}` : "No active alarms"}
+                  title={alarmCount > 0 ? `${alarmCount} alarm${alarmCount > 1 ? "s" : ""} require attention` : "All clear"}
+                  className="relative grid h-11 w-11 place-items-center rounded-xl border border-line transition hover:border-action/40"
+                >
+                  <Bell
+                    className={`size-4 transition-colors ${alarmCount > 0 ? "text-rose-600 animate-pulse" : "text-muted"}`}
+                    aria-hidden="true"
+                  />
+                  {alarmCount > 0 && (
+                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-black text-white">
+                      {alarmCount > 99 ? "99+" : alarmCount}
+                    </span>
+                  )}
+                </Link>
                 <button
                   type="button"
                   className="grid h-11 w-11 place-items-center rounded-xl border border-line"
