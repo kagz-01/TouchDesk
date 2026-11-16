@@ -1,5 +1,0 @@
-{
-  "ok": false,
-  "url": "http://localhost:5173",
-  "error": "page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5173/\nCall log:\n  - navigating to \"http://localhost:5173/\", waiting until \"domcontentloaded\"\n"
-}
