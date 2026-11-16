@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+:root {
+  color-scheme: light;
+}
+
 @theme {
   --font-sans: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Archivo", "Source Sans 3", sans-serif;
@@ -9,6 +13,7 @@
   --color-gold-deep: #8d6916;
   --color-paper: #f3efe6;
   --color-card: #fffdf8;
+  --color-background: #fbf8f2;
   --color-line: #e3dac8;
   --color-muted: #6f675c;
   --color-danger: #8f2d2d;
@@ -20,11 +25,13 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --color-ink: #f6f1e7;
   --color-gold: #e0b44a;
   --color-gold-deep: #f0d48a;
   --color-paper: #12110e;
   --color-card: #1c1a16;
+  --color-background: #15130f;
   --color-line: #3a342b;
   --color-muted: #b7ad9f;
   --color-danger: #ffb4b4;
@@ -52,7 +59,23 @@
   }
   h1, h2, h3, .font-display { font-family: var(--font-display); }
   .font-script { font-family: var(--font-script); }
-  input, select, textarea { font: inherit; color: inherit; }
+  input, select, textarea {
+    font: inherit;
+    color: var(--color-ink);
+  }
+  input::placeholder, textarea::placeholder {
+    color: var(--color-muted);
+    opacity: 0.75;
+  }
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  select:-webkit-autofill {
+    -webkit-text-fill-color: var(--color-ink);
+    -webkit-box-shadow: 0 0 0px 1000px var(--color-card) inset;
+    transition: background-color 5000s ease-in-out 0s;
+  }
 }
 
 .theme-dark-only { display: none; }

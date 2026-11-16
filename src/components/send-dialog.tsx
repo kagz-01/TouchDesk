@@ -187,7 +187,7 @@ export function SendDialog({
                 className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold shadow-2xs transition-all active:scale-95 ${
                   copied
                     ? "bg-emerald-600 text-white"
-                    : "bg-action text-white hover:bg-action/90"
+                    : "bg-action text-on-action hover:bg-action/90"
                 }`}
               >
                 <span>{copied ? "✓ Copied" : "Copy Link"}</span>

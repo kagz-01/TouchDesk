@@ -383,7 +383,7 @@ export function PrintSetupModal({
                 onClick={() => setSettings((s) => ({ ...s, marginMm: p.val }))}
                 className={`flex-1 rounded-lg border py-1 text-xs font-semibold ${
                   settings.marginMm === p.val
-                    ? "border-action bg-action text-white dark:text-ink"
+                    ? "border-action bg-action text-on-action"
                     : "border-line bg-background/40 text-muted"
                 }`}
               >

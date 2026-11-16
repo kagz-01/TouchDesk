@@ -372,8 +372,8 @@ function OperationsAlarmCenter({
                 className={[
                   "rounded-xl px-2.5 py-1 text-xs font-bold transition-all",
                   filter === tab.key
-                    ? "bg-action text-white shadow-xs"
-                    : "border border-line bg-background/60 text-muted hover:border-action/40 hover:text-ink",
+                    ? "bg-action text-on-action shadow-xs"
+                    : "border border-line bg-card text-muted hover:border-action/40 hover:text-ink",
                 ].join(" ")}
               >
                 {tab.label}
@@ -685,8 +685,8 @@ export function DashboardPage() {
               className={[
                 "rounded-xl px-3 py-1.5 text-xs font-bold transition-all",
                 divisionFilter === tab.key
-                  ? "bg-action text-white shadow-xs"
-                  : "border border-line bg-background/50 text-muted hover:border-action/40 hover:text-ink",
+                  ? "bg-action text-on-action shadow-xs"
+                  : "border border-line bg-card text-muted hover:border-action/40 hover:text-ink",
               ].join(" ")}
             >
               {tab.label}
@@ -705,7 +705,7 @@ export function DashboardPage() {
               onChange={(e) => setSearchRaw(e.target.value)}
               placeholder="Search ref, job, or client… (/)"
               aria-label="Search quotations, jobs and invoices"
-              className="w-full rounded-xl border border-line bg-background/50 pl-8 pr-3 py-1.5 text-xs text-ink placeholder:text-muted focus:border-action focus:outline-none transition-colors"
+              className="w-full rounded-xl border border-line bg-paper/70 pl-8 pr-7 py-1.5 text-xs text-ink placeholder:text-muted/70 focus:border-gold focus:outline-none transition-colors"
             />
             {searchRaw && (
               <button
@@ -2414,7 +2414,7 @@ export function JobPage({ jobId }: { jobId: string }) {
             return (
               <div key={s} className="flex shrink-0 items-center">
                 <div className={["flex flex-col items-center gap-1 px-2", active ? "opacity-100" : done ? "opacity-70" : "opacity-30"].join(" ")}>
-                  <span className={["flex size-7 items-center justify-center rounded-full text-sm font-bold", active ? "bg-action text-white shadow-md" : done ? "bg-emerald-500 text-white" : "border border-line bg-card text-muted"].join(" ")}>
+                  <span className={["flex size-7 items-center justify-center rounded-full text-sm font-bold", active ? "bg-action text-on-action shadow-md" : done ? "bg-emerald-500 text-white" : "border border-line bg-card text-muted"].join(" ")}>
                     {done ? "✓" : sCfg?.icon ?? (i + 1)}
                   </span>
                   <span className={["text-center text-[10px] font-semibold leading-tight max-w-14", active ? "text-action" : "text-muted"].join(" ")}>
@@ -5841,7 +5841,7 @@ export function CatalogPage() {
                 className={[
                   "rounded-lg px-2.5 py-1 font-semibold transition-all",
                   divisionFilter === d.key
-                    ? "bg-action text-white shadow-xs"
+                    ? "bg-action text-on-action shadow-xs"
                     : "text-muted hover:text-ink",
                 ].join(" ")}
               >
@@ -8078,8 +8078,32 @@ export function GuidePage() {
         </Link>
       </PageTitle>
 
-      {/* Category Pills & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-line bg-card p-4 shadow-2xs">
+      {/* Search Bar & Category Pills */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4 shadow-2xs">
+        {/* Full-width Search Bar */}
+        <div className="relative w-full">
+          <Search className="size-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" aria-hidden />
+          <input
+            type="text"
+            value={guideSearch}
+            onChange={(e) => setGuideSearch(e.target.value)}
+            placeholder="Search guide (e.g. stamp, rate card, eTIMS, alarm, delivery)…"
+            aria-label="Search Operations Guide"
+            className="w-full rounded-xl border border-line bg-paper/70 pl-10 pr-9 py-2.5 text-xs sm:text-sm text-ink placeholder:text-muted/70 focus:border-gold focus:outline-none transition-colors shadow-2xs"
+          />
+          {guideSearch && (
+            <button
+              type="button"
+              onClick={() => setGuideSearch("")}
+              aria-label="Clear search"
+              className="absolute right-3 top-1/2 -translate-y-1/2 flex size-6 items-center justify-center rounded-md text-xs text-muted hover:bg-muted/10 hover:text-ink transition-colors"
+            >
+              ✕
+            </button>
+          )}
+        </div>
+
+        {/* Category Pills */}
         <div className="flex gap-1.5 flex-wrap">
           {categories.map((c) => (
             <button
@@ -8089,35 +8113,13 @@ export function GuidePage() {
               className={[
                 "rounded-xl px-3 py-1.5 text-xs font-bold transition-all",
                 activeCategory === c.key
-                  ? "bg-action text-white shadow-xs"
-                  : "border border-line bg-background/50 text-muted hover:border-action/40 hover:text-ink",
+                  ? "bg-action text-on-action shadow-xs"
+                  : "border border-line bg-paper/60 text-muted hover:border-action/40 hover:text-ink",
               ].join(" ")}
             >
               {c.label}
             </button>
           ))}
-        </div>
-
-        <div className="w-full sm:w-64">
-          <div className="relative">
-            <Search className="size-3.5 absolute left-3 top-3 text-muted" />
-            <input
-              type="text"
-              value={guideSearch}
-              onChange={(e) => setGuideSearch(e.target.value)}
-              placeholder="Search guide (e.g. stamp, rate card, eTIMS)…"
-              className="w-full rounded-xl border border-line bg-background/50 pl-8 pr-3 py-1.5 text-xs text-ink placeholder:text-muted focus:border-action focus:outline-none transition-colors"
-            />
-            {guideSearch && (
-              <button
-                type="button"
-                onClick={() => setGuideSearch("")}
-                className="absolute right-2.5 top-2.5 text-xs text-muted hover:text-ink"
-              >
-                ✕
-              </button>
-            )}
-          </div>
         </div>
       </div>
 
@@ -9491,8 +9493,8 @@ function PublicRateCardEstimator({ card, company, currentHref }: { card: RateCar
                   className={[
                     "rounded-lg px-2.5 py-1 text-xs font-mono font-bold transition-all",
                     qty === step
-                      ? "bg-action text-white shadow-xs"
-                      : "border border-line bg-background/50 text-muted hover:border-action/40 hover:text-ink",
+                      ? "bg-action text-on-action shadow-xs"
+                      : "border border-line bg-card text-muted hover:border-action/40 hover:text-ink",
                   ].join(" ")}
                 >
                   {step} {selectedItem?.unit || "pcs"}
@@ -9881,7 +9883,7 @@ export function RateCardsPage() {
                     <Link
                       to="/rate-cards/$rateCardId"
                       params={{ rateCardId: card.id }}
-                      className="rounded-lg bg-action/10 px-2.5 py-1 text-2xs font-bold text-action hover:bg-action hover:text-white transition-colors"
+                      className="rounded-lg bg-action/10 px-2.5 py-1 text-2xs font-bold text-action hover:bg-action hover:text-on-action transition-colors"
                     >
                       Open
                     </Link>
@@ -10410,7 +10412,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
             className={[
               "rounded-xl px-3.5 py-2 text-xs font-bold transition-all",
               activeTab === tab.key
-                ? "bg-action text-white shadow-xs"
+                ? "bg-action text-on-action shadow-xs"
                 : "border border-line bg-card text-muted hover:border-action/40 hover:text-ink",
             ].join(" ")}
           >
@@ -10538,7 +10540,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                                         const sqm = Math.max(1, Math.ceil((w * h) / 1_000_000));
                                         setEstimatorQuantities((prev) => ({ ...prev, [item.id]: sqm }));
                                       }}
-                                      className="rounded bg-action/10 border border-action/30 px-2 py-0.5 font-bold text-action hover:bg-action hover:text-white transition-colors"
+                                      className="rounded bg-action/10 border border-action/30 px-2 py-0.5 font-bold text-action hover:bg-action hover:text-on-action transition-colors"
                                     >
                                       = {(((parseFloat(dimWidthMm[item.id]) || 0) * (parseFloat(dimHeightMm[item.id]) || 0)) / 1_000_000).toFixed(2)} m² (Apply)
                                     </button>

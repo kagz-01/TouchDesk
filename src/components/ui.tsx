@@ -76,7 +76,7 @@ export function Field({
 }
 
 /** Base control styles — min-h-12 for 48dp touch targets on mobile. */
-const control = `${MIN_TOUCH} w-full rounded-xl border border-line bg-card px-3 text-base text-ink outline-none focus:border-gold focus-visible:ring-2 focus-visible:ring-gold/40 sm:text-sm`;
+const control = `${MIN_TOUCH} w-full rounded-xl border border-line bg-card px-3 text-base text-ink placeholder:text-muted/70 outline-none focus:border-gold focus-visible:ring-2 focus-visible:ring-gold/40 sm:text-sm`;
 
 export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
   function TextInput(props, ref) {
