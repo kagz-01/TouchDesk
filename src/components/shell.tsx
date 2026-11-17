@@ -4,9 +4,6 @@ import {
   Bell,
   Briefcase,
   ChevronDown,
-  ChevronLeft,
-  ChevronsDown,
-  ChevronsUp,
   ClipboardList,
   FileText,
   Gauge,
@@ -16,6 +13,7 @@ import {
   Moon,
   Package,
   PackageCheck,
+  PanelLeftClose,
   Receipt,
   Settings,
   Shield,
@@ -26,7 +24,6 @@ import {
   Users,
   Wallet,
   Wrench,
-  X,
   RotateCw,
 } from "lucide-react";
 import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
@@ -193,15 +190,6 @@ export function Shell({ children }: { children: ReactNode }) {
     setOpenGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
   };
 
-  const collapseAll = () => setOpenGroups({});
-  const revealAll = () => {
-    const all: Record<string, boolean> = {};
-    NAV_GROUPS.forEach((g) => {
-      all[g.id] = true;
-    });
-    setOpenGroups(all);
-  };
-
   // Close drawer on route change
   useEffect(() => {
     setOpen(false);
@@ -315,7 +303,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <NetworkBanner />
 
       <div className="min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
-        <div className="lg:grid lg:grid-cols-[240px_1fr]">
+        <div className="lg:grid lg:grid-cols-[270px_1fr]">
 
           {/* ── Mobile drawer backdrop ── */}
           {open && (
@@ -332,76 +320,51 @@ export function Shell({ children }: { children: ReactNode }) {
             role="navigation"
             aria-label="Main navigation"
             className={[
-              "no-print fixed inset-y-0 left-0 z-40 w-64 bg-card border-r border-line transition-transform duration-300 flex flex-col",
+              "no-print fixed inset-y-0 left-0 z-40 w-72 sm:w-80 bg-card border-r border-line transition-transform duration-300 flex flex-col",
               "lg:static lg:z-auto lg:w-auto lg:min-h-screen lg:translate-x-0",
               open ? "translate-x-0 shadow-2xl" : "-translate-x-full",
             ].join(" ")}
           >
             {/* Sidebar header */}
-            <div className="flex items-center justify-between px-4 py-5 shrink-0">
+            <div className="flex items-center justify-between px-5 py-4 shrink-0 border-b border-line/40">
               <div>
-                <img src="/brand/touchline-dark.png" alt="Touchline" className="theme-light-only h-10 w-auto" />
-                <img src="/brand/touchline-light.png" alt="Touchline" className="theme-dark-only h-10 w-auto" />
-                <p className="mt-1 text-xs text-muted">
+                <img src="/brand/touchline-dark.png" alt="Touchline" className="theme-light-only h-9 w-auto" />
+                <img src="/brand/touchline-light.png" alt="Touchline" className="theme-dark-only h-9 w-auto" />
+                <p className="mt-1 text-xs font-semibold text-muted">
                   {ws?.role === "boss" ? "Boss" : ws?.role === "admin" ? "Admin" : "Viewer"}
                 </p>
               </div>
               <button
                 type="button"
-                className="lg:hidden grid h-9 w-9 place-items-center rounded-xl border border-line text-muted hover:text-ink transition"
+                className="lg:hidden grid h-10 w-10 place-items-center rounded-xl border border-line bg-paper/60 text-muted hover:text-ink hover:border-action/40 transition-colors shadow-2xs"
                 onClick={() => setOpen(false)}
-                aria-label="Close menu"
+                aria-label="Collapse menu"
+                title="Collapse menu"
               >
-                <X className="size-4" />
+                <PanelLeftClose className="size-5" />
               </button>
             </div>
 
             {/* Nav links with classified dropdown groups */}
-            <nav className="flex-1 overflow-y-auto px-3 pb-6 space-y-1.5">
+            <nav className="flex-1 overflow-y-auto px-3.5 pb-6 space-y-2">
               {/* Dashboard top-level link */}
               <Link
                 to="/"
                 onClick={() => setOpen(false)}
                 aria-current={path === "/" ? "page" : undefined}
                 className={[
-                  "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-colors",
+                  "flex items-center gap-3.5 rounded-xl px-4 py-3 text-[15px] font-bold transition-colors",
                   path === "/"
-                    ? "bg-action text-on-action shadow-2xs"
-                    : "text-ink hover:bg-paper",
+                    ? "bg-action text-on-action shadow-xs"
+                    : "text-ink hover:bg-paper/80",
                 ].join(" ")}
               >
-                <Gauge className="size-4 shrink-0" aria-hidden="true" />
+                <Gauge className="size-5 shrink-0" aria-hidden="true" />
                 <span>Dashboard</span>
               </Link>
 
-              {/* Menu Controls: Collapse all & Reveal all */}
-              <div className="flex items-center justify-between px-2.5 py-1 text-2xs text-muted border-t border-line/40">
-                <span className="font-semibold uppercase tracking-wider text-[10px] text-muted/70">Sections</span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={collapseAll}
-                    title="Collapse all sections"
-                    className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-2xs font-semibold text-muted hover:text-ink hover:bg-paper transition-colors"
-                  >
-                    <ChevronsUp className="size-3" />
-                    <span>Collapse</span>
-                  </button>
-                  <span className="text-line">·</span>
-                  <button
-                    type="button"
-                    onClick={revealAll}
-                    title="Reveal all sections"
-                    className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-2xs font-semibold text-muted hover:text-ink hover:bg-paper transition-colors"
-                  >
-                    <ChevronsDown className="size-3" />
-                    <span>Reveal</span>
-                  </button>
-                </div>
-              </div>
-
               {/* Classified Navigation Groups with Dropdown Accordions */}
-              <div className="space-y-1 pt-0.5 border-t border-line/40">
+              <div className="space-y-1 pt-1 border-t border-line/40">
                 {NAV_GROUPS.map((group) => {
                   const isGroupOpen = !!openGroups[group.id];
                   const hasActiveChild = group.items.some(
@@ -415,27 +378,27 @@ export function Shell({ children }: { children: ReactNode }) {
                         type="button"
                         onClick={() => toggleGroup(group.id)}
                         className={[
-                          "w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-bold transition-colors select-none",
+                          "w-full flex items-center justify-between rounded-xl px-3.5 py-3 text-[14px] font-bold transition-colors select-none",
                           hasActiveChild && !isGroupOpen
                             ? "bg-action/10 text-action border border-action/30"
                             : "text-muted hover:text-ink hover:bg-paper/80",
                         ].join(" ")}
                       >
-                        <div className="flex items-center gap-2.5">
+                        <div className="flex items-center gap-3">
                           <GroupIcon
-                            className={`size-4 shrink-0 transition-colors ${hasActiveChild ? "text-action" : "text-muted"}`}
+                            className={`size-5 shrink-0 transition-colors ${hasActiveChild ? "text-action" : "text-muted"}`}
                             aria-hidden="true"
                           />
                           <span className={hasActiveChild ? "text-action font-bold" : "text-ink font-semibold"}>
                             {group.label}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="rounded-full bg-paper border border-line px-1.5 py-0.2 text-[10px] font-mono text-muted">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-full bg-paper border border-line px-2 py-0.5 text-xs font-mono font-medium text-muted">
                             {group.items.length}
                           </span>
                           <ChevronDown
-                            className={`size-3.5 transition-transform duration-200 ${
+                            className={`size-4 transition-transform duration-200 ${
                               isGroupOpen ? "rotate-0 text-action" : "-rotate-90 text-muted"
                             }`}
                             aria-hidden="true"
@@ -444,7 +407,7 @@ export function Shell({ children }: { children: ReactNode }) {
                       </button>
 
                       {isGroupOpen && (
-                        <div className="ml-3 pl-2.5 border-l-2 border-line/70 space-y-0.5 pt-1 pb-1">
+                        <div className="ml-3 pl-3 border-l-2 border-line/60 space-y-1 pt-1 pb-1">
                           {group.items.map((item) => {
                             const active =
                               path === item.href || (item.href !== "/" && path.startsWith(`${item.href}/`));
@@ -456,22 +419,22 @@ export function Shell({ children }: { children: ReactNode }) {
                                 onClick={() => setOpen(false)}
                                 aria-current={active ? "page" : undefined}
                                 className={[
-                                  "flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors",
+                                  "flex items-center justify-between rounded-xl px-3.5 py-2.5 text-[14px] transition-colors",
                                   active
-                                    ? "bg-action text-on-action font-bold shadow-2xs"
-                                    : "text-ink hover:bg-paper font-medium",
+                                    ? "bg-action text-on-action font-bold shadow-xs"
+                                    : "text-ink hover:bg-paper/80 font-medium",
                                 ].join(" ")}
                               >
-                                <div className="flex items-center gap-2.5">
+                                <div className="flex items-center gap-3">
                                   <ItemIcon
-                                    className={`size-3.5 shrink-0 ${active ? "text-on-action" : "text-muted"}`}
+                                    className={`size-4.5 shrink-0 ${active ? "text-on-action" : "text-muted"}`}
                                     aria-hidden="true"
                                   />
                                   <span>{item.label}</span>
                                 </div>
                                 {item.badge && (
                                   <span
-                                    className={`rounded px-1.5 py-0.2 text-[9px] uppercase tracking-wider font-mono font-bold ${
+                                    className={`rounded-md px-2 py-0.5 text-[10px] uppercase tracking-wider font-mono font-bold ${
                                       active
                                         ? "bg-on-action/20 text-on-action"
                                         : "bg-paper border border-line text-muted"
@@ -496,9 +459,9 @@ export function Shell({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl border border-line bg-paper/60 text-xs font-semibold text-muted hover:text-ink hover:border-action/40 transition-colors"
+                className="flex items-center justify-center gap-2.5 w-full py-3 rounded-xl border border-line bg-paper/60 text-sm font-semibold text-muted hover:text-ink hover:border-action/40 transition-colors shadow-2xs"
               >
-                <ChevronLeft className="size-4" />
+                <PanelLeftClose className="size-4.5" />
                 <span>Hide Menu</span>
               </button>
             </div>
