@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Navigate } from "@tanstack/react-router";
+import { LogOut } from "lucide-react";
 import { authEnabled, signOut } from "./client";
 import { useCurrentUser, useCurrentUserState } from "./use-current-user";
 
@@ -55,20 +56,32 @@ export function UserButton() {
   const [signingOut, setSigningOut] = useState(false);
   if (!user) return null;
   const label = user.displayName ?? user.primaryEmail ?? "Account";
+  const firstName = user.displayName ? user.displayName.split(" ")[0] : label;
+
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1.5 sm:gap-2">
       {user.profileImageUrl ? (
         <img
           src={user.profileImageUrl}
-          alt=""
-          className="h-8 w-8 rounded-full object-cover"
+          alt={label}
+          title={label}
+          className="h-8 w-8 rounded-full object-cover border border-line ring-1 ring-action/20 shrink-0"
         />
       ) : (
-        <span className="grid h-8 w-8 place-items-center rounded-full bg-black/10 text-sm font-medium dark:bg-white/20">
+        <span
+          title={label}
+          className="grid h-8 w-8 place-items-center rounded-full bg-action/10 text-xs font-bold text-action shrink-0"
+        >
           {label.charAt(0).toUpperCase()}
         </span>
       )}
-      <span className="text-sm font-medium">{label}</span>
+      {/* Name hidden on mobile to avoid header clutter; short first name on desktop */}
+      <span
+        className="hidden sm:inline text-xs font-semibold text-ink truncate max-w-[110px] lg:max-w-[140px]"
+        title={label}
+      >
+        {firstName}
+      </span>
       {authEnabled && (
         <button
           type="button"
@@ -78,9 +91,11 @@ export function UserButton() {
             // Success navigates away; on failure re-enable so it can be retried.
             void signOut().catch(() => setSigningOut(false));
           }}
-          className="cursor-pointer text-sm underline-offset-4 opacity-70 hover:underline disabled:cursor-wait disabled:no-underline"
+          title={signingOut ? "Signing out…" : `Sign out (${label})`}
+          aria-label="Sign out"
+          className="grid h-8 w-8 place-items-center rounded-xl border border-line text-muted hover:text-danger hover:border-danger/40 transition-colors disabled:opacity-50 shrink-0 active:scale-95"
         >
-          {signingOut ? "Signing out…" : "Sign out"}
+          <LogOut className={`size-3.5 ${signingOut ? "animate-spin" : ""}`} aria-hidden="true" />
         </button>
       )}
     </div>

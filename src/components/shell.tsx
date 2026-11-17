@@ -4,7 +4,9 @@ import {
   Bell,
   Briefcase,
   ChevronDown,
-  ChevronRight,
+  ChevronLeft,
+  ChevronsDown,
+  ChevronsUp,
   ClipboardList,
   FileText,
   Gauge,
@@ -14,7 +16,6 @@ import {
   Moon,
   Package,
   PackageCheck,
-  PlusCircle,
   Receipt,
   Settings,
   Shield,
@@ -192,6 +193,15 @@ export function Shell({ children }: { children: ReactNode }) {
     setOpenGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
   };
 
+  const collapseAll = () => setOpenGroups({});
+  const revealAll = () => {
+    const all: Record<string, boolean> = {};
+    NAV_GROUPS.forEach((g) => {
+      all[g.id] = true;
+    });
+    setOpenGroups(all);
+  };
+
   // Close drawer on route change
   useEffect(() => {
     setOpen(false);
@@ -364,8 +374,34 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span>Dashboard</span>
               </Link>
 
+              {/* Menu Controls: Collapse all & Reveal all */}
+              <div className="flex items-center justify-between px-2.5 py-1 text-2xs text-muted border-t border-line/40">
+                <span className="font-semibold uppercase tracking-wider text-[10px] text-muted/70">Sections</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={collapseAll}
+                    title="Collapse all sections"
+                    className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-2xs font-semibold text-muted hover:text-ink hover:bg-paper transition-colors"
+                  >
+                    <ChevronsUp className="size-3" />
+                    <span>Collapse</span>
+                  </button>
+                  <span className="text-line">·</span>
+                  <button
+                    type="button"
+                    onClick={revealAll}
+                    title="Reveal all sections"
+                    className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-2xs font-semibold text-muted hover:text-ink hover:bg-paper transition-colors"
+                  >
+                    <ChevronsDown className="size-3" />
+                    <span>Reveal</span>
+                  </button>
+                </div>
+              </div>
+
               {/* Classified Navigation Groups with Dropdown Accordions */}
-              <div className="space-y-1 pt-1 border-t border-line/40">
+              <div className="space-y-1 pt-0.5 border-t border-line/40">
                 {NAV_GROUPS.map((group) => {
                   const isGroupOpen = !!openGroups[group.id];
                   const hasActiveChild = group.items.some(
@@ -454,6 +490,18 @@ export function Shell({ children }: { children: ReactNode }) {
                 })}
               </div>
             </nav>
+
+            {/* Drawer footer with Hide Menu button */}
+            <div className="p-3 border-t border-line shrink-0 lg:hidden">
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl border border-line bg-paper/60 text-xs font-semibold text-muted hover:text-ink hover:border-action/40 transition-colors"
+              >
+                <ChevronLeft className="size-4" />
+                <span>Hide Menu</span>
+              </button>
+            </div>
           </aside>
 
           {/* ── Main content ── */}
@@ -523,14 +571,19 @@ export function Shell({ children }: { children: ReactNode }) {
         >
           {(
             [
-              ["/",        "Home",    Home],
-              ["/quotes/new", "+ Quote", PlusCircle],
-              ["/jobs",    "Jobs",    Briefcase],
-              ["/invoices","Invoice", Receipt],
-              ["/clients", "Clients", Users],
+              ["/",           "Home",     Home],
+              ["/quotes",     "Quotes",   FileText],
+              ["/rate-cards", "Cards",    Layers],
+              ["/jobs",       "Jobs",     Briefcase],
+              ["/invoices",   "Invoices", Receipt],
             ] as const
           ).map(([href, label, Icon]) => {
-            const active = href === "/" ? path === "/" : path.startsWith(href === "/quotes/new" ? "/quotes" : href);
+            const active =
+              href === "/"
+                ? path === "/"
+                : href === "/rate-cards"
+                ? path.startsWith("/rate-cards") || path.startsWith("/job-cards")
+                : path.startsWith(href);
             return (
               <Link
                 key={href}
@@ -538,7 +591,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 aria-current={active ? "page" : undefined}
                 className={[
                   "flex flex-col items-center justify-center gap-0.5 min-h-16 py-1 text-[11px] font-medium transition-colors relative",
-                  active ? "text-action font-semibold" : "text-muted hover:text-ink",
+                  active ? "text-action font-bold" : "text-muted hover:text-ink",
                 ].join(" ")}
               >
                 {/* Active indicator dot */}
@@ -546,7 +599,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   <span className="absolute top-1.5 h-1 w-5 rounded-full bg-action" aria-hidden="true" />
                 )}
                 <Icon
-                  className={`size-5 mt-1 ${label === "+ Quote" ? "text-action" : ""}`}
+                  className={`size-5 mt-1 transition-colors ${active ? "text-action" : "text-muted"}`}
                   aria-hidden="true"
                 />
                 <span>{label}</span>
