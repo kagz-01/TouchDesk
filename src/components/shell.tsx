@@ -3,10 +3,13 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Bell,
   Briefcase,
+  ChevronDown,
+  ChevronRight,
   ClipboardList,
   FileText,
   Gauge,
   Home,
+  Layers,
   Menu,
   Moon,
   Package,
@@ -33,26 +36,74 @@ import { usePasskeyPrompt, PasskeySetupBanner } from "@/components/passkey-promp
 import { NetworkBanner } from "@/components/ui";
 import type { Workspace } from "@/lib/touchline/types";
 
-/** Sidebar link definitions: [path, label, Icon] */
-const LINKS = [
-  ["/",           "Dashboard",   Gauge],
-  ["/requests",   "Requests",    ClipboardList],
-  ["/clients",    "Clients",     Users],
-  ["/quotes",     "Quotations",  FileText],
-  ["/rate-cards", "Rate Cards",  Tag],
-  ["/jobs",       "Jobs",        Briefcase],
-  ["/job-cards",  "Job Cards",   Wrench],
-  ["/deliveries", "Deliveries",  Truck],
-  ["/invoices",   "Invoices",    Receipt],
-  ["/payments",   "Payments",    Wallet],
-  ["/catalog",    "Catalog",     Package],
-  ["/suppliers",  "Suppliers",   PackageCheck],
-  ["/reports",    "Reports",     Gauge],
-  ["/compliance", "Compliance",  Shield],
-  ["/stamps",     "Stamps",      Stamp],
-  ["/settings",   "Settings",    Settings],
-  ["/guide",      "Guide",       ClipboardList],
-] as const;
+/** Classified navigation structure with collapsible dropdown groups */
+type NavItem = {
+  href: string;
+  label: string;
+  icon: typeof Gauge;
+  badge?: string;
+};
+
+type NavGroup = {
+  id: string;
+  label: string;
+  icon: typeof Gauge;
+  items: NavItem[];
+};
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    id: "sales",
+    label: "Sales & Pipeline",
+    icon: FileText,
+    items: [
+      { href: "/quotes", label: "Quotations", icon: FileText },
+      { href: "/clients", label: "Clients", icon: Users },
+      { href: "/requests", label: "Requests", icon: ClipboardList },
+    ],
+  },
+  {
+    id: "cards",
+    label: "Cards",
+    icon: Layers,
+    items: [
+      { href: "/rate-cards", label: "Rate Cards", icon: Tag, badge: "Tariff" },
+      { href: "/job-cards", label: "Job Cards", icon: Wrench, badge: "Workshop" },
+    ],
+  },
+  {
+    id: "operations",
+    label: "Operations & Workshop",
+    icon: Briefcase,
+    items: [
+      { href: "/jobs", label: "Jobs", icon: Briefcase },
+      { href: "/deliveries", label: "Deliveries", icon: Truck },
+      { href: "/catalog", label: "Catalog", icon: Package },
+      { href: "/suppliers", label: "Suppliers", icon: PackageCheck },
+    ],
+  },
+  {
+    id: "finance",
+    label: "Finance & Accounts",
+    icon: Receipt,
+    items: [
+      { href: "/invoices", label: "Invoices", icon: Receipt },
+      { href: "/payments", label: "Payments", icon: Wallet },
+      { href: "/reports", label: "Reports", icon: Gauge },
+    ],
+  },
+  {
+    id: "company",
+    label: "Company & Admin",
+    icon: Shield,
+    items: [
+      { href: "/compliance", label: "Compliance", icon: Shield },
+      { href: "/stamps", label: "Stamps & Authority", icon: Stamp },
+      { href: "/settings", label: "Settings", icon: Settings },
+      { href: "/guide", label: "Operations Guide", icon: ClipboardList },
+    ],
+  },
+];
 
 export function Splash() {
   return (
@@ -110,6 +161,36 @@ export function Shell({ children }: { children: ReactNode }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const { showPasskeyPrompt, dismissPasskeyPrompt } = usePasskeyPrompt();
   const drawerRef = useRef<HTMLDivElement>(null);
+
+  // Classified navigation accordion state — auto-expand group matching active path
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+    const init: Record<string, boolean> = {
+      sales: false,
+      cards: false,
+      operations: false,
+      finance: false,
+      company: false,
+    };
+    for (const group of NAV_GROUPS) {
+      if (group.items.some((item) => path === item.href || (item.href !== "/" && path.startsWith(`${item.href}/`)))) {
+        init[group.id] = true;
+      }
+    }
+    return init;
+  });
+
+  // Keep active route's group expanded when navigating
+  useEffect(() => {
+    for (const group of NAV_GROUPS) {
+      if (group.items.some((item) => path === item.href || (item.href !== "/" && path.startsWith(`${item.href}/`)))) {
+        setOpenGroups((prev) => (prev[group.id] ? prev : { ...prev, [group.id]: true }));
+      }
+    }
+  }, [path]);
+
+  const toggleGroup = (groupId: string) => {
+    setOpenGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
+  };
 
   // Close drawer on route change
   useEffect(() => {
@@ -241,13 +322,13 @@ export function Shell({ children }: { children: ReactNode }) {
             role="navigation"
             aria-label="Main navigation"
             className={[
-              "no-print fixed inset-y-0 left-0 z-40 w-64 bg-card border-r border-line transition-transform duration-300",
+              "no-print fixed inset-y-0 left-0 z-40 w-64 bg-card border-r border-line transition-transform duration-300 flex flex-col",
               "lg:static lg:z-auto lg:w-auto lg:min-h-screen lg:translate-x-0",
               open ? "translate-x-0 shadow-2xl" : "-translate-x-full",
             ].join(" ")}
           >
             {/* Sidebar header */}
-            <div className="flex items-center justify-between px-4 py-5">
+            <div className="flex items-center justify-between px-4 py-5 shrink-0">
               <div>
                 <img src="/brand/touchline-dark.png" alt="Touchline" className="theme-light-only h-10 w-auto" />
                 <img src="/brand/touchline-light.png" alt="Touchline" className="theme-dark-only h-10 w-auto" />
@@ -265,28 +346,113 @@ export function Shell({ children }: { children: ReactNode }) {
               </button>
             </div>
 
-            {/* Nav links */}
-            <nav className="grid gap-0.5 px-3 pb-6">
-              {LINKS.map(([href, label, Icon]) => {
-                const active = href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
-                return (
-                  <Link
-                    key={href}
-                    to={href}
-                    onClick={() => setOpen(false)}
-                    aria-current={active ? "page" : undefined}
-                    className={[
-                      "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
-                      active
-                        ? "bg-action text-on-action"
-                        : "text-ink hover:bg-paper",
-                    ].join(" ")}
-                  >
-                    <Icon className="size-4 shrink-0" aria-hidden="true" />
-                    {label}
-                  </Link>
-                );
-              })}
+            {/* Nav links with classified dropdown groups */}
+            <nav className="flex-1 overflow-y-auto px-3 pb-6 space-y-1.5">
+              {/* Dashboard top-level link */}
+              <Link
+                to="/"
+                onClick={() => setOpen(false)}
+                aria-current={path === "/" ? "page" : undefined}
+                className={[
+                  "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-colors",
+                  path === "/"
+                    ? "bg-action text-on-action shadow-2xs"
+                    : "text-ink hover:bg-paper",
+                ].join(" ")}
+              >
+                <Gauge className="size-4 shrink-0" aria-hidden="true" />
+                <span>Dashboard</span>
+              </Link>
+
+              {/* Classified Navigation Groups with Dropdown Accordions */}
+              <div className="space-y-1 pt-1 border-t border-line/40">
+                {NAV_GROUPS.map((group) => {
+                  const isGroupOpen = !!openGroups[group.id];
+                  const hasActiveChild = group.items.some(
+                    (item) => path === item.href || (item.href !== "/" && path.startsWith(`${item.href}/`))
+                  );
+                  const GroupIcon = group.icon;
+
+                  return (
+                    <div key={group.id} className="rounded-xl transition-all">
+                      <button
+                        type="button"
+                        onClick={() => toggleGroup(group.id)}
+                        className={[
+                          "w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-bold transition-colors select-none",
+                          hasActiveChild && !isGroupOpen
+                            ? "bg-action/10 text-action border border-action/30"
+                            : "text-muted hover:text-ink hover:bg-paper/80",
+                        ].join(" ")}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <GroupIcon
+                            className={`size-4 shrink-0 transition-colors ${hasActiveChild ? "text-action" : "text-muted"}`}
+                            aria-hidden="true"
+                          />
+                          <span className={hasActiveChild ? "text-action font-bold" : "text-ink font-semibold"}>
+                            {group.label}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded-full bg-paper border border-line px-1.5 py-0.2 text-[10px] font-mono text-muted">
+                            {group.items.length}
+                          </span>
+                          <ChevronDown
+                            className={`size-3.5 transition-transform duration-200 ${
+                              isGroupOpen ? "rotate-0 text-action" : "-rotate-90 text-muted"
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </div>
+                      </button>
+
+                      {isGroupOpen && (
+                        <div className="ml-3 pl-2.5 border-l-2 border-line/70 space-y-0.5 pt-1 pb-1">
+                          {group.items.map((item) => {
+                            const active =
+                              path === item.href || (item.href !== "/" && path.startsWith(`${item.href}/`));
+                            const ItemIcon = item.icon;
+                            return (
+                              <Link
+                                key={item.href}
+                                to={item.href}
+                                onClick={() => setOpen(false)}
+                                aria-current={active ? "page" : undefined}
+                                className={[
+                                  "flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors",
+                                  active
+                                    ? "bg-action text-on-action font-bold shadow-2xs"
+                                    : "text-ink hover:bg-paper font-medium",
+                                ].join(" ")}
+                              >
+                                <div className="flex items-center gap-2.5">
+                                  <ItemIcon
+                                    className={`size-3.5 shrink-0 ${active ? "text-on-action" : "text-muted"}`}
+                                    aria-hidden="true"
+                                  />
+                                  <span>{item.label}</span>
+                                </div>
+                                {item.badge && (
+                                  <span
+                                    className={`rounded px-1.5 py-0.2 text-[9px] uppercase tracking-wider font-mono font-bold ${
+                                      active
+                                        ? "bg-on-action/20 text-on-action"
+                                        : "bg-paper border border-line text-muted"
+                                    }`}
+                                  >
+                                    {item.badge}
+                                  </span>
+                                )}
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </nav>
           </aside>
 
