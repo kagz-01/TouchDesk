@@ -10,4 +10,5 @@ node_modules/
 
 .run/
 *.jpeg
+/image.png
 screenshots/*.json
