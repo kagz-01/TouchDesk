@@ -3907,6 +3907,7 @@ function mapRateCardItem(row: Row): RateCardItem {
     minOrderQty: Math.max(1, n(row, "min_order_qty") || 1),
     sizeSpec: s(row, "size_spec") || "",
     tiers: j<RateCardTier[]>(s(row, "tiers_json"), []),
+    breakdownItems: j<RateCardItem["breakdownItems"]>(s(row, "breakdown_items_json"), undefined),
     notes: s(row, "notes"),
     sortOrder: n(row, "sort_order"),
   };
@@ -4195,6 +4196,7 @@ async function ensureRateCardsBootstrapped(c: Ctx) {
   const familyBankItems: Array<{
     category: string; name: string; description: string; sizeSpec: string;
     unit: string; baseRateCents: number; floorCostCents: number; pricingType: PricingType; sortOrder: number;
+    breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
   }> = [
     {
       category: "Supply and Installation of Main Fascia Signage",
@@ -4206,6 +4208,14 @@ async function ensureRateCardsBootstrapped(c: Ctx) {
       floorCostCents: 52000000,
       pricingType: "piece",
       sortOrder: 1,
+      breakdownItems: [
+        { id: "fb-bom-1", name: "4mm Aluco Board ACP Backing", qty: 1, unit: "job", unitPriceCents: 12000000 },
+        { id: "fb-bom-2", name: "RHS Steel Support Structure & Rigging", qty: 1, unit: "job", unitPriceCents: 18000000 },
+        { id: "fb-bom-3", name: "20mm Face-lit Acrylic Letters & Logo", qty: 1, unit: "job", unitPriceCents: 25000000 },
+        { id: "fb-bom-4", name: "Approved LED Lighting Modules & Drivers", qty: 1, unit: "job", unitPriceCents: 15000000 },
+        { id: "fb-bom-5", name: "Weather-sealed Cabling & Connections", qty: 1, unit: "job", unitPriceCents: 5000000 },
+        { id: "fb-bom-6", name: "Fabrication Labor, Testing & Commissioning", qty: 1, unit: "job", unitPriceCents: 10000000 },
+      ],
     },
     {
       category: "Supply and Installation of Main Fascia Signage",
@@ -4217,6 +4227,13 @@ async function ensureRateCardsBootstrapped(c: Ctx) {
       floorCostCents: 2800000,
       pricingType: "piece",
       sortOrder: 2,
+      breakdownItems: [
+        { id: "fb-bom-7", name: "4mm Aluco Board ACP Backing", qty: 1, unit: "pcs", unitPriceCents: 800000 },
+        { id: "fb-bom-8", name: "20mm Face-lit Acrylic Letters", qty: 1, unit: "set", unitPriceCents: 1800000 },
+        { id: "fb-bom-9", name: "LED Lighting Modules & 12V Driver", qty: 1, unit: "set", unitPriceCents: 1200000 },
+        { id: "fb-bom-10", name: "Cabling, Weather-seal & Wiring", qty: 1, unit: "job", unitPriceCents: 400000 },
+        { id: "fb-bom-11", name: "Fabrication & Assembly Labor", qty: 1, unit: "job", unitPriceCents: 600000 },
+      ],
     },
     {
       category: "Supply and Installation of Main Fascia Signage",
@@ -4228,6 +4245,13 @@ async function ensureRateCardsBootstrapped(c: Ctx) {
       floorCostCents: 2200000,
       pricingType: "piece",
       sortOrder: 3,
+      breakdownItems: [
+        { id: "fb-bom-12", name: "Perspex / Acrylic Sheet (1.2m × 1.8m)", qty: 1, unit: "sheet", unitPriceCents: 1200000 },
+        { id: "fb-bom-13", name: "High-Res Translucent UV Printing", qty: 1, unit: "m²", unitPriceCents: 800000 },
+        { id: "fb-bom-14", name: "Perimeter Extruded Aluminium Frame", qty: 1, unit: "set", unitPriceCents: 700000 },
+        { id: "fb-bom-15", name: "High-Density LED Backlighting & Driver", qty: 1, unit: "set", unitPriceCents: 600000 },
+        { id: "fb-bom-16", name: "Fabrication & Assembly Labor", qty: 1, unit: "job", unitPriceCents: 500000 },
+      ],
     },
     {
       category: "Supply and Installation of Main Fascia Signage",
@@ -4272,6 +4296,12 @@ async function ensureRateCardsBootstrapped(c: Ctx) {
       floorCostCents: 950000,
       pricingType: "piece",
       sortOrder: 10,
+      breakdownItems: [
+        { id: "fb-bom-17", name: "10mm Solid Black Acrylic Sheet", qty: 1, unit: "pcs", unitPriceCents: 800000 },
+        { id: "fb-bom-18", name: "Laser / CNC Profile Cutting", qty: 1, unit: "job", unitPriceCents: 450000 },
+        { id: "fb-bom-19", name: "3M High-Bond VHB Adhesive & Studs", qty: 1, unit: "set", unitPriceCents: 250000 },
+        { id: "fb-bom-20", name: "Edge Polish & Installation", qty: 1, unit: "job", unitPriceCents: 350000 },
+      ],
     },
     {
       category: "Welcome Counter Sign",
@@ -4371,6 +4401,12 @@ async function ensureRateCardsBootstrapped(c: Ctx) {
       floorCostCents: 2400000,
       pricingType: "piece",
       sortOrder: 70,
+      breakdownItems: [
+        { id: "fb-bom-21", name: "High-Density Forex / Aluco Board (1.2m × 0.6m)", qty: 2, unit: "sheet", unitPriceCents: 600000 },
+        { id: "fb-bom-22", name: "Double-Sided Vinyl Graphics & Matte Laminate", qty: 1, unit: "job", unitPriceCents: 1000000 },
+        { id: "fb-bom-23", name: "Stainless Steel Suspension Rods & Brackets", qty: 1, unit: "set", unitPriceCents: 1000000 },
+        { id: "fb-bom-24", name: "Assembly, Rigging & Hoisting", qty: 1, unit: "job", unitPriceCents: 1000000 },
+      ],
     },
     {
       category: "Writing Counter Graphic",
@@ -4470,6 +4506,13 @@ async function ensureRateCardsBootstrapped(c: Ctx) {
       floorCostCents: 950000,
       pricingType: "piece",
       sortOrder: 88,
+      breakdownItems: [
+        { id: "fb-bom-25", name: "5mm Clear & Tinted Perspex", qty: 1, unit: "pcs", unitPriceCents: 750000 },
+        { id: "fb-bom-26", name: "Laser Cutting & Heat Bending", qty: 1, unit: "job", unitPriceCents: 400000 },
+        { id: "fb-bom-27", name: "Precision Cam Lock & Key Mechanism", qty: 1, unit: "set", unitPriceCents: 250000 },
+        { id: "fb-bom-28", name: "Acrylic Chloroform Chemical Bonding", qty: 1, unit: "job", unitPriceCents: 200000 },
+        { id: "fb-bom-29", name: "Screenprinted Front Graphics", qty: 1, unit: "job", unitPriceCents: 250000 },
+      ],
     },
     {
       category: "Writing Counter Graphic",
@@ -4614,12 +4657,21 @@ async function ensureRateCardsBootstrapped(c: Ctx) {
     for (const item of familyBankItems) {
       await c.sql`insert into rate_card_items (
         id, company_id, rate_card_id, category, name, description, pricing_type, unit,
-        base_rate_cents, floor_cost_cents, size_spec, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
+        base_rate_cents, floor_cost_cents, size_spec, setup_fee_cents, min_order_qty, tiers_json, breakdown_items_json, notes, sort_order
       ) values (
         ${id()}, ${c.companyId}, ${fbCardId}, ${item.category}, ${item.name}, ${item.description},
         ${item.pricingType}, ${item.unit}, ${item.baseRateCents}, ${item.floorCostCents}, ${item.sizeSpec},
-        0, 1, '[]', '', ${item.sortOrder}
+        0, 1, '[]', ${JSON.stringify(item.breakdownItems || [])}, '', ${item.sortOrder}
       )`;
+    }
+  } else {
+    // Backfill component breakdowns for existing FB items
+    for (const item of familyBankItems) {
+      if (item.breakdownItems) {
+        await c.sql`update rate_card_items
+          set breakdown_items_json = ${JSON.stringify(item.breakdownItems)}
+          where rate_card_id = ${fbCardId} and company_id = ${c.companyId} and name = ${item.name} and (breakdown_items_json is null or breakdown_items_json = '[]')`;
+      }
     }
   }
 }
@@ -4811,6 +4863,7 @@ export async function saveRateCardItem(
     tiers?: RateCardTier[];
     notes?: string;
     sortOrder?: number;
+    breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
   }
 ) {
   const c = await contextFor(userId);
@@ -4834,6 +4887,13 @@ export async function saveRateCardItem(
     maxQty: t.maxQty ? Math.max(1, int(t.maxQty)) : null,
     rateCents: Math.max(0, int(t.rateCents)),
   }));
+  const breakdownItems = (input.breakdownItems || []).map((b) => ({
+    id: b.id || id(),
+    name: clip(b.name || "", 200),
+    qty: Math.max(0, Number(b.qty) || 1),
+    unit: clip(b.unit || "pcs", 20),
+    unitPriceCents: Math.max(0, int(b.unitPriceCents || 0)),
+  }));
   const notes = clip(input.notes, 500);
   const sortOrder = int(input.sortOrder ?? 0);
 
@@ -4846,16 +4906,17 @@ export async function saveRateCardItem(
       pricing_type = ${pricingType}, unit = ${unit}, base_rate_cents = ${baseRateCents},
       floor_cost_cents = ${floorCostCents}, size_spec = ${sizeSpec},
       setup_fee_cents = ${setupFeeCents}, min_order_qty = ${minOrderQty},
-      tiers_json = ${JSON.stringify(tiers)}, notes = ${notes}, sort_order = ${sortOrder}
+      tiers_json = ${JSON.stringify(tiers)}, breakdown_items_json = ${JSON.stringify(breakdownItems)},
+      notes = ${notes}, sort_order = ${sortOrder}
       where id = ${itemId} and rate_card_id = ${rateCardId} and company_id = ${c.companyId}`;
   } else {
     await c.sql`insert into rate_card_items (
       id, company_id, rate_card_id, category, name, description, pricing_type, unit,
-      base_rate_cents, floor_cost_cents, size_spec, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
+      base_rate_cents, floor_cost_cents, size_spec, setup_fee_cents, min_order_qty, tiers_json, breakdown_items_json, notes, sort_order
     ) values (
       ${itemId}, ${c.companyId}, ${rateCardId}, ${category}, ${name}, ${description},
       ${pricingType}, ${unit}, ${baseRateCents}, ${floorCostCents}, ${sizeSpec}, ${setupFeeCents}, ${minOrderQty},
-      ${JSON.stringify(tiers)}, ${notes}, ${sortOrder}
+      ${JSON.stringify(tiers)}, ${JSON.stringify(breakdownItems)}, ${notes}, ${sortOrder}
     )`;
   }
 
@@ -4945,7 +5006,7 @@ export async function createQuoteFromRateCard(
       optional: false,
       optionGroup: "",
       setupFeeCents: item.setupFeeCents,
-      unitCostCents: 0,
+      unitCostCents: item.floorCostCents || 0,
       description: item.name,
       spec: item.description,
       unit: item.unit,
@@ -4953,6 +5014,7 @@ export async function createQuoteFromRateCard(
       siteName: "",
       apparel: [],
       sectionTitle: item.category || undefined,
+      breakdownItems: item.breakdownItems ? item.breakdownItems.map((b) => ({ ...b })) : undefined,
     });
   }
 
@@ -5132,14 +5194,15 @@ export async function createRateCardFromQuote(
     const setupFeeCents = Math.max(0, int(line.setupFeeCents || 0));
     const description = clip(line.spec || "", 600);
     const itemId = id();
+    const breakdownItems = line.breakdownItems ? line.breakdownItems.map((b) => ({ ...b })) : [];
 
     await c.sql`insert into rate_card_items (
       id, company_id, rate_card_id, category, name, description, pricing_type, unit,
-      base_rate_cents, floor_cost_cents, size_spec, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
+      base_rate_cents, floor_cost_cents, size_spec, setup_fee_cents, min_order_qty, tiers_json, breakdown_items_json, notes, sort_order
     ) values (
       ${itemId}, ${c.companyId}, ${cardId}, ${category}, ${name}, ${description},
-      ${pricingType}, ${unit}, ${baseRateCents}, ${0}, ${""}, ${setupFeeCents}, ${1},
-      ${JSON.stringify([])}, ${""}, ${sortOrder}
+      ${pricingType}, ${unit}, ${baseRateCents}, ${line.unitCostCents || 0}, ${""}, ${setupFeeCents}, ${1},
+      ${JSON.stringify([])}, ${JSON.stringify(breakdownItems)}, ${""}, ${sortOrder}
     )`;
     sortOrder++;
   }

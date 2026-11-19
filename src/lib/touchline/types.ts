@@ -461,6 +461,7 @@ export type RateCardItem = {
   tiers: RateCardTier[];
   notes: string;
   sortOrder: number;
+  breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
 };
 
 export type RateCard = {

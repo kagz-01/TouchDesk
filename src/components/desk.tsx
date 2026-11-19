@@ -10773,6 +10773,10 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   const [newItemMoq, setNewItemMoq] = useState("1");
   const [newItemLeadTime, setNewItemLeadTime] = useState("");
   const [newItemTiers, setNewItemTiers] = useState<{ minQty: number; rate: string }[]>([]);
+  const [newItemBreakdown, setNewItemBreakdown] = useState<
+    Array<{ id: string; name: string; qty: number; unit: string; unitPriceCents: number }>
+  >([]);
+  const [showItemBom, setShowItemBom] = useState(false);
   const [savingItem, setSavingItem] = useState(false);
   const itemFormRef = useRef<HTMLDivElement>(null);
 
@@ -10930,6 +10934,8 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
     setNewItemMoq("1");
     setNewItemLeadTime("");
     setNewItemTiers([]);
+    setNewItemBreakdown([]);
+    setShowItemBom(false);
     setShowInlineItemForm(true);
     setTimeout(() => itemFormRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
   };
@@ -10947,6 +10953,8 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
     setNewItemMoq(String(item.minOrderQty || 1));
     setNewItemLeadTime(item.leadTimeDays ? String(item.leadTimeDays) : "");
     setNewItemTiers((item.tiers || []).map((t) => ({ minQty: t.minQty, rate: (t.rateCents / 100).toString() })));
+    setNewItemBreakdown(item.breakdownItems ? item.breakdownItems.map((b) => ({ ...b })) : []);
+    setShowItemBom(Boolean(item.breakdownItems && item.breakdownItems.length > 0));
     setShowInlineItemForm(true);
     setTimeout(() => itemFormRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
   };
@@ -10955,6 +10963,8 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
     setEditingItemId(null);
     setShowInlineItemForm(false);
     setItemModalOpen(false);
+    setNewItemBreakdown([]);
+    setShowItemBom(false);
   };
 
   const handleSaveItem = async () => {
@@ -10991,6 +11001,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
           baseRateCents: baseCents,
           floorCostCents: floorCents,
           tiers,
+          breakdownItems: newItemBreakdown.length > 0 ? newItemBreakdown : undefined,
           minOrderQty: parseInt(newItemMoq) || 1,
           leadTimeDays: parseInt(newItemLeadTime) || undefined,
         },
@@ -11005,6 +11016,8 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
       setNewItemRate("");
       setNewItemFloorCost("");
       setNewItemTiers([]);
+      setNewItemBreakdown([]);
+      setShowItemBom(false);
       import("sonner").then(({ toast }) =>
         toast.success(editingItemId ? "Tariff item updated successfully!" : "Tariff item added successfully!")
       );
@@ -11269,7 +11282,18 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                               >
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                   <div>
-                                    <p className="font-semibold text-ink text-sm">{item.name}</p>
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <p className="font-semibold text-ink text-sm">{item.name}</p>
+                                      {item.breakdownItems && item.breakdownItems.length > 0 && (
+                                        <span
+                                          className="inline-flex items-center gap-1 rounded bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.2 text-[10px] font-bold text-emerald-700 dark:text-emerald-400"
+                                          title={item.breakdownItems.map(b => `${b.name} (${formatKes(b.unitPriceCents * b.qty)})`).join(", ")}
+                                        >
+                                          <span>🧩</span>
+                                          <span>{item.breakdownItems.length} BOM</span>
+                                        </span>
+                                      )}
+                                    </div>
                                     {item.description && (
                                       <p className="text-2xs text-muted mt-0.5 line-clamp-1">{item.description}</p>
                                     )}
@@ -11692,6 +11716,207 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 </Field>
               </div>
 
+              {/* Downward Component Breakdown (BOM) */}
+              <div className="rounded-xl border border-line bg-paper/60 p-3 space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowItemBom((prev) => !prev)}
+                      className={[
+                        "flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer border",
+                        newItemBreakdown.length > 0 || showItemBom
+                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                          : "border-line text-muted hover:border-action/40 hover:text-ink",
+                      ].join(" ")}
+                    >
+                      <span>🧩</span>
+                      <span>{showItemBom ? "− Component Breakdown (BOM)" : "+ Build Downwards: BOM"}</span>
+                      {newItemBreakdown.length > 0 && (
+                        <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.2 text-2xs font-extrabold text-emerald-700 dark:text-emerald-400">
+                          {newItemBreakdown.length}
+                        </span>
+                      )}
+                    </button>
+                    <span className="text-2xs text-muted">
+                      {newItemBreakdown.length > 0
+                        ? `BOM Subtotal: KES ${(newItemBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`
+                        : "Perspex, Cutting, LEDs, F2, Celluka, Wire, Labor…"}
+                    </span>
+                  </div>
+
+                  {newItemBreakdown.length > 0 && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const sumCents = newItemBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0);
+                          setNewItemRate((sumCents / 100).toString());
+                        }}
+                        className="rounded-lg bg-action px-2 py-1 text-2xs font-bold text-on-action hover:bg-action/90 shadow-2xs transition-transform active:scale-95 cursor-pointer"
+                        title="Sync selling rate to component breakdown total"
+                      >
+                        ✨ Set Selling Rate
+                      </button>
+                      {isBossOrAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const sumCents = newItemBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0);
+                            setNewItemFloorCost((sumCents / 100).toString());
+                          }}
+                          className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-2xs font-bold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 transition-all cursor-pointer"
+                          title="Sync floor cost to component breakdown total"
+                        >
+                          ✨ Set Floor Cost
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {(showItemBom || newItemBreakdown.length > 0) && (
+                  <div className="space-y-2.5 pt-1 border-t border-line/50">
+                    {/* Material quick preset chips */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-2xs font-semibold text-muted">Quick Presets:</span>
+                      {[
+                        { name: "Perspex / Acrylic Sheet", unit: "sheet", defaultPrice: 3600 },
+                        { name: "Celluka / Foam Board", unit: "sheet", defaultPrice: 1200 },
+                        { name: "Vinyl / UV Printing", unit: "m²", defaultPrice: 1500 },
+                        { name: "Laser / CNC Cutting", unit: "job", defaultPrice: 1200 },
+                        { name: "LED Module Lights", unit: "set", defaultPrice: 1200 },
+                        { name: "Power Supply / Transformer", unit: "pcs", defaultPrice: 1500 },
+                        { name: "F2 Contact Adhesive", unit: "tin", defaultPrice: 500 },
+                        { name: "Insulation Tape / Foam", unit: "roll", defaultPrice: 300 },
+                        { name: "Cabling & Wire", unit: "roll", defaultPrice: 800 },
+                        { name: "Steel / RHS Frame", unit: "pcs", defaultPrice: 2500 },
+                        { name: "Fabrication Labor", unit: "job", defaultPrice: 1500 },
+                        { name: "Site Installation & Rigging", unit: "job", defaultPrice: 2000 },
+                      ].map((preset) => (
+                        <button
+                          key={preset.name}
+                          type="button"
+                          onClick={() => {
+                            setNewItemBreakdown((prev) => [
+                              ...prev,
+                              {
+                                id: crypto.randomUUID(),
+                                name: preset.name,
+                                qty: 1,
+                                unit: preset.unit,
+                                unitPriceCents: preset.defaultPrice * 100,
+                              },
+                            ]);
+                          }}
+                          className="rounded-full border border-line bg-card px-2 py-0.5 text-2xs font-medium text-muted hover:border-action/40 hover:text-action hover:bg-action/5 transition-all cursor-pointer"
+                        >
+                          + {preset.name.split("/")[0]?.trim()}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Component rows */}
+                    <div className="space-y-1.5">
+                      {newItemBreakdown.map((bItem, bIdx) => (
+                        <div key={bItem.id || bIdx} className="flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-lg border border-line bg-card p-2 text-xs">
+                          <span className="text-action font-bold">★</span>
+                          <input
+                            type="text"
+                            value={bItem.name}
+                            placeholder="Material / Step"
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setNewItemBreakdown((prev) =>
+                                prev.map((item, i) => (i === bIdx ? { ...item, name: val } : item))
+                              );
+                            }}
+                            className="flex-1 min-w-32 rounded border border-line bg-paper px-2 py-1 text-xs text-ink"
+                          />
+                          <div className="w-16">
+                            <input
+                              type="number"
+                              value={bItem.qty}
+                              min={0}
+                              placeholder="Qty"
+                              onChange={(e) => {
+                                const val = Math.max(0, parseFloat(e.target.value) || 0);
+                                setNewItemBreakdown((prev) =>
+                                  prev.map((item, i) => (i === bIdx ? { ...item, qty: val } : item))
+                                );
+                              }}
+                              className="w-full rounded border border-line bg-paper px-2 py-1 text-xs text-ink text-center"
+                            />
+                          </div>
+                          <div className="w-20">
+                            <input
+                              type="text"
+                              value={bItem.unit}
+                              placeholder="Unit"
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setNewItemBreakdown((prev) =>
+                                  prev.map((item, i) => (i === bIdx ? { ...item, unit: val } : item))
+                                );
+                              }}
+                              className="w-full rounded border border-line bg-paper px-2 py-1 text-xs text-ink text-center"
+                            />
+                          </div>
+                          <div className="w-28 flex items-center gap-1">
+                            <span className="text-muted text-2xs">KES</span>
+                            <input
+                              type="text"
+                              value={bItem.unitPriceCents > 0 ? (bItem.unitPriceCents / 100).toString() : ""}
+                              placeholder="0.00"
+                              inputMode="decimal"
+                              onChange={(e) => {
+                                const val = Math.round((parseFloat(e.target.value) || 0) * 100);
+                                setNewItemBreakdown((prev) =>
+                                  prev.map((item, i) => (i === bIdx ? { ...item, unitPriceCents: val } : item))
+                                );
+                              }}
+                              className="w-full rounded border border-line bg-paper px-2 py-1 text-xs font-mono text-ink text-right"
+                            />
+                          </div>
+                          <div className="w-24 text-right font-mono font-bold text-ink">
+                            KES {((bItem.qty * bItem.unitPriceCents) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setNewItemBreakdown((prev) => prev.filter((_, i) => i !== bIdx))}
+                            className="text-muted hover:text-danger p-1 text-xs font-bold cursor-pointer"
+                            title="Remove component"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setNewItemBreakdown((prev) => [
+                            ...prev,
+                            { id: crypto.randomUUID(), name: "", qty: 1, unit: "pcs", unitPriceCents: 0 },
+                          ])
+                        }
+                        className="rounded-lg border border-line bg-paper px-2.5 py-1 text-2xs font-bold text-action hover:bg-action/10 hover:border-action/40 transition-all cursor-pointer"
+                      >
+                        + Add Custom Component
+                      </button>
+
+                      {newItemBreakdown.length > 0 && (
+                        <span className="text-xs font-semibold text-muted">
+                          Component Subtotal: <strong className="text-ink font-mono font-bold">KES {(newItemBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Volume Tier Breaks Editor */}
               <div className="rounded-xl border border-line bg-paper/60 p-3 space-y-2">
                 <div className="flex items-center justify-between">
@@ -11858,7 +12083,18 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                         {catItems.map((item) => (
                           <tr key={item.id} className="hover:bg-muted/10 transition-colors">
                             <td className="border border-line px-3 py-2.5">
-                              <p className="font-semibold text-ink">{item.name}</p>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-semibold text-ink">{item.name}</span>
+                                {item.breakdownItems && item.breakdownItems.length > 0 && (
+                                  <span
+                                    className="inline-flex items-center gap-1 rounded bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.2 text-[10px] font-bold text-emerald-700 dark:text-emerald-400"
+                                    title={item.breakdownItems.map(b => `${b.name} (${formatKes(b.unitPriceCents * b.qty)})`).join(", ")}
+                                  >
+                                    <span>🧩</span>
+                                    <span>{item.breakdownItems.length} BOM</span>
+                                  </span>
+                                )}
+                              </div>
                               {item.sizeSpec && (
                                 <span className="inline-block rounded bg-muted/15 px-1.5 py-0.5 text-2xs font-mono text-muted mr-1 mt-0.5">
                                   {item.sizeSpec}

@@ -326,6 +326,7 @@ CREATE TABLE IF NOT EXISTS rate_card_items (
   setup_fee_cents bigint NOT NULL DEFAULT 0,
   min_order_qty integer NOT NULL DEFAULT 1,
   tiers_json text NOT NULL DEFAULT '[]',
+  breakdown_items_json text NOT NULL DEFAULT '[]',
   notes text NOT NULL DEFAULT '',
   sort_order integer NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now()
