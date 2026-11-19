@@ -294,6 +294,7 @@ function mapQuote(row: Row): Quotation {
     tender: b(row, "tender"),
     clientName: s(row, "client_name"),
     updatedAt: s(row, "updated_at"),
+    breakdownDisplayMode: (s(row, "breakdown_display_mode") || "summary") as "detailed" | "summary",
   };
 }
 
@@ -1143,6 +1144,7 @@ export type QuoteInput = {
   lines: DocLine[];
   asTemplate?: boolean;
   templateName?: string;
+  breakdownDisplayMode?: "detailed" | "summary";
 };
 
 async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?: Quotation) {
@@ -1172,14 +1174,14 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
   await c.sql`insert into quotations (
     id, company_id, root_id, number, revision, division, client_id, contact_id, project_title, client_ref, status,
     vat_mode, discount_kind, discount_value, selected_options, validity_until, terms, internal_notes, cost_notes,
-    prepared_by, lines_json, totals_json, is_template, template_name, tender, created_by
+    prepared_by, lines_json, totals_json, is_template, template_name, tender, created_by, breakdown_display_mode
   ) values (
     ${quoteId}, ${c.companyId}, ${rootId}, ${template ? "" : number}, ${revision}, ${divisionOf(input.division)},
     ${input.clientId}, ${clip(input.contactId, 80) || null}, ${clip(input.projectTitle, 200)}, ${clip(input.clientRef, 80)},
     ${template ? "draft" : existing?.status ?? "draft"}, ${vatMode}, ${discountKind}, ${Math.max(0, int(input.discountValue))},
     ${selected.join(",")}, ${validity}, ${clip(input.terms, 4000) || c.company.defaultTerms}, ${clip(input.internalNotes, 4000)},
     ${costNotes}, ${c.userName || "Touchline"}, ${JSON.stringify(linesToStore)}, ${JSON.stringify(totals)},
-    ${template}, ${clip(input.templateName, 120)}, ${Boolean(input.tender)}, ${c.userId}
+    ${template}, ${clip(input.templateName, 120)}, ${Boolean(input.tender)}, ${c.userId}, ${input.breakdownDisplayMode ?? existing?.breakdownDisplayMode ?? "summary"}
   ) on conflict (id) do update set division = ${divisionOf(input.division)}, client_id = ${input.clientId},
     contact_id = ${clip(input.contactId, 80) || null}, project_title = ${clip(input.projectTitle, 200)},
     client_ref = ${clip(input.clientRef, 80)}, vat_mode = ${vatMode}, discount_kind = ${discountKind},
@@ -1188,6 +1190,7 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
     internal_notes = ${clip(input.internalNotes, 4000)}, cost_notes = ${costNotes},
     lines_json = ${JSON.stringify(linesToStore)}, totals_json = ${JSON.stringify(totals)},
     is_template = ${template}, template_name = ${clip(input.templateName, 120)}, tender = ${Boolean(input.tender)},
+    breakdown_display_mode = coalesce(${input.breakdownDisplayMode ?? null}, breakdown_display_mode),
     updated_at = now()`;
   return quoteById(c, quoteId);
 }
@@ -1266,10 +1269,10 @@ export async function reviseQuote(userId: string, quoteId: string) {
   await c.sql`insert into quotations (
     id, company_id, root_id, number, revision, division, client_id, contact_id, project_title, client_ref, status,
     vat_mode, discount_kind, discount_value, selected_options, validity_until, terms, internal_notes, cost_notes,
-    prepared_by, lines_json, totals_json, is_template, tender, created_by
+    prepared_by, lines_json, totals_json, is_template, tender, created_by, breakdown_display_mode
   ) select ${freshId}, company_id, root_id, number, ${revision}, division, client_id, contact_id, project_title, client_ref, 'draft',
     vat_mode, discount_kind, discount_value, selected_options, validity_until, terms, internal_notes, cost_notes,
-    ${c.userName}, lines_json, totals_json, false, tender, ${c.userId}
+    ${c.userName}, lines_json, totals_json, false, tender, ${c.userId}, breakdown_display_mode
     from quotations where id = ${quoteId} and company_id = ${c.companyId}`;
   await audit(c, "revise", "quotation", freshId, `${current.number} Rev ${revision}`);
   return getQuote(userId, freshId);
@@ -1295,6 +1298,7 @@ export async function duplicateQuote(userId: string, quoteId: string) {
     internalNotes: current.internalNotes,
     costNotes: c.role === "boss" ? s(full, "cost_notes") : "",
     tender: current.tender,
+    breakdownDisplayMode: current.breakdownDisplayMode,
     lines: asLines(s(full, "lines_json")).map((line) => ({ ...line, id: id() })),
   });
   await audit(c, "duplicate", "quotation", saved.quote.id, current.number);
@@ -1347,6 +1351,7 @@ function mapInvoice(row: Row, paid = 0, credited = 0): Invoice {
     paidCents: paid,
     creditedCents: credited,
     balanceCents: balanceOf(totals, paid, credited),
+    breakdownDisplayMode: (s(row, "breakdown_display_mode") || "summary") as "detailed" | "summary",
   };
 }
 
@@ -2109,22 +2114,47 @@ export async function createJobCardFromQuote(userId: string, quoteId: string) {
   assertWrite(c.role);
   const quote = await quoteById(c, quoteId);
 
-  const lines: JobCardLine[] = quote.lines
-    .filter((l) => {
-      const summaryLine = quote.totals.lines.find((t) => t.id === l.id);
-      return summaryLine ? summaryLine.included : true;
-    })
-    .map((l) => {
+  const filteredLines = quote.lines.filter((l) => {
+    const summaryLine = quote.totals.lines.find((t) => t.id === l.id);
+    return summaryLine ? summaryLine.included : true;
+  });
+
+  // Group by sectionTitle, preserving order of first appearance
+  const sections: { title: string | null; lines: typeof filteredLines }[] = [];
+  let currentSection: { title: string | null; lines: typeof filteredLines } | null = null;
+  for (const l of filteredLines) {
+    const title = l.sectionTitle || null;
+    if (!currentSection || currentSection.title !== title) {
+      currentSection = { title, lines: [] };
+      sections.push(currentSection);
+    }
+    currentSection.lines.push(l);
+  }
+
+  const lines: JobCardLine[] = [];
+  for (const section of sections) {
+    if (section.title) {
+      lines.push({
+        id: id(),
+        description: `── ${section.title} ──`,
+        qty: 0,
+        unitPriceCents: 0,
+        totalCents: 0,
+      });
+    }
+    for (const l of section.lines) {
       const qty = Math.max(1, Math.round(l.qtyMilli / 1000));
       const unit = l.unitPriceCents;
-      return {
+      lines.push({
         id: id(),
         description: l.spec ? `${l.description} (${l.spec})` : l.description,
         qty,
         unitPriceCents: unit,
         totalCents: qty * unit,
-      };
-    });
+        breakdownItems: l.breakdownItems,
+      });
+    }
+  }
 
   const subtotalCents = lines.reduce((acc, curr) => acc + curr.totalCents, 0);
   const cardId = id();
@@ -2455,7 +2485,7 @@ export async function createInvoice(
 
 export async function saveInvoice(
   userId: string,
-  input: { id: string; lines?: DocLine[]; terms?: string; lpoNumber?: string; docDate?: string; dueDate?: string; projectTitle?: string }
+  input: { id: string; lines?: DocLine[]; terms?: string; lpoNumber?: string; docDate?: string; dueDate?: string; projectTitle?: string; breakdownDisplayMode?: "detailed" | "summary" }
 ) {
   const c = await contextFor(userId);
   assertWrite(c.role);
@@ -2467,7 +2497,9 @@ export async function saveInvoice(
   await c.sql`update invoices set lines_json = ${JSON.stringify(lines)}, totals_json = ${JSON.stringify(totals)},
     terms = ${clip(input.terms ?? current.terms, 4000)}, lpo_number = ${clip(input.lpoNumber ?? current.lpoNumber, 80)},
     doc_date = ${dateOrNull(clip(input.docDate ?? current.docDate, 10))}, due_date = ${dateOrNull(clip(input.dueDate ?? current.dueDate, 10))},
-    project_title = ${clip(input.projectTitle ?? current.projectTitle, 200)}, updated_at = now()
+    project_title = ${clip(input.projectTitle ?? current.projectTitle, 200)},
+    breakdown_display_mode = coalesce(${input.breakdownDisplayMode ?? null}, breakdown_display_mode),
+    updated_at = now()
     where id = ${current.id} and company_id = ${c.companyId}`;
   await audit(c, "update", "invoice", current.id, "draft");
   return getInvoice(userId, current.id);
@@ -4454,6 +4486,7 @@ export async function createQuoteFromRateCard(
       siteId: "",
       siteName: "",
       apparel: [],
+      sectionTitle: item.category || undefined,
     });
   }
 
@@ -4484,12 +4517,12 @@ export async function createQuoteFromRateCard(
   await c.sql`insert into quotations (
     id, company_id, root_id, number, revision, division, client_id, contact_id, project_title, client_ref,
     status, vat_mode, discount_kind, discount_value, cost_notes, prepared_by, lines_json, totals_json,
-    is_template, template_name, tender, created_by
+    is_template, template_name, tender, created_by, breakdown_display_mode
   ) values (
     ${quoteId}, ${c.companyId}, ${quoteId}, ${quoteNumber}, 1, ${division}, ${clientId}, ${""},
     ${projectTitle}, ${""}, 'draft', ${card.vatMode}, 'none', 0,
     ${`Generated from Rate Card: ${card.title}`}, ${c.userName}, ${JSON.stringify(lines)}, ${JSON.stringify(totals)},
-    false, '', false, ${c.userId}
+    false, '', false, ${c.userId}, 'detailed'
   )`;
 
   await audit(c, "create", "quotation", quoteId, quoteNumber);

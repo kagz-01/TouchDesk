@@ -132,6 +132,10 @@ export type DocLine = CalcLine & {
   siteId: string;
   siteName: string;
   apparel: { size: string; color: string; qtyMilli: number }[];
+  /** Optional section header this line belongs to — e.g. "1. BRANDED TENT CARD" */
+  sectionTitle?: string;
+  /** Raw material / component breakdown (BOM). Each item contributes to the line unit price. */
+  breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
 };
 
 export type Quotation = {
@@ -159,6 +163,8 @@ export type Quotation = {
   isTemplate: boolean;
   templateName: string;
   tender: boolean;
+  /** Controls what the client sees on PDFs: "detailed" shows component breakdown rows, "summary" shows only deliverable totals. Boss/admin sets this. */
+  breakdownDisplayMode?: "detailed" | "summary";
   clientName?: string;
   updatedAt?: string;
 };
@@ -227,6 +233,7 @@ export type JobCardLine = {
   qty: number;
   unitPriceCents: number;
   totalCents: number;
+  breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
 };
 
 export type JobCard = {
@@ -289,6 +296,7 @@ export type Invoice = {
   etimsQr: string;
   etimsProvider: string;
   voidReason: string;
+  breakdownDisplayMode?: "detailed" | "summary";
   clientName?: string;
   quoteNumber?: string;
   paidCents?: number;

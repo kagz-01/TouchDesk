@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { measureMilli } from "@/lib/touchline/calc";
 import { formatKes, formatMilli, mulDivRound, todayNairobi } from "@/lib/touchline/money";
@@ -94,7 +94,7 @@ export function QuotePaper({ company, quote, words, clientName }: { company: Com
           { label: "Prices", value: quote.vatMode === "inclusive" ? "VAT inclusive" : "VAT exclusive" },
         ]} />
       </div>
-      <LineTable lines={quote.lines} vatMode={quote.vatMode} />
+      <LineTable lines={quote.lines} vatMode={quote.vatMode} breakdownDisplayMode={quote.breakdownDisplayMode} />
       <Totals
         discount={quote.totals.discountCents}
         vatMode={quote.vatMode}
@@ -175,7 +175,7 @@ export function InvoicePaper({
           { label: "Prices", value: invoice.vatMode === "inclusive" ? "VAT inclusive" : "VAT exclusive" },
         ]} />
       </div>
-      <LineTable lines={invoice.lines} vatMode={invoice.vatMode} />
+      <LineTable lines={invoice.lines} vatMode={invoice.vatMode} breakdownDisplayMode={invoice.breakdownDisplayMode} />
       <Totals
         discount={invoice.totals.discountCents}
         vatMode={invoice.vatMode}
@@ -596,23 +596,52 @@ export function JobCardPaper({ company, jobCard }: { company: Company; jobCard: 
           </tr>
         </thead>
         <tbody>
-          {jobCard.lines.map((line, index) => (
-            <tr key={line.id}>
-              <td className="border border-line px-3 py-2.5 text-muted font-mono">{index + 1}</td>
-              <td className="border border-line px-3 py-2.5 font-medium">{line.description}</td>
-              <td className="border border-line px-3 py-2.5 text-center font-bold tabular-nums">{line.qty}</td>
-              {!isTechnical && (
-                <>
-                  <td className="border border-line px-3 py-2.5 text-right font-mono text-muted tabular-nums">
-                    {formatKes(line.unitPriceCents)}
+          {jobCard.lines.map((line, index) => {
+            const isSectionHeader = line.qty === 0 && line.unitPriceCents === 0 && line.description.startsWith("──");
+            if (isSectionHeader) {
+              return (
+                <tr key={line.id} className="bg-action/10">
+                  <td colSpan={isTechnical ? 3 : 5} className="border border-line px-3 py-2 font-display text-xs font-bold uppercase tracking-wide text-ink">
+                    {line.description.replace(/^──\s*/, "").replace(/\s*──$/, "")}
                   </td>
-                  <td className="border border-line px-3 py-2.5 text-right font-mono font-bold tabular-nums text-ink">
-                    {formatKes(line.totalCents)}
-                  </td>
-                </>
-              )}
-            </tr>
-          ))}
+                </tr>
+              );
+            }
+            return (
+              <React.Fragment key={line.id}>
+                <tr>
+                  <td className="border border-line px-3 py-2.5 text-muted font-mono">{index + 1}</td>
+                  <td className="border border-line px-3 py-2.5 font-medium">{line.description}</td>
+                  <td className="border border-line px-3 py-2.5 text-center font-bold tabular-nums">{line.qty}</td>
+                  {!isTechnical && (
+                    <>
+                      <td className="border border-line px-3 py-2.5 text-right font-mono text-muted tabular-nums">
+                        {formatKes(line.unitPriceCents)}
+                      </td>
+                      <td className="border border-line px-3 py-2.5 text-right font-mono font-bold tabular-nums text-ink">
+                        {formatKes(line.totalCents)}
+                      </td>
+                    </>
+                  )}
+                </tr>
+                {line.breakdownItems?.map((bi) => (
+                  <tr key={bi.id} className="bg-background/30 text-xs text-muted">
+                    <td className="border border-line/50 px-3 py-1" />
+                    <td className="border border-line/50 px-3 py-1 pl-6">
+                      <span className="mr-1 text-action">★</span>{bi.name}
+                    </td>
+                    <td className="border border-line/50 px-3 py-1 text-center tabular-nums">{bi.qty} {bi.unit}</td>
+                    {!isTechnical && (
+                      <>
+                        <td className="border border-line/50 px-3 py-1 text-right font-mono tabular-nums">{formatKes(bi.unitPriceCents)}</td>
+                        <td className="border border-line/50 px-3 py-1 text-right font-mono tabular-nums">{formatKes(bi.qty * bi.unitPriceCents)}</td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+              </React.Fragment>
+            );
+          })}
           {!isTechnical && (
             <tr className="bg-paper font-bold">
               <td colSpan={4} className="border border-line px-3 py-2.5 text-right text-xs uppercase tracking-wider text-muted">
@@ -809,7 +838,19 @@ export function ReceiptPaper({
   );
 }
 
-function LineTable({ lines, vatMode }: { lines: DocLine[]; vatMode: string }) {
+function LineTable({ lines, vatMode, breakdownDisplayMode }: { lines: DocLine[]; vatMode: string; breakdownDisplayMode?: "detailed" | "summary" }) {
+  // Group lines by sectionTitle, preserving order of first appearance
+  const sections: { title: string | null; lines: DocLine[] }[] = [];
+  let currentSection: { title: string | null; lines: DocLine[] } | null = null;
+  for (const line of lines) {
+    const title: string | null = line.sectionTitle || null;
+    if (!currentSection || currentSection.title !== title) {
+      currentSection = { title, lines: [] };
+      sections.push(currentSection);
+    }
+    currentSection.lines.push(line);
+  }
+
   return (
     <table className="mt-5 w-full border-collapse text-sm">
       <thead>
@@ -822,27 +863,72 @@ function LineTable({ lines, vatMode }: { lines: DocLine[]; vatMode: string }) {
         </tr>
       </thead>
       <tbody>
-        {lines.map((line, index) => {
-          const amount = mulDivRound(measureMilli(line), line.unitPriceCents, 1000) + line.setupFeeCents;
+        {sections.map((section, sectionIdx) => {
+          const sectionTotal = section.lines.reduce((sum, l) => {
+            const amt = mulDivRound(measureMilli(l), l.unitPriceCents, 1000) + l.setupFeeCents;
+            return sum + amt;
+          }, 0);
+          const hasSection = !!section.title;
           return (
-            <tr key={line.id} className="hover:bg-background/20 transition-colors">
-              <td className="border border-line px-3 py-2.5 text-muted">{index + 1}</td>
-              <td className="border border-line px-3 py-2.5">
-                <span className="font-semibold text-ink">{line.description}</span>
-                {line.spec ? <span className="block text-xs text-muted mt-0.5">{line.spec}</span> : null}
-                {line.optional ? <span className="block text-xs font-semibold text-amber-600">Optional — not in total</span> : null}
-                {line.optionGroup ? <span className="block text-xs text-action font-semibold">Option {line.optionGroup}</span> : null}
-                {line.siteName ? <span className="block text-xs text-muted font-medium">📍 {line.siteName}</span> : null}
-              </td>
-              <td className="border border-line px-3 py-2.5 tabular-nums">
-                {line.pricingType === "sqm"
-                  ? `${formatMilli(line.qtyMilli)} (${line.widthMm}×${line.heightMm} mm)`
-                  : formatMilli(line.qtyMilli)}
-              </td>
-              <td className="border border-line px-3 py-2.5 text-muted">{line.unit}</td>
-              <td className="border border-line px-3 py-2.5 text-right tabular-nums font-medium">{money(line.unitPriceCents)}</td>
-              <td className="border border-line px-3 py-2.5 text-right tabular-nums font-bold text-ink">{money(amount)}</td>
-            </tr>
+            <React.Fragment key={`section-${sectionIdx}`}>
+              {hasSection && (
+                <tr className="bg-action/10">
+                  <td colSpan={6} className="border border-line px-3 py-2 font-display text-xs font-bold uppercase tracking-wide text-ink">
+                    {section.title}
+                  </td>
+                </tr>
+              )}
+              {section.lines.map((line, index) => {
+                const amount = mulDivRound(measureMilli(line), line.unitPriceCents, 1000) + line.setupFeeCents;
+                const breakdownItems = line.breakdownItems;
+                return (
+                  <React.Fragment key={line.id}>
+                    <tr className="hover:bg-background/20 transition-colors">
+                      <td className="border border-line px-3 py-2.5 text-muted">{index + 1}</td>
+                      <td className="border border-line px-3 py-2.5">
+                        <span className="font-semibold text-ink">{line.description}</span>
+                        {line.spec ? <span className="block text-xs text-muted mt-0.5">{line.spec}</span> : null}
+                        {line.optional ? <span className="block text-xs font-semibold text-amber-600">Optional — not in total</span> : null}
+                        {line.optionGroup ? <span className="block text-xs text-action font-semibold">Option {line.optionGroup}</span> : null}
+                        {line.siteName ? <span className="block text-xs text-muted font-medium">📍 {line.siteName}</span> : null}
+                      </td>
+                      <td className="border border-line px-3 py-2.5 tabular-nums">
+                        {line.pricingType === "sqm"
+                          ? `${formatMilli(line.qtyMilli)} (${line.widthMm}×${line.heightMm} mm)`
+                          : formatMilli(line.qtyMilli)}
+                      </td>
+                      <td className="border border-line px-3 py-2.5 text-muted">{line.unit}</td>
+                      <td className="border border-line px-3 py-2.5 text-right tabular-nums font-medium">{money(line.unitPriceCents)}</td>
+                      <td className="border border-line px-3 py-2.5 text-right tabular-nums font-bold text-ink">{money(amount)}</td>
+                    </tr>
+                    {/* Breakdown items — only in detailed mode */}
+                    {breakdownDisplayMode === "detailed" && breakdownItems?.map((bi) => (
+                      <tr key={bi.id} className="bg-background/30 text-xs text-muted">
+                        <td className="border border-line/50 px-3 py-1" />
+                        <td className="border border-line/50 px-3 py-1 pl-6">
+                          <span className="mr-1 text-action">★</span>{bi.name}
+                        </td>
+                        <td className="border border-line/50 px-3 py-1 tabular-nums">{bi.qty} {bi.unit}</td>
+                        <td className="border border-line/50 px-3 py-1" />
+                        <td className="border border-line/50 px-3 py-1 text-right tabular-nums">{money(bi.unitPriceCents)}</td>
+                        <td className="border border-line/50 px-3 py-1 text-right tabular-nums">{money(bi.qty * bi.unitPriceCents)}</td>
+                      </tr>
+                    ))}
+                  </React.Fragment>
+                );
+              })}
+              {/* Section subtotal — only if section has a title */}
+              {hasSection && (
+                <tr className="bg-background/40 font-semibold">
+                  <td colSpan={5} className="border border-line px-3 py-2 text-right text-xs uppercase tracking-wider text-muted">
+                    Subtotal — {section.title}
+                  </td>
+                  <td className="border border-line px-3 py-2 text-right tabular-nums font-bold text-ink">
+                    {money(sectionTotal)}
+                  </td>
+                </tr>
+              )}
+            </React.Fragment>
           );
         })}
       </tbody>

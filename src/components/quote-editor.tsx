@@ -58,6 +58,8 @@ type Draft = {
   setup: string;
   cost: string;
   siteName: string;
+  sectionTitle?: string;
+  breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
 };
 
 function blank(): Draft {
@@ -80,6 +82,8 @@ function blank(): Draft {
     setup: "",
     cost: "",
     siteName: "",
+    sectionTitle: "",
+    breakdownItems: [],
   };
 }
 
@@ -103,6 +107,8 @@ function fromDoc(line: DocLine): Draft {
     setup: line.setupFeeCents ? formatKes(line.setupFeeCents) : "",
     cost: line.unitCostCents ? formatKes(line.unitCostCents) : "",
     siteName: line.siteName,
+    sectionTitle: line.sectionTitle || "",
+    breakdownItems: line.breakdownItems ? line.breakdownItems.map((b) => ({ ...b })) : [],
   };
 }
 
@@ -136,6 +142,8 @@ function toDoc(draft: Draft): DocLine {
     siteName: draft.siteName,
     siteId: "",
     apparel: [],
+    sectionTitle: draft.sectionTitle?.trim() || undefined,
+    breakdownItems: draft.breakdownItems && draft.breakdownItems.length > 0 ? draft.breakdownItems : undefined,
   };
 }
 
@@ -213,6 +221,8 @@ function LineCard({
   const [showSite, setShowSite] = useState(!!line.siteName);
   const [showOption, setShowOption] = useState(!!line.optionGroup || line.optional);
   const [showVatSpecial, setShowVatSpecial] = useState(line.vatCategory !== "standard");
+  const [showSection, setShowSection] = useState(!!line.sectionTitle);
+  const [showBreakdown, setShowBreakdown] = useState(Boolean(line.breakdownItems && line.breakdownItems.length > 0));
 
   const pricingConfig = PRICING_TYPES.find((p) => p.value === line.pricingType) ?? PRICING_TYPES[0]!;
   const lineTotal = lineTotalCents(line);
@@ -239,9 +249,16 @@ function LineCard({
           </span>
           <span className="text-lg mt-0.5">{pricingConfig.icon}</span>
           <div className="flex-1 min-w-0">
-            <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted/70">
-              Item Name
-            </p>
+            <div className="flex items-center gap-2 mb-0.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted/70">
+                Item Name
+              </p>
+              {line.sectionTitle ? (
+                <span className="rounded-md bg-action/15 px-2 py-0.5 text-[10px] font-bold text-action tracking-wide">
+                  📑 {line.sectionTitle}
+                </span>
+              ) : null}
+            </div>
             <TextInput
               value={line.description}
               placeholder="e.g. Dustcoats, 3D Sign, Vehicle Wrap"
@@ -477,6 +494,32 @@ function LineCard({
         <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-line/40">
           <button
             type="button"
+            onClick={() => setShowSection((v) => !v)}
+            className={[
+              "text-xs font-semibold px-2 py-1 rounded-lg transition-colors border",
+              line.sectionTitle || showSection
+                ? "border-action/40 bg-action/10 text-action"
+                : "border-line/60 text-muted hover:text-ink hover:border-line",
+            ].join(" ")}
+          >
+            {showSection ? "− Section Header" : "+ Section Header"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowBreakdown((v) => !v)}
+            className={[
+              "text-xs font-semibold px-2 py-1 rounded-lg transition-colors border",
+              (line.breakdownItems && line.breakdownItems.length > 0) || showBreakdown
+                ? "border-action/40 bg-action/10 text-action"
+                : "border-line/60 text-muted hover:text-ink hover:border-line",
+            ].join(" ")}
+          >
+            {showBreakdown
+              ? `− Breakdown${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`
+              : `+ Breakdown / BOM${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`}
+          </button>
+          <button
+            type="button"
             onClick={() => setShowVatSpecial((v) => !v)}
             className={[
               "text-xs font-semibold px-2 py-1 rounded-lg transition-colors border",
@@ -511,6 +554,160 @@ function LineCard({
             </button>
           )}
         </div>
+
+        {showSection && (
+          <div className="rounded-xl border border-action/30 bg-action/5 p-3 grid gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-action">
+                📑 Section Group / Header (Printed on Document)
+              </label>
+              {line.sectionTitle ? (
+                <button
+                  type="button"
+                  onClick={() => onChange({ sectionTitle: "" })}
+                  className="text-[11px] text-muted hover:text-danger font-semibold"
+                >
+                  Clear Section
+                </button>
+              ) : null}
+            </div>
+            <TextInput
+              value={line.sectionTitle || ""}
+              placeholder="e.g. 1. BRANDED TENT CARD, 2. PRINTED WALL BRANDING, Desk Signs"
+              onChange={(e) => onChange({ sectionTitle: e.target.value })}
+            />
+            <p className="text-[11px] text-muted">
+              Lines sharing this section are grouped on quotes, invoices, and job cards with automatic subtotals.
+            </p>
+          </div>
+        )}
+
+        {showBreakdown && (
+          <div className="rounded-xl border border-action/25 bg-background/60 p-3.5 grid gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-ink flex items-center gap-1.5">
+                  <span className="text-action">★</span> Component / Material Breakdown (BOM)
+                </p>
+                <p className="text-[11px] text-muted">
+                  Itemized materials and fabrication steps (e.g. ABS, Printing, Cutting, Lamination).
+                </p>
+              </div>
+              {(() => {
+                const breakdownSum = (line.breakdownItems || []).reduce(
+                  (acc, item) => acc + (item.qty * item.unitPriceCents),
+                  0
+                );
+                return breakdownSum > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => onChange({ price: (breakdownSum / 100).toFixed(2) })}
+                    className="rounded-lg bg-action px-2.5 py-1 text-xs font-black text-black hover:bg-action/90 shadow-xs transition-transform active:scale-95 cursor-pointer"
+                    title="Calculate sum of all breakdown components and set as line unit price"
+                  >
+                    ✨ Set Unit Price to KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                  </button>
+                ) : null;
+              })()}
+            </div>
+
+            <div className="space-y-2">
+              {(line.breakdownItems || []).map((item, bIdx) => (
+                <div key={item.id || bIdx} className="flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-lg border border-line/60 bg-card p-2 text-xs">
+                  <span className="text-action font-bold">★</span>
+                  <TextInput
+                    value={item.name}
+                    placeholder="Material / Step (e.g. ABS, Printing, Cutting)"
+                    onChange={(e) => {
+                      const next = [...(line.breakdownItems || [])];
+                      next[bIdx] = { ...item, name: e.target.value };
+                      onChange({ breakdownItems: next });
+                    }}
+                    className="flex-1 min-w-32 text-xs py-1"
+                  />
+                  <div className="w-16">
+                    <TextInput
+                      type="number"
+                      value={item.qty}
+                      placeholder="Qty"
+                      onChange={(e) => {
+                        const next = [...(line.breakdownItems || [])];
+                        next[bIdx] = { ...item, qty: Math.max(0, Number(e.target.value) || 0) };
+                        onChange({ breakdownItems: next });
+                      }}
+                      className="text-xs py-1"
+                    />
+                  </div>
+                  <div className="w-20">
+                    <TextInput
+                      value={item.unit}
+                      placeholder="Unit"
+                      onChange={(e) => {
+                        const next = [...(line.breakdownItems || [])];
+                        next[bIdx] = { ...item, unit: e.target.value };
+                        onChange({ breakdownItems: next });
+                      }}
+                      className="text-xs py-1"
+                    />
+                  </div>
+                  <div className="w-28">
+                    <TextInput
+                      value={item.unitPriceCents > 0 ? (item.unitPriceCents / 100).toString() : ""}
+                      placeholder="Rate (KES)"
+                      inputMode="decimal"
+                      onChange={(e) => {
+                        const val = Math.round((parseFloat(e.target.value) || 0) * 100);
+                        const next = [...(line.breakdownItems || [])];
+                        next[bIdx] = { ...item, unitPriceCents: val };
+                        onChange({ breakdownItems: next });
+                      }}
+                      className="text-xs py-1 font-mono text-right"
+                    />
+                  </div>
+                  <div className="w-24 text-right font-mono font-bold text-ink">
+                    KES {((item.qty * item.unitPriceCents) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = (line.breakdownItems || []).filter((_, i) => i !== bIdx);
+                      onChange({ breakdownItems: next });
+                    }}
+                    className="text-danger hover:text-danger/80 px-1 font-bold cursor-pointer"
+                    aria-label="Remove component"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const newItem = {
+                      id: crypto.randomUUID(),
+                      name: "",
+                      qty: 1,
+                      unit: "pcs",
+                      unitPriceCents: 0,
+                    };
+                    onChange({ breakdownItems: [...(line.breakdownItems || []), newItem] });
+                  }}
+                  className="rounded-lg border border-line bg-background/80 px-2.5 py-1 text-xs font-semibold text-action hover:bg-action/10 hover:border-action/30 cursor-pointer"
+                >
+                  + Add Component (ABS, Printing, Cutting, etc.)
+                </button>
+
+                {line.breakdownItems && line.breakdownItems.length > 0 && (
+                  <span className="text-xs font-semibold text-muted">
+                    Component Subtotal: <strong className="text-ink">KES {(line.breakdownItems.reduce((acc, i) => acc + (i.qty * i.unitPriceCents), 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong>
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {showVatSpecial && (
           <div className="rounded-xl border border-dashed border-amber-400/40 bg-amber-50/40 dark:bg-amber-900/10 p-3">
@@ -675,6 +872,7 @@ export function QuoteEditor({
   const [pastQuotes, setPastQuotes] = useState<Awaited<ReturnType<typeof listQuotes>>>([]);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [breakdownDisplayMode, setBreakdownDisplayMode] = useState<"detailed" | "summary">("summary");
 
   // ── Dirty / save tracking ─────────────────────────────────────────────────
   // loadedRef becomes true after the initial server data populates the form,
@@ -758,6 +956,7 @@ export function QuoteEditor({
         setNumber(quote.number);
         setRevision(quote.revision);
         setLocked(!quote.isTemplate && !["draft", "rejected"].includes(quote.status));
+        if (quote.breakdownDisplayMode) setBreakdownDisplayMode(quote.breakdownDisplayMode);
       })
       .catch(() => undefined);
   }, [fresh, quoteId]);
@@ -901,6 +1100,7 @@ export function QuoteEditor({
     templateName: "",
     tender,
     updatedAt: new Date().toISOString(),
+    breakdownDisplayMode,
   };
 
   // ── Handlers ──────────────────────────────────────────────────────────────
@@ -1007,6 +1207,7 @@ export function QuoteEditor({
           costNotes,
           tender,
           lines: docs,
+          breakdownDisplayMode,
         },
       });
       if (saved && fresh)
@@ -1459,6 +1660,56 @@ export function QuoteEditor({
               )}
             </div>
 
+            {/* Boss PDF / Document Breakdown Toggler */}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-action/30 bg-action/5 p-3.5 sm:px-4">
+              <div className="flex items-center gap-2.5">
+                <span className="flex size-7 items-center justify-center rounded-lg bg-action text-black text-sm font-black">
+                  👁️
+                </span>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs font-bold text-ink">Client Document Presentation</p>
+                    <span className="rounded-full bg-action/15 px-2 py-0.2 text-[10px] font-bold text-action uppercase tracking-wider">
+                      Boss Control
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-muted">
+                    {breakdownDisplayMode === "detailed"
+                      ? "Detailed Mode: Client PDF prints section headers, component materials (ABS, Printing, etc.), and section subtotals."
+                      : "Summary Mode: Client PDF prints clean deliverable lines and lump-sum amounts only. Raw components remain internal."}
+                  </p>
+                </div>
+              </div>
+              <div className="inline-flex rounded-xl border border-line bg-background p-1 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setBreakdownDisplayMode("summary")}
+                  className={[
+                    "rounded-lg px-3 py-1.5 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer",
+                    breakdownDisplayMode === "summary"
+                      ? "bg-action text-black font-black shadow-xs"
+                      : "text-muted hover:text-ink",
+                  ].join(" ")}
+                >
+                  <span>📦</span>
+                  <span>Summary (Lump Sum)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBreakdownDisplayMode("detailed")}
+                  className={[
+                    "rounded-lg px-3 py-1.5 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer",
+                    breakdownDisplayMode === "detailed"
+                      ? "bg-action text-black font-black shadow-xs"
+                      : "text-muted hover:text-ink",
+                  ].join(" ")}
+                >
+                  <span>📑</span>
+                  <span>Detailed Breakdown</span>
+                </button>
+              </div>
+            </div>
+
             <div className="grid gap-3">
               {lines.map((line, index) => (
                 <LineCard
@@ -1471,13 +1722,27 @@ export function QuoteEditor({
                 />
               ))}
 
-              <button
-                type="button"
-                onClick={() => setLines((rows) => [...rows, blank()])}
-                className="flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line py-4 text-sm font-semibold text-muted transition-colors hover:border-action/50 hover:text-action"
-              >
-                <span className="text-lg">+</span> Add Line Item
-              </button>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setLines((rows) => [...rows, blank()])}
+                  className="flex-1 flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line py-4 text-sm font-semibold text-muted transition-colors hover:border-action/50 hover:text-action cursor-pointer"
+                >
+                  <span className="text-lg">+</span> Add Line Item
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const title = window.prompt("Enter Section Header (e.g. '1. BRANDED TENT CARD', 'TELLER SIGNS', etc.):");
+                    if (title && title.trim()) {
+                      setLines((rows) => [...rows, { ...blank(), sectionTitle: title.trim() }]);
+                    }
+                  }}
+                  className="flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-action/40 bg-action/5 px-6 py-4 text-sm font-bold text-action transition-colors hover:bg-action/10 cursor-pointer"
+                >
+                  <span>📑</span> + Add Section Group
+                </button>
+              </div>
             </div>
           </div>
 
