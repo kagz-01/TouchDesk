@@ -101,6 +101,7 @@ export type Client = {
   primaryEmail?: string;
   contacts?: Contact[];
   sites?: Site[];
+  logoUrl?: string;
 };
 
 export type PriceBreak = {
@@ -166,6 +167,8 @@ export type Quotation = {
   /** Controls what the client sees on PDFs: "detailed" shows component breakdown rows, "summary" shows only deliverable totals. Boss/admin sets this. */
   breakdownDisplayMode?: "detailed" | "summary";
   clientName?: string;
+  clientLogoUrl?: string;
+  showClientLogo?: boolean;
   updatedAt?: string;
 };
 
@@ -190,6 +193,7 @@ export type Job = {
   /** True when the job is a government/corporate tender paid after delivery. */
   isTender: boolean;
   clientName?: string;
+  clientLogoUrl?: string;
   quoteNumber?: string;
 };
 
@@ -225,6 +229,7 @@ export type DeliveryNote = {
   stampData: string;
   goodsCondition: string;
   clientName?: string;
+  clientLogoUrl?: string;
 };
 
 export type JobCardLine = {
@@ -269,6 +274,7 @@ export type JobCard = {
   clientTown?: string;
   jobNumber?: string;
   quoteNumber?: string;
+  clientLogoUrl?: string;
 };
 
 export type Invoice = {
@@ -298,6 +304,7 @@ export type Invoice = {
   voidReason: string;
   breakdownDisplayMode?: "detailed" | "summary";
   clientName?: string;
+  clientLogoUrl?: string;
   quoteNumber?: string;
   paidCents?: number;
   creditedCents?: number;

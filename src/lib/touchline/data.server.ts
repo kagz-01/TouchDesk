@@ -232,6 +232,7 @@ function mapClient(row: Row): Client {
     whtVatEnabled: b(row, "wht_vat_enabled"),
     whtVatRateBps: n(row, "wht_vat_rate_bps"),
     flag: (s(row, "flag") || "active") as Client["flag"],
+    logoUrl: s(row, "logo_url") || undefined,
   };
 }
 
@@ -293,6 +294,8 @@ function mapQuote(row: Row): Quotation {
     templateName: s(row, "template_name"),
     tender: b(row, "tender"),
     clientName: s(row, "client_name"),
+    clientLogoUrl: s(row, "client_logo_url") || undefined,
+    showClientLogo: row.show_client_logo == null ? true : b(row, "show_client_logo"),
     updatedAt: s(row, "updated_at"),
     breakdownDisplayMode: (s(row, "breakdown_display_mode") || "summary") as "detailed" | "summary",
   };
@@ -900,6 +903,7 @@ export async function saveClient(
     whtRateBps: Math.min(10000, Math.max(0, int(input.whtRateBps))),
     whtVatEnabled: Boolean(input.whtVatEnabled),
     whtVatRateBps: Math.min(10000, Math.max(0, int(input.whtVatRateBps))),
+    logoUrl: input.logoUrl ? String(input.logoUrl) : "",
     flag,
   };
   let clientId = clip(input.id, 80);
@@ -912,6 +916,7 @@ export async function saveClient(
       payment_terms_days = ${payload.paymentTermsDays}, credit_limit_cents = ${payload.creditLimitCents},
       wht_enabled = ${payload.whtEnabled}, wht_rate_bps = ${payload.whtRateBps},
       wht_vat_enabled = ${payload.whtVatEnabled}, wht_vat_rate_bps = ${payload.whtVatRateBps},
+      logo_url = coalesce(${input.logoUrl !== undefined ? payload.logoUrl : null}, logo_url),
       flag = ${payload.flag}, updated_at = now() where id = ${clientId}`;
     if (input.contactName || input.phone || input.email) {
       const existing = await c.sql<Row>`select id from contacts where client_id = ${clientId} and company_id = ${c.companyId} order by primary_quotes desc, id asc limit 1`;
@@ -932,12 +937,12 @@ export async function saveClient(
     clientId = id();
     await c.sql`insert into clients (
       id, company_id, name, trading_name, kra_pin, vat_status, client_type, physical_address, postal_address,
-      town, industry, notes, payment_terms_days, credit_limit_cents, wht_enabled, wht_rate_bps, wht_vat_enabled, wht_vat_rate_bps, flag
+      town, industry, notes, payment_terms_days, credit_limit_cents, wht_enabled, wht_rate_bps, wht_vat_enabled, wht_vat_rate_bps, logo_url, flag
     ) values (
       ${clientId}, ${c.companyId}, ${name}, ${payload.tradingName}, ${payload.kraPin}, ${payload.vatStatus}, ${payload.clientType},
       ${payload.physicalAddress}, ${payload.postalAddress}, ${payload.town}, ${payload.industry}, ${payload.notes},
       ${payload.paymentTermsDays}, ${payload.creditLimitCents}, ${payload.whtEnabled}, ${payload.whtRateBps},
-      ${payload.whtVatEnabled}, ${payload.whtVatRateBps}, ${payload.flag}
+      ${payload.whtVatEnabled}, ${payload.whtVatRateBps}, ${payload.logoUrl}, ${payload.flag}
     )`;
     if (input.contactName || input.phone || input.email) {
       await c.sql`insert into contacts (id, company_id, client_id, name, job_title, phone, whatsapp, email, primary_quotes, primary_invoices)
@@ -1094,7 +1099,7 @@ export async function deleteCatalogItem(userId: string, itemId: string) {
 
 async function quoteById(c: Ctx, quoteId: string): Promise<Quotation> {
   const row = (
-    await c.sql<Row>`select q.*, cl.name as client_name from quotations q
+    await c.sql<Row>`select q.*, cl.name as client_name, cl.logo_url as client_logo_url from quotations q
       left join clients cl on cl.id = q.client_id
       where q.company_id = ${c.companyId} and q.id = ${quoteId}`
   )[0];
@@ -1145,6 +1150,7 @@ export type QuoteInput = {
   asTemplate?: boolean;
   templateName?: string;
   breakdownDisplayMode?: "detailed" | "summary";
+  showClientLogo?: boolean;
 };
 
 async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?: Quotation) {
@@ -1174,14 +1180,15 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
   await c.sql`insert into quotations (
     id, company_id, root_id, number, revision, division, client_id, contact_id, project_title, client_ref, status,
     vat_mode, discount_kind, discount_value, selected_options, validity_until, terms, internal_notes, cost_notes,
-    prepared_by, lines_json, totals_json, is_template, template_name, tender, created_by, breakdown_display_mode
+    prepared_by, lines_json, totals_json, is_template, template_name, tender, created_by, breakdown_display_mode, show_client_logo
   ) values (
     ${quoteId}, ${c.companyId}, ${rootId}, ${template ? "" : number}, ${revision}, ${divisionOf(input.division)},
     ${input.clientId}, ${clip(input.contactId, 80) || null}, ${clip(input.projectTitle, 200)}, ${clip(input.clientRef, 80)},
     ${template ? "draft" : existing?.status ?? "draft"}, ${vatMode}, ${discountKind}, ${Math.max(0, int(input.discountValue))},
     ${selected.join(",")}, ${validity}, ${clip(input.terms, 4000) || c.company.defaultTerms}, ${clip(input.internalNotes, 4000)},
     ${costNotes}, ${c.userName || "Touchline"}, ${JSON.stringify(linesToStore)}, ${JSON.stringify(totals)},
-    ${template}, ${clip(input.templateName, 120)}, ${Boolean(input.tender)}, ${c.userId}, ${input.breakdownDisplayMode ?? existing?.breakdownDisplayMode ?? "summary"}
+    ${template}, ${clip(input.templateName, 120)}, ${Boolean(input.tender)}, ${c.userId}, ${input.breakdownDisplayMode ?? existing?.breakdownDisplayMode ?? "summary"},
+    ${input.showClientLogo !== undefined ? input.showClientLogo : existing?.showClientLogo ?? true}
   ) on conflict (id) do update set division = ${divisionOf(input.division)}, client_id = ${input.clientId},
     contact_id = ${clip(input.contactId, 80) || null}, project_title = ${clip(input.projectTitle, 200)},
     client_ref = ${clip(input.clientRef, 80)}, vat_mode = ${vatMode}, discount_kind = ${discountKind},
@@ -1191,6 +1198,7 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
     lines_json = ${JSON.stringify(linesToStore)}, totals_json = ${JSON.stringify(totals)},
     is_template = ${template}, template_name = ${clip(input.templateName, 120)}, tender = ${Boolean(input.tender)},
     breakdown_display_mode = coalesce(${input.breakdownDisplayMode ?? null}, breakdown_display_mode),
+    show_client_logo = coalesce(${input.showClientLogo ?? null}, show_client_logo),
     updated_at = now()`;
   return quoteById(c, quoteId);
 }
@@ -1347,6 +1355,7 @@ function mapInvoice(row: Row, paid = 0, credited = 0): Invoice {
     etimsProvider: s(row, "etims_provider"),
     voidReason: s(row, "void_reason"),
     clientName: s(row, "client_name"),
+    clientLogoUrl: s(row, "client_logo_url") || undefined,
     quoteNumber: s(row, "quote_number"),
     paidCents: paid,
     creditedCents: credited,
@@ -1417,6 +1426,7 @@ export async function getJob(userId: string, jobId: string) {
     paymentDueDate: s(row, "payment_due_date") || undefined,
     isTender: b(row, "is_tender"),
     clientName: s(row, "client_name"),
+    clientLogoUrl: s(row, "client_logo_url") || undefined,
     quoteNumber: s(row, "quote_number"),
   };
   const deliveries = await c.sql<Row>`select id, number, status, doc_date from delivery_notes where job_id = ${jobId} and company_id = ${c.companyId} order by created_at desc`;
@@ -1641,13 +1651,14 @@ function mapDelivery(row: Row): DeliveryNote {
     stampData: s(row, "stamp_data"),
     goodsCondition: s(row, "goods_condition"),
     clientName: s(row, "client_name"),
+    clientLogoUrl: s(row, "client_logo_url") || undefined,
   };
 }
 
 export async function getDelivery(userId: string, deliveryId: string) {
   const c = await contextFor(userId);
   const row = (
-    await c.sql<Row>`select d.*, cl.name as client_name from delivery_notes d left join clients cl on cl.id = d.client_id
+    await c.sql<Row>`select d.*, cl.name as client_name, cl.logo_url as client_logo_url from delivery_notes d left join clients cl on cl.id = d.client_id
       where d.company_id = ${c.companyId} and d.id = ${deliveryId}`
   )[0];
   if (!row) throw new Error("Delivery note not found.");
@@ -1970,12 +1981,13 @@ function mapJobCard(row: Row): JobCard {
     clientTown: s(row, "client_town") || s(row, "town"),
     jobNumber: s(row, "job_number"),
     quoteNumber: s(row, "quote_number"),
+    clientLogoUrl: s(row, "client_logo_url") || undefined,
   };
 }
 
 export async function listJobCards(userId: string) {
   const c = await contextFor(userId);
-  const rows = await c.sql<Row>`select jc.*, cl.name as client_title, cl.town,
+  const rows = await c.sql<Row>`select jc.*, cl.name as client_title, cl.logo_url as client_logo_url, cl.town,
     (select phone from contacts where client_id = cl.id order by primary_quotes desc, id asc limit 1) as client_phone,
     j.number as job_number, q.number as quote_number
     from job_cards jc
@@ -1990,7 +2002,7 @@ export async function listJobCards(userId: string) {
 export async function getJobCard(userId: string, jobCardId: string) {
   const c = await contextFor(userId);
   const row = (
-    await c.sql<Row>`select jc.*, cl.name as client_title, cl.town,
+    await c.sql<Row>`select jc.*, cl.name as client_title, cl.logo_url as client_logo_url, cl.town,
       (select phone from contacts where client_id = cl.id order by primary_quotes desc, id asc limit 1) as client_phone,
       j.number as job_number, q.number as quote_number
       from job_cards jc
@@ -2334,7 +2346,7 @@ export async function listInvoices(userId: string) {
 async function invoiceById(c: Ctx, invoiceId: string) {
   const { paid, credited } = await paidMaps(c);
   const row = (
-    await c.sql<Row>`select i.*, cl.name as client_name, q.number as quote_number from invoices i
+    await c.sql<Row>`select i.*, cl.name as client_name, cl.logo_url as client_logo_url, q.number as quote_number from invoices i
       left join clients cl on cl.id = i.client_id left join quotations q on q.id = i.quote_id
       where i.company_id = ${c.companyId} and i.id = ${invoiceId}`
   )[0];
@@ -3261,14 +3273,14 @@ export async function loadPublic(shareToken: string) {
   const kind = s(link, "kind");
   const docId = s(link, "doc_id");
   if (kind === "quote") {
-    const row = (await sql<Row>`select q.*, cl.name as client_name from quotations q left join clients cl on cl.id = q.client_id where q.id = ${docId}`)[0];
+    const row = (await sql<Row>`select q.*, cl.name as client_name, cl.logo_url as client_logo_url from quotations q left join clients cl on cl.id = q.client_id where q.id = ${docId}`)[0];
     if (!row) throw new Error("Quotation not found.");
     if (s(row, "status") === "sent") await sql`update quotations set status = 'viewed', updated_at = now() where id = ${docId}`;
     const quote = hideCosts("viewer", mapQuote(row));
     return { kind, company, quote, words: amountInWords(quote.totals.grandCents) };
   }
   if (kind === "invoice") {
-    const row = (await sql<Row>`select i.*, cl.name as client_name, q.number as quote_number from invoices i
+    const row = (await sql<Row>`select i.*, cl.name as client_name, cl.logo_url as client_logo_url, q.number as quote_number from invoices i
       left join clients cl on cl.id = i.client_id left join quotations q on q.id = i.quote_id where i.id = ${docId}`)[0];
     if (!row) throw new Error("Invoice not found.");
     const payments = await sql<Row>`select coalesce(sum(amount_cents),0) as paid from payments where invoice_id = ${docId} and status = 'posted'`;
@@ -3293,12 +3305,12 @@ export async function loadPublic(shareToken: string) {
     return { kind, company, invoice, words: amountInWords(invoice.totals.grandCents), receipts };
   }
   if (kind === "delivery") {
-    const row = (await sql<Row>`select d.*, cl.name as client_name from delivery_notes d left join clients cl on cl.id = d.client_id where d.id = ${docId}`)[0];
+    const row = (await sql<Row>`select d.*, cl.name as client_name, cl.logo_url as client_logo_url from delivery_notes d left join clients cl on cl.id = d.client_id where d.id = ${docId}`)[0];
     if (!row) throw new Error("Delivery note not found.");
     return { kind, company, delivery: mapDelivery(row) };
   }
   if (kind === "jobcard") {
-    const row = (await sql<Row>`select jc.*, cl.name as client_title, cl.physical_address, cl.town,
+    const row = (await sql<Row>`select jc.*, cl.name as client_title, cl.logo_url as client_logo_url, cl.physical_address, cl.town,
       (select phone from contacts where client_id = cl.id order by primary_quotes desc, id asc limit 1) as client_phone,
       j.number as job_number, q.number as quote_number
       from job_cards jc

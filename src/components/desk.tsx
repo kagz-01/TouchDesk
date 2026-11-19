@@ -1221,6 +1221,7 @@ export function ClientsPage() {
     physicalAddress: "",
     kraPin: "",
     paymentTermsDays: 30,
+    logoUrl: "",
   });
 
   const load = (query: string) =>
@@ -1250,6 +1251,7 @@ export function ClientsPage() {
           kraPin: form.kraPin.trim().toUpperCase(),
           paymentTermsDays: form.paymentTermsDays,
           flag: "active",
+          logoUrl: form.logoUrl || "",
         },
       });
       clearDraft();
@@ -1361,6 +1363,17 @@ export function ClientsPage() {
             <p className="mt-1.5 text-xs text-muted">
               💡 <strong>KRA PIN is optional.</strong> Leave blank for walk-ins or unregistered clients. Fill in if they need an official eTIMS tax invoice.
             </p>
+          </div>
+
+          {/* Corporate Logo */}
+          <div className="border-t border-line pt-3">
+            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Corporate Logo (Optional)</h4>
+            <StampUploadField
+              value={form.logoUrl}
+              onChange={(url) => updateField("logoUrl", url)}
+              label=""
+              hint="Upload from device or snap a photo of their letterhead. The logo appears on Quotations, Invoices, Delivery Notes and Job Cards."
+            />
           </div>
         </div>
 
@@ -1503,6 +1516,8 @@ export function ClientPage({ clientId }: { clientId: string }) {
   const [site, setSite] = useState({ name: "", address: "" });
   const [kraPinInput, setKraPinInput] = useState("");
   const [savingPin, setSavingPin] = useState(false);
+  const [logoUrl, setLogoUrl] = useState("");
+  const [savingLogo, setSavingLogo] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
@@ -1511,6 +1526,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
       .then((res) => {
         setData(res);
         setKraPinInput(res.client.kraPin || "");
+        setLogoUrl(res.client.logoUrl || "");
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : "Client not found"));
 
@@ -1535,6 +1551,19 @@ export function ClientPage({ clientId }: { clientId: string }) {
       }),
     );
     setSavingPin(false);
+  };
+
+  const handleSaveLogo = async (url: string) => {
+    setSavingLogo(true);
+    await run("Logo saved", () =>
+      saveClient({
+        data: { ...client, logoUrl: url },
+      }).then((updated) => {
+        setData(updated);
+        setLogoUrl(updated.client.logoUrl || "");
+      }),
+    );
+    setSavingLogo(false);
   };
 
   return (
@@ -1614,6 +1643,23 @@ export function ClientPage({ clientId }: { clientId: string }) {
                 {savingPin ? "Saving…" : "Update PIN"}
               </Button>
             </div>
+          </div>
+
+          {/* Corporate Logo Section */}
+          <div className="mt-4 rounded-xl border border-line bg-paper p-3.5">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-semibold text-ink">Corporate Logo</span>
+              {savingLogo && <span className="text-[11px] text-muted animate-pulse">Saving…</span>}
+            </div>
+            <p className="text-[11px] text-muted mb-3">
+              Appears on Quotations, Invoices, Delivery Notes and Job Cards for this client.
+            </p>
+            <StampUploadField
+              value={logoUrl}
+              onChange={(url) => { setLogoUrl(url); void handleSaveLogo(url); }}
+              label=""
+              hint="Upload from device or snap a photo of their letterhead."
+            />
           </div>
         </Panel>
 

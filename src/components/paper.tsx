@@ -81,18 +81,32 @@ export function QuotePaper({ company, quote, words, clientName }: { company: Com
     <article className="document-sheet mx-auto max-w-4xl rounded-2xl border border-line bg-card p-6 shadow-sm sm:p-8">
       <Letterhead company={company} division={quote.division} title="QUOTATION" number={number} />
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        <Meta rows={[
-          { label: "Client", value: clientName },
-          { label: "Project", value: quote.projectTitle },
-          { label: "Reference", value: quote.clientRef },
-          { label: "Tender", value: quote.tender ? "Yes" : "" },
-        ]} />
-        <Meta rows={[
-          { label: "Date", value: quote.updatedAt?.slice(0, 10) || "" },
-          { label: "Valid until", value: quote.validityUntil },
-          { label: "Prepared by", value: quote.preparedBy },
-          { label: "Prices", value: quote.vatMode === "inclusive" ? "VAT inclusive" : "VAT exclusive" },
-        ]} />
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-line bg-paper/30 p-3.5">
+          <Meta rows={[
+            { label: "Client", value: clientName },
+            { label: "Project", value: quote.projectTitle },
+            { label: "Reference", value: quote.clientRef },
+            { label: "Tender", value: quote.tender ? "Yes" : "" },
+          ]} />
+          {quote.clientLogoUrl && quote.showClientLogo !== false && (
+            <div className="flex flex-col items-center justify-center shrink-0 p-1.5 bg-white rounded-lg border border-line shadow-2xs">
+              <img
+                src={quote.clientLogoUrl}
+                alt={clientName}
+                className="max-h-12 max-w-28 object-contain"
+              />
+              <span className="text-[9px] font-mono font-bold text-neutral-500 uppercase tracking-wider mt-0.5">Client</span>
+            </div>
+          )}
+        </div>
+        <div className="rounded-xl border border-line bg-paper/30 p-3.5">
+          <Meta rows={[
+            { label: "Date", value: quote.updatedAt?.slice(0, 10) || "" },
+            { label: "Valid until", value: quote.validityUntil },
+            { label: "Prepared by", value: quote.preparedBy },
+            { label: "Prices", value: quote.vatMode === "inclusive" ? "VAT inclusive" : "VAT exclusive" },
+          ]} />
+        </div>
       </div>
       <LineTable lines={quote.lines} vatMode={quote.vatMode} breakdownDisplayMode={quote.breakdownDisplayMode} />
       <Totals
@@ -162,18 +176,32 @@ export function InvoicePaper({
         </p>
       ) : null}
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        <Meta rows={[
-          { label: "Client", value: invoice.clientName || "" },
-          { label: "Project", value: invoice.projectTitle },
-          { label: "LPO", value: invoice.lpoNumber },
-          { label: "Quotation", value: invoice.quoteNumber || "" },
-        ]} />
-        <Meta rows={[
-          { label: "Invoice Date", value: invoice.docDate },
-          { label: "Due Date", value: invoice.dueDate },
-          { label: "Invoice Kind", value: invoice.kind.toUpperCase() },
-          { label: "Prices", value: invoice.vatMode === "inclusive" ? "VAT inclusive" : "VAT exclusive" },
-        ]} />
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-line bg-paper/30 p-3.5">
+          <Meta rows={[
+            { label: "Client", value: invoice.clientName || "" },
+            { label: "Project", value: invoice.projectTitle },
+            { label: "LPO", value: invoice.lpoNumber },
+            { label: "Quotation", value: invoice.quoteNumber || "" },
+          ]} />
+          {invoice.clientLogoUrl && (
+            <div className="flex flex-col items-center justify-center shrink-0 p-1.5 bg-white rounded-lg border border-line shadow-2xs">
+              <img
+                src={invoice.clientLogoUrl}
+                alt={invoice.clientName || "Client"}
+                className="max-h-12 max-w-28 object-contain"
+              />
+              <span className="text-[9px] font-mono font-bold text-neutral-500 uppercase tracking-wider mt-0.5">Client</span>
+            </div>
+          )}
+        </div>
+        <div className="rounded-xl border border-line bg-paper/30 p-3.5">
+          <Meta rows={[
+            { label: "Invoice Date", value: invoice.docDate },
+            { label: "Due Date", value: invoice.dueDate },
+            { label: "Invoice Kind", value: invoice.kind.toUpperCase() },
+            { label: "Prices", value: invoice.vatMode === "inclusive" ? "VAT inclusive" : "VAT exclusive" },
+          ]} />
+        </div>
       </div>
       <LineTable lines={invoice.lines} vatMode={invoice.vatMode} breakdownDisplayMode={invoice.breakdownDisplayMode} />
       <Totals
@@ -436,19 +464,33 @@ export function DeliveryPaper({ company, note }: { company: Company; note: Deliv
       )}
 
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        <Meta rows={[
-          { label: "Client", value: note.clientName || "" },
-          { label: "Deliver to", value: note.deliveryAddress },
-          { label: "Contact / Recipient", value: note.recipientName },
-          { label: "LPO No.", value: note.lpoNumber },
-        ]} />
-        <Meta rows={[
-          { label: "Date", value: note.docDate },
-          { label: "DN Reference", value: note.number || "DRAFT" },
-          { label: "Linked Invoice", value: note.invoiceNumber },
-          { label: "Status", value: note.status.replace(/_/g, " ").toUpperCase() },
-          { label: "Driver / Vehicle", value: driverDetails },
-        ]} />
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-line bg-paper/30 p-3.5">
+          <Meta rows={[
+            { label: "Client", value: note.clientName || "" },
+            { label: "Deliver to", value: note.deliveryAddress },
+            { label: "Contact / Recipient", value: note.recipientName },
+            { label: "LPO No.", value: note.lpoNumber },
+          ]} />
+          {note.clientLogoUrl && (
+            <div className="flex flex-col items-center justify-center shrink-0 p-1.5 bg-white rounded-lg border border-line shadow-2xs">
+              <img
+                src={note.clientLogoUrl}
+                alt={note.clientName || "Client"}
+                className="max-h-12 max-w-28 object-contain"
+              />
+              <span className="text-[9px] font-mono font-bold text-neutral-500 uppercase tracking-wider mt-0.5">Client</span>
+            </div>
+          )}
+        </div>
+        <div className="rounded-xl border border-line bg-paper/30 p-3.5">
+          <Meta rows={[
+            { label: "Date", value: note.docDate },
+            { label: "DN Reference", value: note.number || "DRAFT" },
+            { label: "Linked Invoice", value: note.invoiceNumber },
+            { label: "Status", value: note.status.replace(/_/g, " ").toUpperCase() },
+            { label: "Driver / Vehicle", value: driverDetails },
+          ]} />
+        </div>
       </div>
 
       <table className="mt-5 w-full border-collapse text-sm">
@@ -562,22 +604,36 @@ export function JobCardPaper({ company, jobCard }: { company: Company; jobCard: 
 
       {/* Meta Grid matching booklet boxes */}
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        <Meta
-          rows={[
-            { label: "TO", value: jobCard.clientTitle || jobCard.clientName || "" },
-            { label: "TEL", value: jobCard.clientPhone || "—" },
-            { label: "LOCATION", value: jobCard.clientTown || "Nairobi" },
-            { label: "JOB REF", value: jobCard.jobNumber ? `Job ${jobCard.jobNumber}` : jobCard.quoteNumber ? `Quote ${jobCard.quoteNumber}` : "Direct Work" },
-          ]}
-        />
-        <Meta
-          rows={[
-            { label: "DATE", value: jobCard.docDate },
-            { label: "CARD NO.", value: jobCard.number || "DRAFT" },
-            { label: "DATE WORK READY", value: jobCard.dateWorkReady || "Pending Production" },
-            { label: "STATUS", value: jobCard.status.toUpperCase() },
-          ]}
-        />
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-line bg-paper/30 p-3.5">
+          <Meta
+            rows={[
+              { label: "TO", value: jobCard.clientTitle || jobCard.clientName || "" },
+              { label: "TEL", value: jobCard.clientPhone || "—" },
+              { label: "LOCATION", value: jobCard.clientTown || "Nairobi" },
+              { label: "JOB REF", value: jobCard.jobNumber ? `Job ${jobCard.jobNumber}` : jobCard.quoteNumber ? `Quote ${jobCard.quoteNumber}` : "Direct Work" },
+            ]}
+          />
+          {jobCard.clientLogoUrl && (
+            <div className="flex flex-col items-center justify-center shrink-0 p-1.5 bg-white rounded-lg border border-line shadow-2xs">
+              <img
+                src={jobCard.clientLogoUrl}
+                alt={jobCard.clientTitle || jobCard.clientName || "Client"}
+                className="max-h-12 max-w-28 object-contain"
+              />
+              <span className="text-[9px] font-mono font-bold text-neutral-500 uppercase tracking-wider mt-0.5">Client</span>
+            </div>
+          )}
+        </div>
+        <div className="rounded-xl border border-line bg-paper/30 p-3.5">
+          <Meta
+            rows={[
+              { label: "DATE", value: jobCard.docDate },
+              { label: "CARD NO.", value: jobCard.number || "DRAFT" },
+              { label: "DATE WORK READY", value: jobCard.dateWorkReady || "Pending Production" },
+              { label: "STATUS", value: jobCard.status.toUpperCase() },
+            ]}
+          />
+        </div>
       </div>
 
       {/* Items & Work Table */}

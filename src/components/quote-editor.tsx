@@ -874,6 +874,7 @@ export function QuoteEditor({
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [breakdownDisplayMode, setBreakdownDisplayMode] = useState<"detailed" | "summary">("summary");
+  const [showClientLogo, setShowClientLogo] = useState(true);
 
   // ── Dirty / save tracking ─────────────────────────────────────────────────
   // loadedRef becomes true after the initial server data populates the form,
@@ -958,6 +959,7 @@ export function QuoteEditor({
         setRevision(quote.revision);
         setLocked(!quote.isTemplate && !["draft", "rejected"].includes(quote.status));
         if (quote.breakdownDisplayMode) setBreakdownDisplayMode(quote.breakdownDisplayMode);
+        if (quote.showClientLogo !== undefined) setShowClientLogo(quote.showClientLogo);
       })
       .catch(() => undefined);
   }, [fresh, quoteId]);
@@ -1102,6 +1104,7 @@ export function QuoteEditor({
     tender,
     updatedAt: new Date().toISOString(),
     breakdownDisplayMode,
+    showClientLogo,
   };
 
   // ── Handlers ──────────────────────────────────────────────────────────────
@@ -1209,6 +1212,7 @@ export function QuoteEditor({
           tender,
           lines: docs,
           breakdownDisplayMode,
+          showClientLogo,
         },
       });
       if (saved && fresh)
@@ -1722,6 +1726,54 @@ export function QuoteEditor({
                 </button>
               </div>
             </div>
+
+            {/* Client Logo on Document Toggle */}
+            {clients.find((c) => c.id === clientId)?.logoUrl && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-action/30 bg-action/5 p-3.5 sm:px-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex size-7 items-center justify-center rounded-lg bg-action text-black text-sm font-black">
+                    🏢
+                  </span>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="text-xs font-bold text-ink">Client Co-branding</p>
+                      <span className="rounded-full bg-action/15 px-2 py-0.2 text-[10px] font-bold text-action uppercase tracking-wider">
+                        Boss Control
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-muted">
+                      {showClientLogo
+                        ? "Client logo prints alongside Touchline branding on the document header."
+                        : "Client logo is hidden — only Touchline branding appears on the document."}
+                    </p>
+                  </div>
+                </div>
+                <div className="inline-flex rounded-xl border border-line bg-background p-1 shadow-2xs">
+                  <button
+                    type="button"
+                    onClick={() => setShowClientLogo(true)}
+                    className={[
+                      "rounded-lg px-3 py-1.5 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer",
+                      showClientLogo ? "bg-action text-black font-black shadow-xs" : "text-muted hover:text-ink",
+                    ].join(" ")}
+                  >
+                    <span>🏢</span>
+                    <span>Show Logo</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowClientLogo(false)}
+                    className={[
+                      "rounded-lg px-3 py-1.5 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer",
+                      !showClientLogo ? "bg-action text-black font-black shadow-xs" : "text-muted hover:text-ink",
+                    ].join(" ")}
+                  >
+                    <span>🙈</span>
+                    <span>Hide Logo</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="grid gap-3">
               {lines.map((line, index) => (
