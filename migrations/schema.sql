@@ -185,6 +185,7 @@ CREATE TABLE IF NOT EXISTS clients (
   wht_vat_enabled boolean NOT NULL DEFAULT false,
   wht_vat_rate_bps integer NOT NULL DEFAULT 0,
   flag text NOT NULL DEFAULT 'active',
+  logo_url text DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -273,6 +274,8 @@ CREATE TABLE IF NOT EXISTS quotations (
   is_template boolean NOT NULL DEFAULT false,
   template_name text NOT NULL DEFAULT '',
   tender boolean NOT NULL DEFAULT false,
+  breakdown_display_mode text NOT NULL DEFAULT 'summary',
+  show_client_logo boolean DEFAULT true,
   created_by text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -326,6 +329,7 @@ CREATE TABLE IF NOT EXISTS rate_card_items (
   setup_fee_cents bigint NOT NULL DEFAULT 0,
   min_order_qty integer NOT NULL DEFAULT 1,
   tiers_json text NOT NULL DEFAULT '[]',
+  breakdown_items_json text NOT NULL DEFAULT '[]',
   notes text NOT NULL DEFAULT '',
   sort_order integer NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now()
@@ -352,6 +356,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   priority text NOT NULL DEFAULT 'normal',
   assignee text NOT NULL DEFAULT '',
   notes text NOT NULL DEFAULT '',
+  payment_due_date date,
+  is_tender boolean NOT NULL DEFAULT false,
   artwork_approved boolean NOT NULL DEFAULT false,
   artwork_approved_at text NOT NULL DEFAULT '',
   measurements text NOT NULL DEFAULT '',
@@ -503,6 +509,7 @@ CREATE TABLE IF NOT EXISTS invoices (
   etims_qr text NOT NULL DEFAULT '',
   etims_provider text NOT NULL DEFAULT '',
   void_reason text NOT NULL DEFAULT '',
+  breakdown_display_mode text NOT NULL DEFAULT 'summary',
   created_by text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
