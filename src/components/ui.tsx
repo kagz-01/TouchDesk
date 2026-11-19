@@ -496,3 +496,52 @@ export function StampUploadField({
     </div>
   );
 }
+
+// ── View toggle ──────────────────────────────────────────────────────────────
+export function useViewMode(key: string, defaultMode: "linear" | "grid" = "grid") {
+  const stored = typeof window !== "undefined" ? (localStorage.getItem(`viewMode:${key}`) as "linear" | "grid" | null) : null;
+  const [mode, setMode] = useState<"linear" | "grid">(stored ?? defaultMode);
+  const toggle = (m: "linear" | "grid") => {
+    setMode(m);
+    if (typeof window !== "undefined") localStorage.setItem(`viewMode:${key}`, m);
+  };
+  return [mode, toggle] as const;
+}
+
+export function ViewToggle({ mode, onChange }: { mode: "linear" | "grid"; onChange: (m: "linear" | "grid") => void }) {
+  return (
+    <div className="inline-flex rounded-lg border border-line bg-background p-0.5 shadow-2xs shrink-0">
+      <button
+        type="button"
+        title="List view"
+        onClick={() => onChange("linear")}
+        className={[
+          "rounded-md px-2 py-1.5 transition-all",
+          mode === "linear" ? "bg-action text-black shadow-xs" : "text-muted hover:text-ink",
+        ].join(" ")}
+      >
+        <svg width="13" height="13" viewBox="0 0 13 13" fill="none" className="block">
+          <rect x="0" y="1"  width="13" height="2" rx="1" fill="currentColor"/>
+          <rect x="0" y="5.5" width="13" height="2" rx="1" fill="currentColor"/>
+          <rect x="0" y="10" width="13" height="2" rx="1" fill="currentColor"/>
+        </svg>
+      </button>
+      <button
+        type="button"
+        title="Grid view"
+        onClick={() => onChange("grid")}
+        className={[
+          "rounded-md px-2 py-1.5 transition-all",
+          mode === "grid" ? "bg-action text-black shadow-xs" : "text-muted hover:text-ink",
+        ].join(" ")}
+      >
+        <svg width="13" height="13" viewBox="0 0 13 13" fill="none" className="block">
+          <rect x="0" y="0" width="5.5" height="5.5" rx="1.2" fill="currentColor"/>
+          <rect x="7.5" y="0" width="5.5" height="5.5" rx="1.2" fill="currentColor"/>
+          <rect x="0" y="7.5" width="5.5" height="5.5" rx="1.2" fill="currentColor"/>
+          <rect x="7.5" y="7.5" width="5.5" height="5.5" rx="1.2" fill="currentColor"/>
+        </svg>
+      </button>
+    </div>
+  );
+}

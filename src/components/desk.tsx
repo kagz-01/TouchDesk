@@ -71,7 +71,7 @@ import { downloadQuotationDocx } from "@/lib/touchline/docx-export";
 import { PublicDocError } from "./error-pages";
 import { ConfirmDeleteDialog } from "./confirm-delete";
 import { SignatureCanvas } from "./signature-canvas";
-import { Button, BottomSheet, Empty, Field, Money, Panel, Pill, Select, Spinner, StampUploadField, StickyDetailBar, TextArea, TextInput, run, statusTone } from "./ui";
+import { Button, BottomSheet, Empty, Field, Money, Panel, Pill, Select, Spinner, StampUploadField, StickyDetailBar, TextArea, TextInput, run, statusTone, useViewMode, ViewToggle } from "./ui";
 import { useFormDraft } from "@/lib/use-form-draft";
 import {
   addExpense,
@@ -1209,6 +1209,7 @@ export function ClientsPage() {
   const [error, setError] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [viewMode, setViewMode] = useViewMode("clients", "linear");
 
   // Form draft synchronization
   const { state: form, updateField, clearDraft, hasDraft } = useFormDraft("new-client", {
@@ -1401,6 +1402,7 @@ export function ClientsPage() {
             className="pl-10"
           />
         </div>
+        <ViewToggle mode={viewMode} onChange={setViewMode} />
       </div>
 
       {error ? <p className="text-sm text-danger">{error}</p> : null}
@@ -1409,99 +1411,77 @@ export function ClientsPage() {
         <Wait text="Loading clients…" />
       ) : rows.length === 0 ? (
         <Empty text={q ? "No clients matching your search." : "No clients yet. Add your first client above."} />
+      ) : viewMode === "linear" ? (
+        <div className="grid gap-1.5">
+          {rows.map((client) => (
+            <Link
+              key={client.id}
+              to="/clients/$clientId"
+              params={{ clientId: client.id }}
+              className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-card px-4 py-3 transition-all hover:border-action/40 hover:bg-paper/60"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                {client.logoUrl ? (
+                  <img src={client.logoUrl} alt="" className="size-7 rounded object-contain bg-white p-0.5 border border-line shrink-0" />
+                ) : (
+                  <div className="size-7 rounded bg-action/10 flex items-center justify-center shrink-0 text-xs font-black text-action">
+                    {client.name[0]}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="font-semibold text-sm text-ink group-hover:text-action truncate">{client.name}</p>
+                  <p className="text-xs text-muted">{client.clientType} · {client.town || "Nairobi"}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {(client.outstandingCents ?? 0) > 0 && (
+                  <span className="text-xs font-bold text-danger"><Money cents={client.outstandingCents ?? 0} /></span>
+                )}
+                {client.flag !== "active" && (
+                  <Pill tone={client.flag === "hold" ? "danger" : "gold"}>{client.flag}</Pill>
+                )}
+              </div>
+            </Link>
+          ))}
+        </div>
       ) : (
-        <Table>
-          <thead>
-            <tr>
-              <Th>Client &amp; Category</Th>
-              <Th>Primary Contact</Th>
-              <Th>Location</Th>
-              <Th>KRA PIN</Th>
-              <Th>Balance</Th>
-              <Th className="text-right">Actions</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((client) => (
-              <tr key={client.id} className="transition hover:bg-paper/60">
-                <Td>
-                  <Link to="/clients/$clientId" params={{ clientId: client.id }} className="font-semibold text-ink hover:text-gold-deep">
-                    {client.name}
-                  </Link>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-medium text-muted">{client.clientType}</span>
-                    {client.flag !== "active" ? (
-                      <Pill tone={client.flag === "hold" ? "danger" : "gold"}>{client.flag}</Pill>
-                    ) : null}
-                  </div>
-                </Td>
-                <Td>
-                  {client.primaryContactName || client.primaryPhone ? (
-                    <div>
-                      {client.primaryContactName ? (
-                        <p className="text-xs font-medium text-ink">{client.primaryContactName}</p>
-                      ) : null}
-                      {client.primaryPhone ? (
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          <a
-                            href={`tel:${client.primaryPhone}`}
-                            className="inline-flex items-center gap-1 rounded-md bg-paper px-2 py-0.5 text-xs text-ink hover:text-gold-deep border border-line"
-                            title="Call client"
-                          >
-                            <Phone className="size-3 text-action" /> {client.primaryPhone}
-                          </a>
-                          <a
-                            href={`https://wa.me/${client.primaryPhone.replace(/\D/g, "").replace(/^0/, "254").replace(/^(\d{9})$/, "254$1")}?text=${encodeURIComponent("Hello from Touchline, regarding your branding & signage project:")}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center justify-center size-6 rounded-md bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border border-emerald-500/20 text-[11px]"
-                            title="Open WhatsApp chat"
-                          >
-                            💬
-                          </a>
-                        </div>
-                      ) : null}
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {rows.map((client) => (
+            <div key={client.id} className="group rounded-2xl border border-line bg-card p-4 shadow-2xs transition-all hover:border-action/40 hover:shadow-sm">
+              <Link to="/clients/$clientId" params={{ clientId: client.id }} className="block">
+                <div className="flex items-start gap-3">
+                  {client.logoUrl ? (
+                    <img src={client.logoUrl} alt="" className="size-10 rounded-lg object-contain bg-white p-0.5 border border-line shrink-0" />
+                  ) : (
+                    <div className="size-10 rounded-lg bg-action/10 flex items-center justify-center shrink-0 text-sm font-black text-action">
+                      {client.name[0]}
                     </div>
-                  ) : (
-                    <span className="text-xs text-muted">—</span>
                   )}
-                </Td>
-                <Td>
-                  <p className="text-xs font-medium text-ink">{client.town || "Nairobi"}</p>
-                  {client.physicalAddress ? (
-                    <p className="max-w-48 truncate text-[11px] text-muted">{client.physicalAddress}</p>
-                  ) : null}
-                </Td>
-                <Td>
-                  {client.kraPin ? (
-                    <span className="font-mono text-xs font-semibold text-ink">{client.kraPin}</span>
-                  ) : (
-                    <span className="text-xs text-muted">None (Walk-in)</span>
-                  )}
-                </Td>
-                <Td>
-                  <span className={(client.outstandingCents ?? 0) > 0 ? "font-semibold text-danger" : "text-ink"}>
-                    <Money cents={client.outstandingCents ?? 0} />
-                  </span>
-                </Td>
-                <Td className="text-right">
-                  <div className="flex items-center justify-end gap-2">
-                    <Link to="/quotes/new" search={{ clientId: client.id }}>
-                      <Button variant="gold" className="min-h-8 px-2.5 py-1 text-xs shadow-2xs">
-                        <Plus className="size-3.5" /> Quote
-                      </Button>
-                    </Link>
-                    <Link to="/clients/$clientId" params={{ clientId: client.id }}>
-                      <Button variant="ghost" className="min-h-8 px-2.5 py-1 text-xs">
-                        View
-                      </Button>
-                    </Link>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold text-sm text-ink group-hover:text-action truncate">{client.name}</p>
+                    <p className="text-xs text-muted">{client.clientType}</p>
+                    {client.primaryPhone && (
+                      <p className="mt-0.5 text-xs font-mono text-muted truncate">{client.primaryPhone}</p>
+                    )}
                   </div>
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+                </div>
+              </Link>
+              <div className="mt-3 flex items-center justify-between border-t border-line/40 pt-2.5">
+                <div>
+                  <p className="text-xs text-muted">{client.town || "Nairobi"}</p>
+                  {(client.outstandingCents ?? 0) > 0 && (
+                    <p className="text-xs font-bold text-danger"><Money cents={client.outstandingCents ?? 0} /></p>
+                  )}
+                </div>
+                <Link to="/quotes/new" search={{ clientId: client.id }}>
+                  <Button variant="gold" className="min-h-7 px-2.5 py-1 text-xs shadow-2xs">
+                    <Plus className="size-3" /> Quote
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -1890,6 +1870,7 @@ export function QuotesPage() {
   const [filter, setFilter] = useState<"all" | "accepted" | "viewed" | "sent" | "draft">("all");
   const [deletingQuote, setDeletingQuote] = useState<Awaited<ReturnType<typeof listQuotes>>[number] | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [viewMode, setViewMode] = useViewMode("quotes", "linear");
   const refreshQuotes = () => {
     listQuotes().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load quotations"));
   };
@@ -1910,7 +1891,7 @@ export function QuotesPage() {
         <Link to="/quotes/new"><Button>New quotation</Button></Link>
       </PageTitle>
 
-      <div className="flex gap-1.5 flex-wrap">
+      <div className="flex gap-1.5 flex-wrap items-center">
         {[
           { key: "all", label: "All" },
           { key: "accepted", label: "✅ Accepted" },
@@ -1921,7 +1902,7 @@ export function QuotesPage() {
           <button
             key={f.key}
             type="button"
-            onClick={() => setFilter(f.key as any)}
+            onClick={() => setFilter(f.key as typeof filter)}
             className={[
               "rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all",
               filter === f.key
@@ -1933,77 +1914,84 @@ export function QuotesPage() {
           </button>
         ))}
         {rows && (
-          <span className="ml-2 self-center text-xs text-muted">
+          <span className="ml-1 self-center text-xs text-muted">
             {filtered.length} quote{filtered.length !== 1 ? "s" : ""}
           </span>
         )}
+        <div className="ml-auto"><ViewToggle mode={viewMode} onChange={setViewMode} /></div>
       </div>
 
       {!rows ? (
         <Wait error={error} text="Loading quotations…" />
       ) : filtered.length === 0 ? (
         <Empty text={filter === "all" ? "No quotations yet. Start one for the next job." : `No quotations matching filter "${filter}".`} />
+      ) : viewMode === "linear" ? (
+        <div className="grid gap-1.5">
+          {filtered.map((quote) => (
+            <Link
+              key={quote.id}
+              to="/quotes/$quoteId"
+              params={{ quoteId: quote.id }}
+              className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-card px-4 py-3 text-sm transition-all hover:border-action/40 hover:bg-paper/60"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="font-mono text-xs font-black text-action shrink-0">
+                  {quote.number || "Draft"}{quote.revision > 1 ? ` R${quote.revision}` : ""}
+                </span>
+                <span className="font-medium text-ink truncate">{quote.clientName}</span>
+                <span className="hidden sm:block truncate text-xs text-muted max-w-48">{quote.projectTitle}</span>
+              </div>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <Pill tone={statusTone(quote.status)}>{quote.status}</Pill>
+                <span className="font-mono text-xs font-bold text-ink"><Money cents={quote.grandCents} /></span>
+              </div>
+            </Link>
+          ))}
+        </div>
       ) : (
-        <Table>
-          <thead><tr><Th>Number</Th><Th>Client</Th><Th>Project</Th><Th>Status</Th><Th>Total</Th><Th className="text-right">Action</Th></tr></thead>
-          <tbody>
-            {filtered.map((quote) => (
-              <tr key={quote.id}>
-                <Td><Link to="/quotes/$quoteId" params={{ quoteId: quote.id }} className="font-semibold">{quote.number || "Draft"}{quote.revision > 1 ? ` Rev ${quote.revision}` : ""}</Link></Td>
-                <Td>{quote.clientName}</Td>
-                <Td>{quote.projectTitle}</Td>
-                <Td><Pill tone={statusTone(quote.status)}>{quote.status}</Pill></Td>
-                <Td><Money cents={quote.grandCents} /></Td>
-                <Td className="text-right">
-                  <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void run("Creating delivery note", async () => {
-                          const del = await createDeliveryFromQuote({
-                            data: { quoteId: quote.id },
-                          });
-                          navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: del.id } });
-                        })
-                      }
-                      className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-2 py-1 text-xs font-bold text-action hover:border-action/40 transition-colors"
-                      title="Generate official Delivery Note from this quotation"
-                    >
-                      <span>🚚 Delivery</span>
-                    </button>
-                    <CopyLinkButton
-                      kind="quote"
-                      docId={quote.id}
-                      title={`Quotation ${quote.number || "Draft"}`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void run("Creating draft from template", () =>
-                          duplicateQuote({ data: quote.id }).then((res) =>
-                            navigate({ to: "/quotes/$quoteId", params: { quoteId: res.quote.id } })
-                          )
-                        )
-                      }
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-action hover:underline px-1"
-                      title="Use as template"
-                    >
-                      <span>📄 Clone</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeletingQuote(quote)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-danger transition-colors p-1"
-                      title="Delete quote"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {filtered.map((quote) => (
+            <div key={quote.id} className="group rounded-2xl border border-line bg-card p-4 shadow-2xs transition-all hover:border-action/40 hover:shadow-sm">
+              <Link to="/quotes/$quoteId" params={{ quoteId: quote.id }} className="block">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono text-xs font-black text-action group-hover:underline">
+                        {quote.number || "Draft"}{quote.revision > 1 ? ` Rev ${quote.revision}` : ""}
+                      </span>
+                      <Pill tone={statusTone(quote.status)}>{quote.status}</Pill>
+                    </div>
+                    <p className="mt-1 font-semibold text-sm text-ink truncate">{quote.clientName}</p>
+                    <p className="text-xs text-muted truncate">{quote.projectTitle}</p>
                   </div>
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+                  <span className="font-mono text-sm font-black text-ink shrink-0"><Money cents={quote.grandCents} /></span>
+                </div>
+              </Link>
+              <div className="mt-3 flex items-center gap-2 border-t border-line/40 pt-2.5">
+                <button
+                  type="button"
+                  onClick={() => void run("Creating delivery note", async () => {
+                    const del = await createDeliveryFromQuote({ data: { quoteId: quote.id } });
+                    navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: del.id } });
+                  })}
+                  className="inline-flex items-center gap-1 rounded-lg border border-line bg-background px-2 py-1 text-xs font-bold text-action hover:border-action/40 transition-colors"
+                >🚚 Delivery</button>
+                <CopyLinkButton kind="quote" docId={quote.id} title={`Quotation ${quote.number || "Draft"}`} />
+                <button
+                  type="button"
+                  onClick={() => void run("Creating draft", () => duplicateQuote({ data: quote.id }).then((res) => navigate({ to: "/quotes/$quoteId", params: { quoteId: res.quote.id } })))}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-action px-1"
+                >📄 Clone</button>
+                <button
+                  type="button"
+                  onClick={() => setDeletingQuote(quote)}
+                  className="ml-auto p-1 text-muted hover:text-danger transition-colors"
+                  title="Delete"
+                ><Trash2 className="size-3.5" /></button>
+              </div>
+            </div>
+          ))}
+        </div>
       )}
 
       {deletingQuote && (
@@ -2090,6 +2078,7 @@ export function JobsPage() {
   const [showNewJobModal, setShowNewJobModal] = useState(false);
   const [creatingJob, setCreatingJob] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
+  const [viewMode, setViewMode] = useViewMode("jobs", "linear");
   const navigate = useNavigate();
 
   // New Direct Job Form State
@@ -2188,14 +2177,15 @@ export function JobsPage() {
         </Button>
       </div>
 
-      <div className="flex gap-1.5 flex-wrap">
+      <div className="flex gap-1.5 flex-wrap items-center">
         {[{ key: "active", label: "🔥 Active" }, { key: "all", label: "All" }, { key: "done", label: "✅ Done" }].map((f) => (
           <button key={f.key} type="button" onClick={() => setStageFilter(f.key)}
             className={["rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all", stageFilter === f.key ? "border-action/60 bg-action/10 text-action" : "border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink"].join(" ")}>
             {f.label}
           </button>
         ))}
-        {rows && <span className="ml-2 self-center text-xs text-muted">{filtered.length} job{filtered.length !== 1 ? "s" : ""}</span>}
+        {rows && <span className="ml-1 self-center text-xs text-muted">{filtered.length} job{filtered.length !== 1 ? "s" : ""}</span>}
+        <div className="ml-auto"><ViewToggle mode={viewMode} onChange={setViewMode} /></div>
       </div>
 
       {!rows ? (
@@ -2208,8 +2198,38 @@ export function JobsPage() {
             + Open First Job
           </Button>
         </div>
+      ) : viewMode === "linear" ? (
+        <div className="grid gap-1.5">
+          {filtered.map((job) => {
+            const isUrgent = !!job.deadline && new Date(job.deadline) <= new Date(Date.now() + 2 * 86400000);
+            return (
+              <Link
+                key={job.id}
+                to="/jobs/$jobId"
+                params={{ jobId: job.id }}
+                className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-card px-4 py-3 transition-all hover:border-action/40 hover:bg-paper/60"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="font-mono text-xs font-black text-ink group-hover:text-action shrink-0">{job.number}</span>
+                  <StagePill stage={job.stage} />
+                  <span className="truncate font-medium text-sm text-ink">{job.title}</span>
+                  <span className="hidden sm:block truncate text-xs text-muted max-w-44">· {job.clientName}</span>
+                </div>
+                <div className="shrink-0 text-right">
+                  {job.deadline ? (
+                    <span className={["text-xs font-semibold", isUrgent ? "text-danger font-bold" : "text-muted"].join(" ")}>
+                      {isUrgent ? "⚠️ " : ""}Due {job.deadline}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted">No deadline</span>
+                  )}
+                </div>
+              </Link>
+            );
+          })}
+        </div>
       ) : (
-        <div className="grid gap-3">
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((job) => {
             const cfg = STAGE_CFG[job.stage];
             const isUrgent = !!job.deadline && new Date(job.deadline) <= new Date(Date.now() + 2 * 86400000);
@@ -2832,6 +2852,7 @@ export function DeliveriesPage() {
   const [lines, setLines] = useState<{ description: string; qty: string }[]>([
     { description: "", qty: "1" },
   ]);
+  const [viewMode, setViewMode] = useViewMode("deliveries", "linear");
 
   const load = () => {
     listDeliveries().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load deliveries"));
@@ -2948,7 +2969,7 @@ export function DeliveriesPage() {
         </Button>
       </PageTitle>
 
-      <div className="flex gap-1.5 flex-wrap">
+      <div className="flex gap-1.5 flex-wrap items-center">
         {[
           { key: "open", label: "📋 Open" },
           { key: "transit", label: "🚚 In Transit" },
@@ -2960,14 +2981,38 @@ export function DeliveriesPage() {
             {f.label}
           </button>
         ))}
-        {rows && <span className="ml-2 self-center text-xs text-muted">{filtered.length} note{filtered.length !== 1 ? "s" : ""}</span>}
+        {rows && <span className="ml-1 self-center text-xs text-muted">{filtered.length} note{filtered.length !== 1 ? "s" : ""}</span>}
+        <div className="ml-auto"><ViewToggle mode={viewMode} onChange={setViewMode} /></div>
       </div>
       {!rows ? (
         <Wait error={error} text="Loading delivery notes…" />
       ) : filtered.length === 0 ? (
         <Empty text={statusFilter === "open" ? "No open delivery notes. Create one with '+ New Delivery Note' above." : "No delivery notes match this filter."} />
+      ) : viewMode === "linear" ? (
+        <div className="grid gap-1.5">
+          {filtered.map((note) => (
+            <Link key={note.id} to="/deliveries/$deliveryId" params={{ deliveryId: note.id }}
+              className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-card px-4 py-3 transition-all hover:border-action/40 hover:bg-paper/60">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="text-base shrink-0">🚚</span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-black text-ink group-hover:text-action">{note.number}</span>
+                    <Pill tone={statusTone(note.status)}>{note.status}</Pill>
+                  </div>
+                  <p className="text-xs text-muted truncate">{note.clientName}</p>
+                </div>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="text-xs text-muted">{note.docDate}</p>
+                {note.status === "signed" && <p className="text-[11px] text-emerald-600 font-semibold">✅ Signed</p>}
+                {note.driverName && <p className="text-[11px] text-action font-semibold truncate max-w-24">{note.driverName}</p>}
+              </div>
+            </Link>
+          ))}
+        </div>
       ) : (
-        <div className="grid gap-3">
+        <div className="grid gap-2.5 sm:grid-cols-2">
           {filtered.map((note) => (
             <Link key={note.id} to="/deliveries/$deliveryId" params={{ deliveryId: note.id }}
               className="group block rounded-2xl border border-line bg-card p-4 shadow-2xs transition-all hover:border-action/40 hover:shadow-sm">
@@ -3617,6 +3662,7 @@ export function JobCardsPage() {
   const [quotes, setQuotes] = useState<Awaited<ReturnType<typeof listQuotes>>>([]);
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [viewMode, setViewMode] = useViewMode("job-cards", "grid");
 
   // Create Modal State
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -3781,10 +3827,11 @@ export function JobCardsPage() {
           </button>
         ))}
         {rows && (
-          <span className="ml-2 self-center text-xs text-muted">
+          <span className="ml-1 self-center text-xs text-muted">
             {filtered.length} card{filtered.length !== 1 ? "s" : ""}
           </span>
         )}
+        <div className="ml-auto"><ViewToggle mode={viewMode} onChange={setViewMode} /></div>
       </div>
 
       {!rows ? (
@@ -3797,6 +3844,34 @@ export function JobCardsPage() {
               : "No job cards match this filter."
           }
         />
+      ) : viewMode === "linear" ? (
+        <div className="grid gap-1.5">
+          {filtered.map((jc) => (
+            <Link
+              key={jc.id}
+              to="/job-cards/$jobCardId"
+              params={{ jobCardId: jc.id }}
+              className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-card px-4 py-3 transition-all hover:border-action/40 hover:bg-paper/60"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="text-base shrink-0">🛠</span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-black text-action">{jc.number}</span>
+                    <Pill tone={statusTone(jc.status)}>{jc.status}</Pill>
+                  </div>
+                  <p className="text-sm font-medium text-ink truncate">{jc.clientTitle}</p>
+                </div>
+              </div>
+              <div className="shrink-0 text-right">
+                {jc.pricingMode === "with_prices"
+                  ? <span className="font-mono text-xs font-bold text-ink"><Money cents={jc.grandCents} /></span>
+                  : <span className="text-[10px] font-bold text-sky-700 dark:text-sky-300">Technical</span>}
+                {jc.dateWorkReady && <p className="text-[11px] text-muted mt-0.5">{jc.dateWorkReady}</p>}
+              </div>
+            </Link>
+          ))}
+        </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((jc) => (
@@ -4330,6 +4405,7 @@ export function InvoicesPage() {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listInvoices>> | null>(null);
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState("unpaid");
+  const [viewMode, setViewMode] = useViewMode("invoices", "linear");
 
   useEffect(() => {
     listInvoices()
@@ -4389,18 +4465,49 @@ export function InvoicesPage() {
           </button>
         ))}
         {rows && (
-          <span className="ml-2 text-xs text-muted">
+          <span className="ml-1 text-xs text-muted">
             {filtered.length} invoice{filtered.length !== 1 ? "s" : ""}
           </span>
         )}
+        <div className="ml-auto"><ViewToggle mode={viewMode} onChange={setViewMode} /></div>
       </div>
 
       {!rows ? (
         <Wait error={error} text="Loading invoices…" />
       ) : filtered.length === 0 ? (
         <Empty text={statusFilter === "unpaid" ? "No unpaid invoices right now!" : "No invoices match this filter."} />
+      ) : viewMode === "linear" ? (
+        <div className="grid gap-1.5">
+          {filtered.map((invoice) => {
+            const cfg = INVOICE_STATUS_CFG[invoice.status] ?? INVOICE_STATUS_CFG["draft"]!;
+            const isOverdue = invoice.status === "overdue" || (invoice.dueDate && invoice.balanceCents > 0 && new Date(invoice.dueDate) < new Date());
+            return (
+              <Link
+                key={invoice.id}
+                to="/invoices/$invoiceId"
+                params={{ invoiceId: invoice.id }}
+                className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-card px-4 py-3 transition-all hover:border-action/40 hover:bg-paper/60"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono text-xs font-black text-ink group-hover:text-action">{invoice.number || "Draft"}</span>
+                      <span className={["rounded-full border px-2 py-0.5 text-[10px] font-semibold", cfg.color].join(" ")}>{cfg.label}</span>
+                    </div>
+                    <p className="text-xs text-muted truncate">{invoice.clientName}</p>
+                  </div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <span className="font-mono text-xs font-bold text-ink"><Money cents={invoice.grandCents} /></span>
+                  {invoice.balanceCents > 0 && <p className="text-[11px] font-bold text-amber-700 dark:text-amber-400">Bal: <Money cents={invoice.balanceCents} /></p>}
+                  {isOverdue && <p className="text-[11px] font-bold text-danger">⚠️ Overdue</p>}
+                </div>
+              </Link>
+            );
+          })}
+        </div>
       ) : (
-        <div className="grid gap-3">
+        <div className="grid gap-2.5 sm:grid-cols-2">
           {filtered.map((invoice) => {
             const cfg = INVOICE_STATUS_CFG[invoice.status] ?? INVOICE_STATUS_CFG["draft"]!;
             const isOverdue = invoice.status === "overdue" || (invoice.dueDate && invoice.balanceCents > 0 && new Date(invoice.dueDate) < new Date());
@@ -6397,6 +6504,7 @@ export function SuppliersPage() {
   const [data, setData] = useState<Awaited<ReturnType<typeof listSuppliers>> | null>(null);
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<"suppliers" | "purchases">("suppliers");
+  const [viewMode, setViewMode] = useViewMode("suppliers", "linear");
 
   // New supplier modal / form draft
   const {
@@ -6545,14 +6653,17 @@ export function SuppliersPage() {
           </button>
         </div>
 
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-          <TextInput
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={activeTab === "suppliers" ? "Search suppliers…" : "Search purchases…"}
-            className="pl-9 text-xs"
-          />
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+            <TextInput
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={activeTab === "suppliers" ? "Search suppliers…" : "Search purchases…"}
+              className="pl-9 text-xs"
+            />
+          </div>
+          <ViewToggle mode={viewMode} onChange={setViewMode} />
         </div>
       </div>
 
@@ -6561,6 +6672,74 @@ export function SuppliersPage() {
         <div className="grid gap-3">
           {filteredSuppliers.length === 0 ? (
             <Empty text="No suppliers found. Click '+ Add Vendor' to register your first supplier." />
+          ) : viewMode === "linear" ? (
+            <div className="grid gap-1.5">
+              {filteredSuppliers.map((s) => (
+                <div
+                  key={s.id}
+                  className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-card px-4 py-3 transition-all hover:border-action/40 hover:bg-paper/60"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="text-base shrink-0">🏢</span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-sm text-ink truncate">{s.name}</span>
+                        <span className="rounded-full bg-emerald-500/10 px-2 py-0.2 text-[10px] font-bold text-emerald-600 border border-emerald-300/30 shrink-0">
+                          Active
+                        </span>
+                      </div>
+                      {s.phone && (
+                        <p className="text-xs text-muted font-mono mt-0.5 truncate">{s.phone}</p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {s.phone && (
+                      <div className="flex items-center gap-1">
+                        <a
+                          href={`tel:${s.phone}`}
+                          className="inline-flex items-center justify-center size-7 rounded-lg border border-line bg-background/50 text-action hover:border-action transition"
+                          title="Call supplier"
+                        >
+                          <Phone className="size-3" />
+                        </a>
+                        <a
+                          href={`https://wa.me/${s.phone.replace(/\D/g, "").replace(/^0/, "254").replace(/^(\d{9})$/, "254$1")}?text=${encodeURIComponent("Hello, regarding material procurement for Touchline:")}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center size-7 rounded-lg bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border border-emerald-500/20 text-xs transition"
+                          title="WhatsApp supplier"
+                        >
+                          💬
+                        </a>
+                      </div>
+                    )}
+                    {ws?.role === "boss" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updatePurchaseField("supplierId", s.id);
+                          setShowAddPurchase(true);
+                        }}
+                        className="rounded-lg border border-line bg-background px-2 py-1 text-xs font-bold text-action hover:border-action/40 transition-colors"
+                      >
+                        + PO
+                      </button>
+                    )}
+                    {ws?.role !== "viewer" && (
+                      <button
+                        type="button"
+                        onClick={() => setDeletingSupplier(s)}
+                        className="p-1 text-muted hover:text-danger transition-colors"
+                        title="Delete vendor"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {filteredSuppliers.map((s) => (
@@ -6636,29 +6815,44 @@ export function SuppliersPage() {
         <div className="grid gap-3">
           {filteredPurchases.length === 0 ? (
             <Empty text="No purchases logged yet. Click '+ Record Purchase' to add one." />
+          ) : viewMode === "linear" ? (
+            <div className="grid gap-1.5">
+              {filteredPurchases.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-line bg-card px-4 py-3 text-sm hover:border-action/40 transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="font-mono text-xs font-black text-action shrink-0">{p.number || "PO"}</span>
+                    <span className="font-semibold text-ink truncate">{p.supplierName}</span>
+                    <span className="hidden sm:block truncate text-xs text-muted max-w-56">{p.description}</span>
+                  </div>
+                  <span className="font-mono text-xs font-bold text-ink shrink-0">
+                    <Money cents={p.amountCents} />
+                  </span>
+                </div>
+              ))}
+            </div>
           ) : (
-            <Table>
-              <thead>
-                <tr>
-                  <Th>Order No.</Th>
-                  <Th>Supplier</Th>
-                  <Th>Description</Th>
-                  <Th className="text-right">Amount</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredPurchases.map((p) => (
-                  <tr key={p.id} className="hover:bg-background/40 transition-colors">
-                    <Td className="font-bold text-action">{p.number || "PO"}</Td>
-                    <Td className="font-semibold text-ink">{p.supplierName}</Td>
-                    <Td className="text-muted text-xs">{p.description}</Td>
-                    <Td className="text-right font-bold text-ink">
-                      <Money cents={p.amountCents} />
-                    </Td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredPurchases.map((p) => (
+                <div
+                  key={p.id}
+                  className="rounded-2xl border border-line bg-card p-4 shadow-2xs hover:border-action/40 transition-all flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-black text-action">{p.number || "PO"}</span>
+                      <span className="font-mono text-sm font-black text-ink">
+                        <Money cents={p.amountCents} />
+                      </span>
+                    </div>
+                    <p className="mt-1 font-semibold text-sm text-ink truncate">{p.supplierName}</p>
+                    <p className="mt-0.5 text-xs text-muted line-clamp-2">{p.description}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}
@@ -9621,6 +9815,7 @@ export function RateCardsPage() {
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [deletingCard, setDeletingCard] = useState<RateCard | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [viewMode, setViewMode] = useViewMode("rate-cards", "linear");
 
   // Import state
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -9883,12 +10078,15 @@ export function RateCardsPage() {
           )}
         </div>
 
-        <div className="w-full sm:w-64">
-          <TextInput
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search rate code or client…"
-          />
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="w-full sm:w-64">
+            <TextInput
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search rate code or client…"
+            />
+          </div>
+          <ViewToggle mode={viewMode} onChange={setViewMode} />
         </div>
       </div>
 
@@ -9896,112 +10094,128 @@ export function RateCardsPage() {
         <Wait error={error} text="Loading rate cards…" />
       ) : filtered.length === 0 ? (
         <Empty text={search ? "No rate cards match your search." : "No rate cards found in this view."} />
+      ) : viewMode === "linear" ? (
+        <div className="grid gap-1.5">
+          {filtered.map((card) => {
+            const isClient = card.kind === "client";
+            const itemCount = card.items?.length || 0;
+            return (
+              <Link
+                key={card.id}
+                to="/rate-cards/$rateCardId"
+                params={{ rateCardId: card.id }}
+                className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-card px-4 py-3 transition-all hover:border-action/40 hover:bg-paper/60"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="text-base shrink-0">{isClient ? "🏢" : "🏷️"}</span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-sm text-ink group-hover:text-action truncate">
+                        {card.title}
+                      </span>
+                      {card.code && (
+                        <span className="font-mono text-2xs font-bold text-action shrink-0">{card.code}</span>
+                      )}
+                      <span
+                        className={[
+                          "rounded-md px-1.5 py-0.2 text-[10px] font-bold uppercase tracking-wider shrink-0",
+                          isClient ? "bg-blue-500/10 text-blue-700 dark:text-blue-300" : "bg-action/10 text-action",
+                        ].join(" ")}
+                      >
+                        {isClient ? "Client SLA" : "Master"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted truncate">
+                      {isClient ? (card.clientName || "Assigned Client") : (card.division === "signage" ? "Signage" : "Branding")}
+                      {card.description ? ` · ${card.description}` : ""}
+                    </p>
+                  </div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <span className="font-mono text-xs font-semibold text-ink">{itemCount} items</span>
+                  <p className="text-[11px] text-muted">{card.validUntil ? `Exp ${card.validUntil}` : "Perpetual"}</p>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
       ) : (
-        <Table>
-          <thead>
-            <tr>
-              <Th>Rate Card</Th>
-              <Th>Type</Th>
-              <Th>Client / Division</Th>
-              <Th>Items</Th>
-              <Th>Validity</Th>
-              <Th className="text-right">Action</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((card) => {
-              const isClient = card.kind === "client";
-              const itemCount = card.items?.length || 0;
-              return (
-                <tr key={card.id}>
-                  <Td>
-                    <div>
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {filtered.map((card) => {
+            const isClient = card.kind === "client";
+            const itemCount = card.items?.length || 0;
+            return (
+              <div
+                key={card.id}
+                className="group rounded-2xl border border-line bg-card p-4 shadow-2xs transition-all hover:border-action/40 hover:shadow-sm"
+              >
+                <Link to="/rate-cards/$rateCardId" params={{ rateCardId: card.id }} className="block">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
                       {card.code && (
                         <span className="font-mono text-2xs font-bold uppercase tracking-wider text-action block">
                           {card.code}
                         </span>
                       )}
-                      <Link
-                        to="/rate-cards/$rateCardId"
-                        params={{ rateCardId: card.id }}
-                        className="font-semibold text-ink hover:underline text-sm"
-                      >
-                        {card.title}
-                      </Link>
+                      <p className="font-bold text-sm text-ink group-hover:text-action truncate">{card.title}</p>
+                      <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={[
+                            "inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-bold uppercase tracking-wider",
+                            isClient
+                              ? "bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/30"
+                              : "bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30",
+                          ].join(" ")}
+                        >
+                          {isClient ? "🏢 Client SLA" : "🏷️ Master"}
+                        </span>
+                        <span className="text-[11px] text-muted">
+                          {card.division === "signage" ? "🔨 Signage" : "🎨 Branding"}
+                        </span>
+                        {isClient && card.clientName && (
+                          <span className="text-[11px] text-muted truncate">· {card.clientName}</span>
+                        )}
+                      </div>
                       {card.description && (
-                        <p className="text-2xs text-muted line-clamp-1 mt-0.5 max-w-xs">{card.description}</p>
+                        <p className="mt-1 text-xs text-muted line-clamp-1">{card.description}</p>
                       )}
                     </div>
-                  </Td>
-                  <Td>
-                    <span
-                      className={[
-                        "inline-flex items-center rounded-full px-2.5 py-0.5 text-2xs font-bold uppercase tracking-wider",
-                        isClient
-                          ? "bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/30"
-                          : "bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/30",
-                      ].join(" ")}
-                    >
-                      {isClient ? "🏢 Client SLA" : "🏷️ Master"}
-                    </span>
-                  </Td>
-                  <Td>
-                    {isClient ? (
-                      <span className="font-semibold text-ink flex items-center gap-1.5 text-xs">
-                        <Building className="size-3.5 text-muted shrink-0" />
-                        <span>{card.clientName || "Assigned Client"}</span>
-                      </span>
-                    ) : (
-                      <span className="capitalize text-xs text-muted flex items-center gap-1">
-                        <span>{card.division === "signage" ? "🔨 Signage" : "🎨 Branding"}</span>
-                      </span>
-                    )}
-                  </Td>
-                  <Td>
-                    <span className="inline-flex items-center rounded-md bg-paper border border-line px-2 py-0.5 text-xs font-mono font-semibold text-ink">
-                      {itemCount} item{itemCount !== 1 ? "s" : ""}
-                    </span>
-                  </Td>
-                  <Td>
-                    <span className="text-xs text-muted whitespace-nowrap">
-                      {card.validUntil ? `Exp ${card.validUntil}` : "No expiry"}
-                    </span>
-                  </Td>
-                  <Td className="text-right">
-                    <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                      <Link
-                        to="/rate-cards/$rateCardId"
-                        params={{ rateCardId: card.id }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-bold text-action hover:border-action/40 transition-colors"
-                        title="Open rate card editor & pricing calculator"
-                      >
-                        <span>⚡ Open</span>
-                      </Link>
-                      <CopyLinkButton kind="ratecard" docId={card.id} title={card.title} />
-                      <button
-                        type="button"
-                        onClick={() => void handleDuplicate(card)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-action hover:underline px-1"
-                        title="Duplicate rate card"
-                      >
-                        <Copy className="size-3.5" />
-                        <span>Clone</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeletingCard(card)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-danger transition-colors p-1"
-                        title="Delete rate card"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    </div>
-                  </Td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </Table>
+                  </div>
+                  <div className="mt-2.5 flex items-center justify-between text-xs text-muted">
+                    <span className="font-mono font-semibold text-ink">{itemCount} items</span>
+                    <span>{card.validUntil ? `Exp: ${card.validUntil}` : "No expiry"}</span>
+                  </div>
+                </Link>
+                <div className="mt-3 flex items-center gap-2 border-t border-line/40 pt-2.5">
+                  <Link
+                    to="/rate-cards/$rateCardId"
+                    params={{ rateCardId: card.id }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-line bg-background px-2.5 py-1 text-xs font-bold text-action hover:border-action/40 transition-colors"
+                  >
+                    <span>⚡ Open</span>
+                  </Link>
+                  <CopyLinkButton kind="ratecard" docId={card.id} title={card.title} />
+                  <button
+                    type="button"
+                    onClick={() => void handleDuplicate(card)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-action px-1"
+                  >
+                    <Copy className="size-3.5" />
+                    <span>Clone</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeletingCard(card)}
+                    className="ml-auto p-1 text-muted hover:text-danger transition-colors"
+                    title="Delete rate card"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       )}
 
       {/* New Rate Card Bottom Sheet */}
