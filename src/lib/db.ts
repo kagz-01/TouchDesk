@@ -180,7 +180,22 @@ async function createSql(): Promise<Sql> {
         "or a server route loader, never from client code.",
     );
   }
-  return dbSource === "neon" ? createNeonSql() : createPgliteSql();
+  if (dbSource === "neon") {
+    try {
+      const sql = await createNeonSql();
+      await Promise.race([
+        sql`select 1`,
+        new Promise((_, reject) => setTimeout(() => reject(new Error("Database connection timed out")), 2000)),
+      ]);
+      return sql;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn("External Postgres connection unreachable, falling back to embedded PGLite:", msg);
+      globalRef.__pgSqlPromise__ = undefined;
+      return createPgliteSql();
+    }
+  }
+  return createPgliteSql();
 }
 
 /**

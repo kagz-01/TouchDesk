@@ -3938,20 +3938,25 @@ function mapRateCard(row: Row, items?: RateCardItem[]): RateCard {
 
 // Initial bootstrap templates for Touchline standard tariffs if company has 0 rate cards
 async function ensureRateCardsBootstrapped(c: Ctx) {
-  const existing = await c.sql<Row>`select count(*) as cnt from rate_cards where company_id = ${c.companyId}`;
-  if (n(existing[0] ?? {}, "cnt") > 0) return;
-
-  const masterId = id();
   const year = nairobiYear();
-  await c.sql`insert into rate_cards (
-    id, company_id, title, kind, division, client_id, status, valid_from, valid_until, currency, vat_mode, terms, created_by
-  ) values (
-    ${masterId}, ${c.companyId}, ${`Touchline Standard Master Tariff ${year}`},
-    'master', 'all', '', 'active',
-    ${`${year}-01-01`}, ${`${year}-12-31`}, 'KES', 'exclusive',
-    'Rates are based on standard production turnarounds (3-5 business days). Rush orders attract a 25% surcharge. Quantities subject to +/- 5% fabrication variance.',
-    ${c.userId}
-  )`;
+
+  // 1. Ensure Master Tariff exists and has items
+  let masterRow = (
+    await c.sql<Row>`select id from rate_cards where company_id = ${c.companyId} and kind = 'master' and (division in ('all', 'branding') or title ilike '%Master Tariff%') order by created_at asc limit 1`
+  )[0];
+  let masterId = masterRow ? s(masterRow, "id") : "";
+  if (!masterId) {
+    masterId = id();
+    await c.sql`insert into rate_cards (
+      id, company_id, title, kind, division, client_id, status, valid_from, valid_until, currency, vat_mode, terms, created_by
+    ) values (
+      ${masterId}, ${c.companyId}, ${`Touchline Standard Master Tariff ${year}`},
+      'master', 'branding', '', 'active',
+      ${`${year}-01-01`}, ${`${year}-12-31`}, 'KES', 'exclusive',
+      'Rates are based on standard production turnarounds (3-5 business days). Rush orders attract a 25% surcharge. Quantities subject to +/- 5% fabrication variance.',
+      ${c.userId}
+    )`;
+  }
 
   const seedItems: Omit<RateCardItem, "id" | "rateCardId">[] = [
     {
@@ -4078,27 +4083,38 @@ async function ensureRateCardsBootstrapped(c: Ctx) {
     },
   ];
 
-  for (const item of seedItems) {
-    await c.sql`insert into rate_card_items (
-      id, company_id, rate_card_id, category, name, description, pricing_type, unit, base_rate_cents, floor_cost_cents, size_spec, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
-    ) values (
-      ${id()}, ${c.companyId}, ${masterId}, ${item.category}, ${item.name}, ${item.description},
-      ${item.pricingType}, ${item.unit}, ${item.baseRateCents}, ${(item as any).floorCostCents || 0}, ${(item as any).sizeSpec || ""}, ${item.setupFeeCents}, ${item.minOrderQty},
-      ${JSON.stringify(item.tiers)}, ${item.notes}, ${item.sortOrder}
-    )`;
+  const masterItemsCount = (
+    await c.sql<Row>`select count(*) as cnt from rate_card_items where rate_card_id = ${masterId} and company_id = ${c.companyId}`
+  )[0];
+  if (n(masterItemsCount ?? {}, "cnt") === 0) {
+    for (const item of seedItems) {
+      await c.sql`insert into rate_card_items (
+        id, company_id, rate_card_id, category, name, description, pricing_type, unit, base_rate_cents, floor_cost_cents, size_spec, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
+      ) values (
+        ${id()}, ${c.companyId}, ${masterId}, ${item.category}, ${item.name}, ${item.description},
+        ${item.pricingType}, ${item.unit}, ${item.baseRateCents}, ${(item as any).floorCostCents || 0}, ${(item as any).sizeSpec || ""}, ${item.setupFeeCents}, ${item.minOrderQty},
+        ${JSON.stringify(item.tiers)}, ${item.notes}, ${item.sortOrder}
+      )`;
+    }
   }
 
-  // Seed Touchline Signage Standard Tariff from actual 2026-2027 rate cards
-  const signageId = id();
-  await c.sql`insert into rate_cards (
-    id, company_id, title, kind, division, client_id, status, valid_from, valid_until, currency, vat_mode, terms, created_by
-  ) values (
-    ${signageId}, ${c.companyId}, ${"Touchline Signage Standard Tariff 2026-2027"},
-    'master', 'signage', '', 'active',
-    ${`${year}-01-01`}, ${`${year}-12-31`}, 'KES', 'inclusive',
-    'All rates VAT inclusive. Supply, fabricate, deliver and install. Rates subject to site survey. Regional call-out charges may apply. +/- 5% fabrication variance. Rush surcharge 25%.',
-    ${c.userId}
-  )`;
+  // 2. Ensure Touchline Signage Standard Tariff exists and has items
+  let signageRow = (
+    await c.sql<Row>`select id from rate_cards where company_id = ${c.companyId} and (title ilike '%Signage Standard Tariff%' or (kind = 'master' and division = 'signage')) order by created_at asc limit 1`
+  )[0];
+  let signageId = signageRow ? s(signageRow, "id") : "";
+  if (!signageId) {
+    signageId = id();
+    await c.sql`insert into rate_cards (
+      id, company_id, title, kind, division, client_id, status, valid_from, valid_until, currency, vat_mode, terms, created_by
+    ) values (
+      ${signageId}, ${c.companyId}, ${"Touchline Signage Standard Tariff 2026-2027"},
+      'master', 'signage', '', 'active',
+      ${`${year}-01-01`}, ${`${year + 1}-12-31`}, 'KES', 'inclusive',
+      'All rates VAT inclusive. Supply, fabricate, deliver and install. Rates subject to site survey. Regional call-out charges may apply. +/- 5% fabrication variance. Rush surcharge 25%.',
+      ${c.userId}
+    )`;
+  }
 
   const signageItems: Array<{
     category: string; name: string; description: string; sizeSpec: string;
@@ -4159,15 +4175,452 @@ async function ensureRateCardsBootstrapped(c: Ctx) {
     { category: "Repairs & Maintenance", name: "Fascia Cleaning & Preventive Maintenance", description: "Professional cleaning and PM service.", sizeSpec: "Per SqM", unit: "sqm", baseRateCents: 450000, floorCostCents: 300000, pricingType: "sqm", sortOrder: 66 },
   ];
 
-  for (const item of signageItems) {
-    await c.sql`insert into rate_card_items (
-      id, company_id, rate_card_id, category, name, description, pricing_type, unit,
-      base_rate_cents, floor_cost_cents, size_spec, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
+  const signageItemsCount = (
+    await c.sql<Row>`select count(*) as cnt from rate_card_items where rate_card_id = ${signageId} and company_id = ${c.companyId}`
+  )[0];
+  if (n(signageItemsCount ?? {}, "cnt") === 0) {
+    for (const item of signageItems) {
+      await c.sql`insert into rate_card_items (
+        id, company_id, rate_card_id, category, name, description, pricing_type, unit,
+        base_rate_cents, floor_cost_cents, size_spec, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
+      ) values (
+        ${id()}, ${c.companyId}, ${signageId}, ${item.category}, ${item.name}, ${item.description},
+        ${item.pricingType}, ${item.unit}, ${item.baseRateCents}, ${item.floorCostCents}, ${item.sizeSpec},
+        0, 1, '[]', '', ${item.sortOrder}
+      )`;
+    }
+  }
+
+  // ── FAMILY BANK KAMUKUNJI BRANCH SIGNAGE & BRANDING RFQ (SLA) ──────────────
+  const familyBankItems: Array<{
+    category: string; name: string; description: string; sizeSpec: string;
+    unit: string; baseRateCents: number; floorCostCents: number; pricingType: PricingType; sortOrder: number;
+  }> = [
+    {
+      category: "Supply and Installation of Main Fascia Signage",
+      name: "Two-Sided Main Fascia Sign (22.5m × 900mm) with 20mm Face-lit Acrylic",
+      description: "Supply, fabricate, deliver, and install a new two-sided main fascia sign measuring 22,500mm × 900 mm, comprising a 4 mm thick Aluminium Composite Panel (Aluco Board) backing fixed onto an appropriately designed and fabricated RHS steel support structure. The signage shall incorporate 20 mm thick 2D face-lit acrylic letters and logo mounted on the ACP backing, complete with all necessary internal wiring, approved high-quality LED lighting modules, drivers, transformers, electrical connections, testing and commissioning.",
+      sizeSpec: "22,500mm × 900 mm",
+      unit: "each",
+      baseRateCents: 85000000,
+      floorCostCents: 52000000,
+      pricingType: "piece",
+      sortOrder: 1,
+    },
+    {
+      category: "Supply and Installation of Main Fascia Signage",
+      name: "Cashpoint ATM 20mm Facelit Letters on ACP Backing (1600mm × 400mm)",
+      description: "Cashpoint ATM 20mm facelit letters on ACP backing measuring 1600mm x 400mm, complete with internal LED lighting modules, driver, and weather-sealed wiring.",
+      sizeSpec: "1600mm × 400mm",
+      unit: "each",
+      baseRateCents: 4800000,
+      floorCostCents: 2800000,
+      pricingType: "piece",
+      sortOrder: 2,
+    },
+    {
+      category: "Supply and Installation of Main Fascia Signage",
+      name: "Backlit Perspex Brand Artwork (1200mm × 1800mm)",
+      description: "Supply and install backlit perspex Brand Artwork measuring 1200mm x 1800mm complete with perimeter aluminum frame and backlighting.",
+      sizeSpec: "1200mm × 1800mm",
+      unit: "each",
+      baseRateCents: 3800000,
+      floorCostCents: 2200000,
+      pricingType: "piece",
+      sortOrder: 3,
+    },
+    {
+      category: "Supply and Installation of Main Fascia Signage",
+      name: "Printed Film Glass Window Branding (Graphical)",
+      description: "Supply and fix Printed film on glass window branding - Graphical measuring as guided per architectural elevation.",
+      sizeSpec: "Per SqM",
+      unit: "sqm",
+      baseRateCents: 280000,
+      floorCostCents: 160000,
+      pricingType: "sqm",
+      sortOrder: 4,
+    },
+    {
+      category: "Supply and Installation of Main Fascia Signage",
+      name: "Frosted Vinyl Privacy Film Window Branding",
+      description: "Supply and fix frosted glass manifestation and privacy vinyl film on exterior/interior glazing.",
+      sizeSpec: "Per SqM",
+      unit: "sqm",
+      baseRateCents: 220000,
+      floorCostCents: 130000,
+      pricingType: "sqm",
+      sortOrder: 5,
+    },
+    {
+      category: "Supply and Installation of Main Fascia Signage",
+      name: 'Standard Aluco Board Engraved "BUSINESS HOURS" (450mm × 330mm)',
+      description: 'Supply and fix a standard aluco board engraved "BUSINESS HOURS" measuring 450mm x 330mm with vinyl lettering.',
+      sizeSpec: "450mm × 330mm",
+      unit: "each",
+      baseRateCents: 450000,
+      floorCostCents: 220000,
+      pricingType: "piece",
+      sortOrder: 6,
+    },
+    {
+      category: "Welcome Counter Sign",
+      name: "10mm Black Laser-Cut 2D Acrylic Counter Sign",
+      description: "Supply and install 10mm thick BLACK laser cut 2D acrylic directly mounted to welcome counter facade.",
+      sizeSpec: "Custom profile",
+      unit: "each",
+      baseRateCents: 1850000,
+      floorCostCents: 950000,
+      pricingType: "piece",
+      sortOrder: 10,
+    },
+    {
+      category: "Welcome Counter Sign",
+      name: "Vinyl Sticker Swoosh with Family Bank Pantone Colors (1500mm × 310mm)",
+      description: "Supply and install a vinyl sticker swoosh with FAMILY BANK PANTONE colors measuring 1500mm x 310mm.",
+      sizeSpec: "1500mm × 310mm",
+      unit: "each",
+      baseRateCents: 380000,
+      floorCostCents: 180000,
+      pricingType: "piece",
+      sortOrder: 11,
+    },
+    {
+      category: "Welcome Counter Sign",
+      name: "10mm Laser-Cut Acrylic Logo on Counter",
+      description: "Supply and install 10mm thick laser cut acrylic logo directly on welcome counter with 3M VHB bonding.",
+      sizeSpec: "400mm emblem",
+      unit: "each",
+      baseRateCents: 1650000,
+      floorCostCents: 850000,
+      pricingType: "piece",
+      sortOrder: 12,
+    },
+    {
+      category: "Brand Feature, Feature wall",
+      name: "Laser-Cut Acrylic Architectural Pattern (3500mm × 3000mm)",
+      description: "Supply and install Laser cut acrylic pattern mounted on painted feature wall measuring 3500mm x 3000mm as per architect detail.",
+      sizeSpec: "3500mm × 3000mm",
+      unit: "each",
+      baseRateCents: 14500000,
+      floorCostCents: 8500000,
+      pricingType: "piece",
+      sortOrder: 20,
+    },
+    {
+      category: "Desk Signs",
+      name: "10mm Family Bank Dark Blue Laser-Cut Acrylic Desk Sign",
+      description: "Supply and install 10mm thick Family Bank Dark Blue laser cut acrylic desk signs for customer service officers.",
+      sizeSpec: "300mm standard",
+      unit: "each",
+      baseRateCents: 320000,
+      floorCostCents: 160000,
+      pricingType: "piece",
+      sortOrder: 30,
+    },
+    {
+      category: "Teller Signs",
+      name: "10mm White Laser-Cut Acrylic Direct Teller Sign",
+      description: "Supply and install 10mm thick WHITE laser cut acrylic directly on teller cubicle counter partitions.",
+      sizeSpec: "Custom profile",
+      unit: "each",
+      baseRateCents: 650000,
+      floorCostCents: 320000,
+      pricingType: "piece",
+      sortOrder: 40,
+    },
+    {
+      category: "Teller Signs",
+      name: "Vinyl Sticker Swoosh with Family Bank Pantone Colors (500mm × 1800mm)",
+      description: "Supply and install a vinyl sticker swoosh with FAMILY BANK PANTONE colors measuring 500mm x 1800mm across teller bulkhead.",
+      sizeSpec: "500mm × 1800mm",
+      unit: "each",
+      baseRateCents: 420000,
+      floorCostCents: 200000,
+      pricingType: "piece",
+      sortOrder: 41,
+    },
+    {
+      category: "Senior Officers Board",
+      name: "Perspex Senior Officers Directory Board with Chrome Spacers (400mm × 400mm)",
+      description: "Supply and install Senior Officers Board as PERSPEX with chrome spacers and interchangeable photo/name slots.",
+      sizeSpec: "400mm × 400mm",
+      unit: "each",
+      baseRateCents: 1450000,
+      floorCostCents: 750000,
+      pricingType: "piece",
+      sortOrder: 50,
+    },
+    {
+      category: "Door signs",
+      name: "Aluminium Internal Door Signage (450mm × 80mm)",
+      description: "Supply and fix Aluminium Internal door signage as guided and specified with modular slide inserts.",
+      sizeSpec: "450mm × 80mm",
+      unit: "each",
+      baseRateCents: 280000,
+      floorCostCents: 140000,
+      pricingType: "piece",
+      sortOrder: 60,
+    },
+    {
+      category: "Under Canopy (Installation to be advised by the Architect)",
+      name: "Under Canopy Double-Sided Forex/Aluco Hanging Sign (1200mm × 600mm)",
+      description: "Supply and fix under canopy hanging double sided FOREX/MASTER sign measuring 1200mm x 600mm with steel suspension rods.",
+      sizeSpec: "1200mm × 600mm",
+      unit: "each",
+      baseRateCents: 4200000,
+      floorCostCents: 2400000,
+      pricingType: "piece",
+      sortOrder: 70,
+    },
+    {
+      category: "Writing Counter Graphic",
+      name: "Wall Mounted Printed Branding Stickers on Select Walls (1200mm)",
+      description: "Supply and fix wall mounted printed stickers on select walls measuring 1200mm with protective matte overlaminate.",
+      sizeSpec: "1200mm",
+      unit: "each",
+      baseRateCents: 450000,
+      floorCostCents: 220000,
+      pricingType: "piece",
+      sortOrder: 80,
+    },
+    {
+      category: "Writing Counter Graphic",
+      name: "Wall Mounted Printed Branding Stickers (Secondary Wall Section)",
+      description: "Supply and fix wall mounted printed stickers on select walls measuring 1200mm.",
+      sizeSpec: "1200mm",
+      unit: "each",
+      baseRateCents: 450000,
+      floorCostCents: 220000,
+      pricingType: "piece",
+      sortOrder: 81,
+    },
+    {
+      category: "Writing Counter Graphic",
+      name: "Standard Aluminium Desk Signage with Printed Insert (300mm × 60mm)",
+      description: "Supply and fix standard Aluminium desk signage with printed insert measuring 300x60mm.",
+      sizeSpec: "300mm × 60mm",
+      unit: "each",
+      baseRateCents: 240000,
+      floorCostCents: 120000,
+      pricingType: "piece",
+      sortOrder: 82,
+    },
+    {
+      category: "Writing Counter Graphic",
+      name: 'Standard "THANK YOU FOR BANKING WITH US" Sign (500mm × 280mm)',
+      description: 'Supply and fix a standard "THANK YOU FOR BANKING WITH US" acrylic sign measuring 500x280mm.',
+      sizeSpec: "500mm × 280mm",
+      unit: "each",
+      baseRateCents: 350000,
+      floorCostCents: 170000,
+      pricingType: "piece",
+      sortOrder: 83,
+    },
+    {
+      category: "Writing Counter Graphic",
+      name: 'Standard "THANK YOU FOR NOT SMOKING" Sign (380mm × 125mm)',
+      description: 'Supply and fix a standard "THANK YOU FOR NOT SMOKING IN THE BANK" sign measuring 380x125mm.',
+      sizeSpec: "380mm × 125mm",
+      unit: "each",
+      baseRateCents: 220000,
+      floorCostCents: 110000,
+      pricingType: "piece",
+      sortOrder: 84,
+    },
+    {
+      category: "Writing Counter Graphic",
+      name: 'Standard "FIRE EXIT" Signage (300mm × 80mm)',
+      description: 'Supply and fix a standard "FIRE EXIT" luminescent / acrylic signage measuring 300x80mm.',
+      sizeSpec: "300mm × 80mm",
+      unit: "each",
+      baseRateCents: 180000,
+      floorCostCents: 90000,
+      pricingType: "piece",
+      sortOrder: 85,
+    },
+    {
+      category: "Writing Counter Graphic",
+      name: 'Standard "LADIES / GENTS" Washroom Signage (300mm × 80mm)',
+      description: 'Supply and fix a standard "LADIES/GENTS" signage measuring 300x80mm with universal pictograms.',
+      sizeSpec: "300mm × 80mm",
+      unit: "each",
+      baseRateCents: 180000,
+      floorCostCents: 90000,
+      pricingType: "piece",
+      sortOrder: 86,
+    },
+    {
+      category: "Writing Counter Graphic",
+      name: 'Standard Aluco Board Engraved "BUSINESS HOURS" (Interior)',
+      description: 'Supply and fix a standard aluco board engraved "BUSINESS HOURS" measuring 450x330mm for customer lobby.',
+      sizeSpec: "450mm × 330mm",
+      unit: "each",
+      baseRateCents: 450000,
+      floorCostCents: 220000,
+      pricingType: "piece",
+      sortOrder: 87,
+    },
+    {
+      category: "Writing Counter Graphic",
+      name: "Suggestion Box / Cheque Deposit Box (300mm Standard)",
+      description: 'Supply and fix a standard "SUGGESTION BOX / CHEQUE DEPOSIT BOX" with lock and key mechanism.',
+      sizeSpec: "300mm standard",
+      unit: "each",
+      baseRateCents: 1850000,
+      floorCostCents: 950000,
+      pricingType: "piece",
+      sortOrder: 88,
+    },
+    {
+      category: "Writing Counter Graphic",
+      name: "Standard Acrylic Calendar Display (300mm × 300mm)",
+      description: "Supply and fix a standard calendar as guided measuring 300x300mm with acrylic insert slot.",
+      sizeSpec: "300mm × 300mm",
+      unit: "each",
+      baseRateCents: 380000,
+      floorCostCents: 190000,
+      pricingType: "piece",
+      sortOrder: 89,
+    },
+    {
+      category: "Writing Counter Graphic",
+      name: "Pin-Up Notice Board with 10mm U-Profile (900mm × 600mm)",
+      description: "Supply and fix a pin up NOTICE BOARD complete with 10mm U profile measuring 900x600 mm.",
+      sizeSpec: "900mm × 600mm",
+      unit: "each",
+      baseRateCents: 950000,
+      floorCostCents: 480000,
+      pricingType: "piece",
+      sortOrder: 90,
+    },
+    {
+      category: "Writing Counter Graphic",
+      name: "Standard Tiered Acrylic Brochure Holder",
+      description: "Supply and fix a standard BROCHURE HOLDER as per the Family Bank branch branding guide.",
+      sizeSpec: "A4 multi-tier",
+      unit: "each",
+      baseRateCents: 360000,
+      floorCostCents: 180000,
+      pricingType: "piece",
+      sortOrder: 91,
+    },
+    {
+      category: "Writing Counter Graphic",
+      name: "Reserved Parking Pole Signage & Base",
+      description: "Supply and fix RESERVED PARKING signage as per the guide with galvanized pole and concrete base.",
+      sizeSpec: "450mm × 600mm",
+      unit: "each",
+      baseRateCents: 550000,
+      floorCostCents: 280000,
+      pricingType: "piece",
+      sortOrder: 92,
+    },
+    {
+      category: "Writing Counter Graphic",
+      name: "Standard Branded Stainless Steel / Powder Coated Paper Waste Bins",
+      description: "Supply and fix standard PAPER WASTE BINS as per the guide.",
+      sizeSpec: "Standard lobby bin",
+      unit: "each",
+      baseRateCents: 250000,
+      floorCostCents: 130000,
+      pricingType: "piece",
+      sortOrder: 93,
+    },
+    {
+      category: "Writing Counter Graphic",
+      name: "Statutory County Signage Approvals & Permits",
+      description: "Allow for County approvals (Provide receipts; payment of quoted statutory fees to County Government).",
+      sizeSpec: "Provisional Sum",
+      unit: "sum",
+      baseRateCents: 4500000,
+      floorCostCents: 4500000,
+      pricingType: "lump",
+      sortOrder: 94,
+    },
+    {
+      category: "Writing Counter Graphic",
+      name: "Preliminaries (Hoisting to 3rd Floor, Transport, Scaffolding & Site Safety)",
+      description: "Allow for preliminaries (Hoisting to 3rd floor, Transport, Scaffolding, Health & Safety, PPE and Site Access).",
+      sizeSpec: "Provisional Sum",
+      unit: "sum",
+      baseRateCents: 6500000,
+      floorCostCents: 4500000,
+      pricingType: "lump",
+      sortOrder: 95,
+    },
+    {
+      category: "Writing Counter Graphic",
+      name: "Contingency Sum (Expended Only Upon Written Approval)",
+      description: "Allow a Contingency Sum of Fifty Thousand Shillings to be expended upon written approval of the Project Manager.",
+      sizeSpec: "Contingency Sum",
+      unit: "sum",
+      baseRateCents: 5000000,
+      floorCostCents: 5000000,
+      pricingType: "lump",
+      sortOrder: 96,
+    },
+  ];
+
+  // 1. Ensure Family Bank client exists in clients directory
+  let familyClient = (
+    await c.sql<Row>`select id from clients where company_id = ${c.companyId} and name ilike '%Family Bank%' order by created_at asc limit 1`
+  )[0];
+  let familyClientId = familyClient ? s(familyClient, "id") : "";
+  if (!familyClientId) {
+    familyClientId = id();
+    await c.sql`insert into clients (
+      id, company_id, name, kra_pin, vat_status, client_type, physical_address, postal_address, town, industry,
+      payment_terms_days, flag, notes
     ) values (
-      ${id()}, ${c.companyId}, ${signageId}, ${item.category}, ${item.name}, ${item.description},
-      ${item.pricingType}, ${item.unit}, ${item.baseRateCents}, ${item.floorCostCents}, ${item.sizeSpec},
-      0, 1, '[]', '', ${item.sortOrder}
+      ${familyClientId}, ${c.companyId}, 'Family Bank', 'P051111111A', 'registered', 'Corporate',
+      'Kamukunji Branch, Nairobi', 'P.O. Box 74145 - 00200 Nairobi', 'Nairobi', 'Banking & Finance',
+      30, 'active', 'Official banking SLA partner - Kamukunji branch & network rollouts'
     )`;
+  }
+
+  // 2. Ensure Family Bank SLA Rate Card exists
+  let fbCardRow = (
+    await c.sql<Row>`select id, title from rate_cards where company_id = ${c.companyId} and (code = 'FB-KMK-2026' or title ilike '%Family Bank%' or title = 'Family') order by created_at asc limit 1`
+  )[0];
+  let fbCardId = fbCardRow ? s(fbCardRow, "id") : "";
+  if (!fbCardId) {
+    fbCardId = id();
+    await c.sql`insert into rate_cards (
+      id, company_id, title, code, kind, division, client_id, status, valid_from, valid_until, currency, vat_mode, terms, created_by
+    ) values (
+      ${fbCardId}, ${c.companyId}, 'Family Bank Kamukunji Branch — Signage & Branding RFQ 2026', 'FB-KMK-2026',
+      'client', 'signage', ${familyClientId}, 'active',
+      ${`${year}-01-01`}, ${`${year + 1}-12-31`}, 'KES', 'exclusive',
+      'Official contracted branch signage tariff for Family Bank Kamukunji Branch and network rollouts. Standard turnaround 5-7 business days.',
+      ${c.userId}
+    )`;
+  } else {
+    await c.sql`update rate_cards set
+      title = 'Family Bank Kamukunji Branch — Signage & Branding RFQ 2026',
+      code = 'FB-KMK-2026',
+      kind = 'client',
+      division = 'signage',
+      client_id = ${familyClientId},
+      status = 'active',
+      updated_at = now()
+      where id = ${fbCardId} and company_id = ${c.companyId}`;
+  }
+
+  // 3. Ensure items are populated for Family Bank
+  const fbItemsCount = (
+    await c.sql<Row>`select count(*) as cnt from rate_card_items where rate_card_id = ${fbCardId} and company_id = ${c.companyId}`
+  )[0];
+  if (n(fbItemsCount ?? {}, "cnt") === 0) {
+    for (const item of familyBankItems) {
+      await c.sql`insert into rate_card_items (
+        id, company_id, rate_card_id, category, name, description, pricing_type, unit,
+        base_rate_cents, floor_cost_cents, size_spec, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
+      ) values (
+        ${id()}, ${c.companyId}, ${fbCardId}, ${item.category}, ${item.name}, ${item.description},
+        ${item.pricingType}, ${item.unit}, ${item.baseRateCents}, ${item.floorCostCents}, ${item.sizeSpec},
+        0, 1, '[]', '', ${item.sortOrder}
+      )`;
+    }
   }
 }
 
@@ -4621,6 +5074,80 @@ export async function importRateCardItems(
   await c.sql`update rate_cards set updated_at = now() where id = ${rateCardId} and company_id = ${c.companyId}`;
   await audit(c, "update", "rate_card", rateCardId, `Imported ${input.rows.length} items (${input.mode})`);
   return getRateCard(userId, rateCardId);
+}
+
+export async function createRateCardFromQuote(
+  userId: string,
+  input: {
+    quoteId: string;
+    title?: string;
+    kind?: "master" | "client";
+    validFrom?: string;
+    validUntil?: string;
+  }
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+
+  const res = await getQuote(userId, input.quoteId);
+  if (!res || !res.quote) throw new Error("Quotation not found.");
+  const quote = res.quote;
+
+  const lines = (quote.lines || []) as DocLine[];
+  if (lines.length === 0) throw new Error("Quotation has no line items to promote.");
+
+  const clientId = quote.clientId || "";
+  const kind: "master" | "client" = input.kind || (clientId ? "client" : "master");
+  const division = quote.division === "signage" ? "signage" : "branding";
+
+  const title =
+    clip(input.title || `${quote.clientName || "Client"} SLA — from ${quote.projectTitle || quote.number}`, 200);
+
+  const cardId = id();
+  const validFrom = dateOrNull(clip(input.validFrom || new Date().toISOString().slice(0, 10), 10));
+  // Default 1 year validity
+  const defaultUntil = new Date();
+  defaultUntil.setFullYear(defaultUntil.getFullYear() + 1);
+  const validUntil = dateOrNull(clip(input.validUntil || defaultUntil.toISOString().slice(0, 10), 10));
+
+  await c.sql`insert into rate_cards (
+    id, company_id, title, code, kind, division, client_id, status, valid_from, valid_until, currency, vat_mode, terms, created_by
+  ) values (
+    ${cardId}, ${c.companyId}, ${title}, ${""}, ${kind}, ${division}, ${clientId},
+    'active', ${validFrom}, ${validUntil}, 'KES', ${quote.vatMode || "exclusive"}, ${""}, ${c.userId}
+  )`;
+  await audit(c, "create", "rate_card", cardId, title);
+
+  // Group lines by sectionTitle for category mapping
+  let sortOrder = 0;
+  for (const line of lines) {
+    const category = clip(line.sectionTitle || "General", 80);
+    const name = clip(line.description || "Item", 200);
+    const validPricingTypes: PricingType[] = ["piece", "sqm", "letter", "linear", "lump", "apparel"];
+    const pricingType: PricingType = validPricingTypes.includes(line.pricingType as PricingType)
+      ? (line.pricingType as PricingType)
+      : "piece";
+    const unit = clip(line.unit || "pcs", 20);
+    const baseRateCents = Math.max(0, int(line.unitPriceCents || 0));
+    const setupFeeCents = Math.max(0, int(line.setupFeeCents || 0));
+    const description = clip(line.spec || "", 600);
+    const itemId = id();
+
+    await c.sql`insert into rate_card_items (
+      id, company_id, rate_card_id, category, name, description, pricing_type, unit,
+      base_rate_cents, floor_cost_cents, size_spec, setup_fee_cents, min_order_qty, tiers_json, notes, sort_order
+    ) values (
+      ${itemId}, ${c.companyId}, ${cardId}, ${category}, ${name}, ${description},
+      ${pricingType}, ${unit}, ${baseRateCents}, ${0}, ${""}, ${setupFeeCents}, ${1},
+      ${JSON.stringify([])}, ${""}, ${sortOrder}
+    )`;
+    sortOrder++;
+  }
+
+  await c.sql`update rate_cards set updated_at = now() where id = ${cardId} and company_id = ${c.companyId}`;
+  await audit(c, "update", "rate_card", cardId, `Promoted ${lines.length} lines from quote ${quote.number}`);
+
+  return getRateCard(userId, cardId);
 }
 
 export async function checkMpesa(userId: string, code: string) {

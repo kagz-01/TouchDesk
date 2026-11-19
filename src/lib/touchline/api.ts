@@ -621,3 +621,19 @@ export const getClientActiveRateCard = createServerFn({ method: "GET" })
     (await data()).getClientActiveRateCard(context.userId, clientId)
   );
 
+export const createRateCardFromQuote = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(
+    (input: {
+      quoteId: string;
+      title?: string;
+      kind?: "master" | "client";
+      validFrom?: string;
+      validUntil?: string;
+    }) => input,
+  )
+  .handler(async ({ context, data: input }) =>
+    (await data()).createRateCardFromQuote(context.userId, input),
+  );
+
+

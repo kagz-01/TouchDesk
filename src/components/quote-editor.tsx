@@ -16,6 +16,7 @@ import {
   createInvoice,
   createDeliveryFromQuote,
   createJobCardFromQuote,
+  createRateCardFromQuote,
   deleteQuote,
   duplicateQuote,
   getClient,
@@ -1427,6 +1428,26 @@ export function QuoteEditor({
           {!fresh && role !== "viewer" ? (
             <Button
               variant="ghost"
+              onClick={() =>
+                void run("Promoting to Rate Card SLA", async () => {
+                  const curClient = clients.find((c) => c.id === clientId);
+                  const card = await createRateCardFromQuote({
+                    data: {
+                      quoteId,
+                      title: `${curClient?.name || "Client"} SLA — ${projectTitle || number || "Tariff"}`,
+                    },
+                  });
+                  navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: card.id } });
+                })
+              }
+              title="Convert this quote's items and prices into a reusable contracted Rate Card SLA"
+            >
+              🏷️ Promote to Rate Card
+            </Button>
+          ) : null}
+          {!fresh && role !== "viewer" ? (
+            <Button
+              variant="ghost"
               className="text-red-600 hover:text-red-700 hover:bg-red-500/10"
               onClick={() => setShowDeleteModal(true)}
             >
@@ -2190,6 +2211,23 @@ export function QuoteEditor({
                         }
                       >
                         🧾 Create Invoice
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        onClick={() =>
+                          void run("Promoting to Rate Card SLA", async () => {
+                            const curClient = clients.find((c) => c.id === clientId);
+                            const card = await createRateCardFromQuote({
+                              data: {
+                                quoteId,
+                                title: `${curClient?.name || "Client"} SLA — ${projectTitle || number || "Tariff"}`,
+                              },
+                            });
+                            navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: card.id } });
+                          })
+                        }
+                      >
+                        🏷️ Lock into Client Rate Card SLA
                       </Button>
                     </div>
                   </div>
