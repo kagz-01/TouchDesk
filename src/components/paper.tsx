@@ -529,14 +529,15 @@ export function DeliveryPaper({ company, note }: { company: Company; note: Deliv
         </div>
       )}
 
-      {/* Customer acknowledgement + stamp */}
+      {/* Customer acknowledgement + stamp (Two-Way Handover) */}
       <div className="print-avoid-break mt-5 grid gap-4 rounded-xl border-2 border-line bg-background/20 p-4 text-sm sm:grid-cols-2">
+        {/* Left Column: Customer Acceptance & Sign-off */}
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-muted">Customer Acknowledgement</p>
-          <p className="mt-2 text-xs text-muted">I confirm the goods/services listed above were received in good condition unless noted.</p>
-          <div className="mt-3 space-y-1">
+          <p className="mt-1.5 text-xs text-muted">I confirm the goods/services listed above were received in good condition unless noted.</p>
+          <div className="mt-2.5 space-y-1 text-xs">
             <p className="text-muted">
-              Received by: <strong className="text-ink">{note.signedName || "____________________________"}</strong>
+              Received by: <strong className="text-ink text-sm">{note.signedName || "____________________________"}</strong>
             </p>
             {note.receiverTitle && (
               <p className="text-muted">
@@ -547,32 +548,66 @@ export function DeliveryPaper({ company, note }: { company: Company; note: Deliv
               Date &amp; Time: <strong className="font-mono text-ink">{note.signedAt ? new Date(note.signedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) : "__________"}</strong>
             </p>
           </div>
-          {note.signatureData ? (
-            <div className="mt-3">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Digital Signature</span>
-              <img src={note.signatureData} alt="Client signature" className="mt-1 h-20 rounded border border-line bg-white p-1" />
+
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted block mb-1">
+                Client Digital Signature
+              </span>
+              {note.signatureData ? (
+                <div className="h-20 w-full rounded-lg border border-emerald-500/40 bg-white p-1 flex items-center justify-center overflow-hidden shadow-2xs">
+                  <img src={note.signatureData} alt="Client signature" className="h-full w-full object-contain" />
+                </div>
+              ) : (
+                <div className="h-20 rounded-lg border border-dashed border-line flex items-center justify-center bg-background/50">
+                  <span className="text-xs text-muted">Signature box</span>
+                </div>
+              )}
             </div>
-          ) : (
-            <div className="mt-4 h-20 rounded border border-dashed border-line flex items-center justify-center">
-              <span className="text-xs text-muted">Signature box</span>
+
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted block mb-1">
+                Client Company Stamp
+              </span>
+              {note.stampData ? (
+                <div className="h-20 w-full rounded-lg border border-emerald-500/40 bg-white p-1 flex items-center justify-center overflow-hidden shadow-2xs">
+                  <img src={note.stampData} alt="Client receiving stamp" className="h-full w-full object-contain" />
+                </div>
+              ) : (
+                <div className="h-20 rounded-lg border border-dashed border-line flex items-center justify-center bg-background/50">
+                  <span className="text-xs text-muted text-center px-2">Stamp here</span>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-        <div className="flex flex-col gap-3">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-muted">Official Company Stamp</p>
-            {note.stampData ? (
-              <img src={note.stampData} alt="Company stamp" className="mt-2 h-28 w-28 rounded border border-line bg-white object-contain p-1" />
-            ) : (
-              <div className="mt-2 h-28 w-28 rounded-lg border-2 border-dashed border-line flex items-center justify-center">
-                <span className="text-xs text-muted text-center px-2">Company stamp here</span>
-              </div>
-            )}
           </div>
-          <div className="text-[10px] text-muted leading-relaxed">
-            <p className="font-semibold">For Touchline Branding Ltd:</p>
-            <p className="mt-1">Authorized by: ____________________</p>
-            <p className="mt-1">Designation: ____________________</p>
+        </div>
+
+        {/* Right Column: Touchline Dispatch & Official Authority */}
+        <div className="flex flex-col justify-between border-t border-line/60 pt-3 sm:border-t-0 sm:border-l sm:pl-4 sm:pt-0">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-muted">Dispatch &amp; Custody Release</p>
+            <div className="mt-2.5 space-y-1 text-xs text-muted">
+              <p>
+                Released by: <strong className="text-ink">{note.driverName || "Touchline Operations Desk"}</strong>
+              </p>
+              {note.driverPhone && (
+                <p>
+                  Driver Phone: <strong className="font-mono text-ink">{note.driverPhone}</strong>
+                </p>
+              )}
+              {note.vehicleReg && (
+                <p>
+                  Vehicle Reg: <strong className="font-mono text-ink">{note.vehicleReg}</strong>
+                </p>
+              )}
+              <p>
+                Date Dispatched: <strong className="font-mono text-ink">{note.docDate}</strong>
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 pt-3 border-t border-line/60">
+            <CompanyAuthority date={note.docDate} caption="Released & Dispatched by Touchline" />
           </div>
         </div>
       </div>
@@ -779,16 +814,18 @@ export function JobCardPaper({ company, jobCard }: { company: Company; jobCard: 
           <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-muted block mb-1">
-                Client Signature
+                Client Digital Signature
               </span>
               {jobCard.clientSignature ? (
-                <img
-                  src={jobCard.clientSignature}
-                  alt="Client signature"
-                  className="h-20 w-full rounded border border-emerald-500/40 bg-white object-contain p-1 shadow-xs"
-                />
+                <div className="h-20 w-full rounded-lg border border-emerald-500/40 bg-white p-1 flex items-center justify-center overflow-hidden shadow-2xs">
+                  <img
+                    src={jobCard.clientSignature}
+                    alt="Client signature"
+                    className="h-full w-full object-contain"
+                  />
+                </div>
               ) : (
-                <div className="h-20 rounded border border-dashed border-line flex items-center justify-center bg-background/50">
+                <div className="h-20 rounded-lg border border-dashed border-line flex items-center justify-center bg-background/50">
                   <span className="text-xs text-muted">Signature Box</span>
                 </div>
               )}
@@ -796,16 +833,18 @@ export function JobCardPaper({ company, jobCard }: { company: Company; jobCard: 
 
             <div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-muted block mb-1">
-                Official Company Stamp
+                Client Company Stamp
               </span>
               {jobCard.stampData ? (
-                <img
-                  src={jobCard.stampData}
-                  alt="Client company stamp"
-                  className="h-20 w-full rounded border border-emerald-500/40 bg-white object-contain p-1 shadow-xs"
-                />
+                <div className="h-20 w-full rounded-lg border border-emerald-500/40 bg-white p-1 flex items-center justify-center overflow-hidden shadow-2xs">
+                  <img
+                    src={jobCard.stampData}
+                    alt="Client company stamp"
+                    className="h-full w-full object-contain"
+                  />
+                </div>
               ) : (
-                <div className="h-20 rounded border border-dashed border-line flex items-center justify-center bg-background/50">
+                <div className="h-20 rounded-lg border border-dashed border-line flex items-center justify-center bg-background/50">
                   <span className="text-xs text-muted">Company Stamp Here</span>
                 </div>
               )}

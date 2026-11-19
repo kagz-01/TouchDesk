@@ -1,6 +1,7 @@
-import { forwardRef, useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { Check, Crop, RotateCw, Sparkles, X, ZoomIn, ZoomOut } from "lucide-react";
 
 /** Subtle tactile haptic feedback for physical touchscreens. */
 export function triggerHaptic(type: "light" | "medium" | "heavy" | "success" | "warning" = "light") {
@@ -399,8 +400,256 @@ export function NetworkBanner() {
 }
 
 /**
+ * Interactive Stamp Crop, Zoom, and Background Cleaner Modal.
+ * Allows centering the rubber stamp, zooming in to remove background desk/shadows,
+ * rotating, and optionally turning white paper pixels transparent.
+ */
+export function StampCropperModal({
+  imageSrc,
+  onClose,
+  onApply,
+}: {
+  imageSrc: string;
+  onClose: () => void;
+  onApply: (dataUrl: string) => void;
+}) {
+  const [zoom, setZoom] = useState(1.25);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [rotation, setRotation] = useState(0);
+  const [removeBg, setRemoveBg] = useState(true);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStart = useRef({ x: 0, y: 0 });
+  const panStart = useRef({ x: 0, y: 0 });
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      imgRef.current = img;
+      render();
+    };
+    img.src = imageSrc;
+  }, [imageSrc]);
+
+  const render = () => {
+    const canvas = canvasRef.current;
+    const img = imgRef.current;
+    if (!canvas || !img) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const size = canvas.width;
+    ctx.clearRect(0, 0, size, size);
+
+    ctx.save();
+    ctx.translate(size / 2 + pan.x, size / 2 + pan.y);
+    ctx.rotate((rotation * Math.PI) / 180);
+
+    const baseScale = Math.min(size / img.width, size / img.height);
+    const finalScale = baseScale * zoom;
+    const dw = img.width * finalScale;
+    const dh = img.height * finalScale;
+
+    ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+    ctx.restore();
+
+    if (removeBg) {
+      const imgData = ctx.getImageData(0, 0, size, size);
+      const data = imgData.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (luminance > 215) {
+          const alpha = Math.max(0, 255 - (luminance - 215) * (255 / 40));
+          data[i + 3] = Math.min(data[i + 3], alpha);
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
+  };
+
+  useEffect(() => {
+    render();
+  }, [zoom, pan, rotation, removeBg]);
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    setIsDragging(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragStart.current = { x: e.clientX, y: e.clientY };
+    panStart.current = { ...pan };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!isDragging) return;
+    const dx = e.clientX - dragStart.current.x;
+    const dy = e.clientY - dragStart.current.y;
+    setPan({
+      x: panStart.current.x + dx,
+      y: panStart.current.y + dy,
+    });
+  };
+
+  const handlePointerUp = () => {
+    setIsDragging(false);
+  };
+
+  const rotate90 = () => {
+    setRotation((prev) => (prev + 90) % 360);
+  };
+
+  const handleSave = () => {
+    const img = imgRef.current;
+    if (!img) return;
+
+    // High-resolution 512x512 export
+    const outCanvas = document.createElement("canvas");
+    outCanvas.width = 512;
+    outCanvas.height = 512;
+    const ctx = outCanvas.getContext("2d");
+    if (!ctx) return;
+
+    const size = 512;
+    const previewSize = canvasRef.current?.width || 280;
+    const scaleFactor = size / previewSize;
+
+    ctx.save();
+    ctx.translate(size / 2 + pan.x * scaleFactor, size / 2 + pan.y * scaleFactor);
+    ctx.rotate((rotation * Math.PI) / 180);
+
+    const baseScale = Math.min(size / img.width, size / img.height);
+    const finalScale = baseScale * zoom;
+    const dw = img.width * finalScale;
+    const dh = img.height * finalScale;
+
+    ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+    ctx.restore();
+
+    if (removeBg) {
+      const imgData = ctx.getImageData(0, 0, size, size);
+      const data = imgData.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (luminance > 215) {
+          const alpha = Math.max(0, 255 - (luminance - 215) * (255 / 40));
+          data[i + 3] = Math.min(data[i + 3], alpha);
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    onApply(outCanvas.toDataURL("image/png"));
+    triggerHaptic("success");
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs animate-in fade-in">
+      <div className="w-full max-w-sm rounded-2xl border border-line bg-card p-5 shadow-2xl space-y-4">
+        <div className="flex items-center justify-between pb-2 border-b border-line">
+          <div>
+            <h3 className="font-display text-sm font-bold text-ink">Adjust &amp; Frame Stamp</h3>
+            <p className="text-2xs text-muted">Drag to pan · Zoom to crop out background desk</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1 text-muted hover:text-ink hover:bg-paper"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        {/* Viewfinder Frame */}
+        <div className="relative mx-auto size-70 rounded-2xl border-2 border-dashed border-action/60 bg-paper overflow-hidden flex items-center justify-center shadow-inner select-none touch-none">
+          {/* Subtle stamp guide circle */}
+          <div className="pointer-events-none absolute inset-4 rounded-full border border-dashed border-action/30" />
+          <div className="pointer-events-none absolute inset-6 rounded-lg border border-dashed border-action/20" />
+
+          <canvas
+            ref={canvasRef}
+            width={280}
+            height={280}
+            className="cursor-grab active:cursor-grabbing w-full h-full"
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerLeave={handlePointerUp}
+          />
+        </div>
+
+        {/* Controls */}
+        <div className="space-y-3">
+          {/* Zoom Slider */}
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-muted shrink-0 flex items-center gap-1 font-semibold">
+              <ZoomOut className="size-3.5" /> Zoom
+            </span>
+            <input
+              type="range"
+              min="0.8"
+              max="3.5"
+              step="0.05"
+              value={zoom}
+              onChange={(e) => setZoom(parseFloat(e.target.value))}
+              className="flex-1 accent-action cursor-pointer"
+            />
+            <span className="text-muted shrink-0 font-mono text-2xs w-8 text-right">
+              {Math.round(zoom * 100)}%
+            </span>
+          </div>
+
+          {/* Action pills */}
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={rotate90}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-paper px-2.5 py-1.5 text-xs font-semibold text-muted hover:text-ink transition"
+            >
+              <RotateCw className="size-3.5 text-action" />
+              <span>Rotate 90°</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setRemoveBg((prev) => !prev)}
+              className={[
+                "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer",
+                removeBg
+                  ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                  : "border-line bg-paper text-muted hover:text-ink",
+              ].join(" ")}
+            >
+              <Sparkles className="size-3.5" />
+              <span>{removeBg ? "✨ Clean Ink (On)" : "Clean Paper (Off)"}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Submit */}
+        <div className="pt-2 border-t border-line flex items-center justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose} className="text-xs">
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="gold"
+            onClick={handleSave}
+            className="text-xs font-bold flex items-center gap-1.5"
+          >
+            <Check className="size-4" />
+            <span>Apply Cropped Stamp</span>
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Stamp / Logo uploader allowing both Device File/Gallery selection AND live camera snapshot,
- * with real-time auto-fitting preview.
+ * with real-time interactive crop, zoom, and background paper removal.
  */
 export function StampUploadField({
   value,
@@ -413,10 +662,15 @@ export function StampUploadField({
   label?: string;
   hint?: string;
 }) {
+  const [cropFileSrc, setCropFileSrc] = useState<string | null>(null);
+
   const handleFile = (file?: File) => {
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (ev) => onChange((ev.target?.result as string) ?? "");
+    reader.onload = (ev) => {
+      const src = (ev.target?.result as string) ?? "";
+      if (src) setCropFileSrc(src);
+    };
     reader.readAsDataURL(file);
   };
 
@@ -427,7 +681,7 @@ export function StampUploadField({
 
       {!value ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {/* Option 1: File / Gallery Picker (NO capture attribute - lets user choose files from device) */}
+          {/* Option 1: File / Gallery Picker */}
           <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line bg-background/50 px-3 py-3 text-xs font-semibold text-ink hover:border-action/60 hover:bg-background transition-all text-center">
             <span className="text-base">📁</span>
             <span>Choose from Device / Files</span>
@@ -439,7 +693,7 @@ export function StampUploadField({
             />
           </label>
 
-          {/* Option 2: Live Camera Snapshot (Direct camera prompt) */}
+          {/* Option 2: Live Camera Snapshot */}
           <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line bg-background/50 px-3 py-3 text-xs font-semibold text-ink hover:border-action/60 hover:bg-background transition-all text-center">
             <span className="text-base">📸</span>
             <span>Take Photo with Camera</span>
@@ -458,9 +712,17 @@ export function StampUploadField({
             <img src={value} alt="Stamp preview" className="h-full w-full object-contain" />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">✅ Stamp Uploaded</p>
-            <p className="text-[11px] text-muted truncate">Autofitted to official document stamp box</p>
+            <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">✅ Stamp Uploaded &amp; Fitted</p>
+            <p className="text-[11px] text-muted truncate">Cropped and fitted cleanly to document stamp box</p>
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCropFileSrc(value)}
+                className="text-[11px] font-semibold text-action hover:underline cursor-pointer flex items-center gap-1"
+              >
+                <Crop className="size-3" /> Re-crop / Adjust
+              </button>
+              <span className="text-muted text-xs">·</span>
               <label className="cursor-pointer text-[11px] font-semibold text-action hover:underline">
                 Replace from Device
                 <input
@@ -485,13 +747,25 @@ export function StampUploadField({
               <button
                 type="button"
                 onClick={() => onChange("")}
-                className="text-[11px] font-semibold text-red-600 hover:underline"
+                className="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer"
               >
                 Remove
               </button>
             </div>
           </div>
         </div>
+      )}
+
+      {/* Stamp Cropper & Background Cleaner Modal */}
+      {cropFileSrc && (
+        <StampCropperModal
+          imageSrc={cropFileSrc}
+          onClose={() => setCropFileSrc(null)}
+          onApply={(croppedUrl) => {
+            onChange(croppedUrl);
+            setCropFileSrc(null);
+          }}
+        />
       )}
     </div>
   );
