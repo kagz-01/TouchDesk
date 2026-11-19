@@ -11,4 +11,6 @@ node_modules/
 .run/
 *.jpeg
 /image.png
+*.xlsx
+*.xls
 screenshots/*.json

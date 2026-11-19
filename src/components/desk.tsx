@@ -9610,7 +9610,25 @@ export function RateCardsPage() {
     try {
       const rows = await parseRateFile(file);
       setImportParsed(rows);
-      if (rows.length === 0) setImportError("No valid rate rows detected. Check column headers.");
+      if (rows.length === 0) {
+        setImportError("No valid rate rows detected. Check column headers.");
+      } else if (!importTargetCardId && cards && cards.length > 0) {
+        // Auto-match rate card if file name matches an existing card title
+        const lowerName = file.name.toLowerCase();
+        const match = cards.find(
+          (c) =>
+            lowerName.includes(c.title.toLowerCase()) ||
+            (c.clientName && lowerName.includes(c.clientName.toLowerCase())) ||
+            (lowerName.includes("family") && c.title.toLowerCase().includes("family"))
+        );
+        if (match) {
+          setImportTargetCardId(match.id);
+        } else {
+          setImportTargetCardId("__new__");
+        }
+      } else if (!importTargetCardId) {
+        setImportTargetCardId("__new__");
+      }
     } catch (err: unknown) {
       setImportError(err instanceof Error ? err.message : "Failed to parse file.");
     }
@@ -9621,9 +9639,25 @@ export function RateCardsPage() {
     if (!importTargetCardId) { setImportError("Please select a Rate Card to import into."); return; }
     setImportLoading(true);
     try {
+      let targetId = importTargetCardId;
+      if (targetId === "__new__") {
+        const defaultTitle = importFile?.name.replace(/\.[^/.]+$/, "").replace(/_/g, " ").trim() || "Imported Rate Card";
+        const matchedClient = (clients || []).find((cl) => defaultTitle.toLowerCase().includes(cl.name.toLowerCase()));
+        const created = await saveRateCard({
+          data: {
+            title: defaultTitle,
+            kind: matchedClient ? "client" : "master",
+            clientId: matchedClient ? matchedClient.id : undefined,
+            division: "branding",
+            validFrom: todayNairobi(),
+          },
+        });
+        targetId = created.id;
+      }
+
       await importRateCardItems({
         data: {
-          rateCardId: importTargetCardId,
+          rateCardId: targetId,
           rows: importParsed.map((r) => ({
             category: r.category,
             name: r.name,
@@ -9641,8 +9675,9 @@ export function RateCardsPage() {
       setImportModalOpen(false);
       setImportFile(null);
       setImportParsed(null);
+      setImportTargetCardId("");
       refresh();
-      navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: importTargetCardId } });
+      navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: targetId } });
     } catch (err: unknown) {
       setImportError(err instanceof Error ? err.message : "Import failed.");
     } finally {
@@ -10081,7 +10116,11 @@ export function RateCardsPage() {
                         <td className="px-2.5 py-1.5 text-muted">{row.sizeSpec || "—"}</td>
                         <td className="px-2.5 py-1.5 text-center font-mono">{row.unit}</td>
                         <td className="px-2.5 py-1.5 text-right font-mono font-bold text-ink">
-                          {formatKes(row.baseRateCents)}
+                          {row.baseRateCents > 0 ? (
+                            formatKes(row.baseRateCents)
+                          ) : (
+                            <span className="text-muted font-normal italic">Unpriced</span>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -10089,10 +10128,18 @@ export function RateCardsPage() {
                 </table>
               </div>
 
+              {/* Informational badge if unpriced items exist */}
+              {importParsed.some((r) => r.baseRateCents === 0) && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-2xs text-amber-300">
+                  <span className="font-bold">ℹ️ Tender RFQ Notice:</span> Items with no rate will be ingested with KES 0.00 base rate. You can price them in the matrix editor or generate quotes from them.
+                </div>
+              )}
+
               {/* Target Rate Card Selection */}
               <Field label="Target Rate Card to Ingest Into *">
                 <Select value={importTargetCardId} onChange={(e) => setImportTargetCardId(e.target.value)}>
                   <option value="">— Select Rate Card —</option>
+                  <option value="__new__">✨ + Create New Rate Card from this spreadsheet…</option>
                   {(cards || []).map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.title} ({c.kind === "client" ? `Client: ${c.clientName || "SLA"}` : "Master Tariff"})
@@ -11565,13 +11612,24 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                             <td className="px-2.5 py-1.5 text-muted">{row.sizeSpec || "—"}</td>
                             <td className="px-2.5 py-1.5 text-center font-mono">{row.unit}</td>
                             <td className="px-2.5 py-1.5 text-right font-mono font-bold text-ink">
-                              {formatKes(row.baseRateCents)}
+                              {row.baseRateCents > 0 ? (
+                                formatKes(row.baseRateCents)
+                              ) : (
+                                <span className="text-muted font-normal italic">Unpriced</span>
+                              )}
                             </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
+
+                  {/* Informational badge if unpriced items exist */}
+                  {importParsed.some((r) => r.baseRateCents === 0) && (
+                    <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-2xs text-amber-300">
+                      <span className="font-bold">ℹ️ Tender RFQ Notice:</span> Items with no rate will be ingested with KES 0.00 base rate. You can price them in the matrix editor or generate quotes from them.
+                    </div>
+                  )}
 
                   {/* Ingestion Mode */}
                   <div className="flex gap-4 p-3 rounded-xl border border-line bg-card">

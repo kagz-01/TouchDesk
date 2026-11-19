@@ -1,7 +1,7 @@
 /**
  * import-parser.ts — Pure browser-side spreadsheet / CSV parser for Rate Card import.
- * Supports: .csv, .tsv (built-in), .xlsx / .xls (via native DecompressionStream, zero external deps).
- * 100% client-side — no server round-trip required for parsing.
+ * Supports: .csv, .tsv (built-in), .xlsx / .xlsm / .xltx (via native DecompressionStream, zero external deps).
+ * 100% client-side — multi-sheet aware, RFQ/tender-sheet aware, unpriced items supported.
  */
 
 export type ParsedRateRow = {
@@ -29,15 +29,18 @@ export async function parseRateFile(file: File): Promise<ParsedRateRow[]> {
 }
 
 /** Parse CSV / TSV text */
-function parseCsvText(text: string, delimiter: string): ParsedRateRow[] {
+export function parseCsvText(text: string, delimiter: string): ParsedRateRow[] {
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
   if (lines.length < 2) return [];
 
-  // Find header row (first row with 3+ non-empty cells)
+  // Find header row (first row with 2+ descriptive column headers)
   let headerIdx = 0;
-  for (let i = 0; i < Math.min(lines.length, 10); i++) {
+  for (let i = 0; i < Math.min(lines.length, 15); i++) {
     const cells = splitCsvLine(lines[i], delimiter);
-    if (cells.filter((c) => c.trim()).length >= 3) {
+    const hasKeyHeader = cells.some((c) =>
+      /desc|item|particular|scope|work|product|qty|unit|uom|rate|price|amount/i.test(c.trim())
+    );
+    if (cells.filter((c) => c.trim()).length >= 2 && hasKeyHeader) {
       headerIdx = i;
       break;
     }
@@ -51,30 +54,49 @@ function parseCsvText(text: string, delimiter: string): ParsedRateRow[] {
 
   for (let i = headerIdx + 1; i < lines.length; i++) {
     const cells = splitCsvLine(lines[i], delimiter);
-    const name = colMap.name >= 0 ? (cells[colMap.name] || "").trim() : "";
-    if (!name) continue;
+    if (cells.length === 0 || cells.every((c) => !c.trim())) continue;
 
+    const rowText = cells.join(" ").toLowerCase();
+    if (/grand total|sub-total|instructions to bidders|note to the vendors|name of the company|delivery period|signature/i.test(rowText)) {
+      continue;
+    }
+
+    const name = colMap.name >= 0 ? (cells[colMap.name] || "").trim() : (cells[1] || cells[0] || "").trim();
     const rateStr = colMap.rate >= 0 ? cells[colMap.rate] || "" : "";
     const rateCents = parseKesStr(rateStr);
 
-    if (rateCents <= 0) {
-      // Treat text row with no rate as category header
-      if (name.length > 2 && !name.match(/^\d+$/)) {
-        currentCategory = name;
+    const hasQtyOrUnit = Boolean(
+      (colMap.qty >= 0 && cells[colMap.qty]?.trim()) ||
+      (colMap.unit >= 0 && cells[colMap.unit]?.trim())
+    );
+
+    // Section header check
+    if (!hasQtyOrUnit && rateCents <= 0) {
+      const banner = (name || cells[0] || "").trim();
+      if (
+        banner.length > 2 &&
+        !banner.match(/^\d+(\.\d+)?$/) &&
+        !/bidders are instructed|samples must be approved|quote should be vat|rates should include/i.test(banner)
+      ) {
+        currentCategory = banner.replace(/^#\s*/, "").trim();
       }
       continue;
     }
 
+    if (!name || name.length < 2) continue;
+
     const category = colMap.category >= 0 ? (cells[colMap.category] || "").trim() || currentCategory : currentCategory;
     const description = colMap.description >= 0 ? (cells[colMap.description] || "").trim() : "";
-    const sizeSpec = colMap.size >= 0 ? (cells[colMap.size] || "").trim() : "";
-    const unit = normalizeUnit(colMap.unit >= 0 ? (cells[colMap.unit] || "").trim() : "");
+    const rawUnit = colMap.unit >= 0 ? (cells[colMap.unit] || "").trim() : "";
+    const unit = normalizeUnit(rawUnit);
+    let sizeSpec = colMap.size >= 0 ? (cells[colMap.size] || "").trim() : "";
+    if (!sizeSpec) sizeSpec = extractSizeSpec(name);
     const floorCostCents = colMap.cost >= 0 ? parseKesStr(cells[colMap.cost] || "") : 0;
 
     rows.push({
       category: category || "General",
       name: name.slice(0, 150),
-      description: description.slice(0, 400),
+      description: description.slice(0, 500) || name,
       sizeSpec: sizeSpec.slice(0, 80),
       unit,
       baseRateCents: rateCents,
@@ -86,8 +108,8 @@ function parseCsvText(text: string, delimiter: string): ParsedRateRow[] {
   return rows;
 }
 
-/** Unzip XLSX using native browser DecompressionStream (zero dependencies) */
-async function unzipXlsx(buf: Uint8Array): Promise<Record<string, string>> {
+/** Unzip XLSX using native browser DecompressionStream (zero external dependencies) */
+export async function unzipXlsx(buf: Uint8Array): Promise<Record<string, string>> {
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
 
   // Find End of Central Directory Record (signature 0x06054b50)
@@ -155,8 +177,8 @@ async function unzipXlsx(buf: Uint8Array): Promise<Record<string, string>> {
   return files;
 }
 
-/** Parse xlsx file */
-async function parseXlsxFile(file: File): Promise<ParsedRateRow[]> {
+/** Parse multi-sheet xlsx file and return the best item dataset */
+export async function parseXlsxFile(file: File): Promise<ParsedRateRow[]> {
   const buf = new Uint8Array(await file.arrayBuffer());
   const files = await unzipXlsx(buf);
 
@@ -171,13 +193,28 @@ async function parseXlsxFile(file: File): Promise<ParsedRateRow[]> {
     }
   }
 
-  // Find primary worksheet XML
-  const sheetFile =
-    Object.keys(files).find((k) => k.startsWith("xl/worksheets/sheet") && k.endsWith(".xml")) ||
-    "xl/worksheets/sheet1.xml";
-  const sheetXml = files[sheetFile];
-  if (!sheetXml) throw new Error("No worksheet found in Excel workbook.");
+  // Find all worksheet XMLs
+  const sheetFiles = Object.keys(files).filter(
+    (k) => k.startsWith("xl/worksheets/sheet") && k.endsWith(".xml")
+  );
+  if (sheetFiles.length === 0) throw new Error("No worksheets found in Excel workbook.");
 
+  // Parse each worksheet and pick the sheet with the most items (skipping empty cover pages)
+  let bestRows: ParsedRateRow[] = [];
+  for (const sheetPath of sheetFiles) {
+    const sheetXml = files[sheetPath];
+    if (!sheetXml) continue;
+    const rows = parseSheetXml(sheetXml, sharedStrings);
+    if (rows.length > bestRows.length) {
+      bestRows = rows;
+    }
+  }
+
+  return bestRows;
+}
+
+/** Parse an individual sheet XML */
+export function parseSheetXml(sheetXml: string, sharedStrings: string[]): ParsedRateRow[] {
   // Parse rows
   const rowMatches = sheetXml.match(/<row[^>]*>[\s\S]*?<\/row>/g) || [];
   const grid: Array<Record<string, string>> = [];
@@ -199,13 +236,16 @@ async function parseXlsxFile(file: File): Promise<ParsedRateRow[]> {
     grid[rowIdx] = cells;
   }
 
-  // Find header row (first row with 3+ non-empty string values)
+  // Find header row (first row with 2+ descriptive column headers)
   let headerRow = -1;
-  const colLetters = "ABCDEFGHIJKLMNOP".split("");
-  for (let r = 0; r < Math.min(grid.length, 15); r++) {
+  const colLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+  for (let r = 0; r < Math.min(grid.length, 30); r++) {
     const row = grid[r] || {};
     const vals = colLetters.map((l) => row[l] || "").filter((v) => v.trim() && isNaN(Number(v)));
-    if (vals.length >= 3) {
+    const hasKeyHeader = vals.some((v) =>
+      /desc|item|particular|scope|work|product|qty|unit|uom|rate|price|amount/i.test(v)
+    );
+    if (vals.length >= 2 && hasKeyHeader) {
       headerRow = r;
       break;
     }
@@ -225,34 +265,74 @@ async function parseXlsxFile(file: File): Promise<ParsedRateRow[]> {
 
   for (let r = headerRow + 1; r < grid.length; r++) {
     const row = grid[r] || {};
-    let name = (row[colMap.name] || "").trim();
-    const rateStr = row[colMap.rate] || "";
+    if (Object.keys(row).length === 0) continue;
+
+    const rowText = Object.values(row).join(" ").toLowerCase();
+    if (/grand total|sub-total|instructions to bidders|note to the vendors|name of the company|delivery period|signature/i.test(rowText)) {
+      continue;
+    }
+
+    const colA = (row["A"] || "").trim();
+    const colB = (row["B"] || "").trim();
+    const colC = (row["C"] || "").trim();
+    const colD = (row["D"] || "").trim();
+    const colE = (row["E"] || "").trim();
+
+    const hasQtyOrUnit = Boolean(
+      (colMap.qty && row[colMap.qty] && row[colMap.qty].trim()) ||
+      (colMap.unit && row[colMap.unit] && row[colMap.unit].trim()) ||
+      (colC && !isNaN(Number(colC))) ||
+      colE ||
+      colD
+    );
+
+    const rateStr = colMap.rate ? row[colMap.rate] || "" : "";
     const rateCents = parseKesStr(rateStr);
 
-    // If rate is empty or 0, check if this row is a category / section header banner
-    if (rateCents <= 0) {
-      const bannerText = (name || row["A"] || row["B"] || Object.values(row).find((v) => v.trim()) || "").trim();
-      if (bannerText.length > 2 && !bannerText.match(/^\d+(\.\d+)?$/) && !bannerText.startsWith("PROPOSED")) {
-        currentCategory = bannerText.replace(/^#\s*/, "").trim();
+    // Section header check
+    if (!hasQtyOrUnit && rateCents <= 0) {
+      const banner = (colB || colA || Object.values(row).find((v) => v.trim()) || "").trim();
+      if (
+        banner.length > 2 &&
+        !banner.match(/^\d+(\.\d+)?$/) &&
+        !/bidders are instructed|samples must be approved|quote should be vat|rates should include/i.test(banner)
+      ) {
+        currentCategory = banner.replace(/^#\s*/, "").trim();
       }
       continue;
     }
 
-    if (!name) {
-      name = (row["A"] || row["C"] || "").trim();
+    // Resolve Item Name & Description
+    let itemName = "";
+    let itemDesc = "";
+    if (colB && colB.length > 5) {
+      itemName = colB;
+      itemDesc = colA && colA.length > 20 ? colA : "";
+    } else if (colA && colA.length > 5) {
+      itemName = colA;
+    } else {
+      itemName = (colMap.name && row[colMap.name] ? row[colMap.name] : "").trim();
     }
-    if (!name) continue;
 
-    const category = colMap.category ? (row[colMap.category] || "").trim() || currentCategory : currentCategory;
-    const description = (row[colMap.description] || "").trim();
-    const sizeSpec = colMap.size ? (row[colMap.size] || "").trim() : "";
-    const unit = normalizeUnit(colMap.unit ? (row[colMap.unit] || "").trim() : "");
-    const floorCostCents = colMap.cost ? parseKesStr(row[colMap.cost] || "") : 0;
+    if (!itemName || itemName.length < 3) continue;
+
+    // Detect unit
+    const rawUnit = (colMap.unit && row[colMap.unit] ? row[colMap.unit] : colE || colD || "").trim();
+    const unit = normalizeUnit(rawUnit);
+
+    // Extract size specification
+    let sizeSpec = colMap.size && row[colMap.size] ? row[colMap.size].trim() : "";
+    if (!sizeSpec) {
+      sizeSpec = extractSizeSpec(itemName);
+    }
+
+    const floorCostCents = colMap.cost && row[colMap.cost] ? parseKesStr(row[colMap.cost]) : 0;
+    const category = colMap.category && row[colMap.category] ? row[colMap.category].trim() || currentCategory : currentCategory;
 
     rows.push({
       category: category || "General",
-      name: name.slice(0, 150),
-      description: description.slice(0, 400),
+      name: itemName.replace(/\s+/g, " ").trim().slice(0, 150),
+      description: (itemDesc || itemName).trim().slice(0, 500),
       sizeSpec: sizeSpec.slice(0, 80),
       unit,
       baseRateCents: rateCents,
@@ -276,11 +356,12 @@ function detectColumns(headers: string[]): Record<string, number> {
   };
   return {
     num: find("#", "no", "s/n", "item_no"),
-    name: find("description", "item", "name", "product", "particular"),
+    name: find("description", "item", "name", "product", "particular", "scope", "work"),
+    qty: find("qty", "quantity", "re-qty"),
     description: find("detail", "spec", "scope"),
     size: find("size", "dimension"),
     unit: find("uom", "unit", "measure"),
-    rate: find("rate", "selling", "price", "amount", "competitive"),
+    rate: find("rate", "selling", "price", "amount", "cost"),
     cost: find("cost", "production", "floor", "cogs"),
     category: find("category", "section", "group", "type"),
   };
@@ -296,12 +377,13 @@ function detectColumnsFromLetterMap(headers: Record<string, string>): Record<str
     return "";
   };
   return {
-    num: find("#", "no", "s/n"),
-    name: find("description", "item", "name", "product", "particular"),
+    num: find("#", "no", "s/n", "item_no"),
+    name: find("description", "item", "name", "product", "particular", "scope", "work"),
+    qty: find("qty", "quantity", "re-qty"),
     description: find("detail", "spec", "scope"),
     size: find("size", "dimension"),
     unit: find("uom", "unit", "measure"),
-    rate: find("rate", "selling", "price", "amount", "competitive"),
+    rate: find("rate", "selling", "price", "amount", "cost"),
     cost: find("cost", "production", "floor", "cogs"),
     category: find("category", "section", "group", "type"),
   };
@@ -312,26 +394,37 @@ export function parseKesStr(val: string): number {
   const cleaned = String(val).replace(/[,\s]/g, "").replace(/KES|Ksh|kshs?/gi, "").trim();
   const num = parseFloat(cleaned);
   if (isNaN(num) || num <= 0) return 0;
-  // If the number is already cents (e.g. 1,350,000 for KES 13,500), keep it; otherwise multiply by 100
-  // Rates in Excel like 13500.0 → 1350000 cents
   return Math.round(num * 100);
 }
 
+export function extractSizeSpec(text: string): string {
+  if (!text) return "";
+  const m = text.match(
+    /(?:measuring|size:?)\s*([0-9\s,xX*×\u00d7.-]+(?:mm|cm|m|meters|metres|in|ft)?(?:\s*[xX*×\u00d7]\s*[0-9\s,.-]+(?:mm|cm|m|meters|metres|in|ft)?)?)/i
+  );
+  if (m && m[1].trim().length > 1) {
+    return m[1].trim();
+  }
+  const dim = text.match(/\b\d+(?:,\d+)?\s*(?:mm|cm|m)?\s*[xX*×\u00d7]\s*\d+(?:,\d+)?\s*(?:mm|cm|m)\b/i);
+  if (dim) return dim[0].trim();
+  return "";
+}
+
 export function normalizeUnit(u: string): string {
-  const lower = u.toLowerCase().trim();
-  if (lower.includes("sq") || lower === "m²" || lower === "sqm" || lower.includes("square")) return "sqm";
-  if (lower.includes("metre") || lower.includes("meter") || lower === "lm" || lower === "per m") return "metre";
-  if (lower === "each" || lower === "pc" || lower === "pcs" || lower === "unit" || lower === "no" || lower === "nos") return "each";
-  if (lower === "set") return "set";
-  if (lower === "lot") return "lot";
-  if (lower === "sum") return "sum";
+  const lower = (u || "").toLowerCase().trim();
+  if (lower.includes("sq") || lower === "m²" || lower === "m2" || lower === "sqm" || lower === "sm" || lower.includes("square")) return "sqm";
+  if (lower.includes("metre") || lower.includes("meter") || lower === "lm" || lower === "per m" || lower === "linear m") return "metre";
+  if (lower === "each" || lower === "pc" || lower === "pcs" || lower === "unit" || lower === "no" || lower === "nos" || lower === "item" || lower === "nr") return "each";
+  if (lower === "set" || lower === "sets") return "set";
+  if (lower === "lot" || lower === "lots") return "lot";
+  if (lower === "sum" || lower === "lump" || lower === "lumpsum" || lower === "item sum") return "sum";
   return u || "each";
 }
 
 export function guessPricingType(unit: string, sizeSpec: string): ParsedRateRow["pricingType"] {
-  const u = unit.toLowerCase();
-  const s = sizeSpec.toLowerCase();
-  if (u === "sqm" || u === "m²" || s.includes("per sq") || s.includes("sqm") || s.includes("square")) return "sqm";
+  const u = (unit || "").toLowerCase();
+  const s = (sizeSpec || "").toLowerCase();
+  if (u === "sqm" || u === "m²" || u === "sm" || s.includes("per sq") || s.includes("sqm") || s.includes("square")) return "sqm";
   if (u === "metre" || u === "lm" || u === "linear" || s.includes("per lm") || s.includes("per metre")) return "linear";
   if (u === "lot" || u === "lump" || u === "sum") return "lump";
   return "piece";
@@ -363,5 +456,6 @@ function xmlDecode(s: string): string {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
+    .replace(/&#39;/g, "'")
+    .replace(/&#10;/g, "\n");
 }
