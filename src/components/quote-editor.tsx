@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { calculate, emptyLine, measureMilli } from "@/lib/touchline/calc";
 import type { PricingType, VatCategory } from "@/lib/touchline/calc";
@@ -261,6 +261,11 @@ function LineCard({
                   📑 {line.sectionTitle}
                 </span>
               ) : null}
+              {line.breakdownItems && line.breakdownItems.length > 0 && (
+                <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 tracking-wide">
+                  🧩 {line.breakdownItems.length} Components
+                </span>
+              )}
             </div>
             <TextInput
               value={line.description}
@@ -514,12 +519,12 @@ function LineCard({
               "text-xs font-semibold px-2 py-1 rounded-lg transition-colors border",
               (line.breakdownItems && line.breakdownItems.length > 0) || showBreakdown
                 ? "border-action/40 bg-action/10 text-action"
-                : "border-line/60 text-muted hover:text-ink hover:border-line",
+                : "border-emerald-500/40 bg-emerald-500/8 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15",
             ].join(" ")}
           >
             {showBreakdown
               ? `− Breakdown${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`
-              : `+ Breakdown / BOM${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`}
+              : `🧩 Build Downwards (BOM)${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`}
           </button>
           <button
             type="button"
@@ -708,6 +713,26 @@ function LineCard({
                   </span>
                 )}
               </div>
+
+              {/* Quick material preset chips */}
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {[
+                  "Perspex", "Printing", "Cutting / CNC", "LED Lights", "F2 Adhesive",
+                  "Insulation", "Celluka", "Wire & Cabling", "Steel / RHS", "Vinyl", "Labour & Install"
+                ].map((chipName) => (
+                  <button
+                    key={chipName}
+                    type="button"
+                    onClick={() => {
+                      const newItem = { id: crypto.randomUUID(), name: chipName, qty: 1, unit: "pcs", unitPriceCents: 0 };
+                      onChange({ breakdownItems: [...(line.breakdownItems || []), newItem] });
+                    }}
+                    className="rounded-full border border-line bg-background/80 px-2 py-0.5 text-[11px] font-semibold text-muted hover:bg-action/10 hover:text-action hover:border-action/30 cursor-pointer transition-colors"
+                  >
+                    + {chipName}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
@@ -878,6 +903,15 @@ export function QuoteEditor({
   const [breakdownDisplayMode, setBreakdownDisplayMode] = useState<"detailed" | "summary">("summary");
   const [showClientLogo, setShowClientLogo] = useState(true);
   const [clientRateCard, setClientRateCard] = useState<RateCard | null>(null);
+
+  // ── Section Group Modal ───────────────────────────────────────────────────
+  const [showSectionModal, setShowSectionModal] = useState(false);
+  const [newSectionInput, setNewSectionInput] = useState("");
+
+  // ── LPO Modal ─────────────────────────────────────────────────────────────
+  const [showLpoModal, setShowLpoModal] = useState(false);
+  const [pendingLpoResolve, setPendingLpoResolve] = useState<((v: string) => void) | null>(null);
+  const [lpoInput, setLpoInput] = useState("");
 
   // ── Dirty / save tracking ─────────────────────────────────────────────────
   // loadedRef becomes true after the initial server data populates the form,
@@ -1843,16 +1877,54 @@ export function QuoteEditor({
             )}
 
             <div className="grid gap-3">
-              {lines.map((line, index) => (
-                <LineCard
-                  key={line.id}
-                  line={line}
-                  index={index}
-                  role={role}
-                  onChange={(patch) => update(line.id, patch)}
-                  onRemove={() => setLines((rows) => rows.filter((row) => row.id !== line.id))}
-                />
-              ))}
+              {lines.flatMap((line, index) => {
+                const prevSectionTitle = index > 0 ? lines[index - 1]?.sectionTitle : null;
+                const isNewSection = !!(line.sectionTitle && line.sectionTitle !== prevSectionTitle);
+                const sectionSubtotal = isNewSection
+                  ? lines
+                      .filter((l) => l.sectionTitle === line.sectionTitle && !l.optional)
+                      .reduce((acc, l) => acc + lineTotalCents(l), 0)
+                  : 0;
+
+                const banner = isNewSection ? (
+                  <div
+                    key={`section-${line.id}`}
+                    className="mt-2 mb-1 rounded-xl border border-action/30 bg-action/8 px-4 py-2.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-action font-black text-base">📑</span>
+                      <span className="font-bold text-sm text-ink truncate">{line.sectionTitle}</span>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      {sectionSubtotal > 0 && (
+                        <span className="text-xs font-bold text-action bg-action/10 rounded-lg px-2.5 py-1 border border-action/20">
+                          Subtotal: KES {(sectionSubtotal / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setLines((rows) => [...rows, { ...blank(), sectionTitle: line.sectionTitle }])}
+                        className="text-xs font-bold text-action border border-action/40 bg-action/5 rounded-lg px-2.5 py-1 hover:bg-action/15 transition-colors cursor-pointer"
+                      >
+                        + Add Deliverable
+                      </button>
+                    </div>
+                  </div>
+                ) : null;
+
+                const card = (
+                  <LineCard
+                    key={line.id}
+                    line={line}
+                    index={index}
+                    role={role}
+                    onChange={(patch) => update(line.id, patch)}
+                    onRemove={() => setLines((rows) => rows.filter((row) => row.id !== line.id))}
+                  />
+                );
+
+                return banner ? [banner, card] : [card];
+              })}
 
               <div className="flex flex-col sm:flex-row gap-2.5">
                 <button
@@ -1864,17 +1936,86 @@ export function QuoteEditor({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    const title = window.prompt("Enter Section Header (e.g. '1. BRANDED TENT CARD', 'TELLER SIGNS', etc.):");
-                    if (title && title.trim()) {
-                      setLines((rows) => [...rows, { ...blank(), sectionTitle: title.trim() }]);
-                    }
-                  }}
+                  onClick={() => { setNewSectionInput(""); setShowSectionModal(true); }}
                   className="flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-action/40 bg-action/5 px-6 py-4 text-sm font-bold text-action transition-colors hover:bg-action/10 cursor-pointer"
                 >
                   <span>📑</span> + Add Section Group
                 </button>
               </div>
+
+              {/* Section Group Modal */}
+              {showSectionModal && (
+                <div
+                  className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
+                  onClick={(e) => { if (e.target === e.currentTarget) setShowSectionModal(false); }}
+                >
+                  <div
+                    className="relative bg-card rounded-2xl shadow-2xl max-w-lg w-full mx-4 p-6"
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") setShowSectionModal(false);
+                      if (e.key === "Enter" && newSectionInput.trim()) {
+                        setLines((rows) => [...rows, { ...blank(), sectionTitle: newSectionInput.trim() }]);
+                        setShowSectionModal(false);
+                      }
+                    }}
+                  >
+                    <h2 className="text-lg font-black text-ink mb-1">📑 Add Section Group</h2>
+                    <p className="text-sm text-muted mb-4 leading-snug">
+                      Group related deliverables under a named section banner. Sections print with subtotals on all documents.
+                    </p>
+                    <input
+                      autoFocus
+                      type="text"
+                      value={newSectionInput}
+                      onChange={(e) => setNewSectionInput(e.target.value)}
+                      placeholder="e.g. 1. PORTABLE D-SIGNAGE LIGHT BOX SIGNAGE"
+                      className="w-full rounded-xl border border-line bg-background px-3 py-2.5 text-sm font-semibold text-ink placeholder:text-muted/50 focus:outline-none focus:ring-2 focus:ring-action/40 mb-3"
+                    />
+                    <div className="flex flex-wrap gap-1.5 mb-4">
+                      {[
+                        "1. Main Fascia Signage",
+                        "2. Light Boxes & 3D Letters",
+                        "3. Welcome Counter & Reception",
+                        "4. Wayfinding & Door Signs",
+                        "5. Window Branding & Film",
+                        "6. Desk Signs & Regulatory",
+                        "7. Site Preliminaries & Approvals",
+                      ].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setNewSectionInput(preset)}
+                          className="rounded-full border border-line bg-background/80 px-2.5 py-1 text-[11px] font-semibold text-muted hover:bg-action/10 hover:text-action hover:border-action/30 cursor-pointer transition-colors"
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowSectionModal(false)}
+                        className="rounded-xl border border-line px-4 py-2 text-sm font-semibold text-muted hover:bg-background/80 transition-colors cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!newSectionInput.trim()}
+                        onClick={() => {
+                          if (newSectionInput.trim()) {
+                            setLines((rows) => [...rows, { ...blank(), sectionTitle: newSectionInput.trim() }]);
+                            setShowSectionModal(false);
+                          }
+                        }}
+                        className="rounded-xl bg-action px-4 py-2 text-sm font-bold text-white disabled:opacity-40 hover:bg-action/90 transition-colors cursor-pointer"
+                      >
+                        Create
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -2178,7 +2319,11 @@ export function QuoteEditor({
                       <Button
                         onClick={() =>
                           void run("Job opened", async () => {
-                            const lpo = window.prompt("Client LPO number (optional)", "") ?? "";
+                            const lpo = await new Promise<string>((resolve) => {
+                              setLpoInput("");
+                              setPendingLpoResolve(() => resolve);
+                              setShowLpoModal(true);
+                            });
                             const job = await openJob({ data: { quoteId, lpoNumber: lpo } });
                             navigate({ to: "/jobs/$jobId", params: { jobId: job.job.id } });
                           })
@@ -2263,6 +2408,51 @@ export function QuoteEditor({
           ) : null}
         </div>
       </div>
+      {/* LPO Modal */}
+      {showLpoModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
+          onClick={(e) => { if (e.target === e.currentTarget) { pendingLpoResolve?.(""); setPendingLpoResolve(null); setShowLpoModal(false); } }}
+        >
+          <div
+            className="relative bg-card rounded-2xl shadow-2xl max-w-lg w-full mx-4 p-6"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") { pendingLpoResolve?.(""); setPendingLpoResolve(null); setShowLpoModal(false); }
+              if (e.key === "Enter") { pendingLpoResolve?.(lpoInput.trim()); setPendingLpoResolve(null); setShowLpoModal(false); }
+            }}
+          >
+            <h2 className="text-lg font-black text-ink mb-1">🗂 Open Production Job</h2>
+            <p className="text-sm text-muted mb-4 leading-snug">
+              Enter the client's LPO (Local Purchase Order) number if available. This will appear on the job and invoice.
+            </p>
+            <input
+              autoFocus
+              type="text"
+              value={lpoInput}
+              onChange={(e) => setLpoInput(e.target.value)}
+              placeholder="e.g. LPO-8821 or Tender #104"
+              className="w-full rounded-xl border border-line bg-background px-3 py-2.5 text-sm font-semibold text-ink placeholder:text-muted/50 focus:outline-none focus:ring-2 focus:ring-action/40 mb-4"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => { pendingLpoResolve?.(""); setPendingLpoResolve(null); setShowLpoModal(false); }}
+                className="rounded-xl border border-line px-4 py-2 text-sm font-semibold text-muted hover:bg-background/80 transition-colors cursor-pointer"
+              >
+                Skip (No LPO)
+              </button>
+              <button
+                type="button"
+                onClick={() => { pendingLpoResolve?.(lpoInput.trim()); setPendingLpoResolve(null); setShowLpoModal(false); }}
+                className="rounded-xl bg-action px-4 py-2 text-sm font-bold text-white hover:bg-action/90 transition-colors cursor-pointer"
+              >
+                Open Job
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Confirmation modal for quote deletion */}
       <ConfirmDeleteDialog
         isOpen={showDeleteModal}

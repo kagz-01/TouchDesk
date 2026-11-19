@@ -3741,7 +3741,7 @@ export function JobCardsPage() {
   const [dateWorkReady, setDateWorkReady] = useState("");
   const [companyRep, setCompanyRep] = useState("");
   const [repairsWorks, setRepairsWorks] = useState("");
-  const [lines, setLines] = useState<{ description: string; qty: string; unitPrice: string }[]>([
+  const [lines, setLines] = useState<{ description: string; qty: string; unitPrice: string; breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[]; showBom?: boolean }[]>([
     { description: "", qty: "1", unitPrice: "0" },
   ]);
 
@@ -3812,7 +3812,7 @@ export function JobCardsPage() {
     setLines((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleLineChange = (idx: number, patch: Partial<{ description: string; qty: string; unitPrice: string }>) => {
+  const handleLineChange = (idx: number, patch: Partial<{ description: string; qty: string; unitPrice: string; breakdownItems: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[]; showBom: boolean }>) => {
     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
   };
 
@@ -3827,6 +3827,7 @@ export function JobCardsPage() {
         description: l.description.trim(),
         qty: Math.max(1, Number(l.qty) || 1),
         unitPriceCents: Math.round((Number(l.unitPrice) || 0) * 100),
+        breakdownItems: l.breakdownItems && l.breakdownItems.length > 0 ? l.breakdownItems : undefined,
       }));
 
     if (validLines.length === 0) {
@@ -4155,40 +4156,152 @@ export function JobCardsPage() {
                 </div>
                 <div className="grid gap-2">
                   {lines.map((line, idx) => (
-                    <div key={idx} className="flex items-center gap-2">
-                      <div className="flex-1">
-                        <TextInput
-                          value={line.description}
-                          onChange={(e) => handleLineChange(idx, { description: e.target.value })}
-                          placeholder={`Item ${idx + 1} description / details…`}
-                        />
-                      </div>
-                      <div className="w-18">
-                        <TextInput
-                          type="number"
-                          value={line.qty}
-                          onChange={(e) => handleLineChange(idx, { qty: e.target.value })}
-                          placeholder="Qty"
-                        />
-                      </div>
-                      {pricingMode === "with_prices" && (
-                        <div className="w-28">
+                    <div key={idx} className="rounded-xl border border-line bg-card">
+                      <div className="flex items-center gap-2 p-2">
+                        <div className="flex-1">
                           <TextInput
-                            type="number"
-                            value={line.unitPrice}
-                            onChange={(e) => handleLineChange(idx, { unitPrice: e.target.value })}
-                            placeholder="Rate (KES)"
+                            value={line.description}
+                            onChange={(e) => handleLineChange(idx, { description: e.target.value })}
+                            placeholder={`Item ${idx + 1} description / details…`}
                           />
                         </div>
-                      )}
-                      {lines.length > 1 && (
+                        <div className="w-18">
+                          <TextInput
+                            type="number"
+                            value={line.qty}
+                            onChange={(e) => handleLineChange(idx, { qty: e.target.value })}
+                            placeholder="Qty"
+                          />
+                        </div>
+                        {pricingMode === "with_prices" && (
+                          <div className="w-28">
+                            <TextInput
+                              type="number"
+                              value={line.unitPrice}
+                              onChange={(e) => handleLineChange(idx, { unitPrice: e.target.value })}
+                              placeholder="Rate (KES)"
+                            />
+                          </div>
+                        )}
                         <button
                           type="button"
-                          onClick={() => handleRemoveLine(idx)}
-                          className="text-muted hover:text-danger p-1 text-sm"
+                          onClick={() => handleLineChange(idx, { showBom: !line.showBom })}
+                          className={[
+                            "text-xs font-semibold px-2 py-1 rounded-lg border transition-colors whitespace-nowrap cursor-pointer",
+                            (line.breakdownItems && line.breakdownItems.length > 0) || line.showBom
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                              : "border-line text-muted hover:border-emerald-400/40 hover:text-emerald-600",
+                          ].join(" ")}
                         >
-                          ✕
+                          🧩 {line.breakdownItems?.length ? `BOM (${line.breakdownItems.length})` : "BOM"}
                         </button>
+                        {lines.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveLine(idx)}
+                            className="text-muted hover:text-danger p-1 text-sm"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                      {/* BOM Sub-panel */}
+                      {(line.showBom || (line.breakdownItems && line.breakdownItems.length > 0)) && (
+                        <div className="border-t border-line/50 bg-background/50 rounded-b-xl p-3 grid gap-2">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-muted">🧩 Bill of Materials</p>
+                          {(line.breakdownItems || []).map((item, bIdx) => (
+                            <div key={item.id} className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                value={item.name}
+                                onChange={(e) => {
+                                  const next = [...(line.breakdownItems || [])];
+                                  next[bIdx] = { ...next[bIdx]!, name: e.target.value };
+                                  handleLineChange(idx, { breakdownItems: next });
+                                }}
+                                placeholder="Component name"
+                                className="flex-1 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink placeholder:text-muted/50 focus:outline-none focus:ring-1 focus:ring-action/40"
+                              />
+                              <input
+                                type="number"
+                                value={item.qty}
+                                onChange={(e) => {
+                                  const next = [...(line.breakdownItems || [])];
+                                  next[bIdx] = { ...next[bIdx]!, qty: Number(e.target.value) || 0 };
+                                  handleLineChange(idx, { breakdownItems: next });
+                                }}
+                                placeholder="Qty"
+                                className="w-14 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40"
+                              />
+                              <input
+                                type="number"
+                                value={item.unitPriceCents / 100}
+                                onChange={(e) => {
+                                  const next = [...(line.breakdownItems || [])];
+                                  next[bIdx] = { ...next[bIdx]!, unitPriceCents: Math.round((Number(e.target.value) || 0) * 100) };
+                                  handleLineChange(idx, { breakdownItems: next });
+                                }}
+                                placeholder="Unit price"
+                                className="w-24 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = (line.breakdownItems || []).filter((_, i) => i !== bIdx);
+                                  handleLineChange(idx, { breakdownItems: next });
+                                }}
+                                className="text-muted hover:text-danger text-xs p-1 cursor-pointer"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const newItem = { id: crypto.randomUUID(), name: "", qty: 1, unit: "pcs", unitPriceCents: 0 };
+                                handleLineChange(idx, { breakdownItems: [...(line.breakdownItems || []), newItem] });
+                              }}
+                              className="rounded-lg border border-line bg-background/80 px-2.5 py-1 text-xs font-semibold text-action hover:bg-action/10 hover:border-action/30 cursor-pointer"
+                            >
+                              + Add Component
+                            </button>
+                            {[
+                              "Perspex", "Printing", "Cutting / CNC", "LED Lights", "F2 Adhesive",
+                              "Insulation", "Celluka", "Wire & Cabling", "Steel / RHS", "Vinyl", "Labour & Install"
+                            ].map((chipName) => (
+                              <button
+                                key={chipName}
+                                type="button"
+                                onClick={() => {
+                                  const newItem = { id: crypto.randomUUID(), name: chipName, qty: 1, unit: "pcs", unitPriceCents: 0 };
+                                  handleLineChange(idx, { breakdownItems: [...(line.breakdownItems || []), newItem] });
+                                }}
+                                className="rounded-full border border-line bg-background/80 px-2 py-0.5 text-[11px] font-semibold text-muted hover:bg-action/10 hover:text-action hover:border-action/30 cursor-pointer transition-colors"
+                              >
+                                + {chipName}
+                              </button>
+                            ))}
+                          </div>
+                          {line.breakdownItems && line.breakdownItems.length > 0 && pricingMode === "with_prices" && (
+                            <div className="flex items-center justify-between pt-1">
+                              <span className="text-xs text-muted">
+                                BOM Subtotal: <strong className="text-ink">KES {(line.breakdownItems.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const sumCents = (line.breakdownItems || []).reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0);
+                                  handleLineChange(idx, { unitPrice: String(sumCents / 100) });
+                                }}
+                                className="text-xs font-bold text-action border border-action/30 bg-action/5 rounded-lg px-2.5 py-1 hover:bg-action/15 transition-colors cursor-pointer"
+                              >
+                                ✨ Set Unit Price from BOM
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
                   ))}
