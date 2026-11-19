@@ -4,6 +4,7 @@ import {
   Bell,
   Briefcase,
   ChevronDown,
+  ChevronRight,
   ClipboardList,
   FileText,
   Gauge,
@@ -56,8 +57,8 @@ const NAV_GROUPS: NavGroup[] = [
     icon: FileText,
     items: [
       { href: "/quotes", label: "Quotations", icon: FileText },
-      { href: "/clients", label: "Clients", icon: Users },
       { href: "/requests", label: "Requests", icon: ClipboardList },
+      { href: "/clients", label: "Clients", icon: Users },
     ],
   },
   {
@@ -65,8 +66,8 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Cards",
     icon: Layers,
     items: [
-      { href: "/rate-cards", label: "Rate Cards", icon: Tag, badge: "Tariff" },
-      { href: "/job-cards", label: "Job Cards", icon: Wrench, badge: "Workshop" },
+      { href: "/rate-cards", label: "Rate Cards", icon: Tag },
+      { href: "/job-cards", label: "Job Cards", icon: Wrench },
     ],
   },
   {
@@ -95,9 +96,9 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Company & Admin",
     icon: Shield,
     items: [
-      { href: "/compliance", label: "Compliance", icon: Shield },
-      { href: "/stamps", label: "Stamps & Authority", icon: Stamp },
       { href: "/settings", label: "Settings", icon: Settings },
+      { href: "/stamps", label: "Stamps & Authority", icon: Stamp },
+      { href: "/compliance", label: "Compliance", icon: Shield },
       { href: "/guide", label: "Operations Guide", icon: ClipboardList },
     ],
   },
@@ -303,7 +304,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <NetworkBanner />
 
       <div className="min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
-        <div className="lg:grid lg:grid-cols-[270px_1fr]">
+        <div className="lg:grid lg:grid-cols-[280px_1fr]">
 
           {/* ── Mobile drawer backdrop ── */}
           {open && (
@@ -378,36 +379,31 @@ export function Shell({ children }: { children: ReactNode }) {
                         type="button"
                         onClick={() => toggleGroup(group.id)}
                         className={[
-                          "w-full flex items-center justify-between rounded-xl px-3.5 py-3 text-[14px] font-bold transition-colors select-none",
+                          "w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-left text-[14px] transition-colors select-none",
                           hasActiveChild && !isGroupOpen
-                            ? "bg-action/10 text-action border border-action/30"
-                            : "text-muted hover:text-ink hover:bg-paper/80",
+                            ? "bg-action/10 text-action border border-action/30 font-bold"
+                            : "text-muted hover:text-ink hover:bg-paper/80 font-semibold",
                         ].join(" ")}
                       >
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3 min-w-0 flex-1 text-left">
                           <GroupIcon
-                            className={`size-5 shrink-0 transition-colors ${hasActiveChild ? "text-action" : "text-muted"}`}
+                            className={`size-4.5 shrink-0 transition-colors ${hasActiveChild ? "text-action" : "text-muted"}`}
                             aria-hidden="true"
                           />
-                          <span className={hasActiveChild ? "text-action font-bold" : "text-ink font-semibold"}>
+                          <span className={`truncate text-left ${hasActiveChild ? "text-action font-bold" : "text-ink font-semibold"}`}>
                             {group.label}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="rounded-full bg-paper border border-line px-2 py-0.5 text-xs font-mono font-medium text-muted">
-                            {group.items.length}
-                          </span>
-                          <ChevronDown
-                            className={`size-4 transition-transform duration-200 ${
-                              isGroupOpen ? "rotate-0 text-action" : "-rotate-90 text-muted"
-                            }`}
-                            aria-hidden="true"
-                          />
-                        </div>
+                        <ChevronRight
+                          className={`size-4 shrink-0 transition-transform duration-200 ${
+                            isGroupOpen ? "rotate-90 text-action" : "text-muted/60"
+                          }`}
+                          aria-hidden="true"
+                        />
                       </button>
 
                       {isGroupOpen && (
-                        <div className="ml-3 pl-3 border-l-2 border-line/60 space-y-1 pt-1 pb-1">
+                        <div className="relative ml-4 pl-3.5 border-l border-line/60 space-y-0.5 pt-1 pb-1 animate-in fade-in-50 slide-in-from-top-1 duration-150">
                           {group.items.map((item) => {
                             const active =
                               path === item.href || (item.href !== "/" && path.startsWith(`${item.href}/`));
@@ -419,30 +415,17 @@ export function Shell({ children }: { children: ReactNode }) {
                                 onClick={() => setOpen(false)}
                                 aria-current={active ? "page" : undefined}
                                 className={[
-                                  "flex items-center justify-between rounded-xl px-3.5 py-2.5 text-[14px] transition-colors",
+                                  "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition-colors select-none",
                                   active
-                                    ? "bg-action text-on-action font-bold shadow-xs"
-                                    : "text-ink hover:bg-paper/80 font-medium",
+                                    ? "bg-action text-on-action font-bold shadow-2xs"
+                                    : "text-muted hover:text-ink hover:bg-paper/70 font-medium",
                                 ].join(" ")}
                               >
-                                <div className="flex items-center gap-3">
-                                  <ItemIcon
-                                    className={`size-4.5 shrink-0 ${active ? "text-on-action" : "text-muted"}`}
-                                    aria-hidden="true"
-                                  />
-                                  <span>{item.label}</span>
-                                </div>
-                                {item.badge && (
-                                  <span
-                                    className={`rounded-md px-2 py-0.5 text-[10px] uppercase tracking-wider font-mono font-bold ${
-                                      active
-                                        ? "bg-on-action/20 text-on-action"
-                                        : "bg-paper border border-line text-muted"
-                                    }`}
-                                  >
-                                    {item.badge}
-                                  </span>
-                                )}
+                                <ItemIcon
+                                  className={`size-3.5 shrink-0 ${active ? "text-on-action" : "text-muted/80"}`}
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate">{item.label}</span>
                               </Link>
                             );
                           })}
