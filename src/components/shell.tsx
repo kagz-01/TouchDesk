@@ -54,21 +54,13 @@ type NavGroup = {
 const NAV_GROUPS: NavGroup[] = [
   {
     id: "sales",
-    label: "Sales & Pipeline",
+    label: "Sales & Commercial",
     icon: FileText,
     items: [
-      { href: "/quotes", label: "Quotations", icon: FileText },
-      { href: "/requests", label: "Requests", icon: ClipboardList },
       { href: "/clients", label: "Clients", icon: Users },
-    ],
-  },
-  {
-    id: "cards",
-    label: "Cards",
-    icon: Layers,
-    items: [
+      { href: "/requests", label: "Requests", icon: ClipboardList },
+      { href: "/quotes", label: "Quotations", icon: FileText },
       { href: "/rate-cards", label: "Rate Cards", icon: Tag },
-      { href: "/job-cards", label: "Job Cards", icon: Wrench },
     ],
   },
   {
@@ -77,6 +69,7 @@ const NAV_GROUPS: NavGroup[] = [
     icon: Briefcase,
     items: [
       { href: "/jobs", label: "Jobs", icon: Briefcase },
+      { href: "/job-cards", label: "Job Cards", icon: Wrench },
       { href: "/deliveries", label: "Deliveries", icon: Truck },
       { href: "/catalog", label: "Catalog", icon: Package },
       { href: "/suppliers", label: "Suppliers", icon: PackageCheck },
@@ -97,10 +90,10 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Company & Admin",
     icon: Shield,
     items: [
-      { href: "/settings", label: "Settings", icon: Settings },
       { href: "/stamps", label: "Stamps & Authority", icon: Stamp },
       { href: "/compliance", label: "Compliance", icon: Shield },
       { href: "/guide", label: "Operations Guide", icon: ClipboardList },
+      { href: "/settings", label: "Settings", icon: Settings },
     ],
   },
 ];
@@ -185,7 +178,6 @@ export function Shell({ children }: { children: ReactNode }) {
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {
       sales: false,
-      cards: false,
       operations: false,
       finance: false,
       company: false,
@@ -534,8 +526,8 @@ export function Shell({ children }: { children: ReactNode }) {
           {(
             [
               ["/",           "Home",     Home],
+              ["/clients",    "Clients",  Users],
               ["/quotes",     "Quotes",   FileText],
-              ["/rate-cards", "Cards",    Layers],
               ["/jobs",       "Jobs",     Briefcase],
               ["/invoices",   "Invoices", Receipt],
             ] as const
@@ -543,8 +535,6 @@ export function Shell({ children }: { children: ReactNode }) {
             const active =
               href === "/"
                 ? path === "/"
-                : href === "/rate-cards"
-                ? path.startsWith("/rate-cards") || path.startsWith("/job-cards")
                 : path.startsWith(href);
             return (
               <Link
