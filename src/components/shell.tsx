@@ -14,6 +14,7 @@ import {
   Moon,
   Package,
   PackageCheck,
+  PanelLeft,
   PanelLeftClose,
   Receipt,
   Settings,
@@ -157,9 +158,28 @@ export function Shell({ children }: { children: ReactNode }) {
   const [ws, setWs] = useState<Workspace | null>(() => globalWorkspace);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
+  const [desktopCollapsed, setDesktopCollapsed] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem("tl-sidebar-collapsed") === "1";
+  });
   const path = useRouterState({ select: (s) => s.location.pathname });
   const { showPasskeyPrompt, dismissPasskeyPrompt } = usePasskeyPrompt();
   const drawerRef = useRef<HTMLDivElement>(null);
+
+  const handleCollapseSidebar = () => {
+    setOpen(false);
+    setDesktopCollapsed(true);
+    localStorage.setItem("tl-sidebar-collapsed", "1");
+  };
+
+  const handleExpandSidebar = () => {
+    if (typeof window !== "undefined" && window.innerWidth >= 1024) {
+      setDesktopCollapsed(false);
+      localStorage.setItem("tl-sidebar-collapsed", "0");
+    } else {
+      setOpen(true);
+    }
+  };
 
   // Classified navigation accordion state — auto-expand group matching active path
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
@@ -304,7 +324,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <NetworkBanner />
 
       <div className="min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
-        <div className="lg:grid lg:grid-cols-[280px_1fr]">
+        <div className={desktopCollapsed ? "min-w-0" : "lg:grid lg:grid-cols-[280px_1fr]"}>
 
           {/* ── Mobile drawer backdrop ── */}
           {open && (
@@ -322,7 +342,9 @@ export function Shell({ children }: { children: ReactNode }) {
             aria-label="Main navigation"
             className={[
               "no-print fixed inset-y-0 left-0 z-40 w-72 sm:w-80 bg-card border-r border-line transition-transform duration-300 flex flex-col",
-              "lg:static lg:z-auto lg:w-auto lg:min-h-screen lg:translate-x-0",
+              desktopCollapsed
+                ? "lg:hidden"
+                : "lg:static lg:z-auto lg:w-auto lg:min-h-screen lg:translate-x-0",
               open ? "translate-x-0 shadow-2xl" : "-translate-x-full",
             ].join(" ")}
           >
@@ -337,8 +359,8 @@ export function Shell({ children }: { children: ReactNode }) {
               </div>
               <button
                 type="button"
-                className="lg:hidden grid h-10 w-10 place-items-center rounded-xl border border-line bg-paper/60 text-muted hover:text-ink hover:border-action/40 transition-colors shadow-2xs"
-                onClick={() => setOpen(false)}
+                className="grid h-10 w-10 place-items-center rounded-xl border border-line bg-paper/60 text-muted hover:text-ink hover:border-action/40 transition-colors shadow-2xs"
+                onClick={handleCollapseSidebar}
                 aria-label="Collapse menu"
                 title="Collapse menu"
               >
@@ -436,34 +458,28 @@ export function Shell({ children }: { children: ReactNode }) {
                 })}
               </div>
             </nav>
-
-            {/* Drawer footer with Hide Menu button */}
-            <div className="p-3 border-t border-line shrink-0 lg:hidden">
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="flex items-center justify-center gap-2.5 w-full py-3 rounded-xl border border-line bg-paper/60 text-sm font-semibold text-muted hover:text-ink hover:border-action/40 transition-colors shadow-2xs"
-              >
-                <PanelLeftClose className="size-4.5" />
-                <span>Hide Menu</span>
-              </button>
-            </div>
           </aside>
 
           {/* ── Main content ── */}
-          <div>
+          <div className="min-w-0">
             <header className="no-print sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line bg-paper/95 px-4 py-3 backdrop-blur">
-              <button
-                type="button"
-                className="grid h-11 w-11 place-items-center rounded-xl border border-line lg:hidden"
-                onClick={() => setOpen((v) => !v)}
-                aria-label="Open menu"
-                aria-expanded={open}
-                aria-controls="main-nav"
-              >
-                <Menu className="size-5" />
-              </button>
-              <p className="font-display text-sm font-semibold tracking-wide">{ws?.company.tradingName ?? "Touchline"}</p>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  className={[
+                    "grid h-10 w-10 place-items-center rounded-xl border border-line bg-paper/60 text-muted hover:text-ink hover:border-action/40 transition-colors",
+                    desktopCollapsed ? "flex" : "lg:hidden",
+                  ].join(" ")}
+                  onClick={handleExpandSidebar}
+                  aria-label="Open navigation menu"
+                  title="Open navigation menu"
+                  aria-expanded={open || !desktopCollapsed}
+                  aria-controls="main-nav"
+                >
+                  <PanelLeft className="size-5" />
+                </button>
+                <p className="font-display text-sm font-semibold tracking-wide">{ws?.company.tradingName ?? "Touchline"}</p>
+              </div>
               <div className="flex items-center gap-2">
                 {/* Alarm bell — links to dashboard alarm center */}
                 <Link
