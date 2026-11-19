@@ -5999,6 +5999,13 @@ export function CatalogPage() {
   const [deletingItem, setDeletingItem] = useState<Awaited<ReturnType<typeof listCatalog>>[number] | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
+  // BOM downward breakdown state for catalog item
+  const [newCatalogBreakdown, setNewCatalogBreakdown] = useState<
+    { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[]
+  >([]);
+  const [showCatalogBom, setShowCatalogBom] = useState(false);
+  const [editingItem, setEditingItem] = useState<Awaited<ReturnType<typeof listCatalog>>[number] | null>(null);
+
   // New item form draft state
   const {
     state: catalogDraft,
@@ -6085,9 +6092,10 @@ export function CatalogPage() {
 
   const handleSaveItem = async () => {
     if (!catalogDraft.name.trim()) return;
-    await run("Item added to catalog", async () => {
+    await run(editingItem ? "Item updated in catalog" : "Item added to catalog", async () => {
       const res = await saveCatalogItem({
         data: {
+          id: editingItem?.id,
           name: catalogDraft.name.trim(),
           description: catalogDraft.description.trim(),
           category: catalogDraft.category.trim(),
@@ -6098,6 +6106,7 @@ export function CatalogPage() {
           defaultCostCents: parseKes(catalogDraft.cost) ?? 0,
           vatCategory: "standard",
           active: true,
+          breakdownItems: newCatalogBreakdown.length > 0 ? newCatalogBreakdown : undefined,
         },
       });
 
@@ -6122,6 +6131,9 @@ export function CatalogPage() {
       setRows(nextRows);
       clearCatalogDraft();
       setNewItemPhotos([]);
+      setNewCatalogBreakdown([]);
+      setShowCatalogBom(false);
+      setEditingItem(null);
       setShowAddModal(false);
       refreshCatalog();
     });
@@ -6288,9 +6300,16 @@ export function CatalogPage() {
                     <h3 className="font-display text-base font-extrabold text-ink group-hover:text-action transition-colors">
                       {item.name}
                     </h3>
-                    {item.category && (
-                      <p className="mt-0.5 text-xs font-semibold text-muted/80">{item.category}</p>
-                    )}
+                    <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                      {item.category && (
+                        <span className="text-xs font-semibold text-muted/80">{item.category}</span>
+                      )}
+                      {item.breakdownItems && item.breakdownItems.length > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-1.5 py-0.2 text-[10px] font-bold text-emerald-600 border border-emerald-500/20">
+                          🧩 {item.breakdownItems.length} BOM
+                        </span>
+                      )}
+                    </div>
                     {item.description && (
                       <p className="mt-1 line-clamp-2 text-xs text-muted leading-relaxed">
                         {item.description}
@@ -6352,7 +6371,14 @@ export function CatalogPage() {
                         </div>
                       )}
                       <div>
-                        <span>{item.name}</span>
+                        <div className="flex items-center gap-2">
+                          <span>{item.name}</span>
+                          {item.breakdownItems && item.breakdownItems.length > 0 && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-1.5 py-0.2 text-[10px] font-bold text-emerald-600 border border-emerald-500/20">
+                              🧩 {item.breakdownItems.length} BOM
+                            </span>
+                          )}
+                        </div>
                         {item.description && <span className="block text-xs font-normal text-muted truncate max-w-xs">{item.description}</span>}
                       </div>
                     </div>
@@ -6446,6 +6472,34 @@ export function CatalogPage() {
               </div>
             )}
 
+            {/* BOM Components breakdown if present */}
+            {selectedItem.breakdownItems && selectedItem.breakdownItems.length > 0 && (
+              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                    <span>🧩</span> Bill of Materials (BOM Breakdown)
+                  </span>
+                  <span className="text-xs font-mono font-bold text-ink">
+                    Total: KES {(selectedItem.breakdownItems.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div className="grid gap-1.5">
+                  {selectedItem.breakdownItems.map((bi) => (
+                    <div key={bi.id} className="flex items-center justify-between text-xs py-1.5 px-3 rounded-lg bg-card border border-line/60">
+                      <div className="flex items-center gap-2">
+                        <span className="text-action font-bold">★</span>
+                        <span className="font-semibold text-ink">{bi.name}</span>
+                        <span className="text-2xs text-muted font-mono">({bi.qty} {bi.unit})</span>
+                      </div>
+                      <span className="font-mono text-ink font-semibold tabular-nums">
+                        KES {((bi.qty * bi.unitPriceCents) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Action row */}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between border-t border-line/60 pt-4">
               <div className="flex gap-2">
@@ -6453,14 +6507,39 @@ export function CatalogPage() {
                   Close
                 </Button>
                 {ws?.role !== "viewer" && (
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    className="text-red-600 hover:text-red-700 hover:bg-red-500/10 flex-1 sm:flex-none"
-                    onClick={() => setDeletingItem(selectedItem)}
-                  >
-                    <Trash2 className="size-4" /> Delete
-                  </Button>
+                  <>
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      className="border border-line/80 flex-1 sm:flex-none"
+                      onClick={() => {
+                        const item = selectedItem;
+                        setEditingItem(item);
+                        updateCatalogField("name", item.name);
+                        updateCatalogField("description", item.description || "");
+                        updateCatalogField("category", item.category || "");
+                        updateCatalogField("price", (item.defaultPriceCents / 100).toString());
+                        updateCatalogField("cost", item.defaultCostCents ? (item.defaultCostCents / 100).toString() : "");
+                        updateCatalogField("unit", item.unit || "pcs");
+                        updateCatalogField("division", item.division);
+                        updateCatalogField("pricingType", item.pricingType);
+                        setNewCatalogBreakdown(item.breakdownItems ? [...item.breakdownItems] : []);
+                        setShowCatalogBom(!!(item.breakdownItems && item.breakdownItems.length > 0));
+                        setSelectedItem(null);
+                        setShowAddModal(true);
+                      }}
+                    >
+                      ✏️ Edit Item &amp; BOM
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      className="text-red-600 hover:text-red-700 hover:bg-red-500/10 flex-1 sm:flex-none"
+                      onClick={() => setDeletingItem(selectedItem)}
+                    >
+                      <Trash2 className="size-4" /> Delete
+                    </Button>
+                  </>
                 )}
               </div>
               <Button
@@ -6478,14 +6557,19 @@ export function CatalogPage() {
         )}
       </BottomSheet>
 
-      {/* ── Add New Item Modal ── */}
+      {/* ── Add / Edit Item Modal ── */}
       <BottomSheet
         isOpen={showAddModal}
-        onClose={() => setShowAddModal(false)}
-        title="Add New Catalog Product"
+        onClose={() => {
+          setShowAddModal(false);
+          setEditingItem(null);
+          setNewCatalogBreakdown([]);
+          setShowCatalogBom(false);
+        }}
+        title={editingItem ? `Edit Product: ${editingItem.name}` : "Add New Catalog Product"}
       >
             <div className="grid gap-3 sm:grid-cols-2 max-h-[70vh] overflow-y-auto pr-1">
-              {hasCatalogDraft && (
+              {hasCatalogDraft && !editingItem && (
                 <div className="sm:col-span-2 flex items-center gap-2 rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-400">
                   <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
                   Restored unsaved draft from your device
@@ -6560,6 +6644,213 @@ export function CatalogPage() {
                   />
                 </Field>
               ) : null}
+
+              {/* BOM Downward Breakdown Drawer */}
+              <div className="sm:col-span-2 rounded-2xl border border-line bg-background/40 p-3 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowCatalogBom((prev) => !prev)}
+                      className={[
+                        "flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer border",
+                        newCatalogBreakdown.length > 0 || showCatalogBom
+                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                          : "border-line text-muted hover:border-action/40 hover:text-ink",
+                      ].join(" ")}
+                    >
+                      <span>🧩</span>
+                      <span>{showCatalogBom ? "− Component Breakdown (BOM)" : "+ Build Downwards: BOM"}</span>
+                      {newCatalogBreakdown.length > 0 && (
+                        <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.2 text-2xs font-extrabold text-emerald-700 dark:text-emerald-400">
+                          {newCatalogBreakdown.length}
+                        </span>
+                      )}
+                    </button>
+                    <span className="text-2xs text-muted">
+                      {newCatalogBreakdown.length > 0
+                        ? `BOM Subtotal: KES ${(newCatalogBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`
+                        : "Raw materials: Perspex, LEDs, Vinyl, Foam, Wire…"}
+                    </span>
+                  </div>
+
+                  {newCatalogBreakdown.length > 0 && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const sumCents = newCatalogBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0);
+                          updateCatalogField("price", (sumCents / 100).toString());
+                        }}
+                        className="rounded-lg bg-action px-2 py-1 text-2xs font-bold text-on-action hover:bg-action/90 shadow-2xs transition-transform active:scale-95 cursor-pointer"
+                        title="Sync selling price to component breakdown total"
+                      >
+                        ✨ Set Selling Price
+                      </button>
+                      {ws?.role === "boss" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const sumCents = newCatalogBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0);
+                            updateCatalogField("cost", (sumCents / 100).toString());
+                          }}
+                          className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-2xs font-bold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 transition-all cursor-pointer"
+                          title="Sync cost to component breakdown total"
+                        >
+                          ✨ Set Base Cost
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {(showCatalogBom || newCatalogBreakdown.length > 0) && (
+                  <div className="space-y-2.5 pt-1 border-t border-line/50">
+                    {/* Material quick preset chips */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-2xs font-semibold text-muted">Quick Presets:</span>
+                      {[
+                        { name: "Perspex / Acrylic Sheet", unit: "sheet", defaultPrice: 3600 },
+                        { name: "Celluka / Foam Board", unit: "sheet", defaultPrice: 1200 },
+                        { name: "Vinyl / UV Printing", unit: "m²", defaultPrice: 1500 },
+                        { name: "Laser / CNC Cutting", unit: "job", defaultPrice: 1200 },
+                        { name: "LED Module Lights", unit: "set", defaultPrice: 1200 },
+                        { name: "Power Supply / Transformer", unit: "pcs", defaultPrice: 1500 },
+                        { name: "F2 Contact Adhesive", unit: "tin", defaultPrice: 500 },
+                        { name: "Insulation Tape / Foam", unit: "roll", defaultPrice: 300 },
+                        { name: "Cabling & Wire", unit: "roll", defaultPrice: 800 },
+                        { name: "Steel / RHS Frame", unit: "pcs", defaultPrice: 2500 },
+                        { name: "Fabrication Labor", unit: "job", defaultPrice: 1500 },
+                        { name: "Site Installation & Rigging", unit: "job", defaultPrice: 2000 },
+                      ].map((preset) => (
+                        <button
+                          key={preset.name}
+                          type="button"
+                          onClick={() => {
+                            setNewCatalogBreakdown((prev) => [
+                              ...prev,
+                              {
+                                id: crypto.randomUUID(),
+                                name: preset.name,
+                                qty: 1,
+                                unit: preset.unit,
+                                unitPriceCents: preset.defaultPrice * 100,
+                              },
+                            ]);
+                          }}
+                          className="rounded-full border border-line bg-card px-2 py-0.5 text-2xs font-medium text-muted hover:border-action/40 hover:text-action hover:bg-action/5 transition-all cursor-pointer"
+                        >
+                          + {preset.name.split("/")[0]?.trim()}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Component rows */}
+                    <div className="space-y-1.5">
+                      {newCatalogBreakdown.map((bItem, bIdx) => (
+                        <div key={bItem.id || bIdx} className="flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-lg border border-line bg-card p-2 text-xs">
+                          <span className="text-action font-bold">★</span>
+                          <input
+                            type="text"
+                            value={bItem.name}
+                            placeholder="Material / Step"
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setNewCatalogBreakdown((prev) =>
+                                prev.map((item, i) => (i === bIdx ? { ...item, name: val } : item))
+                              );
+                            }}
+                            className="flex-1 min-w-32 rounded border border-line bg-paper px-2 py-1 text-xs text-ink"
+                          />
+                          <div className="w-16">
+                            <input
+                              type="number"
+                              value={bItem.qty}
+                              min={0}
+                              placeholder="Qty"
+                              onChange={(e) => {
+                                const val = Math.max(0, parseFloat(e.target.value) || 0);
+                                setNewCatalogBreakdown((prev) =>
+                                  prev.map((item, i) => (i === bIdx ? { ...item, qty: val } : item))
+                                );
+                              }}
+                              className="w-full rounded border border-line bg-paper px-2 py-1 text-xs text-ink text-center"
+                            />
+                          </div>
+                          <div className="w-16">
+                            <input
+                              type="text"
+                              value={bItem.unit}
+                              placeholder="Unit"
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setNewCatalogBreakdown((prev) =>
+                                  prev.map((item, i) => (i === bIdx ? { ...item, unit: val } : item))
+                                );
+                              }}
+                              className="w-full rounded border border-line bg-paper px-2 py-1 text-xs text-ink text-center"
+                            />
+                          </div>
+                          <div className="w-24">
+                            <input
+                              type="number"
+                              value={bItem.unitPriceCents ? bItem.unitPriceCents / 100 : ""}
+                              min={0}
+                              placeholder="Rate"
+                              onChange={(e) => {
+                                const val = Math.max(0, parseFloat(e.target.value) || 0);
+                                setNewCatalogBreakdown((prev) =>
+                                  prev.map((item, i) => (i === bIdx ? { ...item, unitPriceCents: Math.round(val * 100) } : item))
+                                );
+                              }}
+                              className="w-full rounded border border-line bg-paper px-2 py-1 text-xs text-ink text-right"
+                            />
+                          </div>
+                          <span className="w-20 text-right font-mono font-semibold text-ink text-xs">
+                            {((bItem.qty * bItem.unitPriceCents) / 100).toLocaleString("en-KE", { minimumFractionDigits: 0 })}/=
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setNewCatalogBreakdown((prev) => prev.filter((_, i) => i !== bIdx))}
+                            className="text-muted hover:text-red-500 p-1"
+                            title="Remove component"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewCatalogBreakdown((prev) => [
+                            ...prev,
+                            {
+                              id: crypto.randomUUID(),
+                              name: "",
+                              qty: 1,
+                              unit: "pcs",
+                              unitPriceCents: 0,
+                            },
+                          ]);
+                        }}
+                        className="w-full rounded-lg border border-dashed border-line py-1.5 text-2xs font-bold text-muted hover:border-action/50 hover:text-action transition-colors"
+                      >
+                        + Add Custom Raw Material / Cost Item
+                      </button>
+                    </div>
+
+                    {newCatalogBreakdown.length > 0 && (
+                      <div className="flex items-center justify-between pt-1 border-t border-line/40 text-xs">
+                        <span className="text-muted">Component Subtotal:</span>
+                        <strong className="text-ink font-mono font-bold">
+                          KES {(newCatalogBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                        </strong>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
 
               <div className="sm:col-span-2">
                 <Field label="Description / Specification Notes">
@@ -6649,11 +6940,20 @@ export function CatalogPage() {
             </div>
 
             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end border-t border-line/60 pt-4">
-              <Button variant="ghost" onClick={() => setShowAddModal(false)} className="w-full sm:w-auto">
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setShowAddModal(false);
+                  setEditingItem(null);
+                  setNewCatalogBreakdown([]);
+                  setShowCatalogBom(false);
+                }}
+                className="w-full sm:w-auto"
+              >
                 Cancel
               </Button>
               <Button onClick={() => void handleSaveItem()} disabled={!catalogDraft.name.trim()} className="w-full sm:w-auto">
-                Save Product
+                {editingItem ? "Update Product" : "Save Product"}
               </Button>
             </div>
       </BottomSheet>
@@ -6697,6 +6997,9 @@ export function SuppliersPage() {
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<"suppliers" | "purchases">("suppliers");
   const [viewMode, setViewMode] = useViewMode("suppliers", "linear");
+  const [supplierCategoryFilter, setSupplierCategoryFilter] = useState("all");
+  const [editingSupplier, setEditingSupplier] = useState<Awaited<ReturnType<typeof listSuppliers>>["suppliers"][number] | null>(null);
+  const [supplierMaterials, setSupplierMaterials] = useState<string[]>([]);
 
   // New supplier modal / form draft
   const {
@@ -6707,7 +7010,10 @@ export function SuppliersPage() {
   } = useFormDraft("new-supplier", {
     name: "",
     phone: "",
-    category: "Materials",
+    email: "",
+    category: "Materials & Acrylics",
+    kraPin: "",
+    address: "",
     notes: "",
   });
 
@@ -6744,12 +7050,24 @@ export function SuppliersPage() {
 
   const filteredSuppliers = useMemo(() => {
     if (!data?.suppliers) return [];
-    if (!search.trim()) return data.suppliers;
-    const q = search.toLowerCase();
-    return data.suppliers.filter(
-      (s) => s.name.toLowerCase().includes(q) || s.phone?.toLowerCase().includes(q)
-    );
-  }, [data, search]);
+    return data.suppliers.filter((s) => {
+      if (supplierCategoryFilter !== "all" && (s.category || "Materials & Acrylics") !== supplierCategoryFilter) {
+        return false;
+      }
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const matchName = s.name.toLowerCase().includes(q);
+        const matchPhone = s.phone?.toLowerCase().includes(q);
+        const matchEmail = s.email?.toLowerCase().includes(q);
+        const matchCat = s.category?.toLowerCase().includes(q);
+        const matchPin = s.kraPin?.toLowerCase().includes(q);
+        const matchAddress = s.address?.toLowerCase().includes(q);
+        const matchMat = s.materials?.some((m) => m.toLowerCase().includes(q));
+        if (!matchName && !matchPhone && !matchEmail && !matchCat && !matchPin && !matchAddress && !matchMat) return false;
+      }
+      return true;
+    });
+  }, [data, search, supplierCategoryFilter]);
 
   const filteredPurchases = useMemo(() => {
     if (!data?.purchases) return [];
@@ -6862,141 +7180,286 @@ export function SuppliersPage() {
       {/* ── Suppliers Tab ── */}
       {activeTab === "suppliers" && (
         <div className="grid gap-3">
+          {/* Category Filter Pills */}
+          <div className="flex flex-wrap items-center gap-1.5 pb-1">
+            {[
+              { id: "all", label: "All Vendors" },
+              { id: "Materials & Acrylics", label: "💎 Materials & Acrylics" },
+              { id: "Printing & Vinyl", label: "🖨️ Printing & Vinyl" },
+              { id: "Metal & Fabrication", label: "⚙️ Metal & Fabrication" },
+              { id: "Electrical & LEDs", label: "💡 Electrical & LEDs" },
+              { id: "Hardware & Fasteners", label: "🔩 Hardware" },
+              { id: "Installation & Rigging", label: "🏗️ Rigging & Labour" },
+              { id: "General & Consumables", label: "📦 Consumables" },
+            ].map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setSupplierCategoryFilter(cat.id)}
+                className={[
+                  "rounded-full px-3 py-1 text-2xs font-bold transition-all cursor-pointer border",
+                  supplierCategoryFilter === cat.id
+                    ? "bg-action text-on-action border-action shadow-2xs"
+                    : "border-line bg-card text-muted hover:border-action/40 hover:text-ink",
+                ].join(" ")}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
           {filteredSuppliers.length === 0 ? (
-            <Empty text="No suppliers found. Click '+ Add Vendor' to register your first supplier." />
+            <Empty text="No suppliers found matching this category or search. Click '+ Add Vendor' to register a supplier." />
           ) : viewMode === "linear" ? (
-            <div className="grid gap-1.5">
-              {filteredSuppliers.map((s) => (
-                <div
-                  key={s.id}
-                  className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-card px-4 py-3 transition-all hover:border-action/40 hover:bg-paper/60"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="text-base shrink-0">🏢</span>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-sm text-ink truncate">{s.name}</span>
-                        <span className="rounded-full bg-emerald-500/10 px-2 py-0.2 text-[10px] font-bold text-emerald-600 border border-emerald-300/30 shrink-0">
-                          Active
+            <div className="grid gap-2">
+              {filteredSuppliers.map((s) => {
+                const sPurchases = data.purchases?.filter((p) => p.supplierId === s.id) ?? [];
+                const sSpend = sPurchases.reduce((acc, p) => acc + (p.amountCents || 0), 0);
+                return (
+                  <div
+                    key={s.id}
+                    className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-line bg-card p-4 transition-all hover:border-action/40 hover:bg-paper/40"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-display font-extrabold text-base text-ink">{s.name}</span>
+                        <span className="rounded-full bg-action/10 px-2 py-0.5 text-[10px] font-bold text-action border border-action/20">
+                          {s.category || "Materials & Acrylics"}
+                        </span>
+                        {s.kraPin && (
+                          <span className="rounded bg-background px-1.5 py-0.2 text-[10px] font-mono text-muted border border-line">
+                            PIN: {s.kraPin}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
+                        {s.phone && <span className="font-mono text-ink/80">{s.phone}</span>}
+                        {s.email && <span>{s.email}</span>}
+                        {s.address && <span>📍 {s.address}</span>}
+                      </div>
+
+                      {/* Materials tags */}
+                      {s.materials && s.materials.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-1">
+                          {s.materials.map((m) => (
+                            <span key={m} className="rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
+                              ★ {m}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 self-end sm:self-center shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-line/40 w-full sm:w-auto justify-between sm:justify-end">
+                      {/* Spend metric */}
+                      <div className="text-left sm:text-right mr-2">
+                        <span className="text-[10px] uppercase font-bold tracking-wider text-muted block">Procurement</span>
+                        <span className="text-xs font-mono font-bold text-ink">
+                          {sPurchases.length > 0 ? (
+                            <>KES {(sSpend / 100).toLocaleString("en-KE", { minimumFractionDigits: 0 })} <span className="text-muted text-[10px] font-normal">({sPurchases.length} POs)</span></>
+                          ) : (
+                            <span className="text-muted text-[11px] font-normal">No POs yet</span>
+                          )}
                         </span>
                       </div>
+
                       {s.phone && (
-                        <p className="text-xs text-muted font-mono mt-0.5 truncate">{s.phone}</p>
+                        <div className="flex items-center gap-1">
+                          <a
+                            href={`tel:${s.phone}`}
+                            className="inline-flex items-center justify-center size-8 rounded-lg border border-line bg-background/50 text-action hover:border-action transition"
+                            title="Call supplier"
+                          >
+                            <Phone className="size-3.5" />
+                          </a>
+                          <a
+                            href={`https://wa.me/${s.phone.replace(/\D/g, "").replace(/^0/, "254").replace(/^(\d{9})$/, "254$1")}?text=${encodeURIComponent("Hello, regarding material procurement for Touchline:")}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center justify-center size-8 rounded-lg bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border border-emerald-500/20 text-xs transition"
+                            title="WhatsApp supplier"
+                          >
+                            💬
+                          </a>
+                        </div>
+                      )}
+
+                      {ws?.role !== "viewer" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingSupplier(s);
+                            updateSupplierField("name", s.name);
+                            updateSupplierField("phone", s.phone || "");
+                            updateSupplierField("email", s.email || "");
+                            updateSupplierField("category", s.category || "Materials & Acrylics");
+                            updateSupplierField("kraPin", s.kraPin || "");
+                            updateSupplierField("address", s.address || "");
+                            updateSupplierField("notes", s.notes || "");
+                            setSupplierMaterials(s.materials ? [...s.materials] : []);
+                            setShowAddSupplier(true);
+                          }}
+                          className="rounded-lg border border-line bg-background p-1.5 text-xs text-muted hover:text-ink hover:border-action/40 transition-colors"
+                          title="Edit vendor"
+                        >
+                          ✏️
+                        </button>
+                      )}
+
+                      {ws?.role === "boss" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updatePurchaseField("supplierId", s.id);
+                            setShowAddPurchase(true);
+                          }}
+                          className="rounded-lg border border-line bg-background px-2.5 py-1.5 text-xs font-bold text-action hover:border-action/40 transition-colors cursor-pointer"
+                        >
+                          + PO
+                        </button>
+                      )}
+
+                      {ws?.role !== "viewer" && (
+                        <button
+                          type="button"
+                          onClick={() => setDeletingSupplier(s)}
+                          className="p-1.5 text-muted hover:text-danger transition-colors"
+                          title="Delete vendor"
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {s.phone && (
-                      <div className="flex items-center gap-1">
-                        <a
-                          href={`tel:${s.phone}`}
-                          className="inline-flex items-center justify-center size-7 rounded-lg border border-line bg-background/50 text-action hover:border-action transition"
-                          title="Call supplier"
-                        >
-                          <Phone className="size-3" />
-                        </a>
-                        <a
-                          href={`https://wa.me/${s.phone.replace(/\D/g, "").replace(/^0/, "254").replace(/^(\d{9})$/, "254$1")}?text=${encodeURIComponent("Hello, regarding material procurement for Touchline:")}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center size-7 rounded-lg bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border border-emerald-500/20 text-xs transition"
-                          title="WhatsApp supplier"
-                        >
-                          💬
-                        </a>
-                      </div>
-                    )}
-                    {ws?.role === "boss" && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          updatePurchaseField("supplierId", s.id);
-                          setShowAddPurchase(true);
-                        }}
-                        className="rounded-lg border border-line bg-background px-2 py-1 text-xs font-bold text-action hover:border-action/40 transition-colors"
-                      >
-                        + PO
-                      </button>
-                    )}
-                    {ws?.role !== "viewer" && (
-                      <button
-                        type="button"
-                        onClick={() => setDeletingSupplier(s)}
-                        className="p-1 text-muted hover:text-danger transition-colors"
-                        title="Delete vendor"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredSuppliers.map((s) => (
-                <div
-                  key={s.id}
-                  className="rounded-2xl border border-line bg-card p-4 shadow-2xs hover:border-action/40 transition-all flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-display text-base font-extrabold text-ink">{s.name}</h3>
-                      <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 border border-emerald-300/30">
-                        Active
-                      </span>
-                    </div>
-                    {s.phone ? (
-                      <div className="mt-2 flex items-center gap-2">
-                        <a
-                          href={`tel:${s.phone}`}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-background/50 px-2.5 py-1 text-xs font-medium text-ink hover:text-action transition"
-                          title="Call supplier"
-                        >
-                          <Phone className="size-3 text-action" />
-                          {s.phone}
-                        </a>
-                        <a
-                          href={`https://wa.me/${s.phone.replace(/\D/g, "").replace(/^0/, "254").replace(/^(\d{9})$/, "254$1")}?text=${encodeURIComponent("Hello, regarding material procurement for Touchline:")}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center size-7 rounded-lg bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border border-emerald-500/20 text-xs transition"
-                          title="WhatsApp supplier"
-                        >
-                          💬
-                        </a>
+              {filteredSuppliers.map((s) => {
+                const sPurchases = data.purchases?.filter((p) => p.supplierId === s.id) ?? [];
+                const sSpend = sPurchases.reduce((acc, p) => acc + (p.amountCents || 0), 0);
+                return (
+                  <div
+                    key={s.id}
+                    className="rounded-2xl border border-line bg-card p-4 shadow-2xs hover:border-action/40 transition-all flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-display text-base font-extrabold text-ink">{s.name}</h3>
+                          <span className="inline-block mt-0.5 rounded-full bg-action/10 px-2 py-0.2 text-[10px] font-bold text-action border border-action/20">
+                            {s.category || "Materials & Acrylics"}
+                          </span>
+                        </div>
+                        <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 border border-emerald-300/30">
+                          Active
+                        </span>
                       </div>
-                    ) : (
-                      <p className="mt-2 text-xs text-muted">No phone on file</p>
-                    )}
-                  </div>
 
-                  <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between gap-2">
-                    {ws?.role === "boss" ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          updatePurchaseField("supplierId", s.id);
-                          setShowAddPurchase(true);
-                        }}
-                        className="text-xs font-semibold text-action hover:underline"
-                      >
-                        + Log Purchase Order
-                      </button>
-                    ) : <span />}
-                    {ws?.role !== "viewer" && (
-                      <button
-                        type="button"
-                        onClick={() => setDeletingSupplier(s)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-danger transition-colors p-1"
-                        title="Delete vendor"
-                      >
-                        <Trash2 className="size-3.5" /> Delete
-                      </button>
-                    )}
+                      {s.phone ? (
+                        <div className="mt-3 flex items-center gap-2">
+                          <a
+                            href={`tel:${s.phone}`}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-background/50 px-2.5 py-1 text-xs font-medium text-ink hover:text-action transition"
+                            title="Call supplier"
+                          >
+                            <Phone className="size-3 text-action" />
+                            {s.phone}
+                          </a>
+                          <a
+                            href={`https://wa.me/${s.phone.replace(/\D/g, "").replace(/^0/, "254").replace(/^(\d{9})$/, "254$1")}?text=${encodeURIComponent("Hello, regarding material procurement for Touchline:")}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center justify-center size-7 rounded-lg bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border border-emerald-500/20 text-xs transition"
+                            title="WhatsApp supplier"
+                          >
+                            💬
+                          </a>
+                        </div>
+                      ) : (
+                        <p className="mt-2 text-xs text-muted">No phone on file</p>
+                      )}
+
+                      {s.kraPin && (
+                        <p className="mt-1.5 text-xs text-muted font-mono">
+                          KRA PIN: <span className="font-semibold text-ink">{s.kraPin}</span>
+                        </p>
+                      )}
+                      {s.address && (
+                        <p className="mt-1 text-xs text-muted">📍 {s.address}</p>
+                      )}
+
+                      {/* Materials tags */}
+                      {s.materials && s.materials.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {s.materials.map((m) => (
+                            <span key={m} className="rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
+                              ★ {m}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[10px] uppercase font-bold tracking-wider text-muted block">Spend</span>
+                        <span className="text-xs font-mono font-bold text-ink">
+                          {sPurchases.length > 0 ? `KES ${(sSpend / 100).toLocaleString("en-KE", { minimumFractionDigits: 0 })}` : "KES 0"}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        {ws?.role !== "viewer" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingSupplier(s);
+                              updateSupplierField("name", s.name);
+                              updateSupplierField("phone", s.phone || "");
+                              updateSupplierField("email", s.email || "");
+                              updateSupplierField("category", s.category || "Materials & Acrylics");
+                              updateSupplierField("kraPin", s.kraPin || "");
+                              updateSupplierField("address", s.address || "");
+                              updateSupplierField("notes", s.notes || "");
+                              setSupplierMaterials(s.materials ? [...s.materials] : []);
+                              setShowAddSupplier(true);
+                            }}
+                            className="p-1 text-muted hover:text-ink transition-colors"
+                            title="Edit vendor"
+                          >
+                            ✏️
+                          </button>
+                        )}
+                        {ws?.role === "boss" ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updatePurchaseField("supplierId", s.id);
+                              setShowAddPurchase(true);
+                            }}
+                            className="rounded-lg border border-line bg-background px-2 py-1 text-xs font-semibold text-action hover:border-action/40 transition-colors"
+                          >
+                            + PO
+                          </button>
+                        ) : null}
+                        {ws?.role !== "viewer" && (
+                          <button
+                            type="button"
+                            onClick={() => setDeletingSupplier(s)}
+                            className="p-1 text-muted hover:text-danger transition-colors"
+                            title="Delete vendor"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -7049,27 +7512,58 @@ export function SuppliersPage() {
         </div>
       )}
 
-      {/* ── Add Supplier ── */}
+      {/* ── Add / Edit Supplier ── */}
       <BottomSheet
         isOpen={showAddSupplier}
-        onClose={() => setShowAddSupplier(false)}
-        title="Add New Supplier"
+        onClose={() => {
+          setShowAddSupplier(false);
+          setEditingSupplier(null);
+          clearSupplierDraft();
+          setSupplierMaterials([]);
+        }}
+        title={editingSupplier ? `Edit Supplier: ${editingSupplier.name}` : "Add New Supplier"}
       >
-        <div className="grid gap-3">
-          {hasSupplierDraft && (
-            <div className="flex items-center gap-2 rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-400">
+        <div className="grid gap-3 sm:grid-cols-2 max-h-[70vh] overflow-y-auto pr-1">
+          {hasSupplierDraft && !editingSupplier && (
+            <div className="sm:col-span-2 flex items-center gap-2 rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-400">
               <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
               Restored unsaved draft from your device
             </div>
           )}
-          <Field label="Supplier / Company Name">
+          <div className="sm:col-span-2">
+            <Field label="Supplier / Company Name">
+              <TextInput
+                value={supplierDraft.name}
+                onChange={(e) => updateSupplierField("name", e.target.value)}
+                placeholder="e.g. Nairobi Acrylics &amp; Plastics Ltd"
+                autoFocus
+              />
+            </Field>
+          </div>
+
+          <Field label="Vendor Category">
+            <Select
+              value={supplierDraft.category}
+              onChange={(e) => updateSupplierField("category", e.target.value)}
+            >
+              <option value="Materials & Acrylics">Materials &amp; Acrylics</option>
+              <option value="Printing & Vinyl">Printing &amp; Vinyl</option>
+              <option value="Metal & Fabrication">Metal &amp; Fabrication</option>
+              <option value="Electrical & LEDs">Electrical &amp; LEDs</option>
+              <option value="Hardware & Fasteners">Hardware &amp; Fasteners</option>
+              <option value="Installation & Rigging">Installation &amp; Rigging</option>
+              <option value="General & Consumables">General &amp; Consumables</option>
+            </Select>
+          </Field>
+
+          <Field label="KRA PIN (Compliance / ETR)">
             <TextInput
-              value={supplierDraft.name}
-              onChange={(e) => updateSupplierField("name", e.target.value)}
-              placeholder="e.g. Nairobi Acrylics &amp; Plastics Ltd"
-              autoFocus
+              value={supplierDraft.kraPin}
+              onChange={(e) => updateSupplierField("kraPin", e.target.value)}
+              placeholder="e.g. P051234567X"
             />
           </Field>
+
           <Field label="Contact Phone / WhatsApp">
             <TextInput
               value={supplierDraft.phone}
@@ -7078,32 +7572,136 @@ export function SuppliersPage() {
               inputMode="tel"
             />
           </Field>
+
+          <Field label="Email Address">
+            <TextInput
+              value={supplierDraft.email}
+              onChange={(e) => updateSupplierField("email", e.target.value)}
+              placeholder="orders@vendor.co.ke"
+              inputMode="email"
+            />
+          </Field>
+
+          <div className="sm:col-span-2">
+            <Field label="Workshop / Shop Physical Address">
+              <TextInput
+                value={supplierDraft.address}
+                onChange={(e) => updateSupplierField("address", e.target.value)}
+                placeholder="e.g. Kirinyaga Road, Industrial Area, Nairobi"
+              />
+            </Field>
+          </div>
+
+          {/* Raw Materials Supplied (BOM Linkage) */}
+          <div className="sm:col-span-2 rounded-xl border border-line bg-background/50 p-3">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted block mb-1.5">
+              Raw Materials &amp; Components Supplied
+            </span>
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {[
+                "Perspex / Acrylic",
+                "Celluka / Foam Board",
+                "Vinyl Rolls",
+                "LED Modules",
+                "Power Supplies / Transformers",
+                "ACM / Alucobond",
+                "Steel Tubes & RHS",
+                "Aluminium Extrusions",
+                "Contact Adhesive / F2",
+                "Laser / CNC Cutting",
+                "Banners & Mesh",
+                "Rigging Screws & Bolts",
+              ].map((mat) => {
+                const active = supplierMaterials.includes(mat);
+                return (
+                  <button
+                    key={mat}
+                    type="button"
+                    onClick={() => {
+                      if (active) {
+                        setSupplierMaterials((prev) => prev.filter((m) => m !== mat));
+                      } else {
+                        setSupplierMaterials((prev) => [...prev, mat]);
+                      }
+                    }}
+                    className={[
+                      "rounded-full px-2.5 py-1 text-2xs font-semibold transition-all cursor-pointer border",
+                      active
+                        ? "bg-action text-on-action border-action font-bold shadow-2xs"
+                        : "border-line bg-card text-muted hover:border-action/40 hover:text-ink",
+                    ].join(" ")}
+                  >
+                    {active ? `✓ ${mat}` : `+ ${mat}`}
+                  </button>
+                );
+              })}
+            </div>
+            {supplierMaterials.length > 0 && (
+              <p className="text-2xs text-muted">
+                Selected {supplierMaterials.length} material(s) linked to this vendor for BOM procurement.
+              </p>
+            )}
+          </div>
+
+          <div className="sm:col-span-2">
+            <Field label="Notes / Payment Terms">
+              <TextArea
+                value={supplierDraft.notes}
+                onChange={(e) => updateSupplierField("notes", e.target.value)}
+                placeholder="Credit terms, delivery lead times, discount agreements…"
+                rows={2}
+              />
+            </Field>
+          </div>
         </div>
+
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end border-t border-line/60 pt-4">
-          <Button variant="ghost" onClick={() => setShowAddSupplier(false)} className="w-full sm:w-auto">
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setShowAddSupplier(false);
+              setEditingSupplier(null);
+              clearSupplierDraft();
+              setSupplierMaterials([]);
+            }}
+            className="w-full sm:w-auto"
+          >
             Cancel
           </Button>
           <Button
             disabled={!supplierDraft.name.trim()}
             className="w-full sm:w-auto"
             onClick={() =>
-              void run("Supplier saved", () =>
-                saveSupplier({ data: { name: supplierDraft.name.trim(), phone: supplierDraft.phone.trim(), active: true } }).then(
-                  (next) => {
-                    setData(next);
-                    clearSupplierDraft();
-                    setShowAddSupplier(false);
-                  }
-                )
+              void run(editingSupplier ? "Supplier updated" : "Supplier saved", () =>
+                saveSupplier({
+                  data: {
+                    id: editingSupplier?.id,
+                    name: supplierDraft.name.trim(),
+                    phone: supplierDraft.phone.trim(),
+                    email: supplierDraft.email.trim(),
+                    category: supplierDraft.category || "Materials & Acrylics",
+                    kraPin: supplierDraft.kraPin.trim(),
+                    address: supplierDraft.address.trim(),
+                    materials: supplierMaterials,
+                    notes: supplierDraft.notes.trim(),
+                    active: true,
+                  },
+                }).then((next) => {
+                  setData(next);
+                  clearSupplierDraft();
+                  setEditingSupplier(null);
+                  setSupplierMaterials([]);
+                  setShowAddSupplier(false);
+                })
               )
             }
           >
-            Save Supplier
+            {editingSupplier ? "Update Supplier" : "Save Supplier"}
           </Button>
         </div>
       </BottomSheet>
 
-      {/* ── Add Purchase ── */}
+      {/* ── Add Purchase Order ── */}
       <BottomSheet
         isOpen={showAddPurchase}
         onClose={() => setShowAddPurchase(false)}
@@ -7116,14 +7714,46 @@ export function SuppliersPage() {
               Restored unsaved draft from your device
             </div>
           )}
-          <Field label="Supplier">
+          <Field label="Supplier / Vendor">
             <Select value={purchaseDraft.supplierId} onChange={(e) => updatePurchaseField("supplierId", e.target.value)}>
               <option value="">— Select Supplier —</option>
               {data.suppliers.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
+                <option key={s.id} value={s.id}>{s.name} ({s.category || "Materials"})</option>
               ))}
             </Select>
           </Field>
+
+          {/* Quick Item Presets */}
+          <div>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted block mb-1">
+              Quick Item Presets
+            </span>
+            <div className="flex flex-wrap gap-1">
+              {[
+                { label: "Perspex Sheets", desc: "10 Sheets 3mm White & Clear Perspex Acrylic", est: "36000" },
+                { label: "LEDs & PSU", desc: "100 LED Modules 12V + 2x 400W Power Supplies", est: "28000" },
+                { label: "Cast Vinyl", desc: "2 Rolls Cast Vinyl (White & Red) + Transfer Tape", est: "18500" },
+                { label: "CNC Cutting", desc: "CNC Router & Laser Cutting Service for Letters", est: "12000" },
+                { label: "Steel Tubes", desc: "Steel RHS 1x1 inch & Angle Iron Frames", est: "15000" },
+                { label: "F2 Adhesive", desc: "6 Tins F2 Contact Adhesive & Cleaners", est: "3000" },
+              ].map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() => {
+                    updatePurchaseField("purchaseDesc", p.desc);
+                    if (!purchaseDraft.purchaseAmount) {
+                      updatePurchaseField("purchaseAmount", p.est);
+                    }
+                  }}
+                  className="rounded-full border border-line bg-card px-2 py-0.5 text-2xs font-semibold text-muted hover:border-action/40 hover:text-action transition-colors cursor-pointer"
+                >
+                  + {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <Field label="Items / Materials Description">
             <TextInput
               value={purchaseDraft.purchaseDesc}

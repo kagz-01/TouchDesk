@@ -1298,6 +1298,7 @@ export function RateCardPaper({
   const [showSpecs, setShowSpecs] = useState(true);
   const [showTiers, setShowTiers] = useState(true);
   const [showMoq, setShowMoq] = useState(true);
+  const [showBreakdown, setShowBreakdown] = useState(true);
   const [showDescription, setShowDescription] = useState(true);
   const [showTerms, setShowTerms] = useState(true);
   const [showStamps, setShowStamps] = useState(true);
@@ -1391,6 +1392,16 @@ export function RateCardPaper({
               className="size-3.5 accent-action rounded"
             />
             <span className="font-medium text-ink">Scope Box</span>
+          </label>
+
+          <label className="flex items-center gap-1.5 cursor-pointer rounded-lg border border-line/70 bg-background/50 px-2.5 py-1 select-none hover:border-action/40">
+            <input
+              type="checkbox"
+              checked={showBreakdown}
+              onChange={(e) => setShowBreakdown(e.target.checked)}
+              className="size-3.5 accent-action rounded"
+            />
+            <span className="font-medium text-ink">BOM Components</span>
           </label>
 
           <label className="flex items-center gap-1.5 cursor-pointer rounded-lg border border-line/70 bg-background/50 px-2.5 py-1 select-none hover:border-action/40">
@@ -1509,71 +1520,119 @@ export function RateCardPaper({
                   </thead>
                   <tbody>
                     {items.map((item) => (
-                      <tr key={item.id} className="hover:bg-muted/10 transition-colors">
-                        <td className="border border-line px-3 py-2.5">
-                          <p className="font-semibold text-ink">{item.name}</p>
-                          {showSpecs && item.sizeSpec && (
-                            <span className="inline-block rounded bg-muted/15 px-1.5 py-0.5 text-2xs font-mono text-muted mr-1 mt-0.5">
-                              {item.sizeSpec}
-                            </span>
-                          )}
-                          {showSpecs && item.description && (
-                            <p className="text-xs text-muted mt-0.5">{item.description}</p>
-                          )}
-                        </td>
-                        <td className="border border-line px-3 py-2.5 text-center font-mono text-muted">{item.unit}</td>
-                        <td className="border border-line px-3 py-2.5 text-right font-mono font-bold text-ink">
-                          {formatKes(item.baseRateCents)}
-                        </td>
-                        {showInternalCosts && (
-                          <>
-                            <td className="border border-line px-3 py-2.5 text-right font-mono text-muted bg-amber-500/5">
-                              {(item.floorCostCents ?? 0) > 0 ? formatKes(item.floorCostCents!) : "—"}
-                            </td>
-                            <td className="border border-line px-3 py-2.5 text-center font-mono bg-amber-500/5">
-                              {(() => {
-                                if (!item.baseRateCents || !item.floorCostCents) return <span className="text-2xs text-muted">—</span>;
-                                const m = Math.round(((item.baseRateCents - item.floorCostCents) / item.baseRateCents) * 100);
-                                const tone = m >= 40
-                                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
-                                  : m >= 25
-                                  ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30"
-                                  : "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30";
-                                return (
-                                  <span className={`inline-block rounded-full border px-2 py-0.5 text-2xs font-bold ${tone}`}>
-                                    +{m}%
-                                  </span>
-                                );
-                              })()}
-                            </td>
-                          </>
-                        )}
-                        {showTiers && (
+                      <React.Fragment key={item.id}>
+                        <tr className="hover:bg-muted/10 transition-colors">
                           <td className="border border-line px-3 py-2.5">
-                            {item.tiers && item.tiers.length > 0 ? (
-                              <div className="flex flex-wrap gap-1.5">
-                                {item.tiers.map((t, idx) => (
-                                  <span
-                                    key={idx}
-                                    className="inline-flex items-center gap-1 rounded bg-action/10 px-2 py-0.5 font-mono text-2xs font-semibold text-ink"
-                                  >
-                                    <span>{t.minQty}+ {item.unit}:</span>
-                                    <span className="text-action font-bold">{formatKes(t.rateCents)}</span>
-                                  </span>
-                                ))}
-                              </div>
-                            ) : (
-                              <span className="text-xs text-muted">Standard flat rate</span>
+                            <p className="font-semibold text-ink flex items-center gap-2">
+                              <span>{item.name}</span>
+                              {item.breakdownItems && item.breakdownItems.length > 0 && (
+                                <span className="inline-flex items-center rounded-full bg-action/10 px-1.5 py-0.2 text-[10px] font-semibold text-action border border-action/20">
+                                  🧩 {item.breakdownItems.length} BOM
+                                </span>
+                              )}
+                            </p>
+                            {showSpecs && item.sizeSpec && (
+                              <span className="inline-block rounded bg-muted/15 px-1.5 py-0.5 text-2xs font-mono text-muted mr-1 mt-0.5">
+                                {item.sizeSpec}
+                              </span>
+                            )}
+                            {showSpecs && item.description && (
+                              <p className="text-xs text-muted mt-0.5">{item.description}</p>
                             )}
                           </td>
-                        )}
-                        {showMoq && (
-                          <td className="border border-line px-3 py-2.5 text-center text-xs text-muted">
-                            <div>MOQ: <span className="font-semibold text-ink">{item.minOrderQty || 1}</span></div>
-                            {item.leadTimeDays ? <div className="text-2xs">{item.leadTimeDays}d lead</div> : null}
+                          <td className="border border-line px-3 py-2.5 text-center font-mono text-muted">{item.unit}</td>
+                          <td className="border border-line px-3 py-2.5 text-right font-mono font-bold text-ink">
+                            {formatKes(item.baseRateCents)}
                           </td>
+                          {showInternalCosts && (
+                            <>
+                              <td className="border border-line px-3 py-2.5 text-right font-mono text-muted bg-amber-500/5">
+                                {(item.floorCostCents ?? 0) > 0 ? formatKes(item.floorCostCents!) : "—"}
+                              </td>
+                              <td className="border border-line px-3 py-2.5 text-center font-mono bg-amber-500/5">
+                                {(() => {
+                                  if (!item.baseRateCents || !item.floorCostCents) return <span className="text-2xs text-muted">—</span>;
+                                  const m = Math.round(((item.baseRateCents - item.floorCostCents) / item.baseRateCents) * 100);
+                                  const tone = m >= 40
+                                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+                                    : m >= 25
+                                    ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30"
+                                    : "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30";
+                                  return (
+                                    <span className={`inline-block rounded-full border px-2 py-0.5 text-2xs font-bold ${tone}`}>
+                                      +{m}%
+                                    </span>
+                                  );
+                                })()}
+                              </td>
+                            </>
+                          )}
+                          {showTiers && (
+                            <td className="border border-line px-3 py-2.5">
+                              {item.tiers && item.tiers.length > 0 ? (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {item.tiers.map((t, idx) => (
+                                    <span
+                                      key={idx}
+                                      className="inline-flex items-center gap-1 rounded bg-action/10 px-2 py-0.5 font-mono text-2xs font-semibold text-ink"
+                                    >
+                                      <span>{t.minQty}+ {item.unit}:</span>
+                                      <span className="text-action font-bold">{formatKes(t.rateCents)}</span>
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="text-xs text-muted">Standard flat rate</span>
+                              )}
+                            </td>
+                          )}
+                          {showMoq && (
+                            <td className="border border-line px-3 py-2.5 text-center text-xs text-muted">
+                              <div>MOQ: <span className="font-semibold text-ink">{item.minOrderQty || 1}</span></div>
+                              {item.leadTimeDays ? <div className="text-2xs">{item.leadTimeDays}d lead</div> : null}
+                            </td>
+                          )}
+                        </tr>
+
+                        {/* BOM Sub-components breakdown */}
+                        {showBreakdown && item.breakdownItems && item.breakdownItems.length > 0 && (
+                          item.breakdownItems.map((bi) => (
+                            <tr key={bi.id} className="bg-background/40 text-xs text-muted">
+                              <td className="border border-line/50 px-3 py-1 pl-6">
+                                <span className="mr-1 text-action">★</span>
+                                <span className="font-medium text-ink/85">{bi.name}</span>
+                                <span className="ml-2 text-2xs text-muted/70 font-mono">({bi.qty} {bi.unit})</span>
+                              </td>
+                              <td className="border border-line/50 px-3 py-1 text-center font-mono text-2xs text-muted">
+                                {bi.unit}
+                              </td>
+                              <td className="border border-line/50 px-3 py-1 text-right font-mono text-xs tabular-nums text-muted">
+                                {formatKes(bi.unitPriceCents)}
+                              </td>
+                              {showInternalCosts && (
+                                <>
+                                  <td className="border border-line/50 px-3 py-1 text-right font-mono text-2xs text-muted bg-amber-500/5">
+                                    {formatKes(bi.qty * bi.unitPriceCents)}
+                                  </td>
+                                  <td className="border border-line/50 px-3 py-1 text-center text-2xs text-muted bg-amber-500/5">
+                                    component
+                                  </td>
+                                </>
+                              )}
+                              {showTiers && (
+                                <td className="border border-line/50 px-3 py-1 text-2xs text-muted italic">
+                                  Raw material
+                                </td>
+                              )}
+                              {showMoq && (
+                                <td className="border border-line/50 px-3 py-1 text-center text-2xs text-muted">
+                                  —
+                                </td>
+                              )}
+                            </tr>
+                          ))
                         )}
-                      </tr>
+                      </React.Fragment>
                     ))}
                   </tbody>
                 </table>

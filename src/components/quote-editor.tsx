@@ -938,6 +938,9 @@ export function QuoteEditor({
           row.cost = item.defaultCostCents ? formatKes(item.defaultCostCents) : "";
           row.setup = item.setupFeeCents ? formatKes(item.setupFeeCents) : "";
           row.vatCategory = item.vatCategory;
+          if (item.breakdownItems && item.breakdownItems.length > 0) {
+            row.breakdownItems = item.breakdownItems.map((b) => ({ ...b, id: Math.random().toString(36).slice(2, 9) }));
+          }
           setLines([row]);
           setDivision(item.division);
         }
@@ -1224,12 +1227,16 @@ export function QuoteEditor({
     if (!item) return;
     const row = blank();
     row.description = item.name;
+    row.spec = item.description || "";
     row.pricingType = item.pricingType;
     row.unit = item.unit;
     row.price = formatKes(item.defaultPriceCents);
     row.cost = item.defaultCostCents ? formatKes(item.defaultCostCents) : "";
     row.setup = item.setupFeeCents ? formatKes(item.setupFeeCents) : "";
     row.vatCategory = item.vatCategory;
+    if (item.breakdownItems && item.breakdownItems.length > 0) {
+      row.breakdownItems = item.breakdownItems.map((b) => ({ ...b, id: Math.random().toString(36).slice(2, 9) }));
+    }
     setLines((rows) => [...rows.filter((line) => line.description || line.price), row]);
     setDivision(item.division);
   };
@@ -1245,6 +1252,9 @@ export function QuoteEditor({
     row.qty = String(item.minOrderQty || 1);
     row.price = (item.baseRateCents / 100).toString();
     row.cost = item.floorCostCents ? (item.floorCostCents / 100).toString() : "";
+    if (item.breakdownItems && item.breakdownItems.length > 0) {
+      row.breakdownItems = item.breakdownItems.map((b) => ({ ...b, id: Math.random().toString(36).slice(2, 9) }));
+    }
     setLines((rows) => [...rows.filter((line) => line.description || line.price), row]);
     if (clientRateCard.division === "signage") {
       setDivision("signage");

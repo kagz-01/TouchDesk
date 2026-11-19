@@ -1048,6 +1048,7 @@ function mapCatalog(row: Row, role: Role): CatalogItem {
     vatCategory: (VAT.has(s(row, "vat_category")) ? s(row, "vat_category") : "standard") as VatCategory,
     setupFeeCents: n(row, "setup_fee_cents"),
     priceBreaks: asBreaks(s(row, "breaks_json")),
+    breakdownItems: j<CatalogItem["breakdownItems"]>(s(row, "breakdown_items_json"), undefined),
     active: b(row, "active"),
   };
 }
@@ -1065,21 +1066,23 @@ export async function saveCatalogItem(userId: string, input: Partial<CatalogItem
   const itemId = clip(input.id, 80) || id();
   const pricing = PRICING.has(String(input.pricingType)) ? String(input.pricingType) : "piece";
   const vat = VAT.has(String(input.vatCategory)) ? String(input.vatCategory) : "standard";
-  const existing = (await c.sql<Row>`select default_cost_cents from catalog_items where id = ${itemId} and company_id = ${c.companyId}`)[0];
+  const existing = (await c.sql<Row>`select default_cost_cents, breakdown_items_json from catalog_items where id = ${itemId} and company_id = ${c.companyId}`)[0];
   const cost = c.role === "boss" ? Math.max(0, int(input.defaultCostCents)) : existing ? n(existing, "default_cost_cents") : 0;
+  const breakdownItems = input.breakdownItems !== undefined ? input.breakdownItems : existing ? j(s(existing, "breakdown_items_json"), []) : [];
   await c.sql`insert into catalog_items (
     id, company_id, division, name, description, category, pricing_type, unit, default_price_cents,
-    default_cost_cents, vat_category, setup_fee_cents, breaks_json, active
+    default_cost_cents, vat_category, setup_fee_cents, breaks_json, breakdown_items_json, active
   ) values (
     ${itemId}, ${c.companyId}, ${divisionOf(input.division)}, ${name}, ${clip(input.description, 400)},
     ${clip(input.category, 80)}, ${pricing}, ${clip(input.unit, 24) || "pcs"}, ${Math.max(0, int(input.defaultPriceCents))},
     ${cost}, ${vat}, ${Math.max(0, int(input.setupFeeCents))}, ${JSON.stringify(asBreaks(input.priceBreaks ?? []))},
-    ${input.active !== false}
+    ${JSON.stringify(breakdownItems)}, ${input.active !== false}
   ) on conflict (id) do update set division = ${divisionOf(input.division)}, name = ${name},
     description = ${clip(input.description, 400)}, category = ${clip(input.category, 80)}, pricing_type = ${pricing},
     unit = ${clip(input.unit, 24) || "pcs"}, default_price_cents = ${Math.max(0, int(input.defaultPriceCents))},
     default_cost_cents = ${cost}, vat_category = ${vat}, setup_fee_cents = ${Math.max(0, int(input.setupFeeCents))},
-    breaks_json = ${JSON.stringify(asBreaks(input.priceBreaks ?? []))}, active = ${input.active !== false}`;
+    breaks_json = ${JSON.stringify(asBreaks(input.priceBreaks ?? []))}, breakdown_items_json = ${JSON.stringify(breakdownItems)},
+    active = ${input.active !== false}`;
   await audit(c, "update", "catalog", itemId, name);
   return { items: await listCatalog(userId), id: itemId };
 }
@@ -2982,7 +2985,18 @@ export async function ingestRequest(headerToken: string, body: Record<string, un
 export async function listSuppliers(userId: string) {
   const c = await contextFor(userId);
   const suppliers = (await c.sql<Row>`select * from suppliers where company_id = ${c.companyId} order by name`).map(
-    (row): Supplier => ({ id: s(row, "id"), name: s(row, "name"), phone: s(row, "phone"), email: s(row, "email"), notes: s(row, "notes"), active: b(row, "active") }),
+    (row): Supplier => ({
+      id: s(row, "id"),
+      name: s(row, "name"),
+      phone: s(row, "phone"),
+      email: s(row, "email"),
+      category: s(row, "category") || "Materials",
+      kraPin: s(row, "kra_pin"),
+      address: s(row, "address"),
+      materials: j<string[]>(s(row, "materials_json"), []),
+      notes: s(row, "notes"),
+      active: b(row, "active"),
+    }),
   );
   const purchases = (await c.sql<Row>`select p.*, s.name as supplier_name from purchases p left join suppliers s on s.id = p.supplier_id where p.company_id = ${c.companyId} order by p.created_at desc`).map(
     (row): Purchase => ({
@@ -3004,9 +3018,15 @@ export async function saveSupplier(userId: string, input: Partial<Supplier>) {
   assertWrite(c.role);
   const supplierId = clip(input.id, 80) || id();
   const name = must(input.name, "Supplier name");
-  await c.sql`insert into suppliers (id, company_id, name, phone, email, notes, active)
-    values (${supplierId}, ${c.companyId}, ${name}, ${clip(input.phone, 40)}, ${clip(input.email, 160)}, ${clip(input.notes, 500)}, ${input.active !== false})
+  const category = clip(input.category, 80) || "Materials";
+  const kraPin = clip(input.kraPin, 40);
+  const address = clip(input.address, 200);
+  const materials = Array.isArray(input.materials) ? input.materials : [];
+  await c.sql`insert into suppliers (id, company_id, name, phone, email, category, kra_pin, address, materials_json, notes, active)
+    values (${supplierId}, ${c.companyId}, ${name}, ${clip(input.phone, 40)}, ${clip(input.email, 160)},
+      ${category}, ${kraPin}, ${address}, ${JSON.stringify(materials)}, ${clip(input.notes, 500)}, ${input.active !== false})
     on conflict (id) do update set name = ${name}, phone = ${clip(input.phone, 40)}, email = ${clip(input.email, 160)},
+      category = ${category}, kra_pin = ${kraPin}, address = ${address}, materials_json = ${JSON.stringify(materials)},
       notes = ${clip(input.notes, 500)}, active = ${input.active !== false}`;
   await audit(c, "update", "supplier", supplierId, name);
   return listSuppliers(userId);

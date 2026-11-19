@@ -124,6 +124,8 @@ export type CatalogItem = {
   setupFeeCents: number;
   priceBreaks: PriceBreak[];
   active: boolean;
+  /** Raw material / component breakdown (BOM) */
+  breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
 };
 
 export type DocLine = CalcLine & {
@@ -349,6 +351,10 @@ export type Supplier = {
   name: string;
   phone: string;
   email: string;
+  category?: string;
+  kraPin?: string;
+  address?: string;
+  materials?: string[];
   notes: string;
   active: boolean;
 };

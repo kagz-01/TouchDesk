@@ -238,6 +238,7 @@ CREATE TABLE IF NOT EXISTS catalog_items (
   vat_category text NOT NULL DEFAULT 'standard',
   setup_fee_cents bigint NOT NULL DEFAULT 0,
   breaks_json text NOT NULL DEFAULT '[]',
+  breakdown_items_json text NOT NULL DEFAULT '[]',
   active boolean NOT NULL DEFAULT true
 );
 
@@ -595,6 +596,10 @@ CREATE TABLE IF NOT EXISTS suppliers (
   name text NOT NULL,
   phone text NOT NULL DEFAULT '',
   email text NOT NULL DEFAULT '',
+  category text NOT NULL DEFAULT 'Materials',
+  kra_pin text NOT NULL DEFAULT '',
+  address text NOT NULL DEFAULT '',
+  materials_json text NOT NULL DEFAULT '[]',
   notes text NOT NULL DEFAULT '',
   active boolean NOT NULL DEFAULT true
 );
