@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Maximize2, Minimize2, RotateCcw, RotateCw } from "lucide-react";
+import { Maximize2, Minimize2, PenLine, RotateCcw, RotateCw } from "lucide-react";
 import { Button, triggerHaptic } from "./ui";
 
 type Point = { x: number; y: number };
@@ -32,11 +32,11 @@ function getStrokesBounds(strokes: Stroke[]): { minX: number; minY: number; maxX
  * Finds the minimum bounding box of all ink strokes and creates an export
  * with only the actual signature plus balanced padding (no giant blank margins).
  */
-function exportCroppedSignature(strokes: Stroke[], strokeWidth = 3, strokeColor = "#1c1914"): string {
+function exportCroppedSignature(strokes: Stroke[], strokeWidth = 3.5, strokeColor = "#1c1914"): string {
   const bounds = getStrokesBounds(strokes);
   if (!bounds) return "";
 
-  const pad = 16;
+  const pad = 12;
   const inkWidth = Math.max(1, bounds.maxX - bounds.minX);
   const inkHeight = Math.max(1, bounds.maxY - bounds.minY);
 
@@ -73,6 +73,7 @@ function exportCroppedSignature(strokes: Stroke[], strokeWidth = 3, strokeColor 
  * Pad-style vector signature capture with Fullscreen mode for phone/stylus.
  * - Stores vector strokes so canvas resizing NEVER truncates or pixelates drawings.
  * - Auto-crops empty margins on export so signature fills document boxes cleanly.
+ * - Interactive Stroke Thickness "Glider" / Slider with quick presets (Fine, Normal, Bold).
  * - 1-tap "Rotate 90°" support for comfortable portrait/landscape orientation.
  */
 export function SignatureCanvas({
@@ -90,9 +91,11 @@ export function SignatureCanvas({
   const drawing = useRef(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [hasInk, setHasInk] = useState(false);
+  const [strokeWidth, setStrokeWidth] = useState<number>(3.5);
+  const strokeWidthRef = useRef<number>(3.5);
 
   // Redraw all recorded strokes onto the canvas, scaled & aspect-fitted to canvas bounds
-  const redraw = () => {
+  const redraw = (widthOverride?: number) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -109,7 +112,8 @@ export function SignatureCanvas({
     ctx.scale(ratio, ratio);
     ctx.clearRect(0, 0, width, height);
 
-    ctx.lineWidth = 2.8;
+    const activeWidth = widthOverride ?? strokeWidthRef.current;
+    ctx.lineWidth = activeWidth;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.strokeStyle = "#1c1914";
@@ -142,7 +146,6 @@ export function SignatureCanvas({
         }
       }
     } else if (value) {
-      // If no strokes recorded in this session but a value URL was passed in, render it fitted
       const img = new Image();
       img.onload = () => {
         if (!canvasRef.current) return;
@@ -182,6 +185,18 @@ export function SignatureCanvas({
     };
   }, [fullscreen]);
 
+  const handleStrokeWidthChange = (newWidth: number) => {
+    setStrokeWidth(newWidth);
+    strokeWidthRef.current = newWidth;
+    redraw(newWidth);
+    if (strokesRef.current.length > 0) {
+      const croppedDataUrl = exportCroppedSignature(strokesRef.current, newWidth);
+      if (croppedDataUrl) {
+        onChange(croppedDataUrl);
+      }
+    }
+  };
+
   const getPoint = (event: ReactPointerEvent<HTMLCanvasElement>): Point => {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
@@ -203,7 +218,7 @@ export function SignatureCanvas({
     const p = getPoint(event);
     currentStrokeRef.current = [p];
 
-    ctx.lineWidth = 2.8;
+    ctx.lineWidth = strokeWidthRef.current;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.strokeStyle = "#1c1914";
@@ -234,7 +249,7 @@ export function SignatureCanvas({
       triggerHaptic("light");
       setHasInk(true);
 
-      const croppedDataUrl = exportCroppedSignature(strokesRef.current);
+      const croppedDataUrl = exportCroppedSignature(strokesRef.current, strokeWidthRef.current);
       if (croppedDataUrl) {
         onChange(croppedDataUrl);
       }
@@ -272,7 +287,7 @@ export function SignatureCanvas({
     );
 
     redraw();
-    const cropped = exportCroppedSignature(strokesRef.current);
+    const cropped = exportCroppedSignature(strokesRef.current, strokeWidthRef.current);
     if (cropped) {
       onChange(cropped);
     }
@@ -280,15 +295,72 @@ export function SignatureCanvas({
 
   const isInkPresent = hasInk || strokesRef.current.length > 0 || !!value;
 
+  // Glider / Slider Control Component
+  const ThicknessGlider = ({ compact = false }: { compact?: boolean }) => (
+    <div className="flex items-center gap-2 bg-paper/90 border border-line rounded-xl px-2.5 py-1.5 shadow-2xs">
+      <span className="text-2xs font-bold text-muted flex items-center gap-1 shrink-0 uppercase tracking-wider">
+        <PenLine className="size-3 text-action" />
+        {!compact && <span>Pen</span>}
+      </span>
+      <input
+        type="range"
+        min="1.5"
+        max="8"
+        step="0.5"
+        value={strokeWidth}
+        onChange={(e) => handleStrokeWidthChange(parseFloat(e.target.value))}
+        className="h-1.5 w-16 sm:w-28 accent-action cursor-pointer rounded-lg bg-line/60"
+        title="Adjust signature stroke thickness"
+      />
+      <div
+        className="flex items-center justify-center size-5 rounded-full bg-white border border-line shadow-2xs shrink-0"
+        title={`${strokeWidth}px stroke`}
+      >
+        <div
+          className="rounded-full bg-ink transition-all"
+          style={{
+            width: `${Math.max(2, Math.min(14, strokeWidth * 1.8))}px`,
+            height: `${Math.max(2, Math.min(14, strokeWidth * 1.8))}px`,
+          }}
+        />
+      </div>
+      <span className="text-2xs font-mono font-semibold text-ink w-7 text-right">{strokeWidth}px</span>
+      {!compact && (
+        <div className="hidden md:flex items-center gap-1 border-l border-line/60 pl-1.5 ml-1">
+          {[
+            { label: "Fine", val: 2 },
+            { label: "Normal", val: 3.5 },
+            { label: "Bold", val: 5.5 },
+          ].map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => handleStrokeWidthChange(preset.val)}
+              className={[
+                "px-1.5 py-0.5 rounded text-[10px] font-semibold transition cursor-pointer",
+                Math.abs(strokeWidth - preset.val) < 0.3
+                  ? "bg-action text-white shadow-2xs"
+                  : "text-muted hover:text-ink hover:bg-paper",
+              ].join(" ")}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className={fullscreen ? "fixed inset-0 z-50 flex flex-col bg-card p-4 animate-in fade-in" : "grid gap-2"}>
       {fullscreen ? (
-        <div className="flex items-center justify-between pb-3 border-b border-line">
+        <div className="flex items-center justify-between pb-3 border-b border-line gap-2 flex-wrap">
           <div>
             <h3 className="font-display font-bold text-ink">Client Digital Signature</h3>
             <p className="text-xs text-muted">Sign with finger or stylus · Auto-fits document</p>
           </div>
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
+            <ThicknessGlider />
             <Button
               type="button"
               variant="ghost"
@@ -382,22 +454,27 @@ export function SignatureCanvas({
       </div>
 
       {!fullscreen && (
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted">
-            {isInkPresent ? "✓ Signature captured (auto-fits document box cleanly)." : "Sign with finger or stylus inside box."}
-          </p>
-          {!disabled ? (
-            <div className="flex items-center gap-1.5">
-              {isInkPresent && (
-                <Button type="button" variant="ghost" onClick={rotate90} className="h-8 min-h-0 text-xs px-2.5">
-                  <RotateCw className="size-3" /> Rotate 90°
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          {/* Glider / Thickness Slider */}
+          {!disabled && <ThicknessGlider />}
+
+          <div className="flex items-center justify-between sm:justify-end gap-2">
+            <p className="text-2xs text-muted">
+              {isInkPresent ? "✓ Signature captured (auto-fits box cleanly)." : "Finger or stylus"}
+            </p>
+            {!disabled ? (
+              <div className="flex items-center gap-1.5">
+                {isInkPresent && (
+                  <Button type="button" variant="ghost" onClick={rotate90} className="h-8 min-h-0 text-xs px-2">
+                    <RotateCw className="size-3" /> Rotate 90°
+                  </Button>
+                )}
+                <Button type="button" variant="ghost" onClick={clear} className="h-8 min-h-0 text-xs px-2">
+                  <RotateCcw className="size-3.5" /> Clear
                 </Button>
-              )}
-              <Button type="button" variant="ghost" onClick={clear} className="h-8 min-h-0 text-xs px-2.5">
-                <RotateCcw className="size-3.5" /> Clear
-              </Button>
-            </div>
-          ) : null}
+              </div>
+            ) : null}
+          </div>
         </div>
       )}
     </div>

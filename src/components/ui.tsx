@@ -447,7 +447,8 @@ export function StampCropperModal({
     ctx.translate(size / 2 + pan.x, size / 2 + pan.y);
     ctx.rotate((rotation * Math.PI) / 180);
 
-    const baseScale = Math.min(size / img.width, size / img.height);
+    // Cover frame so the stamp fills the viewfinder without black letterbox bars
+    const baseScale = Math.max(size / img.width, size / img.height);
     const finalScale = baseScale * zoom;
     const dw = img.width * finalScale;
     const dh = img.height * finalScale;
@@ -461,8 +462,8 @@ export function StampCropperModal({
       for (let i = 0; i < data.length; i += 4) {
         const r = data[i], g = data[i + 1], b = data[i + 2];
         const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
-        if (luminance > 215) {
-          const alpha = Math.max(0, 255 - (luminance - 215) * (255 / 40));
+        if (luminance > 200) {
+          const alpha = Math.max(0, 255 - (luminance - 200) * (255 / 45));
           data[i + 3] = Math.min(data[i + 3], alpha);
         }
       }
@@ -518,7 +519,7 @@ export function StampCropperModal({
     ctx.translate(size / 2 + pan.x * scaleFactor, size / 2 + pan.y * scaleFactor);
     ctx.rotate((rotation * Math.PI) / 180);
 
-    const baseScale = Math.min(size / img.width, size / img.height);
+    const baseScale = Math.max(size / img.width, size / img.height);
     const finalScale = baseScale * zoom;
     const dw = img.width * finalScale;
     const dh = img.height * finalScale;
@@ -526,21 +527,55 @@ export function StampCropperModal({
     ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
     ctx.restore();
 
-    if (removeBg) {
-      const imgData = ctx.getImageData(0, 0, size, size);
-      const data = imgData.data;
-      for (let i = 0; i < data.length; i += 4) {
-        const r = data[i], g = data[i + 1], b = data[i + 2];
+    const imgData = ctx.getImageData(0, 0, size, size);
+    const data = imgData.data;
+    let minX = size, minY = size, maxX = 0, maxY = 0;
+    let hasInk = false;
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const idx = (y * size + x) * 4;
+        const r = data[idx], g = data[idx + 1], b = data[idx + 2];
         const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
-        if (luminance > 215) {
-          const alpha = Math.max(0, 255 - (luminance - 215) * (255 / 40));
-          data[i + 3] = Math.min(data[i + 3], alpha);
+
+        if (removeBg && luminance > 195) {
+          const alpha = Math.max(0, 255 - (luminance - 195) * (255 / 45));
+          data[idx + 3] = Math.min(data[idx + 3], alpha);
+        }
+
+        // Ink detection: non-transparent and not white paper
+        if (data[idx + 3] > 40 && luminance < 235) {
+          hasInk = true;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
         }
       }
-      ctx.putImageData(imgData, 0, 0);
+    }
+    ctx.putImageData(imgData, 0, 0);
+
+    let finalDataUrl = outCanvas.toDataURL("image/png");
+
+    // Auto-trim to ink bounding box so stamp accepts and fills the entire allocated space cleanly
+    if (hasInk && maxX > minX && maxY > minY) {
+      const pad = 12;
+      const sx = Math.max(0, minX - pad);
+      const sy = Math.max(0, minY - pad);
+      const sw = Math.min(size - sx, Math.max(1, maxX - minX + pad * 2));
+      const sh = Math.min(size - sy, Math.max(1, maxY - minY + pad * 2));
+
+      const trimmed = document.createElement("canvas");
+      trimmed.width = sw;
+      trimmed.height = sh;
+      const tCtx = trimmed.getContext("2d");
+      if (tCtx) {
+        tCtx.drawImage(outCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+        finalDataUrl = trimmed.toDataURL("image/png");
+      }
     }
 
-    onApply(outCanvas.toDataURL("image/png"));
+    onApply(finalDataUrl);
     triggerHaptic("success");
   };
 
@@ -582,22 +617,46 @@ export function StampCropperModal({
         {/* Controls */}
         <div className="space-y-3">
           {/* Zoom Slider */}
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-muted shrink-0 flex items-center gap-1 font-semibold">
-              <ZoomOut className="size-3.5" /> Zoom
-            </span>
-            <input
-              type="range"
-              min="0.8"
-              max="3.5"
-              step="0.05"
-              value={zoom}
-              onChange={(e) => setZoom(parseFloat(e.target.value))}
-              className="flex-1 accent-action cursor-pointer"
-            />
-            <span className="text-muted shrink-0 font-mono text-2xs w-8 text-right">
-              {Math.round(zoom * 100)}%
-            </span>
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 text-xs">
+              <span className="text-muted shrink-0 flex items-center gap-1 font-semibold">
+                <ZoomOut className="size-3.5" /> Zoom
+              </span>
+              <input
+                type="range"
+                min="0.8"
+                max="5.0"
+                step="0.05"
+                value={zoom}
+                onChange={(e) => setZoom(parseFloat(e.target.value))}
+                className="flex-1 accent-action cursor-pointer"
+              />
+              <span className="text-muted shrink-0 font-mono text-2xs w-10 text-right font-bold">
+                {Math.round(zoom * 100)}%
+              </span>
+            </div>
+            <div className="flex items-center justify-end gap-1">
+              {[
+                { label: "1×", val: 1.0 },
+                { label: "1.5×", val: 1.5 },
+                { label: "2.5×", val: 2.5 },
+                { label: "3.5×", val: 3.5 },
+              ].map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() => setZoom(p.val)}
+                  className={[
+                    "px-1.5 py-0.5 rounded text-[10px] font-semibold transition cursor-pointer",
+                    Math.abs(zoom - p.val) < 0.1
+                      ? "bg-action text-white shadow-2xs"
+                      : "text-muted hover:text-ink hover:bg-paper border border-line/60",
+                  ].join(" ")}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Action pills */}
