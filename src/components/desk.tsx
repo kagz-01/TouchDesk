@@ -1498,17 +1498,22 @@ export function ClientPage({ clientId }: { clientId: string }) {
   const [savingPin, setSavingPin] = useState(false);
   const [logoUrl, setLogoUrl] = useState("");
   const [savingLogo, setSavingLogo] = useState(false);
+  const [activeRateCard, setActiveRateCard] = useState<RateCard | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
-  const load = () =>
-    getClient({ data: clientId })
+  const load = () => {
+    getClientActiveRateCard({ data: clientId })
+      .then(setActiveRateCard)
+      .catch(() => setActiveRateCard(null));
+    return getClient({ data: clientId })
       .then((res) => {
         setData(res);
         setKraPinInput(res.client.kraPin || "");
         setLogoUrl(res.client.logoUrl || "");
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : "Client not found"));
+  };
 
   useEffect(() => {
     void load();
@@ -1760,6 +1765,60 @@ export function ClientPage({ clientId }: { clientId: string }) {
         >
           Add Site
         </Button>
+      </Panel>
+
+      {/* Contract Rate Card & Framework SLA */}
+      <Panel
+        title="Contracted Rate Card &amp; Volume SLA"
+        action={
+          activeRateCard ? (
+            <Link to="/rate-cards/$rateCardId" params={{ rateCardId: activeRateCard.id }}>
+              <Button variant="ghost" className="min-h-8 text-xs font-semibold text-action">
+                ⚡ Open SLA Sandbox
+              </Button>
+            </Link>
+          ) : (
+            <Link to="/rate-cards">
+              <Button variant="ghost" className="min-h-8 text-xs font-semibold text-action">
+                + Link / Create Rate Card
+              </Button>
+            </Link>
+          )
+        }
+      >
+        {activeRateCard ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-action/30 bg-action/5 p-3.5">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-display text-sm font-bold text-ink">{activeRateCard.title}</span>
+                {activeRateCard.code && (
+                  <span className="font-mono text-2xs rounded bg-card px-1.5 py-0.5 font-bold border border-line text-muted">
+                    {activeRateCard.code}
+                  </span>
+                )}
+                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-600 uppercase">
+                  Active SLA
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-muted">
+                {activeRateCard.items?.length ?? 0} contracted line items with volume discounts · Division:{" "}
+                <span className="font-semibold capitalize text-ink">{activeRateCard.division}</span>
+              </p>
+            </div>
+            <Link to="/rate-cards/$rateCardId" params={{ rateCardId: activeRateCard.id }}>
+              <Button variant="gold" className="text-xs font-bold">
+                View Contract Rates
+              </Button>
+            </Link>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs text-muted">
+            <span>No specific SLA framework attached. Standard Master Tariff rates apply to this client.</span>
+            <Link to="/rate-cards">
+              <span className="font-semibold text-action hover:underline cursor-pointer">Set up Client Rate Card →</span>
+            </Link>
+          </div>
+        )}
       </Panel>
 
       {/* History */}
@@ -3469,7 +3528,13 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
       >
         <PrintButton variant="gold" />
         <CopyLinkButton kind="delivery" docId={note.id} title={`Delivery ${note.number}`} />
-        <SendDialog kind="delivery" entity="delivery" docId={note.id} title={`Delivery ${note.number}`} />
+        <SendDialog
+          kind="delivery"
+          entity="delivery"
+          docId={note.id}
+          title={`Delivery ${note.number}`}
+          clientId={note.clientId}
+        />
       </StickyDetailBar>
 
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
@@ -4238,7 +4303,17 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
         title={card.number || "Job Card"}
         subtitle={card.clientTitle}
         badge={<Pill tone={statusTone(card.status)}>{card.status}</Pill>}
-      />
+      >
+        <PrintButton variant="gold" />
+        <CopyLinkButton kind="jobcard" docId={card.id} title={`Job Card ${card.number}`} />
+        <SendDialog
+          kind="jobcard"
+          entity="job_card"
+          docId={card.id}
+          title={`Job Card ${card.number}`}
+          clientId={card.clientId}
+        />
+      </StickyDetailBar>
 
       {/* Document Action Bar (Save PDF / WhatsApp / Print Options) */}
       <DocumentActionsBar
@@ -4620,6 +4695,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           entity="invoice"
           docId={invoice.id}
           title={`Invoice ${invoice.number}`}
+          clientId={invoice.clientId}
         />
         {invoice.status === "draft" && ws.role !== "viewer" ? (
           <Button onClick={() => void run("Invoice issued", () => issueInvoice({ data: invoice.id }).then(setData))}>
@@ -4647,6 +4723,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
             entity="invoice"
             docId={invoice.id}
             title={`Invoice ${invoice.number}`}
+            clientId={invoice.clientId}
           />
           {invoice.status === "draft" && ws.role !== "viewer" ? (
             <Button onClick={() => void run("Invoice issued", () => issueInvoice({ data: invoice.id }).then(setData))}>
@@ -5530,6 +5607,7 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
           entity="receipt"
           docId={receipt.id}
           title={`Receipt ${receipt.number}`}
+          clientId={receipt.clientId}
         />
       </StickyDetailBar>
 
@@ -5548,6 +5626,7 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
             entity="receipt"
             docId={receipt.id}
             title={`Receipt ${receipt.number}`}
+            clientId={receipt.clientId}
           />
           {receipt.status !== "void" && ws.role !== "viewer" ? (
             <Button
@@ -9825,6 +9904,10 @@ export function RateCardsPage() {
   const [importTargetCardId, setImportTargetCardId] = useState("");
   const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
   const [importLoading, setImportLoading] = useState(false);
+  const [importNewKind, setImportNewKind] = useState<"master" | "client">("client");
+  const [importClientId, setImportClientId] = useState("");
+  const [importNewClientName, setImportNewClientName] = useState("");
+  const [importCardTitle, setImportCardTitle] = useState("");
   const importFileRef = useRef<HTMLInputElement>(null);
 
   // Form state for new rate card
@@ -9854,6 +9937,8 @@ export function RateCardsPage() {
     setImportError("");
     setImportParsed(null);
     setImportFile(file);
+    const defaultTitle = file.name.replace(/\.[^/.]+$/, "").replace(/_/g, " ").trim() || "Imported Rate Card";
+    setImportCardTitle(defaultTitle);
     try {
       const rows = await parseRateFile(file);
       setImportParsed(rows);
@@ -9872,9 +9957,20 @@ export function RateCardsPage() {
           setImportTargetCardId(match.id);
         } else {
           setImportTargetCardId("__new__");
+          const matchedClient = (clients || []).find((cl) => lowerName.includes(cl.name.toLowerCase()));
+          if (matchedClient) {
+            setImportNewKind("client");
+            setImportClientId(matchedClient.id);
+          }
         }
       } else if (!importTargetCardId) {
         setImportTargetCardId("__new__");
+        const lowerName = file.name.toLowerCase();
+        const matchedClient = (clients || []).find((cl) => lowerName.includes(cl.name.toLowerCase()));
+        if (matchedClient) {
+          setImportNewKind("client");
+          setImportClientId(matchedClient.id);
+        }
       }
     } catch (err: unknown) {
       setImportError(err instanceof Error ? err.message : "Failed to parse file.");
@@ -9888,13 +9984,27 @@ export function RateCardsPage() {
     try {
       let targetId = importTargetCardId;
       if (targetId === "__new__") {
-        const defaultTitle = importFile?.name.replace(/\.[^/.]+$/, "").replace(/_/g, " ").trim() || "Imported Rate Card";
-        const matchedClient = (clients || []).find((cl) => defaultTitle.toLowerCase().includes(cl.name.toLowerCase()));
+        let finalClientId = importNewKind === "client" ? importClientId : undefined;
+        if (importNewKind === "client" && !finalClientId && importNewClientName.trim()) {
+          const newCl = await saveClient({
+            data: {
+              name: importNewClientName.trim(),
+              town: "Nairobi",
+              clientType: "Corporate",
+              flag: "active",
+              paymentTermsDays: 30,
+            },
+          });
+          finalClientId = newCl.client.id;
+          listClients({ data: "" }).then(setClients).catch(() => {});
+        }
+
+        const titleToUse = importCardTitle.trim() || importFile?.name.replace(/\.[^/.]+$/, "").replace(/_/g, " ").trim() || "Imported Rate Card";
         const created = await saveRateCard({
           data: {
-            title: defaultTitle,
-            kind: matchedClient ? "client" : "master",
-            clientId: matchedClient ? matchedClient.id : undefined,
+            title: titleToUse,
+            kind: importNewKind,
+            clientId: finalClientId,
             division: "branding",
             validFrom: todayNairobi(),
           },
@@ -9923,6 +10033,9 @@ export function RateCardsPage() {
       setImportFile(null);
       setImportParsed(null);
       setImportTargetCardId("");
+      setImportClientId("");
+      setImportNewClientName("");
+      setImportCardTitle("");
       refresh();
       navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: targetId } });
     } catch (err: unknown) {
@@ -10414,6 +10527,70 @@ export function RateCardsPage() {
                 </Select>
               </Field>
 
+              {/* Configure New Rate Card Client & Agreement Details */}
+              {importTargetCardId === "__new__" && (
+                <div className="rounded-xl border border-action/30 bg-action/5 p-3.5 space-y-3">
+                  <Field label="Rate Card Title *">
+                    <TextInput
+                      value={importCardTitle}
+                      onChange={(e) => setImportCardTitle(e.target.value)}
+                      placeholder="e.g. Family Bank Tender Tariff 2026 / 2027"
+                    />
+                  </Field>
+
+                  <Field label="Tariff Agreement Type *">
+                    <Select
+                      value={importNewKind}
+                      onChange={(e) => setImportNewKind(e.target.value as any)}
+                    >
+                      <option value="client">🏢 Client Framework Agreement (Specific Client SLA)</option>
+                      <option value="master">🏷️ Master Standard Tariff (General Catalog Pricing)</option>
+                    </Select>
+                  </Field>
+
+                  {importNewKind === "client" && (
+                    <div className="space-y-2">
+                      <Field label="Select Client Partner *">
+                        <Select
+                          value={importClientId}
+                          onChange={(e) => {
+                            setImportClientId(e.target.value);
+                            if (e.target.value) setImportNewClientName("");
+                          }}
+                        >
+                          <option value="">— Choose Existing Client —</option>
+                          {clients.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+
+                      <div className="relative py-1">
+                        <div className="absolute inset-0 flex items-center">
+                          <span className="w-full border-t border-line/60" />
+                        </div>
+                        <div className="relative flex justify-center text-[10px] uppercase font-bold">
+                          <span className="bg-card px-2 text-muted">Or import/register new client</span>
+                        </div>
+                      </div>
+
+                      <Field label="New Client / Company Name">
+                        <TextInput
+                          value={importNewClientName}
+                          onChange={(e) => {
+                            setImportNewClientName(e.target.value);
+                            if (e.target.value) setImportClientId("");
+                          }}
+                          placeholder="e.g. Kenya Airways PLC or WHO Nairobi"
+                        />
+                      </Field>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Import Mode */}
               <Field label="Import Strategy">
                 <Select value={importMode} onChange={(e) => setImportMode(e.target.value as any)}>
@@ -10502,7 +10679,9 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   // Editable details state
   const [title, setTitle] = useState("");
   const [code, setCode] = useState("");
+  const [cardKind, setCardKind] = useState<"master" | "client">("master");
   const [clientId, setClientId] = useState("");
+  const [estimatorClientId, setEstimatorClientId] = useState("");
   const [division, setDivision] = useState<"branding" | "signage">("branding");
   const [validFrom, setValidFrom] = useState("");
   const [validUntil, setValidUntil] = useState("");
@@ -10516,7 +10695,9 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
       setCard(data);
       setTitle(data.title);
       setCode(data.code || "");
+      setCardKind(data.kind === "client" || !!data.clientId ? "client" : "master");
       setClientId(data.clientId || "");
+      setEstimatorClientId(data.clientId || "");
       setDivision(data.division === "signage" ? "signage" : "branding");
       setValidFrom(data.validFrom || todayNairobi());
       setValidUntil(data.validUntil || "");
@@ -10605,7 +10786,8 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
           id: card.id,
           title: title.trim(),
           code: code.trim(),
-          clientId: card.kind === "client" ? clientId : undefined,
+          kind: cardKind,
+          clientId: cardKind === "client" ? clientId : undefined,
           division,
           validFrom,
           validUntil: validUntil || undefined,
@@ -10737,11 +10919,17 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
       alert("Please select at least one item and enter a quantity.");
       return;
     }
+    const targetClientId = card.clientId || estimatorClientId;
+    if (!targetClientId) {
+      alert("Please select a recipient client for this quotation.");
+      return;
+    }
     setDraftingQuote(true);
     try {
       const res = await createQuoteFromRateCard({
         data: {
           rateCardId: card.id,
+          clientId: targetClientId,
           itemQuantities: estimatorItems.map((e) => ({
             itemId: e.item.id,
             quantity: e.qty,
@@ -10832,6 +11020,13 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
             <span>Import (.xlsx)</span>
           </Button>
           <CopyLinkButton kind="ratecard" docId={card.id} title={card.title} />
+          <SendDialog
+            kind="ratecard"
+            entity="rate_card"
+            docId={card.id}
+            title={`Rate Card - ${card.title}`}
+            clientId={card.clientId}
+          />
           <PrintButton variant="ghost" label="Print / PDF" />
           <button
             type="button"
@@ -11147,6 +11342,32 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                     </div>
 
                     <div className="pt-3 border-t border-line/80 space-y-2">
+                      <div className="rounded-xl border border-line bg-paper/60 p-2.5 space-y-1.5">
+                        <label className="text-[11px] font-bold text-muted flex items-center justify-between">
+                          <span>Recipient Client:</span>
+                          {card.clientId && <span className="text-2xs text-action font-semibold">Tied to SLA</span>}
+                        </label>
+                        {card.clientId ? (
+                          <div className="flex items-center justify-between text-xs font-semibold text-ink">
+                            <span>{card.clientName || "Contract SLA Client"}</span>
+                            <span className="text-2xs rounded bg-action/10 px-1.5 py-0.5 text-action font-mono">Linked</span>
+                          </div>
+                        ) : (
+                          <Select
+                            value={estimatorClientId}
+                            onChange={(e) => setEstimatorClientId(e.target.value)}
+                            className="w-full text-xs"
+                          >
+                            <option value="">— Select Target Client for Quote —</option>
+                            {clients.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </Select>
+                        )}
+                      </div>
+
                       <Button
                         variant="gold"
                         onClick={() => void handleDraftQuote()}
@@ -11978,18 +12199,29 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
             </Field>
           </div>
 
-          {card.kind === "client" && (
-            <Field label="Client SLA Partner">
-              <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
-                <option value="">— Select Client —</option>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Tariff Agreement Type *">
+              <Select value={cardKind} onChange={(e) => setCardKind(e.target.value as any)}>
+                <option value="client">🏢 Client Framework Agreement (SLA)</option>
+                <option value="master">🏷️ Master Standard Tariff (General)</option>
               </Select>
             </Field>
-          )}
+
+            {cardKind === "client" ? (
+              <Field label="Client SLA Partner *">
+                <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
+                  <option value="">— Select Client —</option>
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : (
+              <div />
+            )}
+          </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Effective From">

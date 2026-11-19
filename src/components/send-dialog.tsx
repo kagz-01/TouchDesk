@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { createShareLink, logSend, sendDocumentEmail } from "@/lib/touchline/api";
+import { createShareLink, getClient, logSend, sendDocumentEmail } from "@/lib/touchline/api";
 import { Button, Field, Panel, TextInput, triggerHaptic } from "./ui";
 
 function normalizeWhatsApp(raw: string): string {
@@ -19,6 +19,7 @@ export function SendDialog({
   messageLine = "",
   defaultPhone = "",
   defaultEmail = "",
+  clientId,
 }: {
   kind: string;
   entity: string;
@@ -27,10 +28,13 @@ export function SendDialog({
   messageLine?: string;
   defaultPhone?: string;
   defaultEmail?: string;
+  clientId?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [phone, setPhone] = useState(defaultPhone);
   const [email, setEmail] = useState(defaultEmail);
+  const [contacts, setContacts] = useState<{ id: string; name: string; phone?: string; email?: string }[]>([]);
+  const [clientName, setClientName] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState(false);
@@ -43,6 +47,34 @@ export function SendDialog({
   useEffect(() => {
     if (defaultEmail) setEmail(defaultEmail);
   }, [defaultEmail]);
+
+  useEffect(() => {
+    if (!clientId) return;
+    getClient({ data: clientId })
+      .then((res) => {
+        if (!res?.client) return;
+        setClientName(res.client.name || "");
+        const cl = res.client;
+        const list = (cl.contacts || []).map((c) => ({
+          id: c.id,
+          name: c.name,
+          phone: c.phone || c.whatsapp || "",
+          email: c.email || "",
+        }));
+        setContacts(list);
+        if (!phone) {
+          const primary = cl.contacts?.find((c) => c.primaryQuotes) || cl.contacts?.[0];
+          const autoPhone = primary?.phone || primary?.whatsapp || cl.primaryPhone || "";
+          if (autoPhone) setPhone(autoPhone);
+        }
+        if (!email) {
+          const primary = cl.contacts?.find((c) => c.primaryQuotes) || cl.contacts?.[0];
+          const autoEmail = primary?.email || cl.primaryEmail || "";
+          if (autoEmail) setEmail(autoEmail);
+        }
+      })
+      .catch(() => undefined);
+  }, [clientId]);
 
   const copyLink = async () => {
     if (busy) return;
@@ -204,6 +236,32 @@ export function SendDialog({
               >
                 <span>📤</span> Share via Phone (WhatsApp, SMS, Email…)
               </button>
+            )}
+
+            {/* Imported Client Contacts */}
+            {contacts.length > 0 && (
+              <div className="mb-3 rounded-xl border border-line/60 bg-paper/50 p-2.5">
+                <p className="text-[11px] font-bold text-muted mb-1.5 flex items-center gap-1">
+                  <span>🏢</span>
+                  <span>Select Contact from {clientName || "Client"}:</span>
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {contacts.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        if (c.phone) setPhone(c.phone);
+                        if (c.email) setEmail(c.email);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-medium text-ink hover:border-action hover:text-action hover:bg-action/5 transition-all cursor-pointer shadow-2xs"
+                    >
+                      <span className="font-semibold">{c.name}</span>
+                      {c.phone && <span className="font-mono text-[10px] text-muted">· {c.phone}</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
 
             <div className="grid gap-3 sm:grid-cols-2">

@@ -3918,7 +3918,7 @@ function mapRateCard(row: Row, items?: RateCardItem[]): RateCard {
     companyId: s(row, "company_id"),
     code: s(row, "code") || undefined,
     title: s(row, "title"),
-    kind: (s(row, "kind") as "master" | "client_contract") || "master",
+    kind: s(row, "kind") === "client_contract" || s(row, "kind") === "client" || !!s(row, "client_id") ? "client" : "master",
     division: (s(row, "division") as Division | "all") || "all",
     clientId: s(row, "client_id"),
     clientName: s(row, "client_name") || undefined,
@@ -4225,7 +4225,7 @@ export async function saveRateCard(
     id?: string;
     title: string;
     code?: string;
-    kind?: "master" | "client_contract";
+    kind?: "master" | "client" | "client_contract";
     division?: "branding" | "signage" | "all";
     clientId?: string;
     status?: "draft" | "active" | "archived";
@@ -4242,9 +4242,10 @@ export async function saveRateCard(
   const cardId = input.id ? clip(input.id, 80) : id();
   const title = must(input.title, "Rate Card Title", 200);
   const code = clip(input.code || "", 40);
-  const kind = input.kind === "client_contract" ? "client_contract" : "master";
+  const isClient = input.kind === "client" || input.kind === "client_contract" || !!input.clientId;
+  const kind = isClient ? "client" : "master";
   const division = ["branding", "signage", "all"].includes(String(input.division)) ? String(input.division) : "all";
-  const clientId = kind === "client_contract" ? clip(input.clientId, 80) : "";
+  const clientId = isClient ? clip(input.clientId, 80) : "";
   const status = ["draft", "active", "archived"].includes(String(input.status)) ? String(input.status) : "active";
   const validFrom = dateOrNull(clip(input.validFrom, 10));
   const validUntil = dateOrNull(clip(input.validUntil, 10));

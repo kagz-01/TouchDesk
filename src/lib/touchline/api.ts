@@ -602,9 +602,16 @@ export const deleteRateCardItem = createServerFn({ method: "POST" })
 
 export const createQuoteFromRateCard = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { rateCardId: string; itemQuantities: { itemId: string; quantity: number }[] }) => input)
+  .validator(
+    (input: {
+      rateCardId: string;
+      clientId?: string;
+      projectTitle?: string;
+      itemQuantities: { itemId: string; quantity: number }[];
+    }) => input,
+  )
   .handler(async ({ context, data: input }) =>
-    (await data()).createQuoteFromRateCard(context.userId, input.rateCardId, input.itemQuantities)
+    (await data()).createQuoteFromRateCard(context.userId, input),
   );
 
 export const getClientActiveRateCard = createServerFn({ method: "GET" })

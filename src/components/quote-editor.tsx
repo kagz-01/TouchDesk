@@ -19,6 +19,7 @@ import {
   deleteQuote,
   duplicateQuote,
   getClient,
+  getClientActiveRateCard,
   getQuote,
   listCatalog,
   listClients,
@@ -30,7 +31,7 @@ import {
   saveQuote,
   setQuoteStatus,
 } from "@/lib/touchline/api";
-import type { CatalogItem, Client, Company, DocLine, Quotation } from "@/lib/touchline/types";
+import type { CatalogItem, Client, Company, DocLine, Quotation, RateCard } from "@/lib/touchline/types";
 import { QuotePaper } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { PrintButton } from "./print-dialog";
@@ -875,6 +876,7 @@ export function QuoteEditor({
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [breakdownDisplayMode, setBreakdownDisplayMode] = useState<"detailed" | "summary">("summary");
   const [showClientLogo, setShowClientLogo] = useState(true);
+  const [clientRateCard, setClientRateCard] = useState<RateCard | null>(null);
 
   // ── Dirty / save tracking ─────────────────────────────────────────────────
   // loadedRef becomes true after the initial server data populates the form,
@@ -917,8 +919,13 @@ export function QuoteEditor({
     if (!clientId) {
       setContactPhone("");
       setContactEmail("");
+      setClientRateCard(null);
       return;
     }
+    getClientActiveRateCard({ data: clientId })
+      .then((rc) => setClientRateCard(rc))
+      .catch(() => setClientRateCard(null));
+
     getClient({ data: clientId })
       .then((payload) => {
         const primary =
@@ -1190,6 +1197,25 @@ export function QuoteEditor({
     row.vatCategory = item.vatCategory;
     setLines((rows) => [...rows.filter((line) => line.description || line.price), row]);
     setDivision(item.division);
+  };
+
+  const addFromRateCard = (itemId: string) => {
+    if (!clientRateCard) return;
+    const item = clientRateCard.items?.find((entry) => entry.id === itemId);
+    if (!item) return;
+    const row = blank();
+    row.description = item.name + (item.sizeSpec ? ` (${item.sizeSpec})` : "");
+    row.pricingType = item.pricingType || "piece";
+    row.unit = item.unit || "pcs";
+    row.qty = String(item.minOrderQty || 1);
+    row.price = (item.baseRateCents / 100).toString();
+    row.cost = item.floorCostCents ? (item.floorCostCents / 100).toString() : "";
+    setLines((rows) => [...rows.filter((line) => line.description || line.price), row]);
+    if (clientRateCard.division === "signage") {
+      setDivision("signage");
+    } else if (clientRateCard.division === "branding") {
+      setDivision("branding");
+    }
   };
 
   const save = () =>
@@ -1489,6 +1515,7 @@ export function QuoteEditor({
                   messageLine={projectTitle}
                   defaultPhone={contactPhone}
                   defaultEmail={contactEmail}
+                  clientId={clientId}
                 />
               </>
             )}
@@ -1656,25 +1683,44 @@ export function QuoteEditor({
                     `${lines.filter((l) => l.optional).length} optional`}
                 </p>
               </div>
-              {catalog.filter((item) => item.active).length > 0 && (
-                <Select
-                  className="max-w-64 text-xs"
-                  value=""
-                  onChange={(e) => {
-                    addFromCatalog(e.target.value);
-                    e.target.value = "";
-                  }}
-                >
-                  <option value="">📋 Add from catalog…</option>
-                  {catalog
-                    .filter((item) => item.active)
-                    .map((item) => (
+              <div className="flex items-center gap-2 flex-wrap">
+                {clientRateCard && clientRateCard.items && clientRateCard.items.length > 0 && (
+                  <Select
+                    className="max-w-64 text-xs border-action/40 bg-action/5 font-semibold text-action"
+                    value=""
+                    onChange={(e) => {
+                      addFromRateCard(e.target.value);
+                      e.target.value = "";
+                    }}
+                  >
+                    <option value="">🏷️ Add from Client Rate Card ({clientRateCard.title})…</option>
+                    {clientRateCard.items.map((item) => (
                       <option key={item.id} value={item.id}>
-                        {item.division === "signage" ? "Signage" : "Branding"} · {item.name}
+                        {item.name} — {formatKes(item.baseRateCents)}/{item.unit || "pc"}
                       </option>
                     ))}
-                </Select>
-              )}
+                  </Select>
+                )}
+                {catalog.filter((item) => item.active).length > 0 && (
+                  <Select
+                    className="max-w-64 text-xs"
+                    value=""
+                    onChange={(e) => {
+                      addFromCatalog(e.target.value);
+                      e.target.value = "";
+                    }}
+                  >
+                    <option value="">📋 Add from catalog…</option>
+                    {catalog
+                      .filter((item) => item.active)
+                      .map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.division === "signage" ? "Signage" : "Branding"} · {item.name}
+                        </option>
+                      ))}
+                  </Select>
+                )}
+              </div>
             </div>
 
             {/* Boss PDF / Document Breakdown Toggler */}
