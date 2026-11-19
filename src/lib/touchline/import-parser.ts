@@ -25,7 +25,119 @@ export async function parseRateFile(file: File): Promise<ParsedRateRow[]> {
   if (name.endsWith(".xlsx") || name.endsWith(".xlsm") || name.endsWith(".xltx")) {
     return parseXlsxFile(file);
   }
-  throw new Error(`Unsupported file format "${file.name}". Please upload a .xlsx or .csv spreadsheet.`);
+  if (name.endsWith(".docx")) {
+    return parseDocxFile(file);
+  }
+  throw new Error(`Unsupported file format "${file.name}". Please upload a .xlsx, .csv, or .docx document.`);
+}
+
+/** Parse Word document (.docx) containing pricing or bill of quantities tables */
+export async function parseDocxFile(file: File): Promise<ParsedRateRow[]> {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const files = await unzipXlsx(buf);
+  const docXml = files["word/document.xml"];
+  if (!docXml) {
+    throw new Error("Invalid Word file (word/document.xml not found).");
+  }
+  return parseDocxXml(docXml);
+}
+
+/** Extract table rows and cells from word/document.xml */
+export function parseDocxXml(xml: string): ParsedRateRow[] {
+  const trMatches = xml.match(/<w:tr\b[^>]*>[\s\S]*?<\/w:tr>/g) || [];
+  if (trMatches.length < 2) return [];
+
+  const grid: string[][] = [];
+  for (const tr of trMatches) {
+    const tcMatches = tr.match(/<w:tc\b[^>]*>[\s\S]*?<\/w:tc>/g) || [];
+    const rowCells: string[] = [];
+    for (const tc of tcMatches) {
+      const textMatches = Array.from(tc.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g), (m) => xmlDecode(m[1]));
+      const cellText = textMatches.join(" ").trim();
+      rowCells.push(cellText);
+    }
+    if (rowCells.some((c) => c)) {
+      grid.push(rowCells);
+    }
+  }
+
+  if (grid.length < 2) return [];
+
+  // Find header row (first row with 2+ descriptive column headers)
+  let headerIdx = -1;
+  for (let i = 0; i < Math.min(grid.length, 15); i++) {
+    const cells = grid[i];
+    const hasKeyHeader = cells.some((c) =>
+      /desc|item|particular|scope|work|product|qty|unit|uom|rate|price|amount/i.test(c.trim())
+    );
+    if (cells.filter((c) => c.trim()).length >= 2 && hasKeyHeader) {
+      headerIdx = i;
+      break;
+    }
+  }
+
+  if (headerIdx < 0) return [];
+
+  const headers = grid[headerIdx].map((h) => h.trim().toLowerCase());
+  const colMap = detectColumns(headers);
+
+  const rows: ParsedRateRow[] = [];
+  let currentCategory = "General";
+
+  for (let i = headerIdx + 1; i < grid.length; i++) {
+    const cells = grid[i];
+    if (cells.length === 0 || cells.every((c) => !c.trim())) continue;
+
+    const rowText = cells.join(" ").toLowerCase();
+    if (/grand total|sub-total|instructions to bidders|note to the vendors|name of the company|delivery period|signature/i.test(rowText)) {
+      continue;
+    }
+
+    const name = colMap.name >= 0 ? (cells[colMap.name] || "").trim() : (cells[1] || cells[0] || "").trim();
+    const rateStr = colMap.rate >= 0 ? cells[colMap.rate] || "" : "";
+    const rateCents = parseKesStr(rateStr);
+
+    const hasQtyOrUnit = Boolean(
+      (colMap.qty >= 0 && cells[colMap.qty]?.trim()) ||
+      (colMap.unit >= 0 && cells[colMap.unit]?.trim())
+    );
+
+    // Section header check
+    if (!hasQtyOrUnit && rateCents <= 0) {
+      const banner = (name || cells[0] || "").trim();
+      if (
+        banner.length > 2 &&
+        !banner.match(/^\d+(\.\d+)?$/) &&
+        !/bidders are instructed|samples must be approved|quote should be vat|rates should include/i.test(banner)
+      ) {
+        currentCategory = banner.replace(/^#\s*/, "").trim();
+      }
+      continue;
+    }
+
+    if (!name || name.length < 2) continue;
+
+    const category = colMap.category >= 0 ? (cells[colMap.category] || "").trim() || currentCategory : currentCategory;
+    const description = colMap.description >= 0 ? (cells[colMap.description] || "").trim() : "";
+    const rawUnit = colMap.unit >= 0 ? (cells[colMap.unit] || "").trim() : "";
+    const unit = normalizeUnit(rawUnit);
+    let sizeSpec = colMap.size >= 0 ? (cells[colMap.size] || "").trim() : "";
+    if (!sizeSpec) sizeSpec = extractSizeSpec(name);
+    const floorCostCents = colMap.cost >= 0 ? parseKesStr(cells[colMap.cost] || "") : 0;
+
+    rows.push({
+      category: category || "General",
+      name: name.slice(0, 150),
+      description: description.slice(0, 500) || name,
+      sizeSpec: sizeSpec.slice(0, 80),
+      unit,
+      baseRateCents: rateCents,
+      floorCostCents,
+      pricingType: guessPricingType(unit, sizeSpec),
+    });
+  }
+
+  return rows;
 }
 
 /** Parse CSV / TSV text */

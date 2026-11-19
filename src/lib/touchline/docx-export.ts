@@ -1,0 +1,599 @@
+import {
+  Document,
+  Packer,
+  Paragraph,
+  TextRun,
+  Table,
+  TableRow,
+  TableCell,
+  WidthType,
+  AlignmentType,
+  BorderStyle,
+  ShadingType,
+} from "docx";
+import type { Company, DocLine, Quotation } from "./types";
+import { formatKes, formatMilli, mulDivRound, amountInWords } from "./money";
+import { measureMilli } from "./calc";
+
+const GOLD = "C4962C";
+const DARK = "1C1914";
+const GRAY = "666666";
+const LIGHT_BG = "F7F6F3";
+const BORDER_COLOR = "DDDDDD";
+
+const thinBorder = {
+  style: BorderStyle.SINGLE,
+  size: 1,
+  color: BORDER_COLOR,
+};
+
+const cellBorders = {
+  top: thinBorder,
+  bottom: thinBorder,
+  left: thinBorder,
+  right: thinBorder,
+};
+
+const noBorder = {
+  style: BorderStyle.NONE,
+  size: 0,
+  color: "auto",
+};
+
+const transparentBorders = {
+  top: noBorder,
+  bottom: noBorder,
+  left: noBorder,
+  right: noBorder,
+};
+
+export async function generateQuotationDocxBlob(
+  quote: Quotation,
+  company: Company,
+  clientName: string
+): Promise<Blob> {
+  const number = quote.revision > 1 ? `${quote.number} Rev ${quote.revision}` : quote.number || "DRAFT";
+  const dateStr = quote.updatedAt ? quote.updatedAt.slice(0, 10) : new Date().toISOString().slice(0, 10);
+  const words = amountInWords(quote.totals.grandCents);
+
+  // Group lines by sectionTitle
+  const sections: { title: string | null; lines: DocLine[] }[] = [];
+  let currentSection: { title: string | null; lines: DocLine[] } | null = null;
+  for (const line of quote.lines) {
+    const title = line.sectionTitle || null;
+    if (!currentSection || currentSection.title !== title) {
+      currentSection = { title, lines: [] };
+      sections.push(currentSection);
+    }
+    currentSection.lines.push(line);
+  }
+
+  // 1. Header Paragraphs
+  const headerElements = [
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      children: [
+        new TextRun({
+          text: company.tradingName || company.legalName || "TOUCHLINE BRANDING LTD",
+          bold: true,
+          size: 32, // 16pt
+          color: GOLD,
+          font: "Arial",
+        }),
+      ],
+    }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      children: [
+        new TextRun({
+          text: company.slogan || "YOUR IMAGE . YOUR SUCCESS",
+          italics: true,
+          bold: true,
+          size: 20, // 10pt
+          color: DARK,
+          font: "Arial",
+        }),
+      ],
+    }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 200 },
+      children: [
+        new TextRun({
+          text: `${company.poBox || "P.O. Box 28424 - 00100"} ${company.city || "Nairobi"} · Tel: ${company.phones || "+254 722 668 696"} · Email: ${company.email || "info@touchlineltd.co.ke"}`,
+          size: 16,
+          color: GRAY,
+          font: "Arial",
+        }),
+        new TextRun({
+          text: `\nKRA PIN: ${company.kraPin || "P051390457Q"} · VAT No: ${company.vatNumber || "0134827Z"}`,
+          size: 16,
+          color: GRAY,
+          font: "Arial",
+        }),
+      ],
+    }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 200 },
+      children: [
+        new TextRun({
+          text: `QUOTATION — ${number}`,
+          bold: true,
+          size: 26,
+          color: DARK,
+          font: "Arial",
+        }),
+      ],
+    }),
+  ];
+
+  // 2. Metadata Table
+  const metaTable = new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: transparentBorders,
+    rows: [
+      new TableRow({
+        children: [
+          new TableCell({
+            width: { size: 50, type: WidthType.PERCENTAGE },
+            borders: transparentBorders,
+            children: [
+              new Paragraph({
+                children: [
+                  new TextRun({ text: "Client: ", bold: true, size: 18, font: "Arial" }),
+                  new TextRun({ text: clientName, size: 18, font: "Arial" }),
+                ],
+              }),
+              new Paragraph({
+                children: [
+                  new TextRun({ text: "Project: ", bold: true, size: 18, font: "Arial" }),
+                  new TextRun({ text: quote.projectTitle || "—", size: 18, font: "Arial" }),
+                ],
+              }),
+              new Paragraph({
+                children: [
+                  new TextRun({ text: "Reference: ", bold: true, size: 18, font: "Arial" }),
+                  new TextRun({ text: quote.clientRef || "—", size: 18, font: "Arial" }),
+                ],
+              }),
+              quote.tender
+                ? new Paragraph({
+                    children: [
+                      new TextRun({ text: "Tender / RFQ: ", bold: true, size: 18, font: "Arial" }),
+                      new TextRun({ text: "Yes", bold: true, color: GOLD, size: 18, font: "Arial" }),
+                    ],
+                  })
+                : new Paragraph({ children: [] }),
+            ],
+          }),
+          new TableCell({
+            width: { size: 50, type: WidthType.PERCENTAGE },
+            borders: transparentBorders,
+            children: [
+              new Paragraph({
+                children: [
+                  new TextRun({ text: "Date: ", bold: true, size: 18, font: "Arial" }),
+                  new TextRun({ text: dateStr, size: 18, font: "Arial" }),
+                ],
+              }),
+              new Paragraph({
+                children: [
+                  new TextRun({ text: "Valid until: ", bold: true, size: 18, font: "Arial" }),
+                  new TextRun({ text: quote.validityUntil || "30 days", size: 18, font: "Arial" }),
+                ],
+              }),
+              new Paragraph({
+                children: [
+                  new TextRun({ text: "Prepared by: ", bold: true, size: 18, font: "Arial" }),
+                  new TextRun({ text: quote.preparedBy || "Touchline Team", size: 18, font: "Arial" }),
+                ],
+              }),
+              new Paragraph({
+                children: [
+                  new TextRun({ text: "Price Mode: ", bold: true, size: 18, font: "Arial" }),
+                  new TextRun({
+                    text: quote.vatMode === "inclusive" ? "VAT Inclusive" : "VAT Exclusive",
+                    size: 18,
+                    font: "Arial",
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  });
+
+  // 3. Line Items Table
+  const tableRows: TableRow[] = [
+    // Header Row
+    new TableRow({
+      tableHeader: true,
+      children: [
+        new TableCell({
+          width: { size: 6, type: WidthType.PERCENTAGE },
+          shading: { fill: DARK, type: ShadingType.CLEAR },
+          borders: cellBorders,
+          children: [new Paragraph({ children: [new TextRun({ text: "No.", bold: true, color: "FFFFFF", size: 17, font: "Arial" })] })],
+        }),
+        new TableCell({
+          width: { size: 48, type: WidthType.PERCENTAGE },
+          shading: { fill: DARK, type: ShadingType.CLEAR },
+          borders: cellBorders,
+          children: [new Paragraph({ children: [new TextRun({ text: "Description & Specifications", bold: true, color: "FFFFFF", size: 17, font: "Arial" })] })],
+        }),
+        new TableCell({
+          width: { size: 10, type: WidthType.PERCENTAGE },
+          shading: { fill: DARK, type: ShadingType.CLEAR },
+          borders: cellBorders,
+          children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: "Qty", bold: true, color: "FFFFFF", size: 17, font: "Arial" })] })],
+        }),
+        new TableCell({
+          width: { size: 8, type: WidthType.PERCENTAGE },
+          shading: { fill: DARK, type: ShadingType.CLEAR },
+          borders: cellBorders,
+          children: [new Paragraph({ children: [new TextRun({ text: "Unit", bold: true, color: "FFFFFF", size: 17, font: "Arial" })] })],
+        }),
+        new TableCell({
+          width: { size: 14, type: WidthType.PERCENTAGE },
+          shading: { fill: DARK, type: ShadingType.CLEAR },
+          borders: cellBorders,
+          children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: quote.vatMode === "inclusive" ? "Price (incl)" : "Unit Price", bold: true, color: "FFFFFF", size: 17, font: "Arial" })] })],
+        }),
+        new TableCell({
+          width: { size: 14, type: WidthType.PERCENTAGE },
+          shading: { fill: DARK, type: ShadingType.CLEAR },
+          borders: cellBorders,
+          children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: "Total (KES)", bold: true, color: "FFFFFF", size: 17, font: "Arial" })] })],
+        }),
+      ],
+    }),
+  ];
+
+  let itemCounter = 1;
+  for (const section of sections) {
+    const sectionTotal = section.lines.reduce((sum, l) => {
+      const amt = mulDivRound(measureMilli(l), l.unitPriceCents, 1000) + l.setupFeeCents;
+      return sum + amt;
+    }, 0);
+
+    // Section Header row
+    if (section.title) {
+      tableRows.push(
+        new TableRow({
+          children: [
+            new TableCell({
+              columnSpan: 6,
+              shading: { fill: LIGHT_BG, type: ShadingType.CLEAR },
+              borders: cellBorders,
+              children: [
+                new Paragraph({
+                  children: [
+                    new TextRun({
+                      text: section.title,
+                      bold: true,
+                      color: GOLD,
+                      size: 19,
+                      font: "Arial",
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        })
+      );
+    }
+
+    // Line rows
+    for (const line of section.lines) {
+      const amount = mulDivRound(measureMilli(line), line.unitPriceCents, 1000) + line.setupFeeCents;
+      const descRuns = [
+        new TextRun({ text: line.description, bold: true, size: 18, font: "Arial" }),
+      ];
+      if (line.spec) {
+        descRuns.push(new TextRun({ text: `\n${line.spec}`, size: 16, color: GRAY, font: "Arial" }));
+      }
+      if (line.siteName) {
+        descRuns.push(new TextRun({ text: `\n📍 Site: ${line.siteName}`, size: 16, color: GRAY, font: "Arial" }));
+      }
+      if (line.optional) {
+        descRuns.push(new TextRun({ text: "\n(Optional line — excluded from total)", italics: true, size: 15, color: "B25E00", font: "Arial" }));
+      }
+
+      tableRows.push(
+        new TableRow({
+          children: [
+            new TableCell({
+              borders: cellBorders,
+              children: [new Paragraph({ children: [new TextRun({ text: String(itemCounter++), size: 18, color: GRAY, font: "Arial" })] })],
+            }),
+            new TableCell({
+              borders: cellBorders,
+              children: [new Paragraph({ children: descRuns })],
+            }),
+            new TableCell({
+              borders: cellBorders,
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  children: [
+                    new TextRun({
+                      text: line.pricingType === "sqm"
+                        ? `${formatMilli(line.qtyMilli)} (${line.widthMm}×${line.heightMm}mm)`
+                        : formatMilli(line.qtyMilli),
+                      size: 18,
+                      font: "Arial",
+                    }),
+                  ],
+                }),
+              ],
+            }),
+            new TableCell({
+              borders: cellBorders,
+              children: [new Paragraph({ children: [new TextRun({ text: line.unit, size: 18, color: GRAY, font: "Arial" })] })],
+            }),
+            new TableCell({
+              borders: cellBorders,
+              children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatKes(line.unitPriceCents), size: 18, font: "Arial" })] })],
+            }),
+            new TableCell({
+              borders: cellBorders,
+              children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatKes(amount), bold: true, size: 18, font: "Arial" })] })],
+            }),
+          ],
+        })
+      );
+
+      // Component Breakdown lines (if detailed mode is chosen by boss)
+      if (quote.breakdownDisplayMode === "detailed" && line.breakdownItems && line.breakdownItems.length > 0) {
+        for (const bi of line.breakdownItems) {
+          tableRows.push(
+            new TableRow({
+              children: [
+                new TableCell({ borders: cellBorders, children: [new Paragraph("")] }),
+                new TableCell({
+                  borders: cellBorders,
+                  children: [
+                    new Paragraph({
+                      indent: { left: 300 },
+                      children: [
+                        new TextRun({ text: "★ ", color: GOLD, size: 16 }),
+                        new TextRun({ text: bi.name, size: 16, color: GRAY, font: "Arial" }),
+                      ],
+                    }),
+                  ],
+                }),
+                new TableCell({
+                  borders: cellBorders,
+                  children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: `${bi.qty} ${bi.unit}`, size: 16, color: GRAY, font: "Arial" })] })],
+                }),
+                new TableCell({ borders: cellBorders, children: [new Paragraph("")] }),
+                new TableCell({
+                  borders: cellBorders,
+                  children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatKes(bi.unitPriceCents), size: 16, color: GRAY, font: "Arial" })] })],
+                }),
+                new TableCell({
+                  borders: cellBorders,
+                  children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatKes(bi.qty * bi.unitPriceCents), size: 16, color: GRAY, font: "Arial" })] })],
+                }),
+              ],
+            })
+          );
+        }
+      }
+    }
+
+    // Section subtotal bar
+    if (section.title) {
+      tableRows.push(
+        new TableRow({
+          children: [
+            new TableCell({
+              columnSpan: 5,
+              shading: { fill: LIGHT_BG, type: ShadingType.CLEAR },
+              borders: cellBorders,
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.RIGHT,
+                  children: [
+                    new TextRun({
+                      text: `Subtotal — ${section.title}:`,
+                      bold: true,
+                      size: 17,
+                      color: GRAY,
+                      font: "Arial",
+                    }),
+                  ],
+                }),
+              ],
+            }),
+            new TableCell({
+              shading: { fill: LIGHT_BG, type: ShadingType.CLEAR },
+              borders: cellBorders,
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.RIGHT,
+                  children: [
+                    new TextRun({
+                      text: formatKes(sectionTotal),
+                      bold: true,
+                      size: 18,
+                      color: DARK,
+                      font: "Arial",
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        })
+      );
+    }
+  }
+
+  const itemsTable = new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: tableRows,
+  });
+
+  // 4. Financial Totals Table
+  const totalsRows: TableRow[] = [
+    new TableRow({
+      children: [
+        new TableCell({
+          borders: transparentBorders,
+          children: [new Paragraph({ children: [new TextRun({ text: "Subtotal:", bold: true, size: 18, font: "Arial" })] })],
+        }),
+        new TableCell({
+          borders: transparentBorders,
+          children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `KES ${formatKes(quote.totals.subtotalCents)}`, bold: true, size: 18, font: "Arial" })] })],
+        }),
+      ],
+    }),
+  ];
+
+  if (quote.totals.discountCents > 0) {
+    totalsRows.push(
+      new TableRow({
+        children: [
+          new TableCell({
+            borders: transparentBorders,
+            children: [new Paragraph({ children: [new TextRun({ text: "Discount:", bold: true, size: 18, color: "B25E00", font: "Arial" })] })],
+          }),
+          new TableCell({
+            borders: transparentBorders,
+            children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `-KES ${formatKes(quote.totals.discountCents)}`, bold: true, color: "B25E00", size: 18, font: "Arial" })] })],
+          }),
+        ],
+      })
+    );
+  }
+
+  totalsRows.push(
+    new TableRow({
+      children: [
+        new TableCell({
+          borders: transparentBorders,
+          children: [new Paragraph({ children: [new TextRun({ text: quote.vatMode === "inclusive" ? "Of which VAT (16%):" : "VAT (16%):", size: 18, color: GRAY, font: "Arial" })] })],
+        }),
+        new TableCell({
+          borders: transparentBorders,
+          children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `KES ${formatKes(quote.totals.vatCents)}`, size: 18, color: GRAY, font: "Arial" })] })],
+        }),
+      ],
+    }),
+    new TableRow({
+      children: [
+        new TableCell({
+          shading: { fill: LIGHT_BG, type: ShadingType.CLEAR },
+          borders: cellBorders,
+          children: [new Paragraph({ children: [new TextRun({ text: "GRAND TOTAL:", bold: true, size: 22, color: DARK, font: "Arial" })] })],
+        }),
+        new TableCell({
+          shading: { fill: LIGHT_BG, type: ShadingType.CLEAR },
+          borders: cellBorders,
+          children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `KES ${formatKes(quote.totals.grandCents)}`, bold: true, size: 22, color: GOLD, font: "Arial" })] })],
+        }),
+      ],
+    })
+  );
+
+  const totalsTable = new Table({
+    width: { size: 50, type: WidthType.PERCENTAGE },
+    alignment: AlignmentType.RIGHT,
+    borders: transparentBorders,
+    rows: totalsRows,
+  });
+
+  // 5. Build Document
+  const doc = new Document({
+    sections: [
+      {
+        properties: {
+          page: {
+            margin: {
+              top: 720,    // 0.5 in
+              right: 720,
+              bottom: 720,
+              left: 720,
+            },
+          },
+        },
+        children: [
+          ...headerElements,
+          metaTable,
+          new Paragraph({ spacing: { before: 200 } }),
+          itemsTable,
+          new Paragraph({ spacing: { before: 200 } }),
+          totalsTable,
+          new Paragraph({
+            spacing: { before: 200, after: 300 },
+            children: [
+              new TextRun({ text: "Amount in words: ", bold: true, size: 18, font: "Arial" }),
+              new TextRun({ text: words, bold: true, italics: true, color: DARK, size: 18, font: "Arial" }),
+            ],
+          }),
+
+          // Terms
+          new Paragraph({
+            children: [new TextRun({ text: "TERMS & CONDITIONS", bold: true, size: 18, color: GOLD, font: "Arial" })],
+          }),
+          new Paragraph({
+            spacing: { after: 200 },
+            children: [new TextRun({ text: quote.terms || company.defaultTerms || "Standard Touchline trading terms apply. Quotation valid for 30 days.", size: 16, color: GRAY, font: "Arial" })],
+          }),
+
+          // Payment Details
+          new Paragraph({
+            children: [new TextRun({ text: "PAYMENT INSTRUCTIONS", bold: true, size: 18, color: GOLD, font: "Arial" })],
+          }),
+          new Paragraph({
+            spacing: { after: 300 },
+            children: [
+              new TextRun({
+                text: `Bank: ${company.bankName || "Co-operative Bank"} · Account: ${company.bankAccountNumber || "Touchline Branding Ltd"} · M-Pesa Paybill: ${company.mpesaPaybill || "400200"} Acc: ${company.mpesaAccount || "TOUCHLINE"}`,
+                size: 16,
+                font: "Arial",
+              }),
+            ],
+          }),
+
+          // Acceptance Box
+          new Paragraph({
+            children: [new TextRun({ text: "CUSTOMER ACCEPTANCE — SIGNATURE & STAMP", bold: true, size: 18, color: DARK, font: "Arial" })],
+          }),
+          new Paragraph({
+            children: [
+              new TextRun({ text: "Accepted By: __________________________________        Date: ________________________\n", size: 16, font: "Arial" }),
+              new TextRun({ text: "Signature:   __________________________________        LPO No: ______________________\n", size: 16, font: "Arial" }),
+              new TextRun({ text: "Official Company Stamp:\n\n\n", size: 16, font: "Arial" }),
+            ],
+          }),
+        ],
+      },
+    ],
+  });
+
+  return Packer.toBlob(doc);
+}
+
+/** 1-Click Browser Download Helper for Word (.docx) */
+export async function downloadQuotationDocx(
+  quote: Quotation,
+  company: Company,
+  clientName: string
+): Promise<void> {
+  const blob = await generateQuotationDocxBlob(quote, company, clientName);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  const safeNumber = (quote.number || "Draft").replace(/[^a-zA-Z0-9_-]/g, "_");
+  a.download = `Quotation_${safeNumber}_Touchline.docx`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}

@@ -4,6 +4,7 @@ import fs from "fs";
 import {
   parseRateFile,
   parseCsvText,
+  parseDocxXml,
   normalizeUnit,
   guessPricingType,
   extractSizeSpec,
@@ -101,4 +102,46 @@ test("parseRateFile handles real Family Bank RFQ spreadsheet with multiple sheet
   assert.ok(rows.some((r) => r.unit === "sqm" && r.pricingType === "sqm"));
   assert.ok(rows.some((r) => r.unit === "sum" && r.pricingType === "lump"));
   assert.ok(rows.some((r) => r.unit === "each" && r.pricingType === "piece"));
+});
+
+test("parseDocxXml parses Word document table rows into structured rate rows", () => {
+  const docxXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+  <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+    <w:body>
+      <w:tbl>
+        <w:tr>
+          <w:tc><w:p><w:r><w:t>Item No.</w:t></w:r></w:p></w:tc>
+          <w:tc><w:p><w:r><w:t>Description</w:t></w:r></w:p></w:tc>
+          <w:tc><w:p><w:r><w:t>Qty</w:t></w:r></w:p></w:tc>
+          <w:tc><w:p><w:r><w:t>Unit</w:t></w:r></w:p></w:tc>
+          <w:tc><w:p><w:r><w:t>Rate (KES)</w:t></w:r></w:p></w:tc>
+        </w:tr>
+        <w:tr>
+          <w:tc><w:p><w:r><w:t>1</w:t></w:r></w:p></w:tc>
+          <w:tc><w:p><w:r><w:t>BRANDED TENT CARD 300mm x 150mm</w:t></w:r></w:p></w:tc>
+          <w:tc><w:p><w:r><w:t>10</w:t></w:r></w:p></w:tc>
+          <w:tc><w:p><w:r><w:t>PCS</w:t></w:r></w:p></w:tc>
+          <w:tc><w:p><w:r><w:t>3,200</w:t></w:r></w:p></w:tc>
+        </w:tr>
+        <w:tr>
+          <w:tc><w:p><w:r><w:t>2</w:t></w:r></w:p></w:tc>
+          <w:tc><w:p><w:r><w:t>PORTABLE D-SIGNAGE LIGHT BOX SIGNAGE</w:t></w:r></w:p></w:tc>
+          <w:tc><w:p><w:r><w:t>2</w:t></w:r></w:p></w:tc>
+          <w:tc><w:p><w:r><w:t>PCS</w:t></w:r></w:p></w:tc>
+          <w:tc><w:p><w:r><w:t>10,300</w:t></w:r></w:p></w:tc>
+        </w:tr>
+      </w:tbl>
+    </w:body>
+  </w:document>`;
+
+  const rows = parseDocxXml(docxXml);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].name, "BRANDED TENT CARD 300mm x 150mm");
+  assert.equal(rows[0].unit, "each");
+  assert.equal(rows[0].baseRateCents, 320000);
+  assert.equal(rows[0].sizeSpec, "300mm x 150mm");
+
+  assert.equal(rows[1].name, "PORTABLE D-SIGNAGE LIGHT BOX SIGNAGE");
+  assert.equal(rows[1].unit, "each");
+  assert.equal(rows[1].baseRateCents, 1030000);
 });

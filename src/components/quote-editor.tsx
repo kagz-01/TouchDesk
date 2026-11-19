@@ -36,6 +36,7 @@ import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { PrintButton } from "./print-dialog";
 import { Button, Field, Money, Panel, Select, TextArea, TextInput, run } from "./ui";
 import { ConfirmDeleteDialog } from "./confirm-delete";
+import { downloadQuotationDocx } from "@/lib/touchline/docx-export";
 
 // ─── Draft type ──────────────────────────────────────────────────────────────
 
@@ -1438,6 +1439,18 @@ export function QuoteEditor({
         <div>
           <div className="no-print mb-4 flex flex-wrap items-center gap-2">
             <PrintButton variant="gold" />
+            <Button
+              variant="ghost"
+              onClick={() => {
+                const clientName = clients.find((c) => c.id === clientId)?.name || "Client";
+                void downloadQuotationDocx(quoteView, company, clientName);
+              }}
+              title="Download official Microsoft Word (.docx) proposal"
+              className="flex items-center gap-1.5 font-bold border border-line"
+            >
+              <span>📄</span>
+              <span>Download Word (.docx)</span>
+            </Button>
             {!fresh && (
               <>
                 <Button

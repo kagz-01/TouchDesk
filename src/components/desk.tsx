@@ -67,6 +67,7 @@ import { DeliveryPaper, InvoicePaper, JobCardPaper, QuotePaper, RateCardPaper, R
 import { CompanyAuthority } from "./stamps";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { DocumentActionsBar, PrintButton, PrintSetupModal, touchlineWhatsAppUrl, triggerSavePdf } from "./print-dialog";
+import { downloadQuotationDocx } from "@/lib/touchline/docx-export";
 import { PublicDocError } from "./error-pages";
 import { ConfirmDeleteDialog } from "./confirm-delete";
 import { SignatureCanvas } from "./signature-canvas";
@@ -8885,6 +8886,11 @@ export function PublicDoc({ token }: { token: string }) {
           isSigned={isDeliverySigned || isQuoteAccepted || isJobCardSigned}
           signerName={(doc as any).jobCard?.clientName || doc.delivery?.signedName}
           signedAt={(doc as any).jobCard?.clientSignedAt || doc.delivery?.signedAt}
+          onDownloadDocx={
+            doc.kind === "quote" && doc.quote
+              ? () => void downloadQuotationDocx(doc.quote!, doc.company, doc.quote!.clientName || clientName || "Client")
+              : undefined
+          }
         />
       </div>
 
@@ -10055,7 +10061,7 @@ export function RateCardsPage() {
             <input
               ref={importFileRef}
               type="file"
-              accept=".xlsx,.xls,.csv,.tsv,.txt"
+              accept=".xlsx,.xls,.csv,.tsv,.txt,.docx"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
@@ -10067,10 +10073,10 @@ export function RateCardsPage() {
             </div>
             <div>
               <p className="font-bold text-ink text-sm">
-                {importFile ? importFile.name : "Click to select or drag and drop spreadsheet"}
+                {importFile ? importFile.name : "Click to select or drag and drop file"}
               </p>
               <p className="text-2xs text-muted mt-0.5">
-                Supports Excel (.xlsx, .xls) and CSV (.csv, .tsv) files
+                Supports Excel (.xlsx, .xls), Word (.docx tables), and CSV (.csv, .tsv) files
               </p>
             </div>
             {importFile && (
@@ -11551,7 +11557,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 <input
                   ref={importFileRef}
                   type="file"
-                  accept=".xlsx,.xls,.csv,.tsv,.txt"
+                  accept=".xlsx,.xls,.csv,.tsv,.txt,.docx"
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
@@ -11563,10 +11569,10 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 </div>
                 <div>
                   <p className="font-bold text-ink text-sm">
-                    {importFile ? importFile.name : "Click to select or drag and drop spreadsheet"}
+                    {importFile ? importFile.name : "Click to select or drag and drop file"}
                   </p>
                   <p className="text-2xs text-muted mt-0.5">
-                    Supports Excel (.xlsx, .xls) and CSV (.csv, .tsv) files
+                    Supports Excel (.xlsx, .xls), Word (.docx tables), and CSV (.csv, .tsv) files
                   </p>
                 </div>
                 {importFile && (

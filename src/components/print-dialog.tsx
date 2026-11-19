@@ -653,6 +653,7 @@ export interface DocumentActionsBarProps {
   signedAt?: string;
   customWhatsAppText?: string;
   onCustomSavePdf?: () => void;
+  onDownloadDocx?: () => void;
   className?: string;
   showSavePdf?: boolean;
   showPrintSetup?: boolean;
@@ -676,6 +677,7 @@ export function DocumentActionsBar({
   signedAt,
   customWhatsAppText,
   onCustomSavePdf,
+  onDownloadDocx,
   className = "",
   showSavePdf = true,
   showPrintSetup = true,
@@ -723,6 +725,18 @@ export function DocumentActionsBar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        {onDownloadDocx && (
+          <button
+            type="button"
+            onClick={onDownloadDocx}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-background/60 px-3 py-2 text-xs font-bold text-ink shadow-xs hover:border-gold/50 hover:bg-gold/10 transition-all active:scale-95 cursor-pointer"
+            title="Download editable Microsoft Word (.docx) document"
+          >
+            <span>📄</span>
+            <span>Word (.docx)</span>
+          </button>
+        )}
+
         {showSavePdf && (
           <button
             type="button"
