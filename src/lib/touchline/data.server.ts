@@ -1762,13 +1762,22 @@ export async function createDeliveryFromQuote(
       const summaryLine = quote.totals.lines.find((t) => t.id === l.id);
       return summaryLine ? summaryLine.included : true;
     })
-    .map((l) => ({
-      id: id(),
-      sourceLineId: l.id,
-      description: l.spec ? `${l.description} — ${l.spec}` : l.description,
-      qtyMilli: l.qtyMilli,
-      orderedMilli: l.qtyMilli,
-    }));
+    .map((l) => {
+      let desc = l.description;
+      if (l.pricingType === "sqm" && l.widthMm && l.heightMm) {
+        desc += ` [${l.widthMm}×${l.heightMm} mm]`;
+      } else if (l.pricingType === "linear" && l.lengthMm) {
+        desc += ` [${l.lengthMm} mm]`;
+      }
+      if (l.spec) desc += ` — ${l.spec}`;
+      return {
+        id: id(),
+        sourceLineId: l.id,
+        description: desc,
+        qtyMilli: l.qtyMilli,
+        orderedMilli: l.qtyMilli,
+      };
+    });
 
   if (lines.length === 0) {
     throw new Error("This quotation has no billable items to deliver.");
@@ -2112,9 +2121,16 @@ export async function createJobCardFromJob(userId: string, jobId: string) {
       for (const l of section.lines) {
         const qty = Math.max(1, Math.round(l.qtyMilli / 1000));
         const unit = l.unitPriceCents;
+        let desc = l.description;
+        if (l.pricingType === "sqm" && l.widthMm && l.heightMm) {
+          desc += ` [${l.widthMm}×${l.heightMm} mm]`;
+        } else if (l.pricingType === "linear" && l.lengthMm) {
+          desc += ` [${l.lengthMm} mm]`;
+        }
+        if (l.spec) desc += ` (${l.spec})`;
         lines.push({
           id: id(),
-          description: l.spec ? `${l.description} (${l.spec})` : l.description,
+          description: desc,
           qty,
           unitPriceCents: unit,
           totalCents: qty * unit,
@@ -2188,9 +2204,16 @@ export async function createJobCardFromQuote(userId: string, quoteId: string) {
     for (const l of section.lines) {
       const qty = Math.max(1, Math.round(l.qtyMilli / 1000));
       const unit = l.unitPriceCents;
+      let desc = l.description;
+      if (l.pricingType === "sqm" && l.widthMm && l.heightMm) {
+        desc += ` [${l.widthMm}×${l.heightMm} mm]`;
+      } else if (l.pricingType === "linear" && l.lengthMm) {
+        desc += ` [${l.lengthMm} mm]`;
+      }
+      if (l.spec) desc += ` (${l.spec})`;
       lines.push({
         id: id(),
-        description: l.spec ? `${l.description} (${l.spec})` : l.description,
+        description: desc,
         qty,
         unitPriceCents: unit,
         totalCents: qty * unit,

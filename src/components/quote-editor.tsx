@@ -7,6 +7,7 @@ import {
   dimensionToMm,
   formatKes,
   formatMilli,
+  mmToDimension,
   mulDivRound,
   parseKes,
   parseMilli,
@@ -40,6 +41,123 @@ import { Button, Field, Money, Panel, Select, TextArea, TextInput, run } from ".
 import { ConfirmDeleteDialog } from "./confirm-delete";
 import { downloadQuotationDocx } from "@/lib/touchline/docx-export";
 
+// ─── Standard Measurement Presets for Branding & Signage ──────────────────────
+
+const SIGNAGE_DIM_PRESETS = [
+  { label: "8×4 ft Sheet (2440×1220 mm)", w: "2440", h: "1220", wUnit: "mm" as const, hUnit: "mm" as const },
+  { label: "10×6.7 ft (3050×2050 mm)", w: "3050", h: "2050", wUnit: "mm" as const, hUnit: "mm" as const },
+  { label: "Fascia 3000×600 mm", w: "3000", h: "600", wUnit: "mm" as const, hUnit: "mm" as const },
+  { label: "Fascia 6000×1000 mm", w: "6000", h: "1000", wUnit: "mm" as const, hUnit: "mm" as const },
+  { label: "Standard Board 1200×600 mm", w: "1200", h: "600", wUnit: "mm" as const, hUnit: "mm" as const },
+  { label: "Directional 600×450 mm", w: "600", h: "450", wUnit: "mm" as const, hUnit: "mm" as const },
+  { label: "Roll-up 850×2000 mm", w: "850", h: "2000", wUnit: "mm" as const, hUnit: "mm" as const },
+  { label: "Teardrop/Feather 1×3 m", w: "1", h: "3", wUnit: "m" as const, hUnit: "m" as const },
+  { label: "A1 Poster 841×594 mm", w: "841", h: "594", wUnit: "mm" as const, hUnit: "mm" as const },
+  { label: "A0 Poster 1189×841 mm", w: "1189", h: "841", wUnit: "mm" as const, hUnit: "mm" as const },
+  { label: "1×1 m (1 m²)", w: "1", h: "1", wUnit: "m" as const, hUnit: "m" as const },
+];
+
+const LINEAR_DIM_PRESETS = [
+  { label: "1 m Run", len: "1", unit: "m" as const },
+  { label: "3 m (10 ft)", len: "3", unit: "m" as const },
+  { label: "6 m RHS Steel Pipe", len: "6", unit: "m" as const },
+  { label: "12 m Full LED Roll", len: "12", unit: "m" as const },
+  { label: "25 m Cable / Flex Reel", len: "25", unit: "m" as const },
+];
+
+const UNIT_OPTIONS_BY_PRICING_TYPE: Record<PricingType, { unit: string; label: string }[]> = {
+  piece: [
+    { unit: "pcs", label: "Pieces (pcs)" },
+    { unit: "sets", label: "Sets (sets)" },
+    { unit: "pairs", label: "Pairs (pairs)" },
+    { unit: "boxes", label: "Boxes / Packs" },
+    { unit: "rolls", label: "Rolls" },
+    { unit: "sheets", label: "Sheets" },
+    { unit: "kg", label: "Kilograms (kg)" },
+    { unit: "units", label: "Units" },
+  ],
+  sqm: [
+    { unit: "m²", label: "Square Metres (m²)" },
+    { unit: "sheets", label: "Sheets (8×4 ft / Full)" },
+    { unit: "panels", label: "Panels" },
+    { unit: "sqft", label: "Square Feet (sqft)" },
+  ],
+  linear: [
+    { unit: "m", label: "Metres (m)" },
+    { unit: "lm", label: "Linear Metres (lm)" },
+    { unit: "ft", label: "Feet (ft)" },
+    { unit: "rods", label: "Rods / Bars (6m)" },
+  ],
+  letter: [
+    { unit: "letters", label: "Letters" },
+    { unit: "characters", label: "Characters" },
+    { unit: "words", label: "Words" },
+    { unit: "digits", label: "Digits / Numbers" },
+  ],
+  lump: [
+    { unit: "job", label: "Whole Job (job)" },
+    { unit: "lot", label: "Lot / Package (lot)" },
+    { unit: "service", label: "Service" },
+    { unit: "project", label: "Project" },
+    { unit: "trip", label: "Site Trip / Mobilization" },
+    { unit: "hrs", label: "Hours (hrs)" },
+  ],
+  apparel: [
+    { unit: "pcs", label: "Pieces (pcs)" },
+    { unit: "sets", label: "Sets (2-piece / Uniforms)" },
+    { unit: "pairs", label: "Pairs (Boots / Gloves)" },
+    { unit: "suits", label: "Suits" },
+  ],
+};
+
+// ─── Reusable Smart Dimension Input ──────────────────────────────────────────
+
+function DimInput({
+  label,
+  value,
+  unit,
+  onValueChange,
+  onUnitChange,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  unit: DimUnit;
+  onValueChange: (val: string) => void;
+  onUnitChange: (unit: DimUnit) => void;
+  placeholder?: string;
+}) {
+  return (
+    <div className="flex-1 min-w-[130px]">
+      <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+        {label}
+      </label>
+      <div className="flex rounded-xl border border-line bg-card focus-within:border-action/60 focus-within:ring-1 focus-within:ring-action/30 transition-all shadow-2xs overflow-hidden">
+        <input
+          type="text"
+          inputMode="decimal"
+          value={value}
+          onChange={(e) => onValueChange(e.target.value)}
+          placeholder={placeholder || "0"}
+          className="w-full bg-transparent px-3 py-1.5 text-xs font-semibold text-ink focus:outline-none placeholder:text-muted/40 font-mono"
+        />
+        <select
+          value={unit}
+          onChange={(e) => onUnitChange(e.target.value as DimUnit)}
+          className="border-l border-line/60 bg-paper/60 px-2 py-1.5 text-xs font-bold text-muted focus:outline-none cursor-pointer hover:text-ink transition-colors font-mono"
+          title="Select unit of measurement for this dimension"
+        >
+          <option value="mm">mm</option>
+          <option value="cm">cm</option>
+          <option value="m">m</option>
+          <option value="ft">ft</option>
+          <option value="in">in</option>
+        </select>
+      </div>
+    </div>
+  );
+}
+
 // ─── Draft type ──────────────────────────────────────────────────────────────
 
 type Draft = {
@@ -54,6 +172,9 @@ type Draft = {
   length: string;
   letters: string;
   dimUnit: DimUnit;
+  widthUnit?: DimUnit;
+  heightUnit?: DimUnit;
+  lengthUnit?: DimUnit;
   unit: string;
   vatCategory: VatCategory;
   optional: boolean;
@@ -77,7 +198,10 @@ function blank(): Draft {
     height: "",
     length: "",
     letters: "",
-    dimUnit: "m",
+    dimUnit: "mm",
+    widthUnit: "mm",
+    heightUnit: "mm",
+    lengthUnit: "m",
     unit: "pcs",
     vatCategory: "standard",
     optional: false,
@@ -103,6 +227,9 @@ function fromDoc(line: DocLine): Draft {
     length: line.lengthMm ? formatMilli(line.lengthMm) : "",
     letters: line.letterCount ? String(line.letterCount) : "",
     dimUnit: "mm",
+    widthUnit: "mm",
+    heightUnit: "mm",
+    lengthUnit: "mm",
     unit: line.unit,
     vatCategory: line.vatCategory,
     optional: line.optional,
@@ -118,12 +245,16 @@ function fromDoc(line: DocLine): Draft {
 function toDoc(draft: Draft): DocLine {
   const qty = parseMilli(draft.qty) ?? 0;
   const width =
-    draft.pricingType === "sqm" ? (dimensionToMm(draft.width || "0", draft.dimUnit) ?? 0) : 0;
+    draft.pricingType === "sqm"
+      ? (dimensionToMm(draft.width || "0", draft.widthUnit || draft.dimUnit || "mm") ?? 0)
+      : 0;
   const height =
-    draft.pricingType === "sqm" ? (dimensionToMm(draft.height || "0", draft.dimUnit) ?? 0) : 0;
+    draft.pricingType === "sqm"
+      ? (dimensionToMm(draft.height || "0", draft.heightUnit || draft.dimUnit || "mm") ?? 0)
+      : 0;
   const length =
     draft.pricingType === "linear"
-      ? (dimensionToMm(draft.length || "0", draft.dimUnit) ?? 0)
+      ? (dimensionToMm(draft.length || "0", draft.lengthUnit || draft.dimUnit || "m") ?? 0)
       : 0;
   return {
     ...emptyLine(draft.id),
@@ -187,8 +318,8 @@ function lineTotalCents(draft: Draft): number {
 /** Compute area in m² for sqm lines */
 function computeAreaM2(draft: Draft): number | null {
   if (draft.pricingType !== "sqm") return null;
-  const w = dimensionToMm(draft.width || "0", draft.dimUnit) ?? 0;
-  const h = dimensionToMm(draft.height || "0", draft.dimUnit) ?? 0;
+  const w = dimensionToMm(draft.width || "0", draft.widthUnit || draft.dimUnit || "mm") ?? 0;
+  const h = dimensionToMm(draft.height || "0", draft.heightUnit || draft.dimUnit || "mm") ?? 0;
   if (w <= 0 || h <= 0) return null;
   return (w * h) / 1_000_000;
 }
@@ -196,7 +327,7 @@ function computeAreaM2(draft: Draft): number | null {
 /** Compute linear metres for linear lines */
 function computeLinearM(draft: Draft): number | null {
   if (draft.pricingType !== "linear") return null;
-  const l = dimensionToMm(draft.length || "0", draft.dimUnit) ?? 0;
+  const l = dimensionToMm(draft.length || "0", draft.lengthUnit || draft.dimUnit || "m") ?? 0;
   if (l <= 0) return null;
   return l / 1_000;
 }
@@ -235,6 +366,7 @@ function LineCard({
   const qty = parseMilli(line.qty) ?? 0;
 
   const totalQtyArea = areaM2 != null && qty > 0 ? areaM2 * (qty / 1000) : null;
+  const totalQtyLinear = linearM != null && qty > 0 ? linearM * (qty / 1000) : null;
 
   return (
     <div
@@ -305,9 +437,23 @@ function LineCard({
               <button
                 key={pt.value}
                 type="button"
-                onClick={() => onChange({ pricingType: pt.value })}
+                onClick={() => {
+                  const patch: Partial<Draft> = { pricingType: pt.value };
+                  if (pt.value === "sqm" && (!line.unit || line.unit === "pcs")) {
+                    patch.unit = "m²";
+                  } else if (pt.value === "linear" && (!line.unit || line.unit === "pcs" || line.unit === "m²")) {
+                    patch.unit = "m";
+                  } else if (pt.value === "letter" && (!line.unit || line.unit === "pcs")) {
+                    patch.unit = "letters";
+                  } else if (pt.value === "lump" && (!line.unit || line.unit === "pcs")) {
+                    patch.unit = "job";
+                  } else if ((pt.value === "piece" || pt.value === "apparel") && (line.unit === "m²" || line.unit === "m" || line.unit === "letters" || line.unit === "job")) {
+                    patch.unit = "pcs";
+                  }
+                  onChange(patch);
+                }}
                 className={[
-                  "flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all",
+                  "flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer",
                   line.pricingType === pt.value
                     ? "border-action/60 bg-action/10 text-action"
                     : "border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink",
@@ -323,85 +469,117 @@ function LineCard({
 
         {/* Dimension inputs — sqm */}
         {line.pricingType === "sqm" && (
-          <div>
-            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
-              Dimensions
-            </p>
-            <div className="flex flex-wrap items-end gap-2">
-              <div className="flex-1 min-w-20">
-                <label className="mb-0.5 block text-[11px] text-muted">Width</label>
-                <TextInput
-                  value={line.width}
-                  inputMode="decimal"
-                  placeholder="e.g. 1.2"
-                  onChange={(e) => onChange({ width: e.target.value })}
-                />
-              </div>
-              <span className="pb-2 text-muted font-bold">×</span>
-              <div className="flex-1 min-w-20">
-                <label className="mb-0.5 block text-[11px] text-muted">Height</label>
-                <TextInput
-                  value={line.height}
-                  inputMode="decimal"
-                  placeholder="e.g. 0.8"
-                  onChange={(e) => onChange({ height: e.target.value })}
-                />
-              </div>
-              <div className="w-24">
-                <label className="mb-0.5 block text-[11px] text-muted">Unit</label>
-                <Select
-                  value={line.dimUnit}
-                  onChange={(e) => onChange({ dimUnit: e.target.value as DimUnit })}
-                >
-                  <option value="mm">mm</option>
-                  <option value="cm">cm</option>
-                  <option value="m">m</option>
-                  <option value="ft">ft</option>
-                </Select>
-              </div>
+          <div className="rounded-xl border border-line/60 bg-background/50 p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
+                <span className="text-action">📐</span> Physical Dimensions (Width × Height)
+              </p>
               {areaM2 != null && (
-                <div className="pb-2 rounded-lg bg-action/10 px-3 py-1.5 text-xs font-bold text-action border border-action/20">
+                <div className="rounded-lg bg-action/10 px-2.5 py-1 text-xs font-bold text-action border border-action/20 font-mono">
                   = {fmt2(areaM2)} m² each
                   {totalQtyArea != null && qty !== 1000 && (
-                    <span className="ml-2 opacity-70">/ {fmt2(totalQtyArea)} m² total</span>
+                    <span className="ml-1.5 opacity-75">({fmt2(totalQtyArea)} m² total)</span>
                   )}
                 </div>
               )}
+            </div>
+
+            <div className="flex flex-wrap items-end gap-2.5">
+              <DimInput
+                label="Width"
+                value={line.width}
+                unit={line.widthUnit || line.dimUnit || "mm"}
+                onValueChange={(val) => onChange({ width: val })}
+                onUnitChange={(u) => onChange({ widthUnit: u })}
+                placeholder="e.g. 3000"
+              />
+              <span className="pb-2 text-muted font-black text-sm">×</span>
+              <DimInput
+                label="Height"
+                value={line.height}
+                unit={line.heightUnit || line.dimUnit || "mm"}
+                onValueChange={(val) => onChange({ height: val })}
+                onUnitChange={(u) => onChange({ heightUnit: u })}
+                placeholder="e.g. 600"
+              />
+            </div>
+
+            {/* Quick dimension presets for Branding & Signage */}
+            <div className="pt-1.5 border-t border-line/40 flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted/80 mr-0.5">
+                Quick Sizes:
+              </span>
+              {SIGNAGE_DIM_PRESETS.map((preset, pIdx) => (
+                <button
+                  key={pIdx}
+                  type="button"
+                  onClick={() =>
+                    onChange({
+                      width: preset.w,
+                      height: preset.h,
+                      widthUnit: preset.wUnit,
+                      heightUnit: preset.hUnit,
+                    })
+                  }
+                  className="rounded-lg border border-line/60 bg-card px-2 py-0.5 text-[11px] font-medium text-muted hover:border-action/40 hover:text-action transition-all cursor-pointer"
+                  title={`Apply ${preset.w}${preset.wUnit} × ${preset.h}${preset.hUnit}`}
+                >
+                  {preset.label}
+                </button>
+              ))}
             </div>
           </div>
         )}
 
         {/* Dimension inputs — linear */}
         {line.pricingType === "linear" && (
-          <div>
-            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
-              Length
-            </p>
-            <div className="flex flex-wrap items-end gap-2">
-              <div className="flex-1 min-w-28">
-                <TextInput
-                  value={line.length}
-                  inputMode="decimal"
-                  placeholder="e.g. 3.5"
-                  onChange={(e) => onChange({ length: e.target.value })}
-                />
-              </div>
-              <div className="w-24">
-                <Select
-                  value={line.dimUnit}
-                  onChange={(e) => onChange({ dimUnit: e.target.value as DimUnit })}
-                >
-                  <option value="mm">mm</option>
-                  <option value="cm">cm</option>
-                  <option value="m">m</option>
-                  <option value="ft">ft</option>
-                </Select>
-              </div>
+          <div className="rounded-xl border border-line/60 bg-background/50 p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
+                <span className="text-action">📏</span> Running Length
+              </p>
               {linearM != null && (
-                <div className="pb-2 rounded-lg bg-action/10 px-3 py-1.5 text-xs font-bold text-action border border-action/20">
+                <div className="rounded-lg bg-action/10 px-2.5 py-1 text-xs font-bold text-action border border-action/20 font-mono">
                   = {fmt2(linearM)} m each
+                  {totalQtyLinear != null && qty !== 1000 && (
+                    <span className="ml-1.5 opacity-75">({fmt2(totalQtyLinear)} m total)</span>
+                  )}
                 </div>
               )}
+            </div>
+
+            <div className="flex flex-wrap items-end gap-2.5">
+              <DimInput
+                label="Length"
+                value={line.length}
+                unit={line.lengthUnit || line.dimUnit || "m"}
+                onValueChange={(val) => onChange({ length: val })}
+                onUnitChange={(u) => onChange({ lengthUnit: u })}
+                placeholder="e.g. 6"
+              />
+            </div>
+
+            {/* Quick length presets */}
+            <div className="pt-1.5 border-t border-line/40 flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted/80 mr-0.5">
+                Quick Runs:
+              </span>
+              {LINEAR_DIM_PRESETS.map((preset, pIdx) => (
+                <button
+                  key={pIdx}
+                  type="button"
+                  onClick={() =>
+                    onChange({
+                      length: preset.len,
+                      lengthUnit: preset.unit,
+                    })
+                  }
+                  className="rounded-lg border border-line/60 bg-card px-2 py-0.5 text-[11px] font-medium text-muted hover:border-action/40 hover:text-action transition-all cursor-pointer"
+                  title={`Apply ${preset.len} ${preset.unit}`}
+                >
+                  {preset.label}
+                </button>
+              ))}
             </div>
           </div>
         )}
@@ -423,7 +601,7 @@ function LineCard({
         )}
 
         {/* Quantity + Unit + Price row */}
-        <div className="grid gap-3 grid-cols-2 sm:grid-cols-[110px_125px_1fr_auto]">
+        <div className="grid gap-3 grid-cols-2 sm:grid-cols-[110px_160px_1fr_auto]">
           <div>
             <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
               {line.pricingType === "lump" ? "Sets / Qty" : "Quantity"}
@@ -446,10 +624,12 @@ function LineCard({
               onChange={(e) => onChange({ unit: e.target.value })}
               title="Unit of measure"
             >
-              {["pcs", "sets", "pairs", "rolls", "sheets", "boxes", "kg", "m", "m²", "hrs"].map((u) => (
-                <option key={u} value={u}>{u}</option>
+              {(UNIT_OPTIONS_BY_PRICING_TYPE[line.pricingType] || UNIT_OPTIONS_BY_PRICING_TYPE.piece).map((opt) => (
+                <option key={opt.unit} value={opt.unit}>
+                  {opt.label}
+                </option>
               ))}
-              {!["pcs", "sets", "pairs", "rolls", "sheets", "boxes", "kg", "m", "m²", "hrs"].includes(line.unit) && line.unit ? (
+              {!((UNIT_OPTIONS_BY_PRICING_TYPE[line.pricingType] || UNIT_OPTIONS_BY_PRICING_TYPE.piece).some((o) => o.unit === line.unit)) && line.unit ? (
                 <option value={line.unit}>{line.unit}</option>
               ) : null}
             </Select>

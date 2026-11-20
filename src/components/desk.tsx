@@ -159,7 +159,7 @@ import {
   uploadFile,
   voidReceipt,
 } from "@/lib/touchline/api";
-import { addDays, formatKes, parseKes, todayNairobi } from "@/lib/touchline/money";
+import { addDays, dimensionToMm, formatKes, parseKes, todayNairobi, type DimUnit } from "@/lib/touchline/money";
 import type { Workspace, Invoice, JobCard, JobCardLine, RateCard, RateCardItem, RateCardTier, StatementLedgerEntry, StatementSummary, AlarmItem } from "@/lib/touchline/types";
 import { CLIENT_TYPES } from "@/lib/touchline/types";
 import type { PricingType } from "@/lib/touchline/calc";
@@ -6618,11 +6618,39 @@ export function CatalogPage() {
               </Field>
 
               <Field label="Unit Label">
-                <TextInput
-                  value={catalogDraft.unit}
-                  onChange={(e) => updateCatalogField("unit", e.target.value)}
-                  placeholder="pcs, sets, m², lm"
-                />
+                <div className="space-y-1">
+                  <TextInput
+                    value={catalogDraft.unit}
+                    onChange={(e) => updateCatalogField("unit", e.target.value)}
+                    placeholder="pcs, sets, m², lm"
+                  />
+                  <div className="flex flex-wrap gap-1">
+                    {(catalogDraft.pricingType === "sqm"
+                      ? ["m²", "sheets", "panels", "sqft"]
+                      : catalogDraft.pricingType === "linear"
+                      ? ["m", "lm", "ft", "rods"]
+                      : catalogDraft.pricingType === "letter"
+                      ? ["letters", "characters", "words"]
+                      : catalogDraft.pricingType === "lump"
+                      ? ["job", "lot", "service", "hrs"]
+                      : ["pcs", "sets", "pairs", "boxes", "rolls", "kg"]
+                    ).map((u) => (
+                      <button
+                        key={u}
+                        type="button"
+                        onClick={() => updateCatalogField("unit", u)}
+                        className={[
+                          "rounded px-1.5 py-0.5 text-3xs font-mono transition-colors cursor-pointer",
+                          catalogDraft.unit === u
+                            ? "bg-action text-on-action font-bold"
+                            : "bg-paper border border-line text-muted hover:text-ink",
+                        ].join(" ")}
+                      >
+                        {u}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </Field>
 
               <Field label="Default Selling Price (KES)">
@@ -11422,6 +11450,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   // Estimator dimensional calculator state
   const [dimWidthMm, setDimWidthMm] = useState<Record<string, string>>({});
   const [dimHeightMm, setDimHeightMm] = useState<Record<string, string>>({});
+  const [dimUnits, setDimUnits] = useState<Record<string, DimUnit>>({});
 
   // Editable details state
   const [title, setTitle] = useState("");
@@ -11964,37 +11993,78 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                                     </span>
                                     <div className="flex items-center gap-1">
                                       <input
-                                        type="number"
-                                        placeholder="W (mm)"
+                                        type="text"
+                                        inputMode="decimal"
+                                        placeholder="Width"
                                         value={dimWidthMm[item.id] || ""}
                                         onChange={(e) => setDimWidthMm((prev) => ({ ...prev, [item.id]: e.target.value }))}
                                         className="w-16 rounded border border-line bg-paper px-1.5 py-0.5 text-2xs font-mono text-ink"
                                       />
                                       <span className="text-muted">×</span>
                                       <input
-                                        type="number"
-                                        placeholder="H (mm)"
+                                        type="text"
+                                        inputMode="decimal"
+                                        placeholder="Height"
                                         value={dimHeightMm[item.id] || ""}
                                         onChange={(e) => setDimHeightMm((prev) => ({ ...prev, [item.id]: e.target.value }))}
                                         className="w-16 rounded border border-line bg-paper px-1.5 py-0.5 text-2xs font-mono text-ink"
                                       />
+                                      <select
+                                        value={dimUnits[item.id] || "mm"}
+                                        onChange={(e) => setDimUnits((prev) => ({ ...prev, [item.id]: e.target.value as DimUnit }))}
+                                        className="rounded border border-line bg-paper px-1 py-0.5 text-2xs font-bold text-muted font-mono"
+                                      >
+                                        <option value="mm">mm</option>
+                                        <option value="cm">cm</option>
+                                        <option value="m">m</option>
+                                        <option value="ft">ft</option>
+                                        <option value="in">in</option>
+                                      </select>
                                     </div>
-                                    {dimWidthMm[item.id] && dimHeightMm[item.id] && (
+                                    {dimWidthMm[item.id] && dimHeightMm[item.id] && (() => {
+                                      const u = dimUnits[item.id] || "mm";
+                                      const wMm = dimensionToMm(dimWidthMm[item.id] || "0", u) || 0;
+                                      const hMm = dimensionToMm(dimHeightMm[item.id] || "0", u) || 0;
+                                      const sqmVal = (wMm * hMm) / 1_000_000;
+                                      const applied = Math.max(1, Math.ceil(sqmVal));
+                                      return (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setEstimatorQuantities((prev) => ({ ...prev, [item.id]: applied }));
+                                          }}
+                                          className="rounded bg-action/10 border border-action/30 px-2 py-0.5 font-bold text-action hover:bg-action hover:text-on-action transition-colors cursor-pointer"
+                                        >
+                                          = {sqmVal.toFixed(2)} m² (Apply {applied})
+                                        </button>
+                                      );
+                                    })()}
+                                    <div className="flex items-center gap-1 ml-auto">
                                       <button
                                         type="button"
                                         onClick={() => {
-                                          const w = parseFloat(dimWidthMm[item.id]) || 0;
-                                          const h = parseFloat(dimHeightMm[item.id]) || 0;
-                                          const sqm = Math.max(1, Math.ceil((w * h) / 1_000_000));
-                                          setEstimatorQuantities((prev) => ({ ...prev, [item.id]: sqm }));
+                                          setDimWidthMm((prev) => ({ ...prev, [item.id]: "3000" }));
+                                          setDimHeightMm((prev) => ({ ...prev, [item.id]: "600" }));
+                                          setDimUnits((prev) => ({ ...prev, [item.id]: "mm" }));
                                         }}
-                                        className="rounded bg-action/10 border border-action/30 px-2 py-0.5 font-bold text-action hover:bg-action hover:text-on-action transition-colors"
+                                        className="rounded border border-line px-1.5 py-0.5 text-3xs text-muted hover:text-action cursor-pointer"
                                       >
-                                        = {(((parseFloat(dimWidthMm[item.id]) || 0) * (parseFloat(dimHeightMm[item.id]) || 0)) / 1_000_000).toFixed(2)} m² (Apply)
+                                        3000×600
                                       </button>
-                                    )}
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setDimWidthMm((prev) => ({ ...prev, [item.id]: "2440" }));
+                                          setDimHeightMm((prev) => ({ ...prev, [item.id]: "1220" }));
+                                          setDimUnits((prev) => ({ ...prev, [item.id]: "mm" }));
+                                        }}
+                                        className="rounded border border-line px-1.5 py-0.5 text-3xs text-muted hover:text-action cursor-pointer"
+                                      >
+                                        8×4ft
+                                      </button>
+                                    </div>
                                     {item.sizeSpec && (
-                                      <span className="text-muted ml-auto font-mono">Spec: {item.sizeSpec}</span>
+                                      <span className="text-muted font-mono">Spec: {item.sizeSpec}</span>
                                     )}
                                   </div>
                                 )}
@@ -12281,11 +12351,39 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
 
               <div className="grid gap-3 sm:grid-cols-4">
                 <Field label="Pricing Unit *">
-                  <TextInput
-                    value={newItemUnit}
-                    onChange={(e) => setNewItemUnit(e.target.value)}
-                    placeholder="e.g. pcs, sqm, metre"
-                  />
+                  <div className="space-y-1">
+                    <TextInput
+                      value={newItemUnit}
+                      onChange={(e) => setNewItemUnit(e.target.value)}
+                      placeholder="e.g. pcs, sqm, metre"
+                    />
+                    <div className="flex flex-wrap gap-1">
+                      {(newItemPricingType === "sqm"
+                        ? ["m²", "sheets", "panels", "sqft"]
+                        : newItemPricingType === "linear"
+                        ? ["m", "lm", "ft", "rods"]
+                        : newItemPricingType === "letter"
+                        ? ["letters", "characters", "words"]
+                        : newItemPricingType === "lump"
+                        ? ["job", "lot", "service", "hrs"]
+                        : ["pcs", "sets", "pairs", "boxes", "rolls", "kg"]
+                      ).map((u) => (
+                        <button
+                          key={u}
+                          type="button"
+                          onClick={() => setNewItemUnit(u)}
+                          className={[
+                            "rounded px-1.5 py-0.5 text-3xs font-mono transition-colors cursor-pointer",
+                            newItemUnit === u
+                              ? "bg-action text-on-action font-bold"
+                              : "bg-paper border border-line text-muted hover:text-ink",
+                          ].join(" ")}
+                        >
+                          {u}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </Field>
 
                 <Field label="Selling Rate (KES) *">

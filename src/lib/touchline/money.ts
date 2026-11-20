@@ -139,7 +139,7 @@ export function amountInWords(cents: number): string {
   return neg ? `Negative ${phrase}` : phrase;
 }
 
-export type DimUnit = "mm" | "cm" | "m" | "ft";
+export type DimUnit = "mm" | "cm" | "m" | "ft" | "in";
 
 /** Convert a typed dimension to integer millimetres. */
 export function dimensionToMm(input: string, unit: DimUnit): number | null {
@@ -154,9 +154,38 @@ export function dimensionToMm(input: string, unit: DimUnit): number | null {
       return milli;
     case "ft":
       return Number((BigInt(milli) * 3048n + 5000n) / 10000n);
+    case "in":
+      // 1 inch = 25.4 mm
+      return Math.round((milli / 1000) * 25.4);
     default:
       return null;
   }
+}
+
+/** Format integer millimetres into the specified unit (clean string). */
+export function mmToDimension(mm: number, unit: DimUnit): string {
+  if (mm <= 0) return "";
+  let val: number;
+  switch (unit) {
+    case "mm":
+      val = mm;
+      break;
+    case "cm":
+      val = mm / 10;
+      break;
+    case "m":
+      val = mm / 1000;
+      break;
+    case "ft":
+      val = mm / 304.8;
+      break;
+    case "in":
+      val = mm / 25.4;
+      break;
+    default:
+      val = mm;
+  }
+  return val % 1 === 0 ? val.toFixed(0) : val.toFixed(2).replace(/\.?0+$/, "");
 }
 
 export function todayNairobi(now = new Date()): string {
