@@ -353,10 +353,9 @@ function LineCard({
   onChange: (patch: Partial<Draft>) => void;
   onRemove: () => void;
 }) {
-  const [showBoss, setShowBoss] = useState(false);
-  const [showSite, setShowSite] = useState(!!line.siteName);
-  const [showOption, setShowOption] = useState(!!line.optionGroup || line.optional);
-  const [showVatSpecial, setShowVatSpecial] = useState(line.vatCategory !== "standard");
+  const [showMoreOptions, setShowMoreOptions] = useState(
+    Boolean(line.siteName || line.vatCategory !== "standard" || line.optional || line.optionGroup || line.cost)
+  );
   const [showBreakdown, setShowBreakdown] = useState(Boolean(line.breakdownItems && line.breakdownItems.length > 0));
 
   const pricingConfig = PRICING_TYPES.find((p) => p.value === line.pricingType) ?? PRICING_TYPES[0]!;
@@ -367,6 +366,11 @@ function LineCard({
 
   const totalQtyArea = areaM2 != null && qty > 0 ? areaM2 * (qty / 1000) : null;
   const totalQtyLinear = linearM != null && qty > 0 ? linearM * (qty / 1000) : null;
+
+  const breakdownSum = (line.breakdownItems || []).reduce(
+    (acc, item) => acc + (item.qty * item.unitPriceCents),
+    0
+  );
 
   return (
     <div
@@ -403,8 +407,8 @@ function LineCard({
                 </span>
               ) : null}
               {line.breakdownItems && line.breakdownItems.length > 0 && (
-                <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 tracking-wide">
-                  🧩 {line.breakdownItems.length} Materials
+                <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 tracking-wide font-mono">
+                  🧩 {line.breakdownItems.length} Materials · KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
                 </span>
               )}
             </div>
@@ -687,86 +691,205 @@ function LineCard({
           />
         </div>
 
-        {/* Toggleable rows */}
-        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-line/40">
-          <button
-            type="button"
-            onClick={() => setShowBreakdown((v) => !v)}
-            className={[
-              "text-xs font-semibold px-2 py-1 rounded-lg transition-colors border",
-              (line.breakdownItems && line.breakdownItems.length > 0) || showBreakdown
-                ? "border-action/40 bg-action/10 text-action"
-                : "border-emerald-500/40 bg-emerald-500/8 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15",
-            ].join(" ")}
-          >
-            {showBreakdown
-              ? `− Raw Materials (BOM)${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`
-              : `🧩 Build Downwards (Recipe BOM)${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowVatSpecial((v) => !v)}
-            className={[
-              "text-xs font-semibold px-2 py-1 rounded-lg transition-colors border",
-              line.vatCategory !== "standard" || showVatSpecial
-                ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                : "border-line/60 text-muted hover:text-ink hover:border-line",
-            ].join(" ")}
-          >
-            {showVatSpecial ? "− VAT Exemption / Zero-rate" : "+ Special VAT (Zero / Exempt)"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowSite((v) => !v)}
-            className="text-xs font-semibold text-muted hover:text-action transition-colors px-2 py-1 rounded-lg border border-line/60 hover:border-line"
-          >
-            {showSite ? "− Site/Branch" : "+ Site / Branch"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowOption((v) => !v)}
-            className="text-xs font-semibold text-muted hover:text-action transition-colors px-2 py-1 rounded-lg border border-line/60 hover:border-line"
-          >
-            {showOption ? "− Optional / Group" : "+ Optional / Group"}
-          </button>
-          {role === "boss" && (
+        {/* Card Actions Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line/40">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setShowBoss((v) => !v)}
-              className="text-xs font-semibold text-muted hover:text-amber-600 transition-colors px-2 py-1 rounded-lg border border-line/60 hover:border-line"
+              onClick={() => setShowBreakdown((v) => !v)}
+              className={[
+                "text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-all border flex items-center gap-1.5 cursor-pointer",
+                showBreakdown || (line.breakdownItems && line.breakdownItems.length > 0)
+                  ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold"
+                  : "border-line/60 bg-background/50 text-muted hover:text-ink hover:border-line",
+              ].join(" ")}
             >
-              {showBoss ? "− Cost (private)" : "+ Cost (boss only)"}
+              <span>🧩</span>
+              <span>
+                {showBreakdown
+                  ? `Hide Recipe BOM${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`
+                  : `Recipe Breakdown (BOM)${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`}
+              </span>
             </button>
-          )}
+
+            {/* Active option badges with remove pills */}
+            {line.siteName ? (
+              <span className="inline-flex items-center gap-1 rounded-md bg-paper border border-line px-2 py-0.5 text-2xs font-medium text-muted">
+                <span>📍 {line.siteName}</span>
+                <button
+                  type="button"
+                  onClick={() => onChange({ siteName: "" })}
+                  className="text-muted hover:text-danger cursor-pointer ml-0.5 font-bold"
+                  title="Remove site"
+                >
+                  ✕
+                </button>
+              </span>
+            ) : null}
+
+            {line.vatCategory !== "standard" ? (
+              <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-2xs font-bold text-amber-700 dark:text-amber-400">
+                <span>🏷️ {line.vatCategory === "zero" ? "Zero VAT" : "Exempt"}</span>
+                <button
+                  type="button"
+                  onClick={() => onChange({ vatCategory: "standard" })}
+                  className="text-muted hover:text-danger cursor-pointer ml-0.5 font-bold"
+                  title="Reset to standard VAT"
+                >
+                  ✕
+                </button>
+              </span>
+            ) : null}
+
+            {line.optional ? (
+              <span className="inline-flex items-center gap-1 rounded-md bg-action/10 border border-action/30 px-2 py-0.5 text-2xs font-bold text-action">
+                <span>Option {line.optionGroup || "Line"}</span>
+                <button
+                  type="button"
+                  onClick={() => onChange({ optional: false, optionGroup: "" })}
+                  className="text-muted hover:text-danger cursor-pointer ml-0.5 font-bold"
+                  title="Make line billable"
+                >
+                  ✕
+                </button>
+              </span>
+            ) : null}
+
+            {role === "boss" && line.cost ? (
+              <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-2xs font-mono font-bold text-amber-700 dark:text-amber-400">
+                <span>🔒 Cost: KES {line.cost}</span>
+                <button
+                  type="button"
+                  onClick={() => onChange({ cost: "", setup: "" })}
+                  className="text-muted hover:text-danger cursor-pointer ml-0.5 font-bold"
+                  title="Clear internal cost"
+                >
+                  ✕
+                </button>
+              </span>
+            ) : null}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowMoreOptions((v) => !v)}
+            className="text-2xs font-semibold text-muted hover:text-action transition-colors px-2 py-1 rounded-lg border border-line/40 hover:border-line bg-card cursor-pointer"
+          >
+            {showMoreOptions ? "− Hide Advanced" : "⚙️ Advanced Line Options"}
+          </button>
         </div>
 
+        {/* Advanced Line Options (Collapsible) */}
+        {showMoreOptions && (
+          <div className="rounded-xl border border-line/60 bg-paper/40 p-3 grid gap-3 sm:grid-cols-2 text-xs">
+            <div>
+              <label className="block text-[11px] font-semibold text-muted mb-1">
+                📍 Site / Branch (optional)
+              </label>
+              <TextInput
+                value={line.siteName}
+                placeholder="e.g. Westlands Branch, City Center"
+                onChange={(e) => onChange({ siteName: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-muted mb-1">
+                🏷️ Tax Treatment
+              </label>
+              <Select
+                value={line.vatCategory}
+                onChange={(e) => onChange({ vatCategory: e.target.value as VatCategory })}
+              >
+                <option value="standard">Standard 16% VAT</option>
+                <option value="zero">Zero-rated (0% VAT)</option>
+                <option value="exempt">VAT Exempt</option>
+              </Select>
+            </div>
+            <div>
+              <label className="flex items-center gap-2 mb-1 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={line.optional}
+                  onChange={(e) => onChange({ optional: e.target.checked })}
+                  className="rounded"
+                />
+                <span className="font-semibold text-muted">Optional Line (not in total)</span>
+              </label>
+              {line.optional && (
+                <TextInput
+                  value={line.optionGroup}
+                  placeholder="Option Group (e.g. A, B)"
+                  onChange={(e) => onChange({ optionGroup: e.target.value })}
+                  className="max-w-28 text-xs"
+                />
+              )}
+            </div>
+            {role === "boss" && (
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-amber-700 dark:text-amber-400 mb-1">
+                    🔒 Cost KES
+                  </label>
+                  <TextInput
+                    value={line.cost}
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    onChange={(e) => onChange({ cost: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-amber-700 dark:text-amber-400 mb-1">
+                    🔒 Setup KES
+                  </label>
+                  <TextInput
+                    value={line.setup}
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    onChange={(e) => onChange({ setup: e.target.value })}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Component / Material Breakdown (BOM) */}
         {showBreakdown && (
           <div className="rounded-xl border border-action/25 bg-background/60 p-3.5 grid gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-line/40">
               <div>
                 <p className="text-xs font-bold text-ink flex items-center gap-1.5">
-                  <span className="text-action">★</span> Component / Material Breakdown (BOM)
+                  <span className="text-action">🧩</span> Raw Materials & Fabrication Breakdown (BOM)
                 </p>
                 <p className="text-[11px] text-muted">
-                  Itemized materials and fabrication steps (e.g. ABS, Printing, Cutting, Lamination).
+                  Itemized materials (Perspex, Vinyl, LED, Steel) & fabrication steps for this item.
                 </p>
               </div>
-              {(() => {
-                const breakdownSum = (line.breakdownItems || []).reduce(
-                  (acc, item) => acc + (item.qty * item.unitPriceCents),
-                  0
-                );
-                return breakdownSum > 0 ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-mono font-bold text-action bg-card px-2.5 py-1 rounded-lg border border-action/30">
+                  Total Recipe: KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                </span>
+                {breakdownSum > 0 && (
                   <button
                     type="button"
                     onClick={() => onChange({ price: (breakdownSum / 100).toFixed(2) })}
-                    className="rounded-lg bg-action px-2.5 py-1 text-xs font-black text-black hover:bg-action/90 shadow-xs transition-transform active:scale-95 cursor-pointer"
+                    className="rounded-lg bg-action px-2.5 py-1 text-xs font-black text-black hover:bg-action/90 shadow-xs transition-all cursor-pointer"
                     title="Calculate sum of all breakdown components and set as line unit price"
                   >
-                    ✨ Set Unit Price to KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                    ✨ Set Selling Price: KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
                   </button>
-                ) : null;
-              })()}
+                )}
+                {breakdownSum > 0 && role === "boss" && (
+                  <button
+                    type="button"
+                    onClick={() => onChange({ cost: (breakdownSum / 100).toFixed(2) })}
+                    className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs font-bold text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 transition-all cursor-pointer"
+                    title="Set total material breakdown as internal base cost"
+                  >
+                    🔒 Set Base Cost: KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -791,7 +914,12 @@ function LineCard({
                       onChange={(e) => {
                         const next = [...(line.breakdownItems || [])];
                         next[bIdx] = { ...item, qty: Math.max(0, Number(e.target.value) || 0) };
-                        onChange({ breakdownItems: next });
+                        const newSum = next.reduce((acc, i) => acc + (i.qty * i.unitPriceCents), 0);
+                        const patch: Partial<Draft> = { breakdownItems: next };
+                        if (!line.price || line.price === "0" || line.price === "0.00") {
+                          patch.price = (newSum / 100).toFixed(2);
+                        }
+                        onChange(patch);
                       }}
                       className="text-xs py-1"
                     />
@@ -817,7 +945,12 @@ function LineCard({
                         const val = Math.round((parseFloat(e.target.value) || 0) * 100);
                         const next = [...(line.breakdownItems || [])];
                         next[bIdx] = { ...item, unitPriceCents: val };
-                        onChange({ breakdownItems: next });
+                        const newSum = next.reduce((acc, i) => acc + (i.qty * i.unitPriceCents), 0);
+                        const patch: Partial<Draft> = { breakdownItems: next };
+                        if (!line.price || line.price === "0" || line.price === "0.00") {
+                          patch.price = (newSum / 100).toFixed(2);
+                        }
+                        onChange(patch);
                       }}
                       className="text-xs py-1 font-mono text-right"
                     />
@@ -859,7 +992,7 @@ function LineCard({
 
                 {line.breakdownItems && line.breakdownItems.length > 0 && (
                   <span className="text-xs font-semibold text-muted">
-                    Component Subtotal: <strong className="text-ink">KES {(line.breakdownItems.reduce((acc, i) => acc + (i.qty * i.unitPriceCents), 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong>
+                    Component Subtotal: <strong className="text-ink font-mono">KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong>
                   </span>
                 )}
               </div>
@@ -882,118 +1015,6 @@ function LineCard({
                     + {chipName}
                   </button>
                 ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {showVatSpecial && (
-          <div className="rounded-xl border border-dashed border-amber-400/40 bg-amber-50/40 dark:bg-amber-900/10 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
-                  Special Tax Category for this item
-                </p>
-                <p className="text-[11px] text-muted leading-tight">
-                  By default, standard 16% VAT applies according to the document mode (inclusive / exclusive).
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5">
-                {[
-                  { value: "standard", label: "Standard (16%)" },
-                  { value: "zero", label: "Zero-Rated (0%)" },
-                  { value: "exempt", label: "VAT Exempt" },
-                ].map((cat) => (
-                  <button
-                    key={cat.value}
-                    type="button"
-                    onClick={() => onChange({ vatCategory: cat.value as VatCategory })}
-                    className={[
-                      "rounded-lg px-2.5 py-1 text-xs font-semibold border transition-all",
-                      line.vatCategory === cat.value
-                        ? "bg-amber-600 text-white border-amber-700 shadow-xs"
-                        : "bg-background/80 text-muted border-line hover:text-ink",
-                    ].join(" ")}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {showSite && (
-          <div>
-            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
-              Site / Branch
-            </label>
-            <TextInput
-              value={line.siteName}
-              placeholder="e.g. Westlands Branch, Thika Road"
-              onChange={(e) => onChange({ siteName: e.target.value })}
-            />
-          </div>
-        )}
-
-        {showOption && (
-          <div className="rounded-xl border border-dashed border-line bg-background/50 p-3 grid gap-2.5">
-            <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={line.optional}
-                onChange={(e) => onChange({ optional: e.target.checked })}
-                className="rounded"
-              />
-              <span className="font-medium">Optional line</span>
-              <span className="text-xs text-muted">(shown on quote but excluded from total)</span>
-            </label>
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
-                Option group (A / B / C)
-              </label>
-              <TextInput
-                value={line.optionGroup}
-                placeholder="A — or leave blank"
-                onChange={(e) => onChange({ optionGroup: e.target.value })}
-                className="max-w-28"
-              />
-              {line.optionGroup && (
-                <p className="mt-1 text-[11px] text-muted">
-                  Only one option group is selected on the final document
-                </p>
-              )}
-            </div>
-          </div>
-        )}
-
-        {role === "boss" && showBoss && (
-          <div className="rounded-xl border border-amber-400/30 bg-amber-50/50 dark:bg-amber-900/10 p-3 grid gap-2">
-            <p className="text-[11px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
-              🔒 Private — not visible to staff or clients
-            </p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
-                  Unit cost (KES)
-                </label>
-                <TextInput
-                  value={line.cost}
-                  inputMode="decimal"
-                  placeholder="0.00"
-                  onChange={(e) => onChange({ cost: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
-                  Setup / once-off (KES)
-                </label>
-                <TextInput
-                  value={line.setup}
-                  inputMode="decimal"
-                  placeholder="0.00"
-                  onChange={(e) => onChange({ setup: e.target.value })}
-                />
               </div>
             </div>
           </div>
@@ -2036,6 +2057,51 @@ export function QuoteEditor({
               </div>
             )}
 
+            {/* Top Structure Chooser: Deliverable Section Group vs Solo Item */}
+            <div className="mb-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border-2 border-action/40 bg-action/[0.04] p-3.5 sm:px-4 shadow-xs">
+              <div className="flex items-center gap-2.5">
+                <span className="flex size-7 items-center justify-center rounded-lg bg-action text-black text-sm font-black shrink-0">
+                  ⚡
+                </span>
+                <div>
+                  <p className="text-xs font-extrabold text-ink">
+                    Add Items or Deliverable Package:
+                  </p>
+                  <p className="text-[11px] text-muted">
+                    Choose <strong>Deliverable Section Group</strong> to bundle signage/installation components, or <strong>Solo Item</strong> for individual products.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewSectionInput("");
+                    setShowSectionModal(true);
+                  }}
+                  className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 rounded-xl bg-action text-black font-extrabold px-3.5 py-2 text-xs hover:bg-action/90 shadow-2xs transition-all cursor-pointer"
+                >
+                  <span>📑</span>
+                  <span>+ Deliverable Section Group</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const newLine = blank();
+                    if (lines.length === 1 && !lines[0]!.description && !lines[0]!.price && !lines[0]!.sectionTitle) {
+                      setLines([newLine]);
+                    } else {
+                      setLines((rows) => [...rows, newLine]);
+                    }
+                  }}
+                  className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 rounded-xl border border-line bg-card text-ink font-bold px-3.5 py-2 text-xs hover:border-action/50 transition-all cursor-pointer shadow-2xs"
+                >
+                  <span>📦</span>
+                  <span>+ Solo / Standalone Item</span>
+                </button>
+              </div>
+            </div>
+
             {/* Lines List with Visual Section Containers */}
             <div className="grid gap-4">
               {(() => {
@@ -2168,29 +2234,40 @@ export function QuoteEditor({
                 });
               })()}
 
-              {/* Bottom Action Buttons */}
-              <div className="flex flex-col sm:flex-row gap-3 pt-1">
+              {/* Bottom Action Continuation Buttons */}
+              <div className="flex flex-col sm:flex-row gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setLines((rows) => [...rows, blank()])}
-                  className="flex-1 flex flex-col items-center justify-center gap-0.5 rounded-2xl border-2 border-dashed border-line py-3.5 px-4 text-sm font-semibold text-muted transition-colors hover:border-action/50 hover:text-action cursor-pointer bg-card/60"
+                  onClick={() => {
+                    setNewSectionInput("");
+                    setShowSectionModal(true);
+                  }}
+                  className="flex-1 flex flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-action/40 bg-action/[0.04] py-3.5 px-4 text-xs font-bold text-action transition-all hover:bg-action/10 cursor-pointer shadow-2xs"
                 >
-                  <div className="flex items-center gap-2">
-                    <span className="text-base font-bold">+</span>
-                    <span>Add Standalone Line Item</span>
-                  </div>
-                  <span className="text-2xs font-normal text-muted/70">Single product listed one-by-one without header</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setNewSectionInput(""); setShowSectionModal(true); }}
-                  className="flex-1 flex flex-col items-center justify-center gap-0.5 rounded-2xl border-2 border-dashed border-action/40 bg-action/5 py-3.5 px-4 text-sm font-bold text-action transition-colors hover:bg-action/10 cursor-pointer"
-                >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 text-sm font-extrabold">
                     <span>📑</span>
                     <span>+ Add Deliverable Section Group</span>
                   </div>
-                  <span className="text-2xs font-normal text-action/70">e.g. Lightbox, Main Fascia — build downwards with components</span>
+                  <span className="text-2xs font-normal text-muted">Bundle components (e.g. 3D Lightbox, Fascia, Pylon Sign)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const newLine = blank();
+                    if (lines.length === 1 && !lines[0]!.description && !lines[0]!.price && !lines[0]!.sectionTitle) {
+                      setLines([newLine]);
+                    } else {
+                      setLines((rows) => [...rows, newLine]);
+                    }
+                  }}
+                  className="flex-1 flex flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-line bg-card py-3.5 px-4 text-xs font-bold text-muted transition-all hover:border-action/40 hover:text-ink cursor-pointer shadow-2xs"
+                >
+                  <div className="flex items-center gap-2 text-sm">
+                    <span>📦</span>
+                    <span>+ Add Solo / Standalone Item</span>
+                  </div>
+                  <span className="text-2xs font-normal text-muted">Single product listed one-by-one without header (e.g. Polos, Mugs)</span>
                 </button>
               </div>
 
@@ -2205,14 +2282,19 @@ export function QuoteEditor({
                     onKeyDown={(e) => {
                       if (e.key === "Escape") setShowSectionModal(false);
                       if (e.key === "Enter" && newSectionInput.trim()) {
-                        setLines((rows) => [...rows, { ...blank(), sectionTitle: newSectionInput.trim() }]);
+                        setLines((rows) => {
+                          if (rows.length === 1 && !rows[0]!.description && !rows[0]!.price && !rows[0]!.sectionTitle) {
+                            return [{ ...blank(), sectionTitle: newSectionInput.trim() }];
+                          }
+                          return [...rows, { ...blank(), sectionTitle: newSectionInput.trim() }];
+                        });
                         setShowSectionModal(false);
                       }
                     }}
                   >
-                    <h2 className="text-lg font-black text-ink mb-1">📑 Add Section Group</h2>
+                    <h2 className="text-lg font-black text-ink mb-1">📑 Add Deliverable Section Group</h2>
                     <p className="text-sm text-muted mb-4 leading-snug">
-                      Group related deliverables under a named section banner. Sections print with subtotals on all documents.
+                      Name this deliverable package (e.g. Lightbox, Pylon, Fascia). Once created, you add individual component items directly into this group downwards.
                     </p>
                     <input
                       autoFocus
@@ -2255,13 +2337,18 @@ export function QuoteEditor({
                         disabled={!newSectionInput.trim()}
                         onClick={() => {
                           if (newSectionInput.trim()) {
-                            setLines((rows) => [...rows, { ...blank(), sectionTitle: newSectionInput.trim() }]);
+                            setLines((rows) => {
+                              if (rows.length === 1 && !rows[0]!.description && !rows[0]!.price && !rows[0]!.sectionTitle) {
+                                return [{ ...blank(), sectionTitle: newSectionInput.trim() }];
+                              }
+                              return [...rows, { ...blank(), sectionTitle: newSectionInput.trim() }];
+                            });
                             setShowSectionModal(false);
                           }
                         }}
                         className="rounded-xl bg-action px-4 py-2 text-sm font-bold text-white disabled:opacity-40 hover:bg-action/90 transition-colors cursor-pointer"
                       >
-                        Create
+                        Create Deliverable Group
                       </button>
                     </div>
                   </div>
