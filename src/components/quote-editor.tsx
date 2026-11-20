@@ -22,9 +22,11 @@ import {
   duplicateQuote,
   getClient,
   getClientActiveRateCard,
+  getJobCard,
   getQuote,
   listCatalog,
   listClients,
+  listJobCards,
   listQuotes,
   openJob,
   reviseQuote,
@@ -1071,6 +1073,7 @@ export function QuoteEditor({
   const [quickClientPhone, setQuickClientPhone] = useState("");
   const [quickClientSaving, setQuickClientSaving] = useState(false);
   const [pastQuotes, setPastQuotes] = useState<Awaited<ReturnType<typeof listQuotes>>>([]);
+  const [jobCards, setJobCards] = useState<Awaited<ReturnType<typeof listJobCards>>>([]);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [breakdownDisplayMode, setBreakdownDisplayMode] = useState<"detailed" | "summary">("summary");
@@ -1118,6 +1121,9 @@ export function QuoteEditor({
     if (fresh) {
       listQuotes()
         .then((rows) => setPastQuotes(rows.filter((q) => !q.isTemplate)))
+        .catch(() => undefined);
+      listJobCards()
+        .then(setJobCards)
         .catch(() => undefined);
     }
   }, [fresh, initialCatalogItemId]);
@@ -1383,6 +1389,78 @@ export function QuoteEditor({
           .map(fromDoc)
           .map((l) => ({ ...l, id: Math.random().toString(36).slice(2) })),
       );
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const loadFromJobCard = async (jobCardId: string) => {
+    if (!jobCardId) return;
+    try {
+      const card = await getJobCard({ data: jobCardId });
+      if (!card) return;
+      if (card.clientId) setClientId(card.clientId);
+      if (card.division) setDivision(card.division);
+      setProjectTitle(
+        card.repairsWorks
+          ? `${card.number} — ${card.repairsWorks}`
+          : `${card.number} — ${card.clientTitle || "Job Card"}`
+      );
+      setClientRef(card.number || "");
+
+      let currentSectionTitle = "";
+      const importedDrafts: Draft[] = [];
+
+      for (const jLine of card.lines) {
+        const rawDesc = jLine.description.trim();
+        if (rawDesc.startsWith("──") && rawDesc.endsWith("──")) {
+          currentSectionTitle = rawDesc.replace(/^──\s*/, "").replace(/\s*──$/, "").trim();
+          continue;
+        }
+
+        let width = "";
+        let height = "";
+        let length = "";
+        let pricingType: PricingType = "piece";
+        let unit = "pcs";
+        let cleanDesc = rawDesc;
+
+        const areaMatch = cleanDesc.match(/\[(\d+)\s*[×x]\s*(\d+)\s*mm\]/i);
+        const linearMatch = cleanDesc.match(/\[(\d+)\s*mm\]/i);
+
+        if (areaMatch) {
+          width = areaMatch[1]!;
+          height = areaMatch[2]!;
+          pricingType = "sqm";
+          unit = "m²";
+          cleanDesc = cleanDesc.replace(areaMatch[0], "").trim();
+        } else if (linearMatch) {
+          length = linearMatch[1]!;
+          pricingType = "linear";
+          unit = "m";
+          cleanDesc = cleanDesc.replace(linearMatch[0], "").trim();
+        }
+
+        importedDrafts.push({
+          ...blank(),
+          id: Math.random().toString(36).slice(2),
+          description: cleanDesc,
+          pricingType,
+          unit,
+          qty: String(jLine.qty || 1),
+          price: jLine.unitPriceCents ? formatKes(jLine.unitPriceCents) : "",
+          width,
+          height,
+          length,
+          dimUnit: "mm",
+          sectionTitle: currentSectionTitle,
+          breakdownItems: jLine.breakdownItems ? jLine.breakdownItems.map((b) => ({ ...b })) : [],
+        });
+      }
+
+      if (importedDrafts.length > 0) {
+        setLines(importedDrafts);
+      }
     } catch {
       /* ignore */
     }
@@ -1659,33 +1737,64 @@ export function QuoteEditor({
         </div>
       </div>
 
-      {/* ── Past quote template picker (new quotes only) ── */}
-      {fresh && pastQuotes.length > 0 && !preview ? (
-        <div className="rounded-2xl border border-action/30 bg-action/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold text-action">⚡ Speed up — start from a past quote</p>
-            <p className="text-xs text-muted">
-              Copy all lines, dimensions &amp; specs from any previous quotation
-            </p>
-          </div>
-          <Select
-            className="w-full sm:max-w-xs text-xs"
-            value=""
-            onChange={(e) => {
-              void loadFromPastQuote(e.target.value);
-              e.target.value = "";
-            }}
-          >
-            <option value="">Choose a past quote to copy from…</option>
-            {pastQuotes.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.number || "Draft"} · {item.clientName || "Client"} ·{" "}
-                {item.projectTitle || "Project"}
-              </option>
-            ))}
-          </Select>
+      {/* ── Speed-up Pickers (New quotes only: from past quote or from job card) ── */}
+      {fresh && !preview && (pastQuotes.length > 0 || jobCards.length > 0) && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {pastQuotes.length > 0 && (
+            <div className="rounded-2xl border border-action/30 bg-action/5 p-4 flex flex-col justify-between gap-2.5">
+              <div>
+                <p className="text-xs font-bold text-action">⚡ Speed up — start from a past quote</p>
+                <p className="text-[11px] text-muted">
+                  Copy lines, dimensions &amp; specs from any previous quotation
+                </p>
+              </div>
+              <Select
+                className="w-full text-xs"
+                value=""
+                onChange={(e) => {
+                  void loadFromPastQuote(e.target.value);
+                  e.target.value = "";
+                }}
+              >
+                <option value="">Choose a past quote to copy from…</option>
+                {pastQuotes.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.number || "Draft"} · {item.clientName || "Client"} ·{" "}
+                    {item.projectTitle || "Project"}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
+
+          {jobCards.length > 0 && (
+            <div className="rounded-2xl border border-action/30 bg-action/5 p-4 flex flex-col justify-between gap-2.5">
+              <div>
+                <p className="text-xs font-bold text-action">🛠️ Speed up — import from a Job Card</p>
+                <p className="text-[11px] text-muted">
+                  Import client, workshop measurements &amp; items from an active Job Card
+                </p>
+              </div>
+              <Select
+                className="w-full text-xs"
+                value=""
+                onChange={(e) => {
+                  void loadFromJobCard(e.target.value);
+                  e.target.value = "";
+                }}
+              >
+                <option value="">Choose a Job Card to import from…</option>
+                {jobCards.map((jc) => (
+                  <option key={jc.id} value={jc.id}>
+                    {jc.number} · {jc.clientTitle || "Client"} ·{" "}
+                    {jc.repairsWorks || jc.docDate || "Job Card"}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
         </div>
-      ) : null}
+      )}
 
       {/* ── Preview mode ── */}
       {preview ? (
@@ -1766,6 +1875,20 @@ export function QuoteEditor({
                   >
                     <span className="sm:hidden">🚚</span>
                     <span className="hidden sm:inline">🚚 Delivery Note</span>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="h-9 text-xs px-3 font-bold border border-line"
+                    onClick={() =>
+                      void run("Creating Job Card", async () => {
+                        const card = await createJobCardFromQuote({ data: quoteId });
+                        navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: card.id } });
+                      })
+                    }
+                    title="Generate an official Workshop / Field Job Card from this quotation"
+                  >
+                    <span>🛠</span>
+                    <span className="hidden sm:inline">Job Card</span>
                   </Button>
                   <CopyLinkButton
                     kind="quote"

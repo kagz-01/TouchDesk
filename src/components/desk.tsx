@@ -88,6 +88,7 @@ import {
   createInvoice,
   createJobCardFromJob,
   createJobCardFromQuote,
+  createQuoteFromJobCard,
   createQuoteFromRateCard,
   createShareLink,
   dashboard,
@@ -160,7 +161,7 @@ import {
   voidReceipt,
 } from "@/lib/touchline/api";
 import { addDays, dimensionToMm, formatKes, parseKes, todayNairobi, type DimUnit } from "@/lib/touchline/money";
-import type { Workspace, Invoice, JobCard, JobCardLine, RateCard, RateCardItem, RateCardTier, StatementLedgerEntry, StatementSummary, AlarmItem } from "@/lib/touchline/types";
+import type { Workspace, Invoice, JobCard, JobCardLine, Quotation, RateCard, RateCardItem, RateCardTier, StatementLedgerEntry, StatementSummary, AlarmItem } from "@/lib/touchline/types";
 import { CLIENT_TYPES } from "@/lib/touchline/types";
 import type { PricingType } from "@/lib/touchline/calc";
 import { parseRateFile, type ParsedRateRow } from "@/lib/touchline/import-parser";
@@ -3758,6 +3759,49 @@ export function JobCardsPage() {
     listQuotes().then(setQuotes).catch(() => undefined);
   }, []);
 
+  const extractLinesFromQuoteObj = (q: Quotation) => {
+    const qLines: {
+      description: string;
+      qty: string;
+      unitPrice: string;
+      breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
+      showBom?: boolean;
+    }[] = [];
+
+    let currentSectionTitle: string | null = null;
+    for (const l of q.lines) {
+      if (l.sectionTitle && l.sectionTitle !== currentSectionTitle) {
+        currentSectionTitle = l.sectionTitle;
+        qLines.push({
+          description: `── ${l.sectionTitle} ──`,
+          qty: "0",
+          unitPrice: "0",
+        });
+      }
+
+      let desc = l.description;
+      if (l.pricingType === "sqm" && l.widthMm && l.heightMm) {
+        desc += ` [${l.widthMm}×${l.heightMm} mm]`;
+      } else if (l.pricingType === "linear" && l.lengthMm) {
+        desc += ` [${l.lengthMm} mm]`;
+      }
+      if (l.spec) desc += ` (${l.spec})`;
+
+      const qty = String(Math.max(1, Math.round(l.qtyMilli / 1000)));
+      const unitPrice = String((l.unitPriceCents || 0) / 100);
+
+      qLines.push({
+        description: desc,
+        qty,
+        unitPrice,
+        breakdownItems: l.breakdownItems ? l.breakdownItems.map((b) => ({ ...b })) : undefined,
+        showBom: Boolean(l.breakdownItems && l.breakdownItems.length > 0),
+      });
+    }
+
+    return qLines;
+  };
+
   const handleExtractFromJob = async (jobId: string) => {
     setSelectedJobId(jobId);
     if (!jobId) return;
@@ -3771,17 +3815,15 @@ export function JobCardsPage() {
       if (j.quoteId) {
         const qRes = await getQuote({ data: j.quoteId });
         const q = qRes.quote;
-        const qLines = q.lines.map((l) => ({
-          description: l.spec ? `${l.description} (${l.spec})` : l.description,
-          qty: String(Math.round(l.qtyMilli / 1000) || 1),
-          unitPrice: String(l.unitPriceCents / 100),
-        }));
+        if (q.projectTitle) setRepairsWorks(q.projectTitle);
+        const qLines = extractLinesFromQuoteObj(q);
         if (qLines.length > 0) setLines(qLines);
       } else {
         setLines([{ description: j.title, qty: "1", unitPrice: "0" }]);
+        setRepairsWorks(j.title);
       }
-    } catch {
-      // ignore
+    } catch (e) {
+      console.error("Failed to extract from job:", e);
     }
   };
 
@@ -3793,14 +3835,11 @@ export function JobCardsPage() {
       const q = res.quote;
       setSelectedClientId(q.clientId);
       setDivision(q.division);
-      const qLines = q.lines.map((l) => ({
-        description: l.spec ? `${l.description} (${l.spec})` : l.description,
-        qty: String(Math.round(l.qtyMilli / 1000) || 1),
-        unitPrice: String(l.unitPriceCents / 100),
-      }));
+      if (q.projectTitle) setRepairsWorks(q.projectTitle);
+      const qLines = extractLinesFromQuoteObj(q);
       if (qLines.length > 0) setLines(qLines);
-    } catch {
-      // ignore
+    } catch (e) {
+      console.error("Failed to extract from quote:", e);
     }
   };
 
@@ -4325,6 +4364,7 @@ export function JobCardsPage() {
 }
 
 export function JobCardPage({ jobCardId }: { jobCardId: string }) {
+  const navigate = useNavigate();
   const { ws, error } = useWs();
   const [card, setCard] = useState<Awaited<ReturnType<typeof getJobCard>> | null>(null);
   const [err, setErr] = useState("");
@@ -4417,6 +4457,29 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
         subtitle={card.clientTitle}
         badge={<Pill tone={statusTone(card.status)}>{card.status}</Pill>}
       >
+        {card.quoteId ? (
+          <Link
+            to="/quotes/$quoteId"
+            params={{ quoteId: card.quoteId }}
+            className="flex items-center gap-1 rounded-xl border border-line bg-card px-3 py-1.5 text-xs font-bold text-ink hover:border-action hover:text-action transition-all shadow-2xs"
+          >
+            <span>📄</span>
+            <span>Quote {card.quoteNumber || ""}</span>
+          </Link>
+        ) : (
+          <Button
+            variant="gold"
+            onClick={() =>
+              void run("Quotation created from Job Card", async () => {
+                const res = await createQuoteFromJobCard({ data: card.id });
+                navigate({ to: "/quotes/$quoteId", params: { quoteId: res.quote.id } });
+              })
+            }
+            title="Convert this Job Card into an official Quotation"
+          >
+            📄 Generate Quotation
+          </Button>
+        )}
         <PrintButton variant="gold" />
         <CopyLinkButton kind="jobcard" docId={card.id} title={`Job Card ${card.number}`} />
         <SendDialog
@@ -4442,6 +4505,30 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
 
       <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
         <div className="flex flex-wrap items-center gap-2">
+          {card.quoteId ? (
+            <Link
+              to="/quotes/$quoteId"
+              params={{ quoteId: card.quoteId }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-card px-3 py-2 text-xs font-bold text-ink hover:border-action hover:text-action transition-all shadow-2xs"
+            >
+              <span>📄</span>
+              <span>View Linked Quote {card.quoteNumber ? `(${card.quoteNumber})` : ""}</span>
+            </Link>
+          ) : (
+            <Button
+              variant="primary"
+              onClick={() =>
+                void run("Quotation created from Job Card", async () => {
+                  const res = await createQuoteFromJobCard({ data: card.id });
+                  navigate({ to: "/quotes/$quoteId", params: { quoteId: res.quote.id } });
+                })
+              }
+              title="Convert this Job Card into an official Quotation"
+            >
+              📄 Generate Quotation
+            </Button>
+          )}
+
           <Button variant="ghost" onClick={() => void handleTogglePricingMode()}>
             {isTechnical ? "💰 Show Commercial Rates" : "⚙️ Switch to Technical (Hide Prices)"}
           </Button>

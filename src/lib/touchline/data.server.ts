@@ -2128,12 +2128,22 @@ export async function createJobCardFromJob(userId: string, jobId: string) {
           desc += ` [${l.lengthMm} mm]`;
         }
         if (l.spec) desc += ` (${l.spec})`;
+
+        let lineTotal = qty * unit;
+        if (l.pricingType === "sqm" && l.widthMm && l.heightMm) {
+          const areaSqm = (l.widthMm * l.heightMm) / 1_000_000;
+          lineTotal = Math.round(qty * areaSqm * unit);
+        } else if (l.pricingType === "linear" && l.lengthMm) {
+          const linearM = l.lengthMm / 1000;
+          lineTotal = Math.round(qty * linearM * unit);
+        }
+
         lines.push({
           id: id(),
           description: desc,
           qty,
           unitPriceCents: unit,
-          totalCents: qty * unit,
+          totalCents: lineTotal,
           breakdownItems: l.breakdownItems ? l.breakdownItems.map((b) => ({ ...b })) : undefined,
         });
       }
@@ -2160,7 +2170,7 @@ export async function createJobCardFromJob(userId: string, jobId: string) {
     lines_json, subtotal_cents, vat_cents, grand_cents
   ) values (
     ${cardId}, ${c.companyId}, ${number}, ${jobId}, ${job.job.quoteId || ""}, ${job.job.clientId}, ${job.job.division}, ${"draft"}, ${today},
-    ${job.job.deadline || ""}, ${""}, ${c.userName || ""}, ${today}, ${"with_prices"},
+    ${job.job.deadline || ""}, ${quote ? (quote.projectTitle || "") : job.job.title}, ${c.userName || ""}, ${today}, ${"with_prices"},
     ${JSON.stringify(lines)}, ${subtotalCents}, ${0}, ${subtotalCents}
   )`;
 
@@ -2211,13 +2221,23 @@ export async function createJobCardFromQuote(userId: string, quoteId: string) {
         desc += ` [${l.lengthMm} mm]`;
       }
       if (l.spec) desc += ` (${l.spec})`;
+
+      let lineTotal = qty * unit;
+      if (l.pricingType === "sqm" && l.widthMm && l.heightMm) {
+        const areaSqm = (l.widthMm * l.heightMm) / 1_000_000;
+        lineTotal = Math.round(qty * areaSqm * unit);
+      } else if (l.pricingType === "linear" && l.lengthMm) {
+        const linearM = l.lengthMm / 1000;
+        lineTotal = Math.round(qty * linearM * unit);
+      }
+
       lines.push({
         id: id(),
         description: desc,
         qty,
         unitPriceCents: unit,
-        totalCents: qty * unit,
-        breakdownItems: l.breakdownItems,
+        totalCents: lineTotal,
+        breakdownItems: l.breakdownItems ? l.breakdownItems.map((b) => ({ ...b })) : undefined,
       });
     }
   }
@@ -2234,12 +2254,135 @@ export async function createJobCardFromQuote(userId: string, quoteId: string) {
     lines_json, subtotal_cents, vat_cents, grand_cents
   ) values (
     ${cardId}, ${c.companyId}, ${number}, ${""}, ${quoteId}, ${quote.clientId}, ${quote.division}, ${"draft"}, ${today},
-    ${""}, ${""}, ${c.userName || ""}, ${today}, ${"with_prices"},
+    ${""}, ${quote.projectTitle || ""}, ${c.userName || ""}, ${today}, ${"with_prices"},
     ${JSON.stringify(lines)}, ${subtotalCents}, ${0}, ${subtotalCents}
   )`;
 
   await audit(c, "create", "job_card", cardId, number);
   return getJobCard(userId, cardId);
+}
+
+export async function createQuoteFromJobCard(userId: string, jobCardId: string) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const card = await getJobCard(userId, jobCardId);
+  if (!card) throw new Error("Job card not found.");
+
+  const docLines: DocLine[] = [];
+  let currentSectionTitle: string | undefined = undefined;
+
+  for (const line of card.lines) {
+    const rawDesc = line.description.trim();
+    if (rawDesc.startsWith("──") && rawDesc.endsWith("──")) {
+      currentSectionTitle = rawDesc.replace(/^──\s*/, "").replace(/\s*──$/, "").trim();
+      continue;
+    }
+
+    let widthMm = 0;
+    let heightMm = 0;
+    let lengthMm = 0;
+    let pricingType: PricingType = "piece";
+    let unit = "pcs";
+    let cleanDesc = rawDesc;
+
+    const areaMatch = cleanDesc.match(/\[(\d+)\s*[×x]\s*(\d+)\s*mm\]/i);
+    const linearMatch = cleanDesc.match(/\[(\d+)\s*mm\]/i);
+
+    if (areaMatch) {
+      widthMm = parseInt(areaMatch[1]!, 10);
+      heightMm = parseInt(areaMatch[2]!, 10);
+      pricingType = "sqm";
+      unit = "m²";
+      cleanDesc = cleanDesc.replace(areaMatch[0], "").trim();
+    } else if (linearMatch) {
+      lengthMm = parseInt(linearMatch[1]!, 10);
+      pricingType = "linear";
+      unit = "m";
+      cleanDesc = cleanDesc.replace(linearMatch[0], "").trim();
+    }
+
+    docLines.push({
+      id: id(),
+      description: cleanDesc,
+      spec: "",
+      pricingType,
+      unit,
+      qtyMilli: Math.max(1, line.qty || 1) * 1000,
+      unitPriceCents: line.unitPriceCents || 0,
+      widthMm,
+      heightMm,
+      lengthMm,
+      letterCount: 0,
+      vatCategory: "standard",
+      lineDiscountKind: "none",
+      lineDiscountValue: 0,
+      optional: false,
+      optionGroup: "",
+      setupFeeCents: 0,
+      unitCostCents: 0,
+      siteId: "",
+      siteName: "",
+      apparel: [],
+      sectionTitle: currentSectionTitle,
+      breakdownItems: line.breakdownItems ? line.breakdownItems.map((b) => ({ ...b })) : undefined,
+    });
+  }
+
+  if (docLines.length === 0) {
+    docLines.push({
+      id: id(),
+      description: card.repairsWorks || card.number || "Job Card Items",
+      spec: "",
+      pricingType: "lump",
+      unit: "job",
+      qtyMilli: 1000,
+      unitPriceCents: card.grandCents || 0,
+      widthMm: 0,
+      heightMm: 0,
+      lengthMm: 0,
+      letterCount: 0,
+      vatCategory: "standard",
+      lineDiscountKind: "none",
+      lineDiscountValue: 0,
+      optional: false,
+      optionGroup: "",
+      setupFeeCents: 0,
+      unitCostCents: 0,
+      siteId: "",
+      siteName: "",
+      apparel: [],
+    });
+  }
+
+  const quoteId = id();
+  const projectTitle = card.repairsWorks
+    ? `${card.number} — ${card.repairsWorks}`
+    : `${card.number} — ${card.clientTitle || "Job Card"}`;
+  const prefix = card.division === "signage" ? c.company.quotePrefixSignage : c.company.quotePrefixBranding;
+  const number = await nextNumber(c.sql, c.companyId, prefix);
+  const vatMode: VatMode = "exclusive";
+  const totals = quoteCalc(c.company, docLines, vatMode, "none", 0, ["A"]);
+  const validity = addDays(todayNairobi(), c.company.defaultValidityDays);
+
+  await c.sql`insert into quotations (
+    id, company_id, root_id, number, revision, division, client_id, contact_id, project_title, client_ref, status,
+    vat_mode, discount_kind, discount_value, selected_options, validity_until, terms, internal_notes, cost_notes,
+    prepared_by, lines_json, totals_json, is_template, template_name, tender, created_by, breakdown_display_mode, show_client_logo
+  ) values (
+    ${quoteId}, ${c.companyId}, ${quoteId}, ${number}, 1, ${card.division},
+    ${card.clientId}, null, ${projectTitle}, ${card.number},
+    'draft', ${vatMode}, 'none', 0,
+    'A', ${validity}, ${c.company.defaultTerms}, ${card.internalNotes || ""},
+    '', ${c.userName || "Touchline"}, ${JSON.stringify(docLines)}, ${JSON.stringify(totals)},
+    false, '', false, ${c.userId}, 'summary', true
+  )`;
+
+  if (!card.quoteId) {
+    await c.sql`update job_cards set quote_id = ${quoteId} where id = ${card.id} and company_id = ${c.companyId}`;
+  }
+
+  await audit(c, "create", "quotation", quoteId, number);
+  return getQuote(userId, quoteId);
 }
 
 export async function saveJobCard(

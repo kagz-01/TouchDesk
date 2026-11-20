@@ -278,6 +278,11 @@ export const createJobCardFromQuote = createServerFn({ method: "POST" })
   .validator((quoteId: string) => quoteId)
   .handler(async ({ context, data: quoteId }) => (await data()).createJobCardFromQuote(context.userId, quoteId));
 
+export const createQuoteFromJobCard = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((jobCardId: string) => jobCardId)
+  .handler(async ({ context, data: jobCardId }) => (await data()).createQuoteFromJobCard(context.userId, jobCardId));
+
 export const saveJobCard = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)
