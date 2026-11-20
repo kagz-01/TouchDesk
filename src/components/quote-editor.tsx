@@ -1077,10 +1077,6 @@ export function QuoteEditor({
   const [showClientLogo, setShowClientLogo] = useState(true);
   const [clientRateCard, setClientRateCard] = useState<RateCard | null>(null);
 
-  // ── Section Group Modal ───────────────────────────────────────────────────
-  const [showSectionModal, setShowSectionModal] = useState(false);
-  const [newSectionInput, setNewSectionInput] = useState("");
-
   // ── LPO Modal ─────────────────────────────────────────────────────────────
   const [showLpoModal, setShowLpoModal] = useState(false);
   const [pendingLpoResolve, setPendingLpoResolve] = useState<((v: string) => void) | null>(null);
@@ -1436,6 +1432,36 @@ export function QuoteEditor({
     }
   };
 
+  const createDeliverableGroup = (name?: string) => {
+    const existingTitles = new Set(lines.map((l) => l.sectionTitle?.trim()).filter(Boolean));
+    const nextNum = existingTitles.size + 1;
+    const defaultTitle = name?.trim() || `${nextNum}. Deliverable Package Name`;
+    const newComponent: Draft = {
+      ...blank(),
+      sectionTitle: defaultTitle,
+    };
+    setLines((rows) => {
+      if (rows.length === 1 && !rows[0]!.description && !rows[0]!.price && !rows[0]!.sectionTitle) {
+        return [newComponent];
+      }
+      return [...rows, newComponent];
+    });
+  };
+
+  const addComponentToSection = (
+    sectionTitle: string,
+    preset?: { name: string; pricingType: PricingType; unit: string }
+  ) => {
+    const newRow: Draft = {
+      ...blank(),
+      sectionTitle,
+      description: preset?.name || "",
+      pricingType: preset?.pricingType || "piece",
+      unit: preset?.unit || "pcs",
+    };
+    setLines((rows) => [...rows, newRow]);
+  };
+
   const save = () =>
     run("Quotation saved", async () => {
       const saved = await saveQuote({
@@ -1512,8 +1538,8 @@ export function QuoteEditor({
 
   return (
     <div className="grid gap-4 pb-28 lg:pb-4">
-      {/* ── Sticky Top Navigation & Quick Actions ── */}
-      <div className="sticky top-0 z-30 -mx-4 -mt-4 mb-2 flex flex-wrap items-center justify-between gap-2.5 border-b border-line/70 bg-card/90 px-4 py-2.5 backdrop-blur-md shadow-2xs sm:-mx-6 sm:px-6 sm:-mt-6">
+      {/* ── Unified Sticky Top Header ── */}
+      <div className="sticky top-0 z-30 -mx-4 -mt-4 mb-3 flex flex-wrap items-center justify-between gap-2.5 border-b border-line/70 bg-card/95 px-4 py-2.5 backdrop-blur-md shadow-2xs sm:-mx-6 sm:px-6 sm:-mt-6">
         <div className="flex items-center gap-2.5 min-w-0">
           <Link
             to="/quotes"
@@ -1524,10 +1550,13 @@ export function QuoteEditor({
             <span className="sm:hidden">Back</span>
           </Link>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="truncate font-display text-sm font-extrabold sm:text-base text-ink">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="truncate font-display text-sm font-extrabold sm:text-base text-ink">
                 {fresh ? "New Quotation" : number || "Quotation"}
-              </h2>
+              </h1>
+              {revision > 1 && (
+                <span className="text-xs font-semibold text-muted">Rev {revision}</span>
+              )}
               {!fresh && (
                 <span
                   className={[
@@ -1544,60 +1573,20 @@ export function QuoteEditor({
                 </span>
               )}
             </div>
-            {projectTitle && <p className="truncate text-[11px] text-muted">{projectTitle}</p>}
+            <p className="truncate text-[11px] text-muted">
+              {division === "signage" ? "Touchline Signage" : "Touchline Branding"}
+              {selectedClient ? ` · ${selectedClient.name}` : ""}
+              {projectTitle ? ` · ${projectTitle}` : ""}
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <Button variant="ghost" className="h-9 text-xs px-3" onClick={() => setPreview((v) => !v)}>
-            {preview ? "✏️ Edit" : "👁 Preview"}
-          </Button>
-          {!locked && role !== "viewer" ? (
-            <Button className="h-9 text-xs px-3.5" onClick={() => void save()}>
-              💾 Save
-            </Button>
-          ) : null}
-        </div>
-      </div>
-
-      {/* ── Page header ── */}
-      <div className="no-print flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="font-display text-2xl font-extrabold sm:text-3xl">
-              {fresh ? "New Quotation" : number || "Quotation"}
-              {revision > 1 ? (
-                <span className="ml-2 text-base font-semibold text-muted">Rev {revision}</span>
-              ) : null}
-            </h1>
-            {!fresh && (
-              <span
-                className={[
-                  "rounded-full border px-3 py-0.5 text-xs font-bold capitalize",
-                  statusCfg.color,
-                ].join(" ")}
-              >
-                {statusCfg.label}
-              </span>
-            )}
-            {tender && (
-              <span className="rounded-full border border-amber-400/40 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
-                Tender
-              </span>
-            )}
-          </div>
-          <p className="mt-0.5 text-sm text-muted">
-            {division === "signage" ? "Touchline Signage" : "Touchline Branding"}
-            {selectedClient ? ` · ${selectedClient.name}` : ""}
-            {projectTitle ? ` · ${projectTitle}` : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
           {/* Local draft badge */}
           {draftSaved && dirty && !savedRef.current && (
-            <span className="inline-flex items-center gap-1.5 self-center rounded-full border border-amber-400/40 bg-amber-50/80 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-50/80 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
               <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
-              Draft saved locally
+              <span className="hidden sm:inline">Draft saved</span>
               <button
                 type="button"
                 onClick={() => setDraftSaved(false)}
@@ -1608,63 +1597,65 @@ export function QuoteEditor({
               </button>
             </span>
           )}
-          {!fresh && locked && role !== "viewer" ? (
-            <Button
-              variant="ghost"
-              onClick={() =>
-                void run("Revision created", () =>
-                  reviseQuote({ data: quoteId }).then((q) =>
-                    navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } }),
-                  ),
-                )
-              }
-            >
-              🔄 Revise
+
+          <Button
+            variant="ghost"
+            className="h-9 text-xs px-3 font-bold"
+            onClick={() => setPreview((v) => !v)}
+          >
+            {preview ? "✏️ Edit" : "👁 Preview"}
+          </Button>
+
+          {!locked && role !== "viewer" ? (
+            <Button className="h-9 text-xs px-3.5 font-bold" onClick={() => void save()}>
+              💾 Save
             </Button>
           ) : null}
-          {!fresh ? (
-            <Button
-              variant="ghost"
-              onClick={() =>
-                void run("Template copied to new quote", () =>
-                  duplicateQuote({ data: quoteId }).then((q) =>
-                    navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } }),
-                  ),
-                )
-              }
-            >
-              📄 Use as Template
-            </Button>
-          ) : null}
-          {!fresh && role !== "viewer" ? (
-            <Button
-              variant="ghost"
-              onClick={() =>
-                void run("Promoting to Rate Card SLA", async () => {
-                  const curClient = clients.find((c) => c.id === clientId);
-                  const card = await createRateCardFromQuote({
-                    data: {
-                      quoteId,
-                      title: `${curClient?.name || "Client"} SLA — ${projectTitle || number || "Tariff"}`,
-                    },
-                  });
-                  navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: card.id } });
-                })
-              }
-              title="Convert this quote's items and prices into a reusable contracted Rate Card SLA"
-            >
-              🏷️ Promote to Rate Card
-            </Button>
-          ) : null}
-          {!fresh && role !== "viewer" ? (
-            <Button
-              variant="ghost"
-              className="text-red-600 hover:text-red-700 hover:bg-red-500/10"
-              onClick={() => setShowDeleteModal(true)}
-            >
-              🗑 Delete
-            </Button>
-          ) : null}
+
+          {/* More actions for existing quote */}
+          {!fresh && (
+            <div className="flex items-center gap-1">
+              {locked && role !== "viewer" && (
+                <Button
+                  variant="ghost"
+                  className="h-9 text-xs px-2.5"
+                  onClick={() =>
+                    void run("Revision created", () =>
+                      reviseQuote({ data: quoteId }).then((q) =>
+                        navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } }),
+                      ),
+                    )
+                  }
+                >
+                  🔄 Revise
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                className="h-9 text-xs px-2.5"
+                onClick={() =>
+                  void run("Template copied to new quote", () =>
+                    duplicateQuote({ data: quoteId }).then((q) =>
+                      navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } }),
+                    ),
+                  )
+                }
+                title="Copy as new quote"
+              >
+                📄 Copy
+              </Button>
+              {role !== "viewer" && (
+                <Button
+                  variant="ghost"
+                  className="h-9 text-xs px-2.5 text-red-600 hover:text-red-700 hover:bg-red-500/10"
+                  onClick={() => setShowDeleteModal(true)}
+                  title="Delete quote"
+                >
+                  🗑
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -2065,10 +2056,7 @@ export function QuoteEditor({
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => {
-                    setNewSectionInput("");
-                    setShowSectionModal(true);
-                  }}
+                  onClick={() => createDeliverableGroup()}
                   className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 rounded-xl bg-action text-black font-extrabold px-3.5 py-2 text-xs hover:bg-action/90 shadow-2xs transition-all cursor-pointer"
                 >
                   <span>📑</span>
@@ -2141,26 +2129,62 @@ export function QuoteEditor({
                       className="rounded-2xl border-2 border-action/40 bg-action/[0.04] p-3 sm:p-4.5 space-y-3.5 shadow-xs"
                     >
                       {/* Section Parent Header Banner (Zero cost of its own, container for child deliverables) */}
-                      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-action/20">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="flex size-7 items-center justify-center rounded-xl bg-action text-on-action font-black text-xs shrink-0 shadow-2xs">
+                      <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-action/20">
+                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                          <span className="flex size-7 items-center justify-center rounded-xl bg-action text-black font-black text-xs shrink-0 shadow-2xs mt-0.5">
                             §
                           </span>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-action">
-                                Deliverable Package Header
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 mb-1">
+                              <span className="text-[10px] font-black uppercase tracking-wider text-action">
+                                Deliverable Package {groupIdx + 1}
                               </span>
                               <span className="rounded-full bg-action/15 px-2 py-0.2 text-[10px] font-bold text-action">
                                 {group.items.length} {group.items.length === 1 ? "component" : "components"}
                               </span>
                             </div>
-                            <h3 className="font-display font-extrabold text-base sm:text-lg text-ink tracking-tight truncate">
-                              {group.title}
-                            </h3>
-                            <p className="text-[11px] text-muted leading-tight">
-                              Header container (No direct unit price). Deliverable cost is determined by components below:
-                            </p>
+                            <input
+                              type="text"
+                              value={group.title}
+                              onChange={(e) => {
+                                const newTitle = e.target.value;
+                                setLines((rows) =>
+                                  rows.map((r) =>
+                                    r.sectionTitle === group.title ? { ...r, sectionTitle: newTitle } : r
+                                  )
+                                );
+                              }}
+                              placeholder="e.g. 1. Main Fascia Signage, 3D Light Box, Reception Wall..."
+                              className="w-full bg-transparent font-display font-extrabold text-base sm:text-lg text-ink border-b border-line/40 hover:border-action/60 focus:border-action focus:outline-none transition-colors py-0.5"
+                            />
+                            {/* Quick name suggestion chips */}
+                            <div className="flex flex-wrap gap-1 mt-1.5">
+                              {[
+                                "Main Fascia Signage",
+                                "3D Light Box & Letters",
+                                "Pylon / Monolith Sign",
+                                "Reception Wall Signage",
+                                "Window Branding & Film",
+                                "Vehicle Branding / Wrap",
+                                "Site Preliminaries & Installation",
+                              ].map((preset) => (
+                                <button
+                                  key={preset}
+                                  type="button"
+                                  onClick={() => {
+                                    const newTitle = `${groupIdx + 1}. ${preset}`;
+                                    setLines((rows) =>
+                                      rows.map((r) =>
+                                        r.sectionTitle === group.title ? { ...r, sectionTitle: newTitle } : r
+                                      )
+                                    );
+                                  }}
+                                  className="rounded-md border border-line bg-card/70 px-2 py-0.5 text-[10px] font-semibold text-muted hover:text-action hover:border-action/50 cursor-pointer transition-colors"
+                                >
+                                  {preset}
+                                </button>
+                              ))}
+                            </div>
                           </div>
                         </div>
 
@@ -2178,10 +2202,21 @@ export function QuoteEditor({
                                 )
                               );
                             }}
-                            className="text-xs text-muted hover:text-danger px-2 py-1 rounded-lg border border-line bg-card transition-colors cursor-pointer"
+                            className="text-xs text-muted hover:text-ink px-2 py-1 rounded-lg border border-line bg-card transition-colors cursor-pointer"
                             title="Ungroup section (turn components into standalone items)"
                           >
                             Ungroup
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              // Delete entire package
+                              setLines((rows) => rows.filter((r) => r.sectionTitle !== group.title));
+                            }}
+                            className="text-xs text-red-600 hover:text-red-700 hover:bg-red-500/10 px-2 py-1 rounded-lg border border-red-500/30 bg-card transition-colors cursor-pointer"
+                            title="Remove entire deliverable package"
+                          >
+                            Remove
                           </button>
                         </div>
                       </div>
@@ -2200,24 +2235,40 @@ export function QuoteEditor({
                           />
                         ))}
 
-                        {/* Button to add component directly to this section */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const lastOriginalIndex = group.items[group.items.length - 1]!.originalIndex;
-                            setLines((rows) => {
-                              const next = [...rows];
-                              next.splice(lastOriginalIndex + 1, 0, {
-                                ...blank(),
-                                sectionTitle: group.title!,
-                              });
-                              return next;
-                            });
-                          }}
-                          className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-action/40 bg-card py-2.5 text-xs font-bold text-action hover:bg-action/10 transition-colors cursor-pointer"
-                        >
-                          <span>+ Add Component to "{group.title}"</span>
-                        </button>
+                        {/* Direct Component Builder: Fast 1-click addition into this package */}
+                        <div className="rounded-xl border border-dashed border-action/40 bg-action/[0.02] p-3 space-y-2 mt-1">
+                          <div className="flex items-center justify-between">
+                            <p className="text-xs font-bold text-action">
+                              + Build Components Downwards:
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => addComponentToSection(group.title!)}
+                              className="text-xs font-bold text-action hover:underline cursor-pointer"
+                            >
+                              + Blank Component
+                            </button>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              { label: "+ Acrylic Face", name: "Acrylic / Perspex Face (3mm Opal)", pricingType: "sqm" as const, unit: "m²" },
+                              { label: "+ Frame Structure", name: "Steel RHS Frame Structure", pricingType: "linear" as const, unit: "m" },
+                              { label: "+ LED Modules & PSU", name: "LED Injection Modules & PSU", pricingType: "piece" as const, unit: "pcs" },
+                              { label: "+ Vinyl Graphics", name: "Cast Vinyl Graphics & Overlay", pricingType: "sqm" as const, unit: "m²" },
+                              { label: "+ CNC Routing", name: "CNC Cutting & Fabrication", pricingType: "linear" as const, unit: "m" },
+                              { label: "+ Site Installation", name: "Site Installation & Rigging", pricingType: "lump" as const, unit: "job" },
+                            ].map((preset) => (
+                              <button
+                                key={preset.label}
+                                type="button"
+                                onClick={() => addComponentToSection(group.title!, preset)}
+                                className="rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-semibold text-ink hover:border-action hover:text-action cursor-pointer transition-all shadow-2xs"
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
                       </div>
                     </div>
                   );
@@ -2228,10 +2279,7 @@ export function QuoteEditor({
               <div className="flex flex-col sm:flex-row gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    setNewSectionInput("");
-                    setShowSectionModal(true);
-                  }}
+                  onClick={() => createDeliverableGroup()}
                   className="flex-1 flex flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-action/40 bg-action/[0.04] py-3.5 px-4 text-xs font-bold text-action transition-all hover:bg-action/10 cursor-pointer shadow-2xs"
                 >
                   <div className="flex items-center gap-2 text-sm font-extrabold">
@@ -2260,90 +2308,6 @@ export function QuoteEditor({
                   <span className="text-2xs font-normal text-muted">Single product listed one-by-one without header (e.g. Polos, Mugs)</span>
                 </button>
               </div>
-
-              {/* Section Group Modal */}
-              {showSectionModal && (
-                <div
-                  className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
-                  onClick={(e) => { if (e.target === e.currentTarget) setShowSectionModal(false); }}
-                >
-                  <div
-                    className="relative bg-card rounded-2xl shadow-2xl max-w-lg w-full mx-4 p-6"
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape") setShowSectionModal(false);
-                      if (e.key === "Enter" && newSectionInput.trim()) {
-                        setLines((rows) => {
-                          if (rows.length === 1 && !rows[0]!.description && !rows[0]!.price && !rows[0]!.sectionTitle) {
-                            return [{ ...blank(), sectionTitle: newSectionInput.trim() }];
-                          }
-                          return [...rows, { ...blank(), sectionTitle: newSectionInput.trim() }];
-                        });
-                        setShowSectionModal(false);
-                      }
-                    }}
-                  >
-                    <h2 className="text-lg font-black text-ink mb-1">📑 Add Deliverable Section Group</h2>
-                    <p className="text-sm text-muted mb-4 leading-snug">
-                      Name this deliverable package (e.g. Lightbox, Pylon, Fascia). Once created, you add individual component items directly into this group downwards.
-                    </p>
-                    <input
-                      autoFocus
-                      type="text"
-                      value={newSectionInput}
-                      onChange={(e) => setNewSectionInput(e.target.value)}
-                      placeholder="e.g. 1. PORTABLE D-SIGNAGE LIGHT BOX SIGNAGE"
-                      className="w-full rounded-xl border border-line bg-background px-3 py-2.5 text-sm font-semibold text-ink placeholder:text-muted/50 focus:outline-none focus:ring-2 focus:ring-action/40 mb-3"
-                    />
-                    <div className="flex flex-wrap gap-1.5 mb-4">
-                      {[
-                        "1. Main Fascia Signage",
-                        "2. Light Boxes & 3D Letters",
-                        "3. Welcome Counter & Reception",
-                        "4. Wayfinding & Door Signs",
-                        "5. Window Branding & Film",
-                        "6. Desk Signs & Regulatory",
-                        "7. Site Preliminaries & Approvals",
-                      ].map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => setNewSectionInput(preset)}
-                          className="rounded-full border border-line bg-background/80 px-2.5 py-1 text-[11px] font-semibold text-muted hover:bg-action/10 hover:text-action hover:border-action/30 cursor-pointer transition-colors"
-                        >
-                          {preset}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="flex justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowSectionModal(false)}
-                        className="rounded-xl border border-line px-4 py-2 text-sm font-semibold text-muted hover:bg-background/80 transition-colors cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!newSectionInput.trim()}
-                        onClick={() => {
-                          if (newSectionInput.trim()) {
-                            setLines((rows) => {
-                              if (rows.length === 1 && !rows[0]!.description && !rows[0]!.price && !rows[0]!.sectionTitle) {
-                                return [{ ...blank(), sectionTitle: newSectionInput.trim() }];
-                              }
-                              return [...rows, { ...blank(), sectionTitle: newSectionInput.trim() }];
-                            });
-                            setShowSectionModal(false);
-                          }
-                        }}
-                        className="rounded-xl bg-action px-4 py-2 text-sm font-bold text-white disabled:opacity-40 hover:bg-action/90 transition-colors cursor-pointer"
-                      >
-                        Create Deliverable Group
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
 
