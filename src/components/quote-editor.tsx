@@ -694,23 +694,25 @@ function LineCard({
         {/* Card Actions Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line/40">
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowBreakdown((v) => !v)}
-              className={[
-                "text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-all border flex items-center gap-1.5 cursor-pointer",
-                showBreakdown || (line.breakdownItems && line.breakdownItems.length > 0)
-                  ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold"
-                  : "border-line/60 bg-background/50 text-muted hover:text-ink hover:border-line",
-              ].join(" ")}
-            >
-              <span>🧩</span>
-              <span>
-                {showBreakdown
-                  ? `Hide Recipe BOM${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`
-                  : `Recipe Breakdown (BOM)${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`}
-              </span>
-            </button>
+            {!line.sectionTitle && (
+              <button
+                type="button"
+                onClick={() => setShowBreakdown((v) => !v)}
+                className={[
+                  "text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-all border flex items-center gap-1.5 cursor-pointer",
+                  showBreakdown || (line.breakdownItems && line.breakdownItems.length > 0)
+                    ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold"
+                    : "border-line/60 bg-background/50 text-muted hover:text-ink hover:border-line",
+                ].join(" ")}
+              >
+                <span>🧩</span>
+                <span>
+                  {showBreakdown
+                    ? `Hide Recipe BOM${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`
+                    : `Recipe Breakdown (BOM)${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`}
+                </span>
+              </button>
+            )}
 
             {/* Active option badges with remove pills */}
             {line.siteName ? (
@@ -853,8 +855,8 @@ function LineCard({
           </div>
         )}
 
-        {/* Component / Material Breakdown (BOM) */}
-        {showBreakdown && (
+        {/* Component / Material Breakdown (BOM) — Solo items only */}
+        {!line.sectionTitle && showBreakdown && (
           <div className="rounded-xl border border-action/25 bg-background/60 p-3.5 grid gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-line/40">
               <div>
@@ -1606,12 +1608,6 @@ export function QuoteEditor({
               </button>
             </span>
           )}
-          <Button variant="ghost" onClick={() => setPreview((v) => !v)}>
-            {preview ? "✏️ Edit" : "👁 Preview"}
-          </Button>
-          {!locked && role !== "viewer" ? (
-            <Button onClick={() => void save()}>💾 Save</Button>
-          ) : null}
           {!fresh && locked && role !== "viewer" ? (
             <Button
               variant="ghost"
@@ -1703,58 +1699,101 @@ export function QuoteEditor({
       {/* ── Preview mode ── */}
       {preview ? (
         <div>
-          <div className="no-print mb-4 flex flex-wrap items-center gap-2">
-            <PrintButton variant="gold" />
-            <Button
-              variant="ghost"
-              onClick={() => {
-                const clientName = clients.find((c) => c.id === clientId)?.name || "Client";
-                void downloadQuotationDocx(quoteView, company, clientName);
-              }}
-              title="Download official Microsoft Word (.docx) proposal"
-              className="flex items-center gap-1.5 font-bold border border-line"
-            >
-              <span>📄</span>
-              <span>Download Word (.docx)</span>
-            </Button>
-            {!fresh && (
-              <>
-                <Button
-                  variant="primary"
-                  onClick={() =>
-                    void run("Creating delivery note", async () => {
-                      const curClient = clients.find((c) => c.id === clientId);
-                      const del = await createDeliveryFromQuote({
-                        data: {
-                          quoteId,
-                          recipientName: curClient?.primaryContactName || curClient?.name || "",
-                          deliveryAddress: curClient?.physicalAddress || curClient?.town || "",
-                        },
-                      });
-                      navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: del.id } });
-                    })
-                  }
-                  title="Generate an official Delivery Note from these items (client verbally approved / word of mouth)"
+          {/* Sticky preview toolbar */}
+          <div className="no-print sticky top-[52px] z-20 -mx-4 mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 bg-card/95 px-4 py-2.5 backdrop-blur-md shadow-xs sm:-mx-6 sm:px-6">
+            {/* Left: breakdown mode toggle */}
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-semibold text-muted hidden sm:inline">View:</span>
+              <div className="inline-flex rounded-lg border border-line bg-background p-0.5 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setBreakdownDisplayMode("summary")}
+                  className={[
+                    "rounded-md px-3 py-1 text-xs font-bold transition-all flex items-center gap-1 cursor-pointer",
+                    breakdownDisplayMode === "summary"
+                      ? "bg-action text-black font-black shadow-xs"
+                      : "text-muted hover:text-ink",
+                  ].join(" ")}
                 >
-                  🚚 Generate Delivery Note
-                </Button>
-                <CopyLinkButton
-                  kind="quote"
-                  docId={quoteId}
-                  title={`Quotation ${number || ""}`.trim()}
-                />
-                <SendDialog
-                  kind="quote"
-                  entity="quotation"
-                  docId={quoteId}
-                  title={`Quotation ${number || ""}`.trim()}
-                  messageLine={projectTitle}
-                  defaultPhone={contactPhone}
-                  defaultEmail={contactEmail}
-                  clientId={clientId}
-                />
-              </>
-            )}
+                  <span>📦</span>
+                  <span>Summary</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBreakdownDisplayMode("detailed")}
+                  className={[
+                    "rounded-md px-3 py-1 text-xs font-bold transition-all flex items-center gap-1 cursor-pointer",
+                    breakdownDisplayMode === "detailed"
+                      ? "bg-action text-black font-black shadow-xs"
+                      : "text-muted hover:text-ink",
+                  ].join(" ")}
+                >
+                  <span>📑</span>
+                  <span>Detailed</span>
+                </button>
+              </div>
+              <span className="text-[10px] text-muted hidden md:inline">
+                {breakdownDisplayMode === "detailed"
+                  ? "Showing component breakdown"
+                  : "Lump-sum view (client-facing)"}
+              </span>
+            </div>
+            {/* Right: export & send actions */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <PrintButton variant="gold" />
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  const clientName = clients.find((c) => c.id === clientId)?.name || "Client";
+                  void downloadQuotationDocx(quoteView, company, clientName);
+                }}
+                title="Download official Microsoft Word (.docx) proposal"
+                className="flex items-center gap-1.5 font-bold border border-line h-9 text-xs px-3"
+              >
+                <span>📄</span>
+                <span className="hidden sm:inline">Word (.docx)</span>
+              </Button>
+              {!fresh && (
+                <>
+                  <Button
+                    variant="primary"
+                    className="h-9 text-xs px-3"
+                    onClick={() =>
+                      void run("Creating delivery note", async () => {
+                        const curClient = clients.find((c) => c.id === clientId);
+                        const del = await createDeliveryFromQuote({
+                          data: {
+                            quoteId,
+                            recipientName: curClient?.primaryContactName || curClient?.name || "",
+                            deliveryAddress: curClient?.physicalAddress || curClient?.town || "",
+                          },
+                        });
+                        navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: del.id } });
+                      })
+                    }
+                    title="Generate an official Delivery Note from these items"
+                  >
+                    <span className="sm:hidden">🚚</span>
+                    <span className="hidden sm:inline">🚚 Delivery Note</span>
+                  </Button>
+                  <CopyLinkButton
+                    kind="quote"
+                    docId={quoteId}
+                    title={`Quotation ${number || ""}`.trim()}
+                  />
+                  <SendDialog
+                    kind="quote"
+                    entity="quotation"
+                    docId={quoteId}
+                    title={`Quotation ${number || ""}`.trim()}
+                    messageLine={projectTitle}
+                    defaultPhone={contactPhone}
+                    defaultEmail={contactEmail}
+                    clientId={clientId}
+                  />
+                </>
+              )}
+            </div>
           </div>
           <QuotePaper
             company={company}
@@ -1959,55 +1998,6 @@ export function QuoteEditor({
               </div>
             </div>
 
-            {/* Boss PDF / Document Breakdown Toggler */}
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-action/30 bg-action/5 p-3.5 sm:px-4">
-              <div className="flex items-center gap-2.5">
-                <span className="flex size-7 items-center justify-center rounded-lg bg-action text-black text-sm font-black">
-                  👁️
-                </span>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <p className="text-xs font-bold text-ink">Client Document Presentation</p>
-                    <span className="rounded-full bg-action/15 px-2 py-0.2 text-[10px] font-bold text-action uppercase tracking-wider">
-                      Boss Control
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-muted">
-                    {breakdownDisplayMode === "detailed"
-                      ? "Detailed Mode: Client PDF prints section headers, component materials (ABS, Printing, etc.), and section subtotals."
-                      : "Summary Mode: Client PDF prints clean deliverable lines and lump-sum amounts only. Raw components remain internal."}
-                  </p>
-                </div>
-              </div>
-              <div className="inline-flex rounded-xl border border-line bg-background p-1 shadow-2xs">
-                <button
-                  type="button"
-                  onClick={() => setBreakdownDisplayMode("summary")}
-                  className={[
-                    "rounded-lg px-3 py-1.5 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer",
-                    breakdownDisplayMode === "summary"
-                      ? "bg-action text-black font-black shadow-xs"
-                      : "text-muted hover:text-ink",
-                  ].join(" ")}
-                >
-                  <span>📦</span>
-                  <span>Summary (Lump Sum)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBreakdownDisplayMode("detailed")}
-                  className={[
-                    "rounded-lg px-3 py-1.5 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer",
-                    breakdownDisplayMode === "detailed"
-                      ? "bg-action text-black font-black shadow-xs"
-                      : "text-muted hover:text-ink",
-                  ].join(" ")}
-                >
-                  <span>📑</span>
-                  <span>Detailed Breakdown</span>
-                </button>
-              </div>
-            </div>
 
             {/* Client Logo on Document Toggle */}
             {clients.find((c) => c.id === clientId)?.logoUrl && (
@@ -2732,13 +2722,6 @@ export function QuoteEditor({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            className="text-xs px-3 py-2 h-auto"
-            onClick={() => setPreview(true)}
-          >
-            Preview
-          </Button>
           {!locked && role !== "viewer" ? (
             <Button className="text-xs px-4 py-2 h-auto font-bold" onClick={() => void save()}>
               Save
