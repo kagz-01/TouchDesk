@@ -504,6 +504,16 @@ export function DeliveryPaper({ company, note }: { company: Company; note: Deliv
         </thead>
         <tbody>
           {note.lines.map((line, index) => {
+            const isSectionHeader = line.description.startsWith("──");
+            if (isSectionHeader) {
+              return (
+                <tr key={line.id} className="bg-action/10">
+                  <td colSpan={4} className="border border-line px-3 py-2 font-display text-xs font-bold uppercase tracking-wide text-ink">
+                    {line.description.replace(/^──\s*/, "").replace(/\s*──$/, "")}
+                  </td>
+                </tr>
+              );
+            }
             const deliveredQty = line.qtyMilli > 0 ? line.qtyMilli : line.orderedMilli;
             const isShort = line.orderedMilli > 0 && deliveredQty < line.orderedMilli;
             return (

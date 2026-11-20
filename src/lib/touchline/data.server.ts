@@ -2083,17 +2083,45 @@ export async function createJobCardFromJob(userId: string, jobId: string) {
 
   let lines: JobCardLine[] = [];
   if (quote && quote.lines.length > 0) {
-    lines = quote.lines.map((l) => {
-      const qty = Math.max(1, Math.round(l.qtyMilli / 1000));
-      const unit = l.unitPriceCents;
-      return {
-        id: id(),
-        description: l.spec ? `${l.description} (${l.spec})` : l.description,
-        qty,
-        unitPriceCents: unit,
-        totalCents: qty * unit,
-      };
+    const filteredLines = quote.lines.filter((l) => {
+      const summaryLine = quote.totals.lines.find((t) => t.id === l.id);
+      return summaryLine ? summaryLine.included : true;
     });
+
+    const sections: { title: string | null; lines: typeof filteredLines }[] = [];
+    let currentSection: { title: string | null; lines: typeof filteredLines } | null = null;
+    for (const l of filteredLines) {
+      const title = l.sectionTitle || null;
+      if (!currentSection || currentSection.title !== title) {
+        currentSection = { title, lines: [] };
+        sections.push(currentSection);
+      }
+      currentSection.lines.push(l);
+    }
+
+    for (const section of sections) {
+      if (section.title) {
+        lines.push({
+          id: id(),
+          description: `── ${section.title} ──`,
+          qty: 0,
+          unitPriceCents: 0,
+          totalCents: 0,
+        });
+      }
+      for (const l of section.lines) {
+        const qty = Math.max(1, Math.round(l.qtyMilli / 1000));
+        const unit = l.unitPriceCents;
+        lines.push({
+          id: id(),
+          description: l.spec ? `${l.description} (${l.spec})` : l.description,
+          qty,
+          unitPriceCents: unit,
+          totalCents: qty * unit,
+          breakdownItems: l.breakdownItems ? l.breakdownItems.map((b) => ({ ...b })) : undefined,
+        });
+      }
+    }
   } else {
     lines = [{
       id: id(),

@@ -210,12 +210,14 @@ function fmt2(n: number): string {
 function LineCard({
   line,
   index,
+  indexLabel,
   role,
   onChange,
   onRemove,
 }: {
   line: Draft;
   index: number;
+  indexLabel?: string;
   role: string;
   onChange: (patch: Partial<Draft>) => void;
   onRemove: () => void;
@@ -224,7 +226,6 @@ function LineCard({
   const [showSite, setShowSite] = useState(!!line.siteName);
   const [showOption, setShowOption] = useState(!!line.optionGroup || line.optional);
   const [showVatSpecial, setShowVatSpecial] = useState(line.vatCategory !== "standard");
-  const [showSection, setShowSection] = useState(!!line.sectionTitle);
   const [showBreakdown, setShowBreakdown] = useState(Boolean(line.breakdownItems && line.breakdownItems.length > 0));
 
   const pricingConfig = PRICING_TYPES.find((p) => p.value === line.pricingType) ?? PRICING_TYPES[0]!;
@@ -247,29 +248,37 @@ function LineCard({
       {/* Card header */}
       <div className="flex items-start justify-between gap-2 border-b border-line/50 px-4 py-3">
         <div className="flex items-start gap-2.5 flex-1 min-w-0">
-          <span className="flex size-6 mt-0.5 shrink-0 items-center justify-center rounded-full bg-action/15 text-[11px] font-extrabold text-action">
-            {index + 1}
+          <span className="flex size-7 mt-0.5 shrink-0 items-center justify-center rounded-full bg-action/15 text-[11px] font-extrabold text-action font-mono">
+            {indexLabel ?? String(index + 1)}
           </span>
           <span className="text-lg mt-0.5">{pricingConfig.icon}</span>
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-0.5">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted/70">
-                Item Name
+            <div className="flex flex-wrap items-center gap-2 mb-0.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted/80">
+                {line.sectionTitle ? "Component / Sub-Deliverable Name" : "Item Name"}
               </p>
               {line.sectionTitle ? (
-                <span className="rounded-md bg-action/15 px-2 py-0.5 text-[10px] font-bold text-action tracking-wide">
-                  📑 {line.sectionTitle}
+                <span className="inline-flex items-center gap-1 rounded-md bg-action/10 px-2 py-0.5 text-[10px] font-bold text-action tracking-wide border border-action/20">
+                  <span>📑 In: {line.sectionTitle}</span>
+                  <button
+                    type="button"
+                    onClick={() => onChange({ sectionTitle: "" })}
+                    className="ml-1 text-muted hover:text-danger cursor-pointer font-bold"
+                    title="Detach from section to make standalone item"
+                  >
+                    ✕
+                  </button>
                 </span>
               ) : null}
               {line.breakdownItems && line.breakdownItems.length > 0 && (
                 <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 tracking-wide">
-                  🧩 {line.breakdownItems.length} Components
+                  🧩 {line.breakdownItems.length} Materials
                 </span>
               )}
             </div>
             <TextInput
               value={line.description}
-              placeholder="e.g. Dustcoats, 3D Sign, Vehicle Wrap"
+              placeholder={line.sectionTitle ? "e.g. 3mm Opal Perspex Face, Laser-Cut Acrylic, LED Modules, Installation" : "e.g. Dustcoats, 3D Sign, Vehicle Wrap, Banners"}
               onChange={(e) => onChange({ description: e.target.value })}
               className="border-0 bg-transparent p-0 text-sm font-semibold text-ink shadow-none focus:ring-0 placeholder:text-muted/50"
             />
@@ -502,18 +511,6 @@ function LineCard({
         <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-line/40">
           <button
             type="button"
-            onClick={() => setShowSection((v) => !v)}
-            className={[
-              "text-xs font-semibold px-2 py-1 rounded-lg transition-colors border",
-              line.sectionTitle || showSection
-                ? "border-action/40 bg-action/10 text-action"
-                : "border-line/60 text-muted hover:text-ink hover:border-line",
-            ].join(" ")}
-          >
-            {showSection ? "− Section Header" : "+ Section Header"}
-          </button>
-          <button
-            type="button"
             onClick={() => setShowBreakdown((v) => !v)}
             className={[
               "text-xs font-semibold px-2 py-1 rounded-lg transition-colors border",
@@ -523,8 +520,8 @@ function LineCard({
             ].join(" ")}
           >
             {showBreakdown
-              ? `− Breakdown${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`
-              : `🧩 Build Downwards (BOM)${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`}
+              ? `− Raw Materials (BOM)${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`
+              : `🧩 Build Downwards (Recipe BOM)${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`}
           </button>
           <button
             type="button"
@@ -562,33 +559,6 @@ function LineCard({
             </button>
           )}
         </div>
-
-        {showSection && (
-          <div className="rounded-xl border border-action/30 bg-action/5 p-3 grid gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-action">
-                📑 Section Group / Header (Printed on Document)
-              </label>
-              {line.sectionTitle ? (
-                <button
-                  type="button"
-                  onClick={() => onChange({ sectionTitle: "" })}
-                  className="text-[11px] text-muted hover:text-danger font-semibold"
-                >
-                  Clear Section
-                </button>
-              ) : null}
-            </div>
-            <TextInput
-              value={line.sectionTitle || ""}
-              placeholder="e.g. 1. BRANDED TENT CARD, 2. PRINTED WALL BRANDING, Desk Signs"
-              onChange={(e) => onChange({ sectionTitle: e.target.value })}
-            />
-            <p className="text-[11px] text-muted">
-              Lines sharing this section are grouped on quotes, invoices, and job cards with automatic subtotals.
-            </p>
-          </div>
-        )}
 
         {showBreakdown && (
           <div className="rounded-xl border border-action/25 bg-background/60 p-3.5 grid gap-3">
@@ -1886,70 +1856,161 @@ export function QuoteEditor({
               </div>
             )}
 
-            <div className="grid gap-3">
-              {lines.flatMap((line, index) => {
-                const prevSectionTitle = index > 0 ? lines[index - 1]?.sectionTitle : null;
-                const isNewSection = !!(line.sectionTitle && line.sectionTitle !== prevSectionTitle);
-                const sectionSubtotal = isNewSection
-                  ? lines
-                      .filter((l) => l.sectionTitle === line.sectionTitle && !l.optional)
-                      .reduce((acc, l) => acc + lineTotalCents(l), 0)
-                  : 0;
+            {/* Lines List with Visual Section Containers */}
+            <div className="grid gap-4">
+              {(() => {
+                type Group = {
+                  title: string | null;
+                  items: { line: Draft; originalIndex: number }[];
+                };
+                const groups: Group[] = [];
+                let curr: Group | null = null;
+                lines.forEach((line, originalIndex) => {
+                  const title = line.sectionTitle?.trim() || null;
+                  if (!curr || curr.title !== title) {
+                    curr = { title, items: [] };
+                    groups.push(curr);
+                  }
+                  curr.items.push({ line, originalIndex });
+                });
 
-                const banner = isNewSection ? (
-                  <div
-                    key={`section-${line.id}`}
-                    className="mt-2 mb-1 rounded-xl border border-action/30 bg-action/8 px-4 py-2.5 flex items-center justify-between gap-3"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-action font-black text-base">📑</span>
-                      <span className="font-bold text-sm text-ink truncate">{line.sectionTitle}</span>
+                return groups.map((group, groupIdx) => {
+                  if (!group.title) {
+                    // Standalone top-level items
+                    return (
+                      <div key={`standalone-${groupIdx}`} className="grid gap-3">
+                        {group.items.map(({ line, originalIndex }) => (
+                          <LineCard
+                            key={line.id}
+                            line={line}
+                            index={originalIndex}
+                            indexLabel={String(originalIndex + 1)}
+                            role={role}
+                            onChange={(patch) => update(line.id, patch)}
+                            onRemove={() => setLines((rows) => rows.filter((row) => row.id !== line.id))}
+                          />
+                        ))}
+                      </div>
+                    );
+                  }
+
+                  // Deliverable Section Container
+                  const sectionSubtotal = group.items
+                    .filter(({ line }) => !line.optional)
+                    .reduce((acc, { line }) => acc + lineTotalCents(line), 0);
+
+                  return (
+                    <div
+                      key={`section-group-${group.title}-${groupIdx}`}
+                      className="rounded-2xl border-2 border-action/40 bg-action/[0.04] p-3 sm:p-4.5 space-y-3.5 shadow-xs"
+                    >
+                      {/* Section Parent Header Banner (Zero cost of its own, container for child deliverables) */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-action/20">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="flex size-7 items-center justify-center rounded-xl bg-action text-on-action font-black text-xs shrink-0 shadow-2xs">
+                            §
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-action">
+                                Deliverable Package Header
+                              </span>
+                              <span className="rounded-full bg-action/15 px-2 py-0.2 text-[10px] font-bold text-action">
+                                {group.items.length} {group.items.length === 1 ? "component" : "components"}
+                              </span>
+                            </div>
+                            <h3 className="font-display font-extrabold text-base sm:text-lg text-ink tracking-tight truncate">
+                              {group.title}
+                            </h3>
+                            <p className="text-[11px] text-muted leading-tight">
+                              Header container (No direct unit price). Deliverable cost is determined by components below:
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-xs font-bold text-action bg-card rounded-xl px-3 py-1.5 border border-action/30 shadow-2xs font-mono">
+                            Package Subtotal: KES {(sectionSubtotal / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              // Ungroup all items in this section to standalone
+                              setLines((rows) =>
+                                rows.map((r) =>
+                                  r.sectionTitle === group.title ? { ...r, sectionTitle: "" } : r
+                                )
+                              );
+                            }}
+                            className="text-xs text-muted hover:text-danger px-2 py-1 rounded-lg border border-line bg-card transition-colors cursor-pointer"
+                            title="Ungroup section (turn components into standalone items)"
+                          >
+                            Ungroup
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Child items under this section */}
+                      <div className="grid gap-2.5 pl-0 sm:pl-2">
+                        {group.items.map(({ line, originalIndex }, itemIdx) => (
+                          <LineCard
+                            key={line.id}
+                            line={line}
+                            index={originalIndex}
+                            indexLabel={`${groupIdx + 1}.${itemIdx + 1}`}
+                            role={role}
+                            onChange={(patch) => update(line.id, patch)}
+                            onRemove={() => setLines((rows) => rows.filter((row) => row.id !== line.id))}
+                          />
+                        ))}
+
+                        {/* Button to add component directly to this section */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const lastOriginalIndex = group.items[group.items.length - 1]!.originalIndex;
+                            setLines((rows) => {
+                              const next = [...rows];
+                              next.splice(lastOriginalIndex + 1, 0, {
+                                ...blank(),
+                                sectionTitle: group.title!,
+                              });
+                              return next;
+                            });
+                          }}
+                          className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-action/40 bg-card py-2.5 text-xs font-bold text-action hover:bg-action/10 transition-colors cursor-pointer"
+                        >
+                          <span>+ Add Component to "{group.title}"</span>
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      {sectionSubtotal > 0 && (
-                        <span className="text-xs font-bold text-action bg-action/10 rounded-lg px-2.5 py-1 border border-action/20">
-                          Subtotal: KES {(sectionSubtotal / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setLines((rows) => [...rows, { ...blank(), sectionTitle: line.sectionTitle }])}
-                        className="text-xs font-bold text-action border border-action/40 bg-action/5 rounded-lg px-2.5 py-1 hover:bg-action/15 transition-colors cursor-pointer"
-                      >
-                        + Add Deliverable
-                      </button>
-                    </div>
-                  </div>
-                ) : null;
+                  );
+                });
+              })()}
 
-                const card = (
-                  <LineCard
-                    key={line.id}
-                    line={line}
-                    index={index}
-                    role={role}
-                    onChange={(patch) => update(line.id, patch)}
-                    onRemove={() => setLines((rows) => rows.filter((row) => row.id !== line.id))}
-                  />
-                );
-
-                return banner ? [banner, card] : [card];
-              })}
-
-              <div className="flex flex-col sm:flex-row gap-2.5">
+              {/* Bottom Action Buttons */}
+              <div className="flex flex-col sm:flex-row gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() => setLines((rows) => [...rows, blank()])}
-                  className="flex-1 flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line py-4 text-sm font-semibold text-muted transition-colors hover:border-action/50 hover:text-action cursor-pointer"
+                  className="flex-1 flex flex-col items-center justify-center gap-0.5 rounded-2xl border-2 border-dashed border-line py-3.5 px-4 text-sm font-semibold text-muted transition-colors hover:border-action/50 hover:text-action cursor-pointer bg-card/60"
                 >
-                  <span className="text-lg">+</span> Add Line Item
+                  <div className="flex items-center gap-2">
+                    <span className="text-base font-bold">+</span>
+                    <span>Add Standalone Line Item</span>
+                  </div>
+                  <span className="text-2xs font-normal text-muted/70">Single product listed one-by-one without header</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => { setNewSectionInput(""); setShowSectionModal(true); }}
-                  className="flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-action/40 bg-action/5 px-6 py-4 text-sm font-bold text-action transition-colors hover:bg-action/10 cursor-pointer"
+                  className="flex-1 flex flex-col items-center justify-center gap-0.5 rounded-2xl border-2 border-dashed border-action/40 bg-action/5 py-3.5 px-4 text-sm font-bold text-action transition-colors hover:bg-action/10 cursor-pointer"
                 >
-                  <span>📑</span> + Add Section Group
+                  <div className="flex items-center gap-2">
+                    <span>📑</span>
+                    <span>+ Add Deliverable Section Group</span>
+                  </div>
+                  <span className="text-2xs font-normal text-action/70">e.g. Lightbox, Main Fascia — build downwards with components</span>
                 </button>
               </div>
 
