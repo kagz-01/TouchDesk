@@ -347,6 +347,8 @@ function LineCard({
   line,
   index,
   indexLabel,
+  isPackageComponent,
+  packageTitle,
   role,
   onChange,
   onRemove,
@@ -354,6 +356,8 @@ function LineCard({
   line: Draft;
   index: number;
   indexLabel?: string;
+  isPackageComponent?: boolean;
+  packageTitle?: string;
   role: string;
   onChange: (patch: Partial<Draft>) => void;
   onRemove: () => void;
@@ -377,6 +381,8 @@ function LineCard({
     0
   );
 
+  const isComponent = Boolean(isPackageComponent || line.sectionId || line.sectionTitle?.trim());
+
   return (
     <div
       className={[
@@ -396,14 +402,14 @@ function LineCard({
           <div className="flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2 mb-0.5">
               <p className="text-[10px] font-bold uppercase tracking-wider text-muted/80">
-                {line.sectionTitle ? "Component / Sub-Deliverable Name" : "Item Name"}
+                {isComponent ? "Component / Sub-Deliverable Name" : "Item Name"}
               </p>
-              {line.sectionTitle ? (
+              {isComponent ? (
                 <span className="inline-flex items-center gap-1 rounded-md bg-action/10 px-2 py-0.5 text-[10px] font-bold text-action tracking-wide border border-action/20">
-                  <span>📑 In: {line.sectionTitle}</span>
+                  <span>📑 In: {packageTitle || line.sectionTitle || "Deliverable Package"}</span>
                   <button
                     type="button"
-                    onClick={() => onChange({ sectionTitle: "" })}
+                    onClick={() => onChange({ sectionId: undefined, sectionTitle: "" })}
                     className="ml-1 text-muted hover:text-danger cursor-pointer font-bold"
                     title="Detach from section to make standalone item"
                   >
@@ -419,7 +425,7 @@ function LineCard({
             </div>
             <TextInput
               value={line.description}
-              placeholder={line.sectionTitle ? "e.g. 3mm Opal Perspex Face, Laser-Cut Acrylic, LED Modules, Installation" : "e.g. Dustcoats, 3D Sign, Vehicle Wrap, Banners"}
+              placeholder={isComponent ? "e.g. 3mm Opal Perspex Face, Laser-Cut Acrylic, LED Modules, Installation" : "e.g. Dustcoats, 3D Sign, Vehicle Wrap, Banners"}
               onChange={(e) => onChange({ description: e.target.value })}
               className="border-0 bg-transparent p-0 text-sm font-semibold text-ink shadow-none focus:ring-0 placeholder:text-muted/50"
             />
@@ -1687,7 +1693,7 @@ export function QuoteEditor({
   return (
     <div className="grid gap-4 pb-28 lg:pb-4">
       {/* ── Unified Sticky Top Header ── */}
-      <div className="sticky top-0 z-30 -mx-4 -mt-4 mb-3 flex flex-wrap items-center justify-between gap-2.5 border-b border-line/70 bg-card/95 px-4 py-2.5 backdrop-blur-md shadow-2xs sm:-mx-6 sm:px-6 sm:-mt-6">
+      <div className="no-print sticky top-0 z-30 -mx-4 -mt-4 mb-3 flex flex-wrap items-center justify-between gap-2.5 border-b border-line/70 bg-card/95 px-4 py-2.5 backdrop-blur-md shadow-2xs sm:-mx-6 sm:px-6 sm:-mt-6">
         <div className="flex items-center gap-2.5 min-w-0">
           <Link
             to="/quotes"
@@ -2138,30 +2144,6 @@ export function QuoteEditor({
                 </p>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
-                {lines.length > 0 && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => createDeliverableGroup()}
-                      className="rounded-xl border border-action/40 bg-action/10 px-3 py-1.5 text-xs font-bold text-action hover:bg-action/20 transition-all cursor-pointer shadow-2xs flex items-center gap-1.5"
-                      title="Add another deliverable section package"
-                    >
-                      <span>📑</span>
-                      <span className="hidden sm:inline">+ Deliverable Group</span>
-                      <span className="sm:hidden">+ Group</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setLines((rows) => [...rows, blank()])}
-                      className="rounded-xl border border-line bg-card px-3 py-1.5 text-xs font-bold text-ink hover:border-action/40 transition-all cursor-pointer shadow-2xs flex items-center gap-1.5"
-                      title="Add a standalone solo item"
-                    >
-                      <span>📦</span>
-                      <span className="hidden sm:inline">+ Solo Item</span>
-                      <span className="sm:hidden">+ Solo</span>
-                    </button>
-                  </>
-                )}
                 {clientRateCard && clientRateCard.items && clientRateCard.items.length > 0 && (
                   <Select
                     className="max-w-64 text-xs border-action/40 bg-action/5 font-semibold text-action"
@@ -2334,71 +2316,76 @@ export function QuoteEditor({
                   return (
                     <div
                       key={`section-group-${group.sectionId}-${groupIdx}`}
-                      className="rounded-2xl border-2 border-action/40 bg-action/[0.04] p-3 sm:p-4.5 space-y-3.5 shadow-xs"
+                      className="rounded-2xl border-2 border-action/40 bg-action/[0.04] p-3.5 sm:p-5 space-y-4 shadow-xs"
                     >
-                      {/* Section Parent Header Banner (Zero cost of its own, container for child deliverables) */}
-                      <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-action/20">
-                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                          <span className="flex size-7 items-center justify-center rounded-xl bg-action text-black font-black text-xs shrink-0 shadow-2xs mt-0.5">
-                            §
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 mb-1">
-                              <span className="text-[10px] font-black uppercase tracking-wider text-action">
-                                Deliverable Package {groupIdx + 1}
-                              </span>
-                              <span className="rounded-full bg-action/15 px-2 py-0.2 text-[10px] font-bold text-action">
-                                {group.items.length} {group.items.length === 1 ? "component" : "components"}
-                              </span>
-                            </div>
-                            <input
-                              type="text"
-                              value={group.title}
-                              onChange={(e) => {
-                                const newTitle = e.target.value;
+                      {/* Section Parent Header: Row 1 = Badges, Subtotal & Actions; Row 2 = Full-Width Package Name Input */}
+                      <div className="space-y-2.5 pb-3.5 border-b border-action/20">
+                        {/* Row 1: Badges & Actions */}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="flex size-6.5 items-center justify-center rounded-lg bg-action text-black font-black text-xs shrink-0 shadow-2xs">
+                              §
+                            </span>
+                            <span className="text-xs font-black uppercase tracking-wider text-action">
+                              Deliverable Package {groupIdx + 1}
+                            </span>
+                            <span className="rounded-full bg-action/15 px-2 py-0.5 text-[10px] font-bold text-action">
+                              {group.items.length} {group.items.length === 1 ? "component" : "components"}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-xs font-bold text-action bg-card rounded-lg px-2.5 py-1 border border-action/30 shadow-2xs font-mono">
+                              KES {(sectionSubtotal / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                // Ungroup all items in this section to standalone
                                 setLines((rows) =>
                                   rows.map((r) =>
-                                    r.sectionId === group.sectionId ? { ...r, sectionTitle: newTitle } : r
+                                    r.sectionId === group.sectionId ? { ...r, sectionId: undefined, sectionTitle: "" } : r
                                   )
                                 );
                               }}
-                              placeholder="Enter deliverable package name (e.g. Fascia Signage, Light Box, Vehicle Wrap)..."
-                              className="w-full bg-transparent font-display font-extrabold text-base sm:text-lg text-ink border-b border-line/40 hover:border-action/60 focus:border-action focus:outline-none transition-colors py-0.5"
-                              autoFocus={!group.title}
-                            />
+                              className="text-xs text-muted hover:text-ink px-2.5 py-1 rounded-lg border border-line bg-card transition-colors cursor-pointer"
+                              title="Ungroup section (turn components into standalone items)"
+                            >
+                              Ungroup
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                // Delete entire package
+                                setLines((rows) => rows.filter((r) => r.sectionId !== group.sectionId));
+                              }}
+                              className="text-xs text-red-600 hover:text-red-700 hover:bg-red-500/10 px-2.5 py-1 rounded-lg border border-red-500/30 bg-card transition-colors cursor-pointer"
+                              title="Remove entire deliverable package"
+                            >
+                              Remove
+                            </button>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="text-xs font-bold text-action bg-card rounded-xl px-3 py-1.5 border border-action/30 shadow-2xs font-mono">
-                            Package Subtotal: KES {(sectionSubtotal / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              // Ungroup all items in this section to standalone
+                        {/* Row 2: Full-width Package Name Input with Dedicated Label */}
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-extrabold uppercase tracking-wider text-action/90">
+                            Package / Section Name
+                          </label>
+                          <TextInput
+                            value={group.title}
+                            onChange={(e) => {
+                              const newTitle = e.target.value;
                               setLines((rows) =>
                                 rows.map((r) =>
-                                  r.sectionId === group.sectionId ? { ...r, sectionId: undefined, sectionTitle: "" } : r
+                                  r.sectionId === group.sectionId ? { ...r, sectionTitle: newTitle } : r
                                 )
                               );
                             }}
-                            className="text-xs text-muted hover:text-ink px-2 py-1 rounded-lg border border-line bg-card transition-colors cursor-pointer"
-                            title="Ungroup section (turn components into standalone items)"
-                          >
-                            Ungroup
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              // Delete entire package
-                              setLines((rows) => rows.filter((r) => r.sectionId !== group.sectionId));
-                            }}
-                            className="text-xs text-red-600 hover:text-red-700 hover:bg-red-500/10 px-2 py-1 rounded-lg border border-red-500/30 bg-card transition-colors cursor-pointer"
-                            title="Remove entire deliverable package"
-                          >
-                            Remove
-                          </button>
+                            placeholder="e.g. 1. Main Fascia Signage, Reception Wall, 3D Light Box"
+                            className="w-full text-sm sm:text-base font-bold bg-background/90 border-line/80 focus:border-action"
+                            autoFocus={!group.title}
+                          />
                         </div>
                       </div>
 
@@ -2410,21 +2397,28 @@ export function QuoteEditor({
                             line={line}
                             index={originalIndex}
                             indexLabel={`${groupIdx + 1}.${itemIdx + 1}`}
+                            isPackageComponent={true}
+                            packageTitle={group.title}
                             role={role}
                             onChange={(patch) => update(line.id, patch)}
                             onRemove={() => setLines((rows) => rows.filter((row) => row.id !== line.id))}
                           />
                         ))}
 
-                        {/* Direct Component Addition */}
-                        <button
-                          type="button"
-                          onClick={() => addComponentToSection(group.sectionId!, group.title)}
-                          className="w-full flex items-center justify-center gap-2 rounded-xl border border-dashed border-action/50 bg-action/[0.04] py-2.5 px-4 text-xs font-bold text-action hover:bg-action/10 active:scale-[0.99] transition-all cursor-pointer shadow-2xs mt-1"
-                        >
-                          <span>➕</span>
-                          <span>Add Component to {group.title ? `"${group.title}"` : "this package"}</span>
-                        </button>
+                        {/* Direct Component Addition inside package */}
+                        <div className="pt-1.5 flex items-center justify-between border-t border-action/20">
+                          <button
+                            type="button"
+                            onClick={() => addComponentToSection(group.sectionId!, group.title)}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-action text-black font-extrabold px-3.5 py-2 text-xs hover:bg-action/90 transition-all cursor-pointer shadow-2xs active:scale-[0.98]"
+                          >
+                            <span>➕</span>
+                            <span>Add Component</span>
+                          </button>
+                          <span className="text-[11px] text-muted">
+                            Adds sub-deliverable inside {group.title || `Package ${groupIdx + 1}`}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   );

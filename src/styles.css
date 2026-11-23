@@ -177,14 +177,12 @@
   .no-print,
   nav,
   aside,
+  header:not(.document-sheet header),
+  footer:not(.document-sheet footer),
   [data-sidebar],
   [role="navigation"],
   [data-radix-popper-content-wrapper] {
     display: none !important;
-  }
-  /* Hide any sibling elements of the document-sheet (toolbars, sticky bars, panels) */
-  body *:not(.document-sheet):not(.document-sheet *) {
-    /* cascade-safe: will be overridden below for things that need to show */
   }
   .document-sheet {
     display: block !important;
@@ -196,44 +194,59 @@
     width: 100% !important;
     max-width: 100% !important;
     margin: 0 auto !important;
-    padding: 6mm 8mm !important;
+    padding: 5mm 7mm !important;
     box-sizing: border-box !important;
     /* Allow natural page breaks — no forced avoid on the whole sheet */
   }
   /* ── Tighten spacing so content fits on fewer pages ── */
   .document-sheet header {
-    padding-bottom: 0.5rem !important;
-    margin-bottom: 0.5rem !important;
+    padding-bottom: 0.4rem !important;
+    margin-bottom: 0.4rem !important;
     border-bottom-width: 1.5px !important;
   }
   .document-sheet header img {
-    max-height: 2.75rem !important;
+    max-height: 2.5rem !important;
   }
   .document-sheet header h1 {
-    font-size: 1.4rem !important;
-    margin-top: 0.2rem !important;
+    font-size: 1.3rem !important;
+    margin-top: 0.15rem !important;
   }
   .document-sheet .mt-5 {
-    margin-top: 0.55rem !important;
-  }
-  .document-sheet .mt-4 {
     margin-top: 0.45rem !important;
   }
-  .document-sheet .mt-3 {
+  .document-sheet .mt-4 {
     margin-top: 0.35rem !important;
+  }
+  .document-sheet .mt-3 {
+    margin-top: 0.25rem !important;
   }
   .document-sheet table th,
   .document-sheet table td {
-    padding-top: 0.25rem !important;
-    padding-bottom: 0.25rem !important;
-    font-size: 0.8rem !important;
+    padding-top: 0.2rem !important;
+    padding-bottom: 0.2rem !important;
+    font-size: 0.78rem !important;
   }
   .document-sheet .customer-stamp {
-    min-height: 5rem !important;
+    min-height: 4.5rem !important;
+  }
+  .document-sheet .company-authority {
+    margin-top: 0.35rem !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  .document-sheet .company-authority .stamp-round {
+    width: 5.25rem !important;
+  }
+  .document-sheet .payment-block {
+    margin-top: 0.35rem !important;
+    gap: 0.4rem !important;
+  }
+  .document-sheet .payment-block > div {
+    padding: 0.35rem 0.5rem !important;
   }
   .document-sheet footer {
-    margin-top: 0.4rem !important;
-    padding-top: 0.4rem !important;
+    margin-top: 0.35rem !important;
+    padding-top: 0.35rem !important;
     font-size: 0.65rem !important;
   }
   .stamp-auth img,
@@ -245,6 +258,7 @@
   header,
   footer,
   .stamp-auth,
+  .company-authority,
   .customer-stamp,
   .print-avoid-break,
   tfoot,

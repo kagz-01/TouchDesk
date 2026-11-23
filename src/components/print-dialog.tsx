@@ -182,6 +182,7 @@ export function applyPrintStyles(settings: PrintSettings) {
       header,
       footer,
       .stamp-auth,
+      .company-authority,
       .customer-stamp,
       .print-avoid-break,
       .payment-block,
