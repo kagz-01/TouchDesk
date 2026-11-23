@@ -184,6 +184,7 @@ type Draft = {
   setup: string;
   cost: string;
   siteName: string;
+  sectionId?: string;
   sectionTitle?: string;
   breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
 };
@@ -211,6 +212,7 @@ function blank(): Draft {
     setup: "",
     cost: "",
     siteName: "",
+    sectionId: "",
     sectionTitle: "",
     breakdownItems: [],
   };
@@ -239,6 +241,7 @@ function fromDoc(line: DocLine): Draft {
     setup: line.setupFeeCents ? formatKes(line.setupFeeCents) : "",
     cost: line.unitCostCents ? formatKes(line.unitCostCents) : "",
     siteName: line.siteName,
+    sectionId: line.sectionTitle ? `sec-${line.sectionTitle}` : "",
     sectionTitle: line.sectionTitle || "",
     breakdownItems: line.breakdownItems ? line.breakdownItems.map((b) => ({ ...b })) : [],
   };
@@ -1584,15 +1587,14 @@ export function QuoteEditor({
   };
 
   const createDeliverableGroup = (name?: string) => {
-    const existingTitles = new Set(lines.map((l) => l.sectionTitle?.trim()).filter(Boolean));
-    const nextNum = existingTitles.size + 1;
-    const defaultTitle = name?.trim() || `${nextNum}. Deliverable Package Name`;
+    const secId = `sec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const newComponent: Draft = {
       ...blank(),
-      sectionTitle: defaultTitle,
+      sectionId: secId,
+      sectionTitle: name?.trim() || "",
     };
     setLines((rows) => {
-      if (rows.length === 1 && !rows[0]!.description && !rows[0]!.price && !rows[0]!.sectionTitle) {
+      if (rows.length === 1 && !rows[0]!.description && !rows[0]!.price && !rows[0]!.sectionTitle && !rows[0]!.sectionId) {
         return [newComponent];
       }
       return [...rows, newComponent];
@@ -1600,11 +1602,13 @@ export function QuoteEditor({
   };
 
   const addComponentToSection = (
+    sectionId: string,
     sectionTitle: string,
     preset?: { name: string; pricingType: PricingType; unit: string }
   ) => {
     const newRow: Draft = {
       ...blank(),
+      sectionId,
       sectionTitle,
       description: preset?.name || "",
       pricingType: preset?.pricingType || "piece",
@@ -2293,22 +2297,24 @@ export function QuoteEditor({
               <div className="grid gap-4">
                 {(() => {
                 type Group = {
-                  title: string | null;
+                  sectionId: string | null;
+                  title: string;
                   items: { line: Draft; originalIndex: number }[];
                 };
                 const groups: Group[] = [];
                 let curr: Group | null = null;
                 lines.forEach((line, originalIndex) => {
-                  const title = line.sectionTitle?.trim() || null;
-                  if (!curr || curr.title !== title) {
-                    curr = { title, items: [] };
+                  const isSection = Boolean(line.sectionId || line.sectionTitle?.trim());
+                  const key = isSection ? (line.sectionId || `sec-${line.sectionTitle?.trim()}`) : null;
+                  if (!curr || curr.sectionId !== key) {
+                    curr = { sectionId: key, title: line.sectionTitle || "", items: [] };
                     groups.push(curr);
                   }
                   curr.items.push({ line, originalIndex });
                 });
 
                 return groups.map((group, groupIdx) => {
-                  if (!group.title) {
+                  if (!group.sectionId) {
                     // Standalone top-level items
                     return (
                       <div key={`standalone-${groupIdx}`} className="grid gap-3">
@@ -2334,7 +2340,7 @@ export function QuoteEditor({
 
                   return (
                     <div
-                      key={`section-group-${group.title}-${groupIdx}`}
+                      key={`section-group-${group.sectionId}-${groupIdx}`}
                       className="rounded-2xl border-2 border-action/40 bg-action/[0.04] p-3 sm:p-4.5 space-y-3.5 shadow-xs"
                     >
                       {/* Section Parent Header Banner (Zero cost of its own, container for child deliverables) */}
@@ -2359,41 +2365,14 @@ export function QuoteEditor({
                                 const newTitle = e.target.value;
                                 setLines((rows) =>
                                   rows.map((r) =>
-                                    r.sectionTitle === group.title ? { ...r, sectionTitle: newTitle } : r
+                                    r.sectionId === group.sectionId ? { ...r, sectionTitle: newTitle } : r
                                   )
                                 );
                               }}
-                              placeholder="e.g. 1. Main Fascia Signage, 3D Light Box, Reception Wall..."
+                              placeholder="Enter deliverable package name (e.g. Fascia Signage, Light Box, Vehicle Wrap)..."
                               className="w-full bg-transparent font-display font-extrabold text-base sm:text-lg text-ink border-b border-line/40 hover:border-action/60 focus:border-action focus:outline-none transition-colors py-0.5"
+                              autoFocus={!group.title}
                             />
-                            {/* Quick name suggestion chips */}
-                            <div className="flex flex-wrap gap-1 mt-1.5">
-                              {[
-                                "Main Fascia Signage",
-                                "3D Light Box & Letters",
-                                "Pylon / Monolith Sign",
-                                "Reception Wall Signage",
-                                "Window Branding & Film",
-                                "Vehicle Branding / Wrap",
-                                "Site Preliminaries & Installation",
-                              ].map((preset) => (
-                                <button
-                                  key={preset}
-                                  type="button"
-                                  onClick={() => {
-                                    const newTitle = `${groupIdx + 1}. ${preset}`;
-                                    setLines((rows) =>
-                                      rows.map((r) =>
-                                        r.sectionTitle === group.title ? { ...r, sectionTitle: newTitle } : r
-                                      )
-                                    );
-                                  }}
-                                  className="rounded-md border border-line bg-card/70 px-2 py-0.5 text-[10px] font-semibold text-muted hover:text-action hover:border-action/50 cursor-pointer transition-colors"
-                                >
-                                  {preset}
-                                </button>
-                              ))}
-                            </div>
                           </div>
                         </div>
 
@@ -2407,7 +2386,7 @@ export function QuoteEditor({
                               // Ungroup all items in this section to standalone
                               setLines((rows) =>
                                 rows.map((r) =>
-                                  r.sectionTitle === group.title ? { ...r, sectionTitle: "" } : r
+                                  r.sectionId === group.sectionId ? { ...r, sectionId: undefined, sectionTitle: "" } : r
                                 )
                               );
                             }}
@@ -2420,7 +2399,7 @@ export function QuoteEditor({
                             type="button"
                             onClick={() => {
                               // Delete entire package
-                              setLines((rows) => rows.filter((r) => r.sectionTitle !== group.title));
+                              setLines((rows) => rows.filter((r) => r.sectionId !== group.sectionId));
                             }}
                             className="text-xs text-red-600 hover:text-red-700 hover:bg-red-500/10 px-2 py-1 rounded-lg border border-red-500/30 bg-card transition-colors cursor-pointer"
                             title="Remove entire deliverable package"
@@ -2452,7 +2431,7 @@ export function QuoteEditor({
                             </p>
                             <button
                               type="button"
-                              onClick={() => addComponentToSection(group.title!)}
+                              onClick={() => addComponentToSection(group.sectionId!, group.title)}
                               className="text-xs font-bold text-action hover:underline cursor-pointer"
                             >
                               + Blank Component
@@ -2470,7 +2449,7 @@ export function QuoteEditor({
                               <button
                                 key={preset.label}
                                 type="button"
-                                onClick={() => addComponentToSection(group.title!, preset)}
+                                onClick={() => addComponentToSection(group.sectionId!, group.title, preset)}
                                 className="rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-semibold text-ink hover:border-action hover:text-action cursor-pointer transition-all shadow-2xs"
                               >
                                 {preset.label}
