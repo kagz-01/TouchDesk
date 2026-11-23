@@ -1601,18 +1601,11 @@ export function QuoteEditor({
     });
   };
 
-  const addComponentToSection = (
-    sectionId: string,
-    sectionTitle: string,
-    preset?: { name: string; pricingType: PricingType; unit: string }
-  ) => {
+  const addComponentToSection = (sectionId: string, sectionTitle: string) => {
     const newRow: Draft = {
       ...blank(),
       sectionId,
       sectionTitle,
-      description: preset?.name || "",
-      pricingType: preset?.pricingType || "piece",
-      unit: preset?.unit || "pcs",
     };
     setLines((rows) => [...rows, newRow]);
   };
@@ -2423,77 +2416,38 @@ export function QuoteEditor({
                           />
                         ))}
 
-                        {/* Direct Component Builder: Fast 1-click addition into this package */}
-                        <div className="rounded-xl border border-dashed border-action/40 bg-action/[0.02] p-3 space-y-2 mt-1">
-                          <div className="flex items-center justify-between">
-                            <p className="text-xs font-bold text-action">
-                              + Build Components Downwards:
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() => addComponentToSection(group.sectionId!, group.title)}
-                              className="text-xs font-bold text-action hover:underline cursor-pointer"
-                            >
-                              + Blank Component
-                            </button>
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {[
-                              { label: "+ Acrylic Face", name: "Acrylic / Perspex Face (3mm Opal)", pricingType: "sqm" as const, unit: "m²" },
-                              { label: "+ Frame Structure", name: "Steel RHS Frame Structure", pricingType: "linear" as const, unit: "m" },
-                              { label: "+ LED Modules & PSU", name: "LED Injection Modules & PSU", pricingType: "piece" as const, unit: "pcs" },
-                              { label: "+ Vinyl Graphics", name: "Cast Vinyl Graphics & Overlay", pricingType: "sqm" as const, unit: "m²" },
-                              { label: "+ CNC Routing", name: "CNC Cutting & Fabrication", pricingType: "linear" as const, unit: "m" },
-                              { label: "+ Site Installation", name: "Site Installation & Rigging", pricingType: "lump" as const, unit: "job" },
-                            ].map((preset) => (
-                              <button
-                                key={preset.label}
-                                type="button"
-                                onClick={() => addComponentToSection(group.sectionId!, group.title, preset)}
-                                className="rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-semibold text-ink hover:border-action hover:text-action cursor-pointer transition-all shadow-2xs"
-                              >
-                                {preset.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
+                        {/* Direct Component Addition */}
+                        <button
+                          type="button"
+                          onClick={() => addComponentToSection(group.sectionId!, group.title)}
+                          className="w-full flex items-center justify-center gap-2 rounded-xl border border-dashed border-action/50 bg-action/[0.04] py-2.5 px-4 text-xs font-bold text-action hover:bg-action/10 active:scale-[0.99] transition-all cursor-pointer shadow-2xs mt-1"
+                        >
+                          <span>➕</span>
+                          <span>Add Component to {group.title ? `"${group.title}"` : "this package"}</span>
+                        </button>
                       </div>
                     </div>
                   );
                 });
               })()}
 
-              {/* Bottom Action Continuation Buttons */}
-              <div className="flex flex-col sm:flex-row gap-3 pt-2">
+              {/* Bottom Action: Add Section Group or Solo Item */}
+              <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => createDeliverableGroup()}
-                  className="flex-1 flex flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-action/40 bg-action/[0.04] py-3.5 px-4 text-xs font-bold text-action transition-all hover:bg-action/10 cursor-pointer shadow-2xs"
+                  className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-action/60 bg-action/5 hover:bg-action/15 py-3 px-4 text-xs font-extrabold text-action transition-all cursor-pointer shadow-2xs active:scale-[0.99]"
                 >
-                  <div className="flex items-center gap-2 text-sm font-extrabold">
-                    <span>📑</span>
-                    <span>+ Add Deliverable Section Group</span>
-                  </div>
-                  <span className="text-2xs font-normal text-muted">Bundle components (e.g. 3D Lightbox, Fascia, Pylon Sign)</span>
+                  <span>📑</span>
+                  <span>+ Add Deliverable Section Group</span>
                 </button>
-
                 <button
                   type="button"
-                  onClick={() => {
-                    const newLine = blank();
-                    if (lines.length === 1 && !lines[0]!.description && !lines[0]!.price && !lines[0]!.sectionTitle) {
-                      setLines([newLine]);
-                    } else {
-                      setLines((rows) => [...rows, newLine]);
-                    }
-                  }}
-                  className="flex-1 flex flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-line bg-card py-3.5 px-4 text-xs font-bold text-muted transition-all hover:border-action/40 hover:text-ink cursor-pointer shadow-2xs"
+                  onClick={() => setLines((rows) => [...rows, blank()])}
+                  className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card hover:border-action/40 hover:text-ink py-3 px-4 text-xs font-bold text-muted transition-all cursor-pointer shadow-2xs active:scale-[0.99]"
                 >
-                  <div className="flex items-center gap-2 text-sm">
-                    <span>📦</span>
-                    <span>+ Add Solo / Standalone Item</span>
-                  </div>
-                  <span className="text-2xs font-normal text-muted">Single product listed one-by-one without header (e.g. Polos, Mugs)</span>
+                  <span>📦</span>
+                  <span>+ Add Solo / Standalone Item</span>
                 </button>
               </div>
             </div>
