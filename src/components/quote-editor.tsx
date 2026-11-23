@@ -2141,6 +2141,30 @@ export function QuoteEditor({
                 </p>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
+                {lines.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => createDeliverableGroup()}
+                      className="rounded-xl border border-action/40 bg-action/10 px-3 py-1.5 text-xs font-bold text-action hover:bg-action/20 transition-all cursor-pointer shadow-2xs flex items-center gap-1.5"
+                      title="Add another deliverable section package"
+                    >
+                      <span>📑</span>
+                      <span className="hidden sm:inline">+ Deliverable Group</span>
+                      <span className="sm:hidden">+ Group</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLines((rows) => [...rows, blank()])}
+                      className="rounded-xl border border-line bg-card px-3 py-1.5 text-xs font-bold text-ink hover:border-action/40 transition-all cursor-pointer shadow-2xs flex items-center gap-1.5"
+                      title="Add a standalone solo item"
+                    >
+                      <span>📦</span>
+                      <span className="hidden sm:inline">+ Solo Item</span>
+                      <span className="sm:hidden">+ Solo</span>
+                    </button>
+                  </>
+                )}
                 {clientRateCard && clientRateCard.items && clientRateCard.items.length > 0 && (
                   <Select
                     className="max-w-64 text-xs border-action/40 bg-action/5 font-semibold text-action"
@@ -2229,51 +2253,45 @@ export function QuoteEditor({
               </div>
             )}
 
-            {/* Top Structure Chooser: Deliverable Section Group vs Solo Item */}
-            <div className="mb-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border-2 border-action/40 bg-action/[0.04] p-3.5 sm:px-4 shadow-xs">
-              <div className="flex items-center gap-2.5">
-                <span className="flex size-7 items-center justify-center rounded-lg bg-action text-black text-sm font-black shrink-0">
-                  ⚡
-                </span>
-                <div>
-                  <p className="text-xs font-extrabold text-ink">
-                    Add Items or Deliverable Package:
-                  </p>
-                  <p className="text-[11px] text-muted">
-                    Choose <strong>Deliverable Section Group</strong> to bundle signage/installation components, or <strong>Solo Item</strong> for individual products.
-                  </p>
+            {/* If no lines: single clean chooser. If lines exist: lines list + bottom continuation */}
+            {lines.length === 0 ? (
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border-2 border-action/40 bg-action/[0.04] p-4 sm:p-5 shadow-xs">
+                <div className="flex items-center gap-3">
+                  <span className="flex size-9 items-center justify-center rounded-xl bg-action text-black text-base font-black shrink-0 shadow-2xs">
+                    ⚡
+                  </span>
+                  <div>
+                    <p className="text-sm font-extrabold text-ink">
+                      Add Items or Deliverable Package:
+                    </p>
+                    <p className="text-xs text-muted">
+                      Choose <strong>Deliverable Section Group</strong> to bundle signage/installation components, or <strong>Solo Item</strong> for individual products.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => createDeliverableGroup()}
+                    className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl bg-action text-black font-black px-4 py-2.5 text-xs hover:bg-action/90 shadow-2xs transition-all cursor-pointer"
+                  >
+                    <span>📑</span>
+                    <span>+ Deliverable Section Group</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLines([blank()])}
+                    className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl border border-line bg-card text-ink font-bold px-4 py-2.5 text-xs hover:border-action/50 transition-all cursor-pointer shadow-2xs"
+                  >
+                    <span>📦</span>
+                    <span>+ Solo / Standalone Item</span>
+                  </button>
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => createDeliverableGroup()}
-                  className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 rounded-xl bg-action text-black font-extrabold px-3.5 py-2 text-xs hover:bg-action/90 shadow-2xs transition-all cursor-pointer"
-                >
-                  <span>📑</span>
-                  <span>+ Deliverable Section Group</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const newLine = blank();
-                    if (lines.length === 1 && !lines[0]!.description && !lines[0]!.price && !lines[0]!.sectionTitle) {
-                      setLines([newLine]);
-                    } else {
-                      setLines((rows) => [...rows, newLine]);
-                    }
-                  }}
-                  className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 rounded-xl border border-line bg-card text-ink font-bold px-3.5 py-2 text-xs hover:border-action/50 transition-all cursor-pointer shadow-2xs"
-                >
-                  <span>📦</span>
-                  <span>+ Solo / Standalone Item</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Lines List with Visual Section Containers */}
-            <div className="grid gap-4">
-              {(() => {
+            ) : (
+              /* Lines List with Visual Section Containers */
+              <div className="grid gap-4">
+                {(() => {
                 type Group = {
                   title: string | null;
                   items: { line: Draft; originalIndex: number }[];
@@ -2500,6 +2518,7 @@ export function QuoteEditor({
                 </button>
               </div>
             </div>
+          )}
           </div>
 
           {/* ════════════════════════════════════════
