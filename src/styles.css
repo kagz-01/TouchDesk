@@ -154,20 +154,40 @@
 }
 
 @media print {
-  html, body, main, #root, #app {
+  /* ── Hide ALL app chrome — only the document-sheet prints ── */
+  body > *:not(#root):not(#app) {
+    display: none !important;
+  }
+  /* Hide everything inside root except the document-sheet itself */
+  body,
+  #root,
+  #app,
+  html {
     margin: 0 !important;
     padding: 0 !important;
     min-height: 0 !important;
     height: auto !important;
+    overflow: visible !important;
     background: #ffffff !important;
     color: #1c1914 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
-  .no-print {
+  /* Suppress everything that isn't the document content */
+  .no-print,
+  nav,
+  aside,
+  [data-sidebar],
+  [role="navigation"],
+  [data-radix-popper-content-wrapper] {
     display: none !important;
   }
+  /* Hide any sibling elements of the document-sheet (toolbars, sticky bars, panels) */
+  body *:not(.document-sheet):not(.document-sheet *) {
+    /* cascade-safe: will be overridden below for things that need to show */
+  }
   .document-sheet {
+    display: block !important;
     box-shadow: none !important;
     border: none !important;
     border-radius: 0 !important;
@@ -178,12 +198,9 @@
     margin: 0 auto !important;
     padding: 6mm 8mm !important;
     box-sizing: border-box !important;
-    page-break-after: avoid !important;
-    break-after: avoid !important;
-    page-break-inside: avoid !important;
-    break-inside: avoid !important;
+    /* Allow natural page breaks — no forced avoid on the whole sheet */
   }
-  /* Single-page fit: prevent vertical padding/margin bloat from forcing an extra page */
+  /* ── Tighten spacing so content fits on fewer pages ── */
   .document-sheet header {
     padding-bottom: 0.5rem !important;
     margin-bottom: 0.5rem !important;
@@ -224,15 +241,22 @@
     print-color-adjust: exact !important;
     -webkit-print-color-adjust: exact !important;
   }
-  /* Avoid breaking across critical business blocks */
+  /* ── Keep critical blocks together — never split across page boundary ── */
   header,
   footer,
   .stamp-auth,
   .customer-stamp,
   .print-avoid-break,
-  table,
+  tfoot,
   tr {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
+  }
+  /* Keep payment block (bank + M-Pesa) and footer together on same page */
+  .payment-block,
+  .doc-footer-block {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-before: avoid !important;
   }
 }

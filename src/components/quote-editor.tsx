@@ -38,7 +38,7 @@ import {
 import type { CatalogItem, Client, Company, DocLine, Quotation, RateCard } from "@/lib/touchline/types";
 import { QuotePaper } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
-import { PrintButton } from "./print-dialog";
+import { triggerSavePdf } from "./print-dialog";
 import { Button, Field, Money, Panel, Select, TextArea, TextInput, run } from "./ui";
 import { ConfirmDeleteDialog } from "./confirm-delete";
 import { downloadQuotationDocx } from "@/lib/touchline/docx-export";
@@ -1028,6 +1028,79 @@ function LineCard({
   );
 }
 
+// ─── Save dropdown (PDF / Word) ───────────────────────────────────────────────
+
+function SaveDropdown({
+  onSavePdf,
+  onSaveWord,
+}: {
+  onSavePdf: () => void;
+  onSaveWord: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  // Close on outside click
+  React.useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative">
+      <div className="inline-flex rounded-xl overflow-hidden border border-[#c4962c] shadow-xs">
+        {/* Primary action: PDF */}
+        <button
+          type="button"
+          onClick={() => { onSavePdf(); setOpen(false); }}
+          className="inline-flex items-center gap-1.5 bg-[#c4962c] px-3.5 py-2 text-xs font-extrabold text-[#1c1914] hover:bg-[#b08422] transition-colors active:scale-95"
+          title="Save clean 1-page PDF directly to device"
+        >
+          <span>⬇️</span>
+          <span>Save PDF</span>
+        </button>
+        {/* Chevron to open dropdown */}
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="inline-flex items-center border-l border-[#b08422] bg-[#c4962c] px-2 py-2 text-[#1c1914] hover:bg-[#b08422] transition-colors active:scale-95"
+          title="More export options"
+          aria-label="Save options"
+        >
+          <svg className="size-3" viewBox="0 0 12 12" fill="currentColor">
+            <path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      </div>
+
+      {open && (
+        <div className="absolute right-0 top-full mt-1 z-50 min-w-[160px] rounded-xl border border-line bg-card shadow-xl overflow-hidden">
+          <button
+            type="button"
+            onClick={() => { onSavePdf(); setOpen(false); }}
+            className="flex w-full items-center gap-2.5 px-4 py-2.5 text-xs font-bold text-ink hover:bg-action/10 transition-colors"
+          >
+            <span>📄</span>
+            <span>Save as PDF</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { onSaveWord(); setOpen(false); }}
+            className="flex w-full items-center gap-2.5 border-t border-line/60 px-4 py-2.5 text-xs font-bold text-ink hover:bg-action/10 transition-colors"
+          >
+            <span>📝</span>
+            <span>Save as Word (.docx)</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Main editor ──────────────────────────────────────────────────────────────
 
 export function QuoteEditor({
@@ -1840,19 +1913,14 @@ export function QuoteEditor({
             </div>
             {/* Right: export & send actions */}
             <div className="flex flex-wrap items-center gap-1.5">
-              <PrintButton variant="gold" />
-              <Button
-                variant="ghost"
-                onClick={() => {
+              {/* ── Unified Save dropdown: PDF or Word ── */}
+              <SaveDropdown
+                onSavePdf={() => triggerSavePdf()}
+                onSaveWord={() => {
                   const clientName = clients.find((c) => c.id === clientId)?.name || "Client";
                   void downloadQuotationDocx(quoteView, company, clientName);
                 }}
-                title="Download official Microsoft Word (.docx) proposal"
-                className="flex items-center gap-1.5 font-bold border border-line h-9 text-xs px-3"
-              >
-                <span>📄</span>
-                <span className="hidden sm:inline">Word (.docx)</span>
-              </Button>
+              />
               {!fresh && (
                 <>
                   <Button

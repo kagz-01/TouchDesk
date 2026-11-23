@@ -109,11 +109,13 @@ export function applyPrintStyles(settings: PrintSettings) {
       margin: 0 !important;
     }
     @media print {
-      html, body, main, #root, #app {
+      /* Hide ALL app chrome — only the document-sheet prints */
+      body, #root, #app, html {
         margin: 0 !important;
         padding: 0 !important;
         min-height: 0 !important;
         height: auto !important;
+        overflow: visible !important;
         background: #ffffff !important;
         color: #1c1914 !important;
         -webkit-print-color-adjust: exact !important;
@@ -136,20 +138,10 @@ export function applyPrintStyles(settings: PrintSettings) {
         zoom: ${scaleFactor};
         -moz-transform: scale(${scaleFactor});
         -moz-transform-origin: top center;
-        page-break-after: avoid !important;
-        break-after: avoid !important;
-        page-break-inside: avoid !important;
-        break-inside: avoid !important;
       }
       ${
         settings.fitToOnePage
           ? `
-        .document-sheet {
-          max-height: 99vh !important;
-          overflow: hidden !important;
-          page-break-after: avoid !important;
-          break-after: avoid !important;
-        }
         .document-sheet header {
           padding-bottom: 0.5rem !important;
           margin-bottom: 0.5rem !important;
@@ -192,7 +184,9 @@ export function applyPrintStyles(settings: PrintSettings) {
       .stamp-auth,
       .customer-stamp,
       .print-avoid-break,
-      table,
+      .payment-block,
+      .doc-footer-block,
+      tfoot,
       tr {
         break-inside: avoid !important;
         page-break-inside: avoid !important;

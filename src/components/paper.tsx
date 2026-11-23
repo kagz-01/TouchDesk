@@ -1253,7 +1253,7 @@ function Totals({
 
 function PaymentBlock({ company }: { company: Company }) {
   return (
-    <section className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
+    <section className="payment-block mt-5 grid gap-3 text-sm sm:grid-cols-2">
       <div className="rounded-xl border border-line/80 bg-background/30 p-3.5 shadow-2xs">
         <h2 className="font-display text-xs font-bold uppercase tracking-wider text-action flex items-center gap-1.5">
           🏛️ Bank Details
@@ -1285,7 +1285,7 @@ function PaymentBlock({ company }: { company: Company }) {
 
 function Footer({ company }: { company: Company }) {
   return (
-    <footer className="print-avoid-break mt-6 border-t border-line/80 pt-3 text-center text-xs text-muted">
+    <footer className="doc-footer-block print-avoid-break mt-6 border-t border-line/80 pt-3 text-center text-xs text-muted">
       <span className="font-semibold text-ink">{company.legalName}</span> · {company.slogan} · {company.website} · {company.phones}
     </footer>
   );
