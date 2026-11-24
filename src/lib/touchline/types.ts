@@ -205,6 +205,7 @@ export type DeliveryLine = {
   description: string;
   qtyMilli: number;
   orderedMilli: number;
+  sectionTitle?: string;
 };
 
 export type DeliveryNote = {
@@ -240,6 +241,7 @@ export type JobCardLine = {
   qty: number;
   unitPriceCents: number;
   totalCents: number;
+  sectionTitle?: string;
   breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
 };
 

@@ -2891,9 +2891,7 @@ export function DeliveriesPage() {
   const [driverName, setDriverName] = useState("");
   const [driverPhone, setDriverPhone] = useState("");
   const [vehicleReg, setVehicleReg] = useState("");
-  const [lines, setLines] = useState<{ description: string; qty: string }[]>([
-    { description: "", qty: "1" },
-  ]);
+  const [lines, setLines] = useState<{ description: string; qty: string; sectionTitle?: string }[]>([]);
   const [viewMode, setViewMode] = useViewMode("deliveries", "linear");
 
   const load = () => {
@@ -2923,6 +2921,7 @@ export function DeliveriesPage() {
         .map((l) => ({
           description: l.spec ? `${l.description} (${l.spec})` : l.description,
           qty: String(l.qtyMilli / 1000),
+          sectionTitle: l.sectionTitle || undefined,
         }));
       if (quoteLines.length > 0) {
         setLines(quoteLines);
@@ -2937,15 +2936,43 @@ export function DeliveriesPage() {
     }
   };
 
-  const handleAddLine = () => {
-    setLines((prev) => [...prev, { description: "", qty: "1" }]);
+  const handleAddDeliveryGroup = (defaultTitle?: string) => {
+    const title = defaultTitle || (division === "signage" ? "Package 1: Fascia Signage" : "Kit 1: Staff Uniforms");
+    setLines((prev) => [
+      ...prev,
+      { description: "", qty: "1", sectionTitle: title },
+    ]);
+  };
+
+  const handleAddDeliverySolo = () => {
+    setLines((prev) => [
+      ...prev,
+      { description: "", qty: "1" },
+    ]);
+  };
+
+  const handleAddDeliveryComponent = (sectionTitle: string) => {
+    setLines((prev) => [
+      ...prev,
+      { description: "", qty: "1", sectionTitle },
+    ]);
+  };
+
+  const handleUngroupDelivery = (sectionTitle: string) => {
+    setLines((prev) =>
+      prev.map((l) => (l.sectionTitle === sectionTitle ? { ...l, sectionTitle: undefined } : l))
+    );
+  };
+
+  const handleRemoveDeliveryGroup = (sectionTitle: string) => {
+    setLines((prev) => prev.filter((l) => l.sectionTitle !== sectionTitle));
   };
 
   const handleRemoveLine = (idx: number) => {
     setLines((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleLineChange = (idx: number, patch: Partial<{ description: string; qty: string }>) => {
+  const handleLineChange = (idx: number, patch: Partial<{ description: string; qty: string; sectionTitle?: string }>) => {
     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
   };
 
@@ -2959,6 +2986,7 @@ export function DeliveriesPage() {
       .map((l) => ({
         description: l.description.trim(),
         qtyMilli: Math.round((Number(l.qty) || 1) * 1000),
+        sectionTitle: l.sectionTitle?.trim() || undefined,
       }));
 
     if (validLines.length === 0) {
@@ -2990,7 +3018,7 @@ export function DeliveriesPage() {
       setDriverName("");
       setDriverPhone("");
       setVehicleReg("");
-      setLines([{ description: "", qty: "1" }]);
+      setLines([]);
       navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: created.id } });
     });
     setCreating(false);
@@ -3222,52 +3250,232 @@ export function DeliveriesPage() {
               <h4 className="text-xs font-bold uppercase tracking-wider text-muted">
                 Items to Deliver ({lines.length})
               </h4>
-              <button
-                type="button"
-                onClick={handleAddLine}
-                className="text-xs font-semibold text-action hover:underline"
-              >
-                + Add Item
-              </button>
             </div>
 
-            <div className="grid gap-2.5">
-              {lines.map((line, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-center gap-2 rounded-xl border border-line bg-background/40 p-2.5"
-                >
-                  <div className="flex-1">
-                    <TextInput
-                      value={line.description}
-                      onChange={(e) => handleLineChange(idx, { description: e.target.value })}
-                      placeholder="e.g. 3D Illuminated Letter Signboard (Complete)"
-                      className="text-xs"
-                    />
+            {lines.length === 0 ? (
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border-2 border-action/40 bg-action/[0.04] p-4 shadow-xs">
+                <div className="flex items-center gap-3">
+                  <span className="flex size-9 items-center justify-center rounded-xl bg-action text-black text-base font-black shrink-0 shadow-2xs">
+                    ⚡
+                  </span>
+                  <div>
+                    <p className="text-sm font-extrabold text-ink">
+                      {division === "signage" ? "Add Deliverable Package or Solo Item:" : "Add Merchandise / Uniform Kit or Solo Item:"}
+                    </p>
+                    <p className="text-xs text-muted">
+                      {division === "signage"
+                        ? "Choose Deliverable Group to bundle signage components, or Solo Item for individual items."
+                        : "Choose Package Group to bundle uniforms or event kits, or Solo Item for individual items."}
+                    </p>
                   </div>
-                  <div className="w-20">
-                    <TextInput
-                      type="number"
-                      min="1"
-                      value={line.qty}
-                      onChange={(e) => handleLineChange(idx, { qty: e.target.value })}
-                      placeholder="Qty"
-                      className="text-xs text-center"
-                    />
-                  </div>
-                  {lines.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveLine(idx)}
-                      className="text-danger hover:text-danger/70 text-xs px-1"
-                      title="Remove line"
-                    >
-                      ✕
-                    </button>
-                  )}
                 </div>
-              ))}
-            </div>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleAddDeliveryGroup()}
+                    className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl bg-action text-black font-black px-3.5 py-2 text-xs hover:bg-action/90 shadow-2xs transition-all cursor-pointer"
+                  >
+                    <span>📑</span>
+                    <span>{division === "signage" ? "+ Deliverable Group" : "+ Package Group (Kit)"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAddDeliverySolo}
+                    className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl border border-line bg-card text-ink font-bold px-3.5 py-2 text-xs hover:border-action/50 transition-all cursor-pointer shadow-2xs"
+                  >
+                    <span>📦</span>
+                    <span>+ Solo Item</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid gap-3">
+                {(() => {
+                  type DeliveryGroup = {
+                    sectionTitle: string | null;
+                    items: { line: typeof lines[0]; originalIndex: number }[];
+                  };
+                  const groups: DeliveryGroup[] = [];
+                  let curr: DeliveryGroup | null = null;
+                  lines.forEach((line, originalIndex) => {
+                    const isSection = Boolean(line.sectionTitle?.trim());
+                    const key = isSection ? line.sectionTitle!.trim() : null;
+                    if (!curr || curr.sectionTitle !== key) {
+                      curr = { sectionTitle: key, items: [] };
+                      groups.push(curr);
+                    }
+                    curr.items.push({ line, originalIndex });
+                  });
+
+                  return groups.map((group, groupIdx) => {
+                    if (!group.sectionTitle) {
+                      return (
+                        <div key={`dn-standalone-${groupIdx}`} className="grid gap-2">
+                          {group.items.map(({ line, originalIndex }) => (
+                            <div
+                              key={originalIndex}
+                              className="flex items-center gap-2 rounded-xl border border-line bg-card p-2.5 shadow-2xs"
+                            >
+                              <div className="flex-1">
+                                <TextInput
+                                  value={line.description}
+                                  onChange={(e) => handleLineChange(originalIndex, { description: e.target.value })}
+                                  placeholder="Item description / details…"
+                                  className="text-xs"
+                                />
+                              </div>
+                              <div className="w-20">
+                                <TextInput
+                                  type="number"
+                                  min="1"
+                                  value={line.qty}
+                                  onChange={(e) => handleLineChange(originalIndex, { qty: e.target.value })}
+                                  placeholder="Qty"
+                                  className="text-xs text-center"
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveLine(originalIndex)}
+                                className="text-danger hover:text-danger/70 text-xs px-1 cursor-pointer"
+                                title="Remove item"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={`dn-group-${groupIdx}`}
+                        className="rounded-2xl border-2 border-action/40 bg-action/[0.04] p-3.5 space-y-3 shadow-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-action/20">
+                          <div className="flex items-center gap-2">
+                            <span className="flex size-6 items-center justify-center rounded-lg bg-action text-black font-black text-xs shrink-0 shadow-2xs">
+                              §
+                            </span>
+                            <span className="text-xs font-black uppercase tracking-wider text-action">
+                              {division === "signage" ? "Deliverable Package" : "Kit Group"} {groupIdx + 1}
+                            </span>
+                            <span className="rounded-full bg-action/15 px-2 py-0.5 text-[10px] font-bold text-action">
+                              {group.items.length} {group.items.length === 1 ? "component" : "components"}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleUngroupDelivery(group.sectionTitle!)}
+                              className="text-xs text-muted hover:text-ink px-2 py-0.5 rounded-lg border border-line bg-card transition-colors cursor-pointer"
+                              title="Ungroup into solo items"
+                            >
+                              Ungroup
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveDeliveryGroup(group.sectionTitle!)}
+                              className="text-xs text-red-600 hover:text-red-700 hover:bg-red-500/10 px-2 py-0.5 rounded-lg border border-red-500/30 bg-card transition-colors cursor-pointer"
+                              title="Remove package"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+
+                        <div>
+                          <TextInput
+                            value={group.sectionTitle}
+                            onChange={(e) => {
+                              const newTitle = e.target.value;
+                              setLines((rows) =>
+                                rows.map((r) =>
+                                  r.sectionTitle === group.sectionTitle ? { ...r, sectionTitle: newTitle } : r
+                                )
+                              );
+                            }}
+                            placeholder="Package / Deliverable Name"
+                            className="w-full text-xs font-bold bg-background/90"
+                          />
+                        </div>
+
+                        <div className="grid gap-2 pl-0 sm:pl-2">
+                          {group.items.map(({ line, originalIndex }) => (
+                            <div
+                              key={originalIndex}
+                              className="flex items-center gap-2 rounded-xl border border-line bg-card p-2 shadow-2xs"
+                            >
+                              <div className="flex-1">
+                                <TextInput
+                                  value={line.description}
+                                  onChange={(e) => handleLineChange(originalIndex, { description: e.target.value })}
+                                  placeholder="Component description…"
+                                  className="text-xs"
+                                />
+                              </div>
+                              <div className="w-20">
+                                <TextInput
+                                  type="number"
+                                  min="1"
+                                  value={line.qty}
+                                  onChange={(e) => handleLineChange(originalIndex, { qty: e.target.value })}
+                                  placeholder="Qty"
+                                  className="text-xs text-center"
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveLine(originalIndex)}
+                                className="text-danger hover:text-danger/70 text-xs px-1 cursor-pointer"
+                                title="Remove component"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+
+                          <div className="pt-1 flex items-center justify-between border-t border-action/20">
+                            <button
+                              type="button"
+                              onClick={() => handleAddDeliveryComponent(group.sectionTitle!)}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-action text-black font-extrabold px-3 py-1.5 text-xs hover:bg-action/90 transition-all cursor-pointer shadow-2xs"
+                            >
+                              <span>➕</span>
+                              <span>Add Component</span>
+                            </button>
+                            <span className="text-[11px] text-muted">
+                              Adds item under {group.sectionTitle || "Package"}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  });
+                })()}
+
+                {/* Bottom continuation bar */}
+                <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => handleAddDeliveryGroup()}
+                    className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-action/60 bg-action/5 hover:bg-action/15 py-2 px-3 text-xs font-extrabold text-action transition-all cursor-pointer shadow-2xs"
+                  >
+                    <span>📑</span>
+                    <span>{division === "signage" ? "+ Add Deliverable Group" : "+ Add Package Group (Kit)"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAddDeliverySolo}
+                    className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card hover:border-action/40 hover:text-ink py-2 px-3 text-xs font-bold text-muted transition-all cursor-pointer shadow-2xs"
+                  >
+                    <span>📦</span>
+                    <span>+ Add Solo Item</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -3636,9 +3844,7 @@ export function JobCardsPage() {
   const [dateWorkReady, setDateWorkReady] = useState("");
   const [companyRep, setCompanyRep] = useState("");
   const [repairsWorks, setRepairsWorks] = useState("");
-  const [lines, setLines] = useState<{ description: string; qty: string; unitPrice: string; breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[]; showBom?: boolean }[]>([
-    { description: "", qty: "1", unitPrice: "0" },
-  ]);
+  const [lines, setLines] = useState<{ description: string; qty: string; unitPrice: string; sectionTitle?: string; breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[]; showBom?: boolean }[]>([]);
 
   const load = () => {
     listJobCards()
@@ -3654,25 +3860,7 @@ export function JobCardsPage() {
   }, []);
 
   const extractLinesFromQuoteObj = (q: Quotation) => {
-    const qLines: {
-      description: string;
-      qty: string;
-      unitPrice: string;
-      breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
-      showBom?: boolean;
-    }[] = [];
-
-    let currentSectionTitle: string | null = null;
-    for (const l of q.lines) {
-      if (l.sectionTitle && l.sectionTitle !== currentSectionTitle) {
-        currentSectionTitle = l.sectionTitle;
-        qLines.push({
-          description: `── ${l.sectionTitle} ──`,
-          qty: "0",
-          unitPrice: "0",
-        });
-      }
-
+    return q.lines.map((l) => {
       let desc = l.description;
       if (l.pricingType === "sqm" && l.widthMm && l.heightMm) {
         desc += ` [${l.widthMm}×${l.heightMm} mm]`;
@@ -3680,20 +3868,15 @@ export function JobCardsPage() {
         desc += ` [${l.lengthMm} mm]`;
       }
       if (l.spec) desc += ` (${l.spec})`;
-
-      const qty = String(Math.max(1, Math.round(l.qtyMilli / 1000)));
-      const unitPrice = String((l.unitPriceCents || 0) / 100);
-
-      qLines.push({
+      return {
         description: desc,
-        qty,
-        unitPrice,
+        qty: String(Math.max(1, Math.round(l.qtyMilli / 1000))),
+        unitPrice: String((l.unitPriceCents || 0) / 100),
+        sectionTitle: l.sectionTitle || undefined,
         breakdownItems: l.breakdownItems ? l.breakdownItems.map((b) => ({ ...b })) : undefined,
         showBom: Boolean(l.breakdownItems && l.breakdownItems.length > 0),
-      });
-    }
-
-    return qLines;
+      };
+    });
   };
 
   const handleExtractFromJob = async (jobId: string) => {
@@ -3737,15 +3920,32 @@ export function JobCardsPage() {
     }
   };
 
-  const handleAddLine = () => {
+  const handleAddJobGroup = (defaultTitle?: string) => {
+    const title = defaultTitle || (division === "signage" ? "Package 1: Fascia Signage" : "Kit 1: Staff Uniforms");
+    setLines((prev) => [...prev, { description: "", qty: "1", unitPrice: "0", sectionTitle: title }]);
+  };
+
+  const handleAddJobSolo = () => {
     setLines((prev) => [...prev, { description: "", qty: "1", unitPrice: "0" }]);
+  };
+
+  const handleAddJobComponent = (sectionTitle: string) => {
+    setLines((prev) => [...prev, { description: "", qty: "1", unitPrice: "0", sectionTitle }]);
+  };
+
+  const handleUngroupJob = (sectionTitle: string) => {
+    setLines((prev) => prev.map((l) => (l.sectionTitle === sectionTitle ? { ...l, sectionTitle: undefined } : l)));
+  };
+
+  const handleRemoveJobGroup = (sectionTitle: string) => {
+    setLines((prev) => prev.filter((l) => l.sectionTitle !== sectionTitle));
   };
 
   const handleRemoveLine = (idx: number) => {
     setLines((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleLineChange = (idx: number, patch: Partial<{ description: string; qty: string; unitPrice: string; breakdownItems: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[]; showBom: boolean }>) => {
+  const handleLineChange = (idx: number, patch: Partial<{ description: string; qty: string; unitPrice: string; sectionTitle: string; breakdownItems: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[]; showBom: boolean }>) => {
     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
   };
 
@@ -3760,6 +3960,7 @@ export function JobCardsPage() {
         description: l.description.trim(),
         qty: Math.max(1, Number(l.qty) || 1),
         unitPriceCents: Math.round((Number(l.unitPrice) || 0) * 100),
+        sectionTitle: l.sectionTitle?.trim() || undefined,
         breakdownItems: l.breakdownItems && l.breakdownItems.length > 0 ? l.breakdownItems : undefined,
       }));
 
@@ -4077,168 +4278,297 @@ export function JobCardsPage() {
                 />
               </Field>
 
-              {/* Line items table */}
+              {/* Line items — Group vs Solo chooser */}
               <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-bold uppercase tracking-wider text-muted">
-                    Work Details &amp; Items
-                  </label>
-                  <Button variant="ghost" className="text-xs h-7 px-2" onClick={handleAddLine}>
-                    + Add Item
-                  </Button>
-                </div>
-                <div className="grid gap-2">
-                  {lines.map((line, idx) => (
-                    <div key={idx} className="rounded-xl border border-line bg-card">
-                      <div className="flex items-center gap-2 p-2">
-                        <div className="flex-1">
-                          <TextInput
-                            value={line.description}
-                            onChange={(e) => handleLineChange(idx, { description: e.target.value })}
-                            placeholder={`Item ${idx + 1} description / details…`}
-                          />
-                        </div>
-                        <div className="w-18">
-                          <TextInput
-                            type="number"
-                            value={line.qty}
-                            onChange={(e) => handleLineChange(idx, { qty: e.target.value })}
-                            placeholder="Qty"
-                          />
-                        </div>
-                        {pricingMode === "with_prices" && (
-                          <div className="w-28">
-                            <TextInput
-                              type="number"
-                              value={line.unitPrice}
-                              onChange={(e) => handleLineChange(idx, { unitPrice: e.target.value })}
-                              placeholder="Rate (KES)"
-                            />
-                          </div>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleLineChange(idx, { showBom: !line.showBom })}
-                          className={[
-                            "text-xs font-semibold px-2 py-1 rounded-lg border transition-colors whitespace-nowrap cursor-pointer",
-                            (line.breakdownItems && line.breakdownItems.length > 0) || line.showBom
-                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                              : "border-line text-muted hover:border-emerald-400/40 hover:text-emerald-600",
-                          ].join(" ")}
-                        >
-                          🧩 {line.breakdownItems?.length ? `BOM (${line.breakdownItems.length})` : "BOM"}
-                        </button>
-                        {lines.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveLine(idx)}
-                            className="text-muted hover:text-danger p-1 text-sm"
-                          >
-                            ✕
-                          </button>
-                        )}
+                <label className="text-xs font-bold uppercase tracking-wider text-muted mb-2 block">
+                  Work Details &amp; Items
+                </label>
+                {lines.length === 0 ? (
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border-2 border-action/40 bg-action/[0.04] p-4 shadow-xs">
+                    <div className="flex items-center gap-3">
+                      <span className="flex size-9 items-center justify-center rounded-xl bg-action text-black text-base font-black shrink-0 shadow-2xs">
+                        ⚡
+                      </span>
+                      <div>
+                        <p className="text-sm font-extrabold text-ink">
+                          {division === "signage" ? "Add Deliverable Package or Solo Item:" : "Add Package Group (Kit/Uniform) or Solo Item:"}
+                        </p>
+                        <p className="text-xs text-muted">
+                          {division === "signage"
+                            ? "Choose Deliverable Package to group signage components, or Solo Item for individual work."
+                            : "Choose Package Group to bundle uniform sets or event kits, or Solo Item for individual products."}
+                        </p>
                       </div>
-                      {/* BOM Sub-panel */}
-                      {(line.showBom || (line.breakdownItems && line.breakdownItems.length > 0)) && (
-                        <div className="border-t border-line/50 bg-background/50 rounded-b-xl p-3 grid gap-2">
-                          <p className="text-[11px] font-bold uppercase tracking-wider text-muted">🧩 Bill of Materials</p>
-                          {(line.breakdownItems || []).map((item, bIdx) => (
-                            <div key={item.id} className="flex items-center gap-2">
-                              <input
-                                type="text"
-                                value={item.name}
-                                onChange={(e) => {
-                                  const next = [...(line.breakdownItems || [])];
-                                  next[bIdx] = { ...next[bIdx]!, name: e.target.value };
-                                  handleLineChange(idx, { breakdownItems: next });
-                                }}
-                                placeholder="Component name"
-                                className="flex-1 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink placeholder:text-muted/50 focus:outline-none focus:ring-1 focus:ring-action/40"
-                              />
-                              <input
-                                type="number"
-                                value={item.qty}
-                                onChange={(e) => {
-                                  const next = [...(line.breakdownItems || [])];
-                                  next[bIdx] = { ...next[bIdx]!, qty: Number(e.target.value) || 0 };
-                                  handleLineChange(idx, { breakdownItems: next });
-                                }}
-                                placeholder="Qty"
-                                className="w-14 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40"
-                              />
-                              <input
-                                type="number"
-                                value={item.unitPriceCents / 100}
-                                onChange={(e) => {
-                                  const next = [...(line.breakdownItems || [])];
-                                  next[bIdx] = { ...next[bIdx]!, unitPriceCents: Math.round((Number(e.target.value) || 0) * 100) };
-                                  handleLineChange(idx, { breakdownItems: next });
-                                }}
-                                placeholder="Unit price"
-                                className="w-24 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const next = (line.breakdownItems || []).filter((_, i) => i !== bIdx);
-                                  handleLineChange(idx, { breakdownItems: next });
-                                }}
-                                className="text-muted hover:text-danger text-xs p-1 cursor-pointer"
-                              >
-                                ✕
-                              </button>
-                            </div>
-                          ))}
-                          <div className="flex flex-wrap gap-1.5 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const newItem = { id: crypto.randomUUID(), name: "", qty: 1, unit: "pcs", unitPriceCents: 0 };
-                                handleLineChange(idx, { breakdownItems: [...(line.breakdownItems || []), newItem] });
-                              }}
-                              className="rounded-lg border border-line bg-background/80 px-2.5 py-1 text-xs font-semibold text-action hover:bg-action/10 hover:border-action/30 cursor-pointer"
-                            >
-                              + Add Component
-                            </button>
-                            {[
-                              "Perspex", "Printing", "Cutting / CNC", "LED Lights", "F2 Adhesive",
-                              "Insulation", "Celluka", "Wire & Cabling", "Steel / RHS", "Vinyl", "Labour & Install"
-                            ].map((chipName) => (
-                              <button
-                                key={chipName}
-                                type="button"
-                                onClick={() => {
-                                  const newItem = { id: crypto.randomUUID(), name: chipName, qty: 1, unit: "pcs", unitPriceCents: 0 };
-                                  handleLineChange(idx, { breakdownItems: [...(line.breakdownItems || []), newItem] });
-                                }}
-                                className="rounded-full border border-line bg-background/80 px-2 py-0.5 text-[11px] font-semibold text-muted hover:bg-action/10 hover:text-action hover:border-action/30 cursor-pointer transition-colors"
-                              >
-                                + {chipName}
-                              </button>
-                            ))}
-                          </div>
-                          {line.breakdownItems && line.breakdownItems.length > 0 && pricingMode === "with_prices" && (
-                            <div className="flex items-center justify-between pt-1">
-                              <span className="text-xs text-muted">
-                                BOM Subtotal: <strong className="text-ink">KES {(line.breakdownItems.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong>
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const sumCents = (line.breakdownItems || []).reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0);
-                                  handleLineChange(idx, { unitPrice: String(sumCents / 100) });
-                                }}
-                                className="text-xs font-bold text-action border border-action/30 bg-action/5 rounded-lg px-2.5 py-1 hover:bg-action/15 transition-colors cursor-pointer"
-                              >
-                                ✨ Set Unit Price from BOM
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      )}
                     </div>
-                  ))}
-                </div>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleAddJobGroup()}
+                        className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl bg-action text-black font-black px-3.5 py-2 text-xs hover:bg-action/90 shadow-2xs transition-all cursor-pointer"
+                      >
+                        <span>📑</span>
+                        <span>{division === "signage" ? "+ Deliverable Package" : "+ Package Group (Kit)"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleAddJobSolo}
+                        className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl border border-line bg-card text-ink font-bold px-3.5 py-2 text-xs hover:border-action/50 transition-all cursor-pointer shadow-2xs"
+                      >
+                        <span>📦</span>
+                        <span>+ Solo Item</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid gap-3">
+                    {(() => {
+                      type JCGroup = {
+                        sectionTitle: string | null;
+                        items: { line: typeof lines[0]; originalIndex: number }[];
+                      };
+                      const groups: JCGroup[] = [];
+                      let curr: JCGroup | null = null;
+                      lines.forEach((line, originalIndex) => {
+                        const isSection = Boolean((line as any).sectionTitle?.trim());
+                        const key = isSection ? (line as any).sectionTitle!.trim() : null;
+                        if (!curr || curr.sectionTitle !== key) {
+                          curr = { sectionTitle: key, items: [] };
+                          groups.push(curr);
+                        }
+                        curr.items.push({ line, originalIndex });
+                      });
+
+                      return groups.map((group, groupIdx) => {
+                        if (!group.sectionTitle) {
+                          // Standalone items
+                          return (
+                            <div key={`jc-standalone-${groupIdx}`} className="grid gap-2">
+                              {group.items.map(({ line, originalIndex }) => (
+                                <div key={originalIndex} className="rounded-xl border border-line bg-card">
+                                  <div className="flex items-center gap-2 p-2">
+                                    <div className="flex-1">
+                                      <TextInput
+                                        value={line.description}
+                                        onChange={(e) => handleLineChange(originalIndex, { description: e.target.value })}
+                                        placeholder="Item description / details…"
+                                      />
+                                    </div>
+                                    <div className="w-16">
+                                      <TextInput
+                                        type="number"
+                                        value={line.qty}
+                                        onChange={(e) => handleLineChange(originalIndex, { qty: e.target.value })}
+                                        placeholder="Qty"
+                                      />
+                                    </div>
+                                    {pricingMode === "with_prices" && (
+                                      <div className="w-24">
+                                        <TextInput
+                                          type="number"
+                                          value={line.unitPrice}
+                                          onChange={(e) => handleLineChange(originalIndex, { unitPrice: e.target.value })}
+                                          placeholder="Rate (KES)"
+                                        />
+                                      </div>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleLineChange(originalIndex, { showBom: !line.showBom })}
+                                      className={[
+                                        "text-xs font-semibold px-2 py-1 rounded-lg border transition-colors whitespace-nowrap cursor-pointer",
+                                        (line.breakdownItems && line.breakdownItems.length > 0) || line.showBom
+                                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                          : "border-line text-muted hover:border-emerald-400/40 hover:text-emerald-600",
+                                      ].join(" ")}
+                                    >
+                                      🧩 {line.breakdownItems?.length ? `BOM (${line.breakdownItems.length})` : "BOM"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveLine(originalIndex)}
+                                      className="text-muted hover:text-danger p-1 text-sm cursor-pointer"
+                                    >
+                                      ✕
+                                    </button>
+                                  </div>
+                                  {(line.showBom || (line.breakdownItems && line.breakdownItems.length > 0)) && (
+                                    <div className="border-t border-line/50 bg-background/50 rounded-b-xl p-3 grid gap-2">
+                                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted">🧩 Bill of Materials</p>
+                                      {(line.breakdownItems || []).map((item, bIdx) => (
+                                        <div key={item.id} className="flex items-center gap-2">
+                                          <input type="text" value={item.name} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, name: e.target.value }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Component name" className="flex-1 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink placeholder:text-muted/50 focus:outline-none focus:ring-1 focus:ring-action/40" />
+                                          <input type="number" value={item.qty} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, qty: Number(e.target.value) || 0 }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Qty" className="w-14 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40" />
+                                          <input type="number" value={item.unitPriceCents / 100} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, unitPriceCents: Math.round((Number(e.target.value) || 0) * 100) }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Unit price" className="w-24 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40" />
+                                          <button type="button" onClick={() => { const next = (line.breakdownItems || []).filter((_, i) => i !== bIdx); handleLineChange(originalIndex, { breakdownItems: next }); }} className="text-muted hover:text-danger text-xs p-1 cursor-pointer">✕</button>
+                                        </div>
+                                      ))}
+                                      <div className="flex flex-wrap gap-1.5 pt-1">
+                                        <button type="button" onClick={() => { const newItem = { id: crypto.randomUUID(), name: "", qty: 1, unit: "pcs", unitPriceCents: 0 }; handleLineChange(originalIndex, { breakdownItems: [...(line.breakdownItems || []), newItem] }); }} className="rounded-lg border border-line bg-background/80 px-2.5 py-1 text-xs font-semibold text-action hover:bg-action/10 hover:border-action/30 cursor-pointer">+ Add Component</button>
+                                        {["Perspex", "Printing", "Cutting / CNC", "LED Lights", "F2 Adhesive", "Insulation", "Celluka", "Wire & Cabling", "Steel / RHS", "Vinyl", "Labour & Install"].map((chipName) => (
+                                          <button key={chipName} type="button" onClick={() => { const newItem = { id: crypto.randomUUID(), name: chipName, qty: 1, unit: "pcs", unitPriceCents: 0 }; handleLineChange(originalIndex, { breakdownItems: [...(line.breakdownItems || []), newItem] }); }} className="rounded-full border border-line bg-background/80 px-2 py-0.5 text-[11px] font-semibold text-muted hover:bg-action/10 hover:text-action hover:border-action/30 cursor-pointer transition-colors">+ {chipName}</button>
+                                        ))}
+                                      </div>
+                                      {line.breakdownItems && line.breakdownItems.length > 0 && pricingMode === "with_prices" && (
+                                        <div className="flex items-center justify-between pt-1">
+                                          <span className="text-xs text-muted">BOM Subtotal: <strong className="text-ink">KES {(line.breakdownItems.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong></span>
+                                          <button type="button" onClick={() => { const sumCents = (line.breakdownItems || []).reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0); handleLineChange(originalIndex, { unitPrice: String(sumCents / 100) }); }} className="text-xs font-bold text-action border border-action/30 bg-action/5 rounded-lg px-2.5 py-1 hover:bg-action/15 transition-colors cursor-pointer">✨ Set Unit Price from BOM</button>
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        }
+
+                        // Package Group container
+                        return (
+                          <div
+                            key={`jc-group-${groupIdx}`}
+                            className="rounded-2xl border-2 border-action/40 bg-action/[0.04] p-3.5 space-y-3 shadow-xs"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-action/20">
+                              <div className="flex items-center gap-2">
+                                <span className="flex size-6 items-center justify-center rounded-lg bg-action text-black font-black text-xs shrink-0 shadow-2xs">§</span>
+                                <span className="text-xs font-black uppercase tracking-wider text-action">
+                                  {division === "signage" ? "Deliverable Package" : "Kit Group"} {groupIdx + 1}
+                                </span>
+                                <span className="rounded-full bg-action/15 px-2 py-0.5 text-[10px] font-bold text-action">
+                                  {group.items.length} {group.items.length === 1 ? "component" : "components"}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button type="button" onClick={() => handleUngroupJob(group.sectionTitle!)} className="text-xs text-muted hover:text-ink px-2 py-0.5 rounded-lg border border-line bg-card transition-colors cursor-pointer" title="Ungroup into solo items">Ungroup</button>
+                                <button type="button" onClick={() => handleRemoveJobGroup(group.sectionTitle!)} className="text-xs text-red-600 hover:text-red-700 hover:bg-red-500/10 px-2 py-0.5 rounded-lg border border-red-500/30 bg-card transition-colors cursor-pointer" title="Remove package">Remove</button>
+                              </div>
+                            </div>
+
+                            <TextInput
+                              value={group.sectionTitle}
+                              onChange={(e) => {
+                                const newTitle = e.target.value;
+                                setLines((rows) =>
+                                  rows.map((r) =>
+                                    (r as any).sectionTitle === group.sectionTitle ? { ...r, sectionTitle: newTitle } : r
+                                  )
+                                );
+                              }}
+                              placeholder={division === "signage" ? "e.g. 1. Fascia Signage, Pylon Sign, 3D Letter Box" : "e.g. Staff Uniform Kit, Event Welcome Pack"}
+                              className="w-full text-sm font-bold bg-background/90"
+                            />
+
+                            <div className="grid gap-2 pl-0 sm:pl-2">
+                              {group.items.map(({ line, originalIndex }) => (
+                                <div key={originalIndex} className="rounded-xl border border-line bg-card">
+                                  <div className="flex items-center gap-2 p-2">
+                                    <div className="flex-1">
+                                      <TextInput
+                                        value={line.description}
+                                        onChange={(e) => handleLineChange(originalIndex, { description: e.target.value })}
+                                        placeholder="Component description…"
+                                      />
+                                    </div>
+                                    <div className="w-16">
+                                      <TextInput
+                                        type="number"
+                                        value={line.qty}
+                                        onChange={(e) => handleLineChange(originalIndex, { qty: e.target.value })}
+                                        placeholder="Qty"
+                                      />
+                                    </div>
+                                    {pricingMode === "with_prices" && (
+                                      <div className="w-24">
+                                        <TextInput
+                                          type="number"
+                                          value={line.unitPrice}
+                                          onChange={(e) => handleLineChange(originalIndex, { unitPrice: e.target.value })}
+                                          placeholder="Rate (KES)"
+                                        />
+                                      </div>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleLineChange(originalIndex, { showBom: !line.showBom })}
+                                      className={[
+                                        "text-xs font-semibold px-2 py-1 rounded-lg border transition-colors whitespace-nowrap cursor-pointer",
+                                        (line.breakdownItems && line.breakdownItems.length > 0) || line.showBom
+                                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                          : "border-line text-muted hover:border-emerald-400/40 hover:text-emerald-600",
+                                      ].join(" ")}
+                                    >
+                                      🧩 {line.breakdownItems?.length ? `BOM (${line.breakdownItems.length})` : "BOM"}
+                                    </button>
+                                    <button type="button" onClick={() => handleRemoveLine(originalIndex)} className="text-muted hover:text-danger p-1 text-sm cursor-pointer">✕</button>
+                                  </div>
+                                  {(line.showBom || (line.breakdownItems && line.breakdownItems.length > 0)) && (
+                                    <div className="border-t border-line/50 bg-background/50 rounded-b-xl p-3 grid gap-2">
+                                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted">🧩 Bill of Materials</p>
+                                      {(line.breakdownItems || []).map((item, bIdx) => (
+                                        <div key={item.id} className="flex items-center gap-2">
+                                          <input type="text" value={item.name} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, name: e.target.value }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Component name" className="flex-1 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink placeholder:text-muted/50 focus:outline-none focus:ring-1 focus:ring-action/40" />
+                                          <input type="number" value={item.qty} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, qty: Number(e.target.value) || 0 }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Qty" className="w-14 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40" />
+                                          <input type="number" value={item.unitPriceCents / 100} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, unitPriceCents: Math.round((Number(e.target.value) || 0) * 100) }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Unit price" className="w-24 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40" />
+                                          <button type="button" onClick={() => { const next = (line.breakdownItems || []).filter((_, i) => i !== bIdx); handleLineChange(originalIndex, { breakdownItems: next }); }} className="text-muted hover:text-danger text-xs p-1 cursor-pointer">✕</button>
+                                        </div>
+                                      ))}
+                                      <div className="flex flex-wrap gap-1.5 pt-1">
+                                        <button type="button" onClick={() => { const newItem = { id: crypto.randomUUID(), name: "", qty: 1, unit: "pcs", unitPriceCents: 0 }; handleLineChange(originalIndex, { breakdownItems: [...(line.breakdownItems || []), newItem] }); }} className="rounded-lg border border-line bg-background/80 px-2.5 py-1 text-xs font-semibold text-action hover:bg-action/10 hover:border-action/30 cursor-pointer">+ Add Component</button>
+                                        {["Perspex", "Printing", "Cutting / CNC", "LED Lights", "F2 Adhesive", "Insulation", "Celluka", "Wire & Cabling", "Steel / RHS", "Vinyl", "Labour & Install"].map((chipName) => (
+                                          <button key={chipName} type="button" onClick={() => { const newItem = { id: crypto.randomUUID(), name: chipName, qty: 1, unit: "pcs", unitPriceCents: 0 }; handleLineChange(originalIndex, { breakdownItems: [...(line.breakdownItems || []), newItem] }); }} className="rounded-full border border-line bg-background/80 px-2 py-0.5 text-[11px] font-semibold text-muted hover:bg-action/10 hover:text-action hover:border-action/30 cursor-pointer transition-colors">+ {chipName}</button>
+                                        ))}
+                                      </div>
+                                      {line.breakdownItems && line.breakdownItems.length > 0 && pricingMode === "with_prices" && (
+                                        <div className="flex items-center justify-between pt-1">
+                                          <span className="text-xs text-muted">BOM Subtotal: <strong className="text-ink">KES {(line.breakdownItems.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong></span>
+                                          <button type="button" onClick={() => { const sumCents = (line.breakdownItems || []).reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0); handleLineChange(originalIndex, { unitPrice: String(sumCents / 100) }); }} className="text-xs font-bold text-action border border-action/30 bg-action/5 rounded-lg px-2.5 py-1 hover:bg-action/15 transition-colors cursor-pointer">✨ Set Unit Price from BOM</button>
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+
+                              <div className="pt-1 flex items-center justify-between border-t border-action/20">
+                                <button
+                                  type="button"
+                                  onClick={() => handleAddJobComponent(group.sectionTitle!)}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-action text-black font-extrabold px-3 py-1.5 text-xs hover:bg-action/90 transition-all cursor-pointer shadow-2xs"
+                                >
+                                  <span>➕</span>
+                                  <span>Add Component</span>
+                                </button>
+                                <span className="text-[11px] text-muted">
+                                  Adds item under {group.sectionTitle || `Package ${groupIdx + 1}`}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      });
+                    })()}
+
+                    {/* Bottom continuation bar */}
+                    <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleAddJobGroup()}
+                        className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-action/60 bg-action/5 hover:bg-action/15 py-2.5 px-4 text-xs font-extrabold text-action transition-all cursor-pointer shadow-2xs"
+                      >
+                        <span>📑</span>
+                        <span>{division === "signage" ? "+ Add Deliverable Package" : "+ Add Package Group (Kit)"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleAddJobSolo}
+                        className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card hover:border-action/40 hover:text-ink py-2.5 px-4 text-xs font-bold text-muted transition-all cursor-pointer shadow-2xs"
+                      >
+                        <span>📦</span>
+                        <span>+ Add Solo Item</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 

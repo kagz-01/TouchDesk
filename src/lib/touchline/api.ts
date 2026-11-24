@@ -190,7 +190,7 @@ export const createDirectDelivery = createServerFn({ method: "POST" })
       driverName?: string;
       driverPhone?: string;
       vehicleReg?: string;
-      lines: { description: string; qtyMilli: number }[];
+      lines: { description: string; qtyMilli: number; sectionTitle?: string }[];
     }) => input,
   )
   .handler(async ({ context, data: input }) => (await data()).createDirectDelivery(context.userId, input));
@@ -263,7 +263,13 @@ export const createDirectJobCard = createServerFn({ method: "POST" })
       repairsWorks?: string;
       companyRep?: string;
       pricingMode?: "with_prices" | "technical_no_prices";
-      lines: { description: string; qty: number; unitPriceCents?: number }[];
+      lines: {
+        description: string;
+        qty: number;
+        unitPriceCents?: number;
+        sectionTitle?: string;
+        breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
+      }[];
     }) => input,
   )
   .handler(async ({ context, data: input }) => (await data()).createDirectJobCard(context.userId, input));

@@ -512,8 +512,9 @@ export function DeliveryPaper({ company, note }: { company: Company; note: Deliv
         </thead>
         <tbody>
           {note.lines.map((line, index) => {
-            const isSectionHeader = line.description.startsWith("──");
-            if (isSectionHeader) {
+            const isLegacySection = line.description.startsWith("──");
+            const isNamedSection = Boolean(line.sectionTitle && (index === 0 || note.lines[index - 1]?.sectionTitle !== line.sectionTitle));
+            if (isLegacySection) {
               return (
                 <tr key={line.id} className="bg-action/10">
                   <td colSpan={4} className="border border-line px-3 py-2 font-display text-xs font-bold uppercase tracking-wide text-ink">
@@ -525,15 +526,24 @@ export function DeliveryPaper({ company, note }: { company: Company; note: Deliv
             const deliveredQty = line.qtyMilli > 0 ? line.qtyMilli : line.orderedMilli;
             const isShort = line.orderedMilli > 0 && deliveredQty < line.orderedMilli;
             return (
-              <tr key={line.id} className={isShort ? "bg-amber-50/40 dark:bg-amber-950/10" : ""}>
-                <td className="border border-line px-3 py-2.5 text-muted">{index + 1}</td>
-                <td className="border border-line px-3 py-2.5 font-medium">{line.description}</td>
-                <td className="border border-line px-3 py-2.5 text-center tabular-nums text-muted">{formatMilli(line.orderedMilli)}</td>
-                <td className={`border border-line px-3 py-2.5 text-center font-bold tabular-nums ${isShort ? "text-amber-600" : "text-action"}`}>
-                  {formatMilli(deliveredQty)}
-                  {isShort ? " ⚠" : ""}
-                </td>
-              </tr>
+              <React.Fragment key={line.id}>
+                {isNamedSection && (
+                  <tr className="bg-action/10">
+                    <td colSpan={4} className="border border-line px-3 py-2 font-display text-xs font-bold uppercase tracking-wide text-ink">
+                      § {line.sectionTitle}
+                    </td>
+                  </tr>
+                )}
+                <tr className={isShort ? "bg-amber-50/40 dark:bg-amber-950/10" : ""}>
+                  <td className="border border-line px-3 py-2.5 text-muted">{index + 1}</td>
+                  <td className="border border-line px-3 py-2.5 font-medium">{line.description}</td>
+                  <td className="border border-line px-3 py-2.5 text-center tabular-nums text-muted">{formatMilli(line.orderedMilli)}</td>
+                  <td className={`border border-line px-3 py-2.5 text-center font-bold tabular-nums ${isShort ? "text-amber-600" : "text-action"}`}>
+                    {formatMilli(deliveredQty)}
+                    {isShort ? " ⚠" : ""}
+                  </td>
+                </tr>
+              </React.Fragment>
             );
           })}
         </tbody>
@@ -802,8 +812,9 @@ export function JobCardPaper({ company, jobCard }: { company: Company; jobCard: 
         </thead>
         <tbody>
           {jobCard.lines.map((line, index) => {
-            const isSectionHeader = line.qty === 0 && line.unitPriceCents === 0 && line.description.startsWith("──");
-            if (isSectionHeader) {
+            const isLegacySection = line.qty === 0 && line.unitPriceCents === 0 && line.description.startsWith("──");
+            const isNamedSection = Boolean(line.sectionTitle && (index === 0 || jobCard.lines[index - 1]?.sectionTitle !== line.sectionTitle));
+            if (isLegacySection) {
               return (
                 <tr key={line.id} className="bg-action/10">
                   <td colSpan={isTechnical ? 3 : 5} className="border border-line px-3 py-2 font-display text-xs font-bold uppercase tracking-wide text-ink">
@@ -814,6 +825,13 @@ export function JobCardPaper({ company, jobCard }: { company: Company; jobCard: 
             }
             return (
               <React.Fragment key={line.id}>
+                {isNamedSection && (
+                  <tr className="bg-action/10">
+                    <td colSpan={isTechnical ? 3 : 5} className="border border-line px-3 py-2 font-display text-xs font-bold uppercase tracking-wide text-ink">
+                      § {line.sectionTitle}
+                    </td>
+                  </tr>
+                )}
                 <tr>
                   <td className="border border-line px-3 py-2.5 text-muted font-mono">{index + 1}</td>
                   <td className="border border-line px-3 py-2.5 font-medium">{line.description}</td>

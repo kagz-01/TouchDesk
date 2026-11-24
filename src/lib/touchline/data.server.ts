@@ -1701,7 +1701,7 @@ export async function createDirectDelivery(
     driverName?: string;
     driverPhone?: string;
     vehicleReg?: string;
-    lines: { description: string; qtyMilli: number }[];
+    lines: { description: string; qtyMilli: number; sectionTitle?: string }[];
   }
 ) {
   const c = await contextFor(userId);
@@ -1716,6 +1716,7 @@ export async function createDirectDelivery(
     description: clip(l.description, 400),
     qtyMilli: Math.max(0, int(l.qtyMilli)),
     orderedMilli: Math.max(0, int(l.qtyMilli)),
+    sectionTitle: l.sectionTitle ? clip(l.sectionTitle, 120) : undefined,
   }));
 
   if (lines.length === 0) {
@@ -1776,6 +1777,7 @@ export async function createDeliveryFromQuote(
         description: desc,
         qtyMilli: l.qtyMilli,
         orderedMilli: l.qtyMilli,
+        sectionTitle: l.sectionTitle || undefined,
       };
     });
 
@@ -2038,7 +2040,13 @@ export async function createDirectJobCard(
     repairsWorks?: string;
     companyRep?: string;
     pricingMode?: "with_prices" | "technical_no_prices";
-    lines: { description: string; qty: number; unitPriceCents?: number }[];
+    lines: {
+      description: string;
+      qty: number;
+      unitPriceCents?: number;
+      sectionTitle?: string;
+      breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
+    }[];
   }
 ) {
   const c = await contextFor(userId);
@@ -2046,7 +2054,7 @@ export async function createDirectJobCard(
   if (!input.clientId) throw new Error("Select a client first.");
 
   const lines: JobCardLine[] = (input.lines || []).map((l) => {
-    const qty = Math.max(1, Number(l.qty) || 1);
+    const qty = Math.max(0, Number(l.qty) || 0);
     const unitPrice = Math.max(0, Number(l.unitPriceCents) || 0);
     return {
       id: id(),
@@ -2054,6 +2062,8 @@ export async function createDirectJobCard(
       qty,
       unitPriceCents: unitPrice,
       totalCents: qty * unitPrice,
+      sectionTitle: l.sectionTitle ? clip(l.sectionTitle, 120) : undefined,
+      breakdownItems: l.breakdownItems ? l.breakdownItems.map((b) => ({ ...b })) : undefined,
     };
   });
 
@@ -2237,6 +2247,7 @@ export async function createJobCardFromQuote(userId: string, quoteId: string) {
         qty,
         unitPriceCents: unit,
         totalCents: lineTotal,
+        sectionTitle: section.title || undefined,
         breakdownItems: l.breakdownItems ? l.breakdownItems.map((b) => ({ ...b })) : undefined,
       });
     }
