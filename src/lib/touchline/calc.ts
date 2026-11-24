@@ -3,7 +3,7 @@ import { mulDivRound } from "./money.ts";
 export const DEFAULT_VAT_BPS = 1600;
 
 export type VatCategory = "standard" | "zero" | "exempt";
-export type VatMode = "exclusive" | "inclusive";
+export type VatMode = "exclusive" | "inclusive" | "exempt";
 export type DiscountKind = "none" | "percent" | "fixed";
 export type PricingType = "piece" | "sqm" | "letter" | "linear" | "lump" | "apparel";
 
@@ -177,7 +177,7 @@ export function calculate(input: CalcInput): CalcResult {
   for (const p of included) {
     const netOrGross = after.get(p.line.id) ?? 0;
     const bucket = byVat[p.line.vatCategory];
-    if (p.line.vatCategory !== "standard" || rate === 0) {
+    if (p.line.vatCategory !== "standard" || rate === 0 || input.vatMode === "exempt") {
       bucket.netCents += netOrGross;
       bucket.grossCents += netOrGross;
       continue;
@@ -196,6 +196,9 @@ export function calculate(input: CalcInput): CalcResult {
   if (input.vatMode === "exclusive") {
     byVat.standard.vatCents = mulDivRound(byVat.standard.netCents, rate, 10_000);
     byVat.standard.grossCents = byVat.standard.netCents + byVat.standard.vatCents;
+  } else if (input.vatMode === "exempt") {
+    byVat.standard.vatCents = 0;
+    byVat.standard.grossCents = byVat.standard.netCents;
   }
 
   const taxableNet = byVat.standard.netCents;

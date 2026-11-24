@@ -277,7 +277,7 @@ function mapQuote(row: Row): Quotation {
     projectTitle: s(row, "project_title"),
     clientRef: s(row, "client_ref"),
     status: s(row, "status"),
-    vatMode: s(row, "vat_mode") === "inclusive" ? "inclusive" : "exclusive",
+    vatMode: s(row, "vat_mode") === "inclusive" ? "inclusive" : s(row, "vat_mode") === "exempt" ? "exempt" : "exclusive",
     discountKind: (["percent", "fixed"].includes(s(row, "discount_kind"))
       ? s(row, "discount_kind")
       : "none") as DiscountKind,
@@ -1161,7 +1161,7 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
   if (!client) throw new Error("Choose a client.");
   const lines = asLines(input.lines).filter((line) => line.description || line.unitPriceCents || line.qtyMilli);
   if (!lines.length) throw new Error("Add at least one line.");
-  const vatMode: VatMode = input.vatMode === "inclusive" ? "inclusive" : "exclusive";
+  const vatMode: VatMode = input.vatMode === "inclusive" ? "inclusive" : input.vatMode === "exempt" ? "exempt" : "exclusive";
   const discountKind: DiscountKind = input.discountKind === "percent" || input.discountKind === "fixed" ? input.discountKind : "none";
   const selected = (input.selectedOptions ?? ["A"]).map((x) => clip(x, 12).toUpperCase()).filter(Boolean);
   const totals = quoteCalc(c.company, lines, vatMode, discountKind, Math.max(0, int(input.discountValue)), selected);
@@ -1347,7 +1347,7 @@ function mapInvoice(row: Row, paid = 0, credited = 0): Invoice {
     deliveryNoteNumber: s(row, "delivery_note_number"),
     docDate: s(row, "doc_date"),
     dueDate: s(row, "due_date"),
-    vatMode: s(row, "vat_mode") === "inclusive" ? "inclusive" : "exclusive",
+    vatMode: s(row, "vat_mode") === "inclusive" ? "inclusive" : s(row, "vat_mode") === "exempt" ? "exempt" : "exclusive",
     discountKind: (["percent", "fixed"].includes(s(row, "discount_kind")) ? s(row, "discount_kind") : "none") as DiscountKind,
     discountValue: n(row, "discount_value"),
     lines: asLines(s(row, "lines_json")),
@@ -4156,7 +4156,7 @@ async function ensureRateCardsBootstrapped(c: Ctx) {
   const year = nairobiYear();
 
   // 1. Ensure Master Tariff exists and has items
-  let masterRow = (
+  const masterRow = (
     await c.sql<Row>`select id from rate_cards where company_id = ${c.companyId} and kind = 'master' and (division in ('all', 'branding') or title ilike '%Master Tariff%') order by created_at asc limit 1`
   )[0];
   let masterId = masterRow ? s(masterRow, "id") : "";
@@ -4314,7 +4314,7 @@ async function ensureRateCardsBootstrapped(c: Ctx) {
   }
 
   // 2. Ensure Touchline Signage Standard Tariff exists and has items
-  let signageRow = (
+  const signageRow = (
     await c.sql<Row>`select id from rate_cards where company_id = ${c.companyId} and (title ilike '%Signage Standard Tariff%' or (kind = 'master' and division = 'signage')) order by created_at asc limit 1`
   )[0];
   let signageId = signageRow ? s(signageRow, "id") : "";
@@ -4819,7 +4819,7 @@ async function ensureRateCardsBootstrapped(c: Ctx) {
   ];
 
   // 1. Ensure Family Bank client exists in clients directory
-  let familyClient = (
+  const familyClient = (
     await c.sql<Row>`select id from clients where company_id = ${c.companyId} and name ilike '%Family Bank%' order by created_at asc limit 1`
   )[0];
   let familyClientId = familyClient ? s(familyClient, "id") : "";
@@ -4836,7 +4836,7 @@ async function ensureRateCardsBootstrapped(c: Ctx) {
   }
 
   // 2. Ensure Family Bank SLA Rate Card exists
-  let fbCardRow = (
+  const fbCardRow = (
     await c.sql<Row>`select id, title from rate_cards where company_id = ${c.companyId} and (code = 'FB-KMK-2026' or title ilike '%Family Bank%' or title = 'Family') order by created_at asc limit 1`
   )[0];
   let fbCardId = fbCardRow ? s(fbCardRow, "id") : "";

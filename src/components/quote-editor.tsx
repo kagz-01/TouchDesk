@@ -7,7 +7,7 @@ import {
   dimensionToMm,
   formatKes,
   formatMilli,
-  mmToDimension,
+  
   mulDivRound,
   parseKes,
   parseMilli,
@@ -362,9 +362,7 @@ function LineCard({
   onChange: (patch: Partial<Draft>) => void;
   onRemove: () => void;
 }) {
-  const [showMoreOptions, setShowMoreOptions] = useState(
-    Boolean(line.siteName || line.vatCategory !== "standard" || line.optional || line.optionGroup || line.cost)
-  );
+
   const [showBreakdown, setShowBreakdown] = useState(Boolean(line.breakdownItems && line.breakdownItems.length > 0));
 
   const pricingConfig = PRICING_TYPES.find((p) => p.value === line.pricingType) ?? PRICING_TYPES[0]!;
@@ -703,166 +701,25 @@ function LineCard({
         </div>
 
         {/* Card Actions Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line/40">
-          <div className="flex flex-wrap items-center gap-2">
-            {!line.sectionTitle && (
-              <button
-                type="button"
-                onClick={() => setShowBreakdown((v) => !v)}
-                className={[
-                  "text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-all border flex items-center gap-1.5 cursor-pointer",
-                  showBreakdown || (line.breakdownItems && line.breakdownItems.length > 0)
-                    ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold"
-                    : "border-line/60 bg-background/50 text-muted hover:text-ink hover:border-line",
-                ].join(" ")}
-              >
-                <span>🧩</span>
-                <span>
-                  {showBreakdown
-                    ? `Hide Recipe BOM${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`
-                    : `Recipe Breakdown (BOM)${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`}
-                </span>
-              </button>
-            )}
-
-            {/* Active option badges with remove pills */}
-            {line.siteName ? (
-              <span className="inline-flex items-center gap-1 rounded-md bg-paper border border-line px-2 py-0.5 text-2xs font-medium text-muted">
-                <span>📍 {line.siteName}</span>
-                <button
-                  type="button"
-                  onClick={() => onChange({ siteName: "" })}
-                  className="text-muted hover:text-danger cursor-pointer ml-0.5 font-bold"
-                  title="Remove site"
-                >
-                  ✕
-                </button>
+        {!line.sectionTitle && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line/40">
+            <button
+              type="button"
+              onClick={() => setShowBreakdown((v) => !v)}
+              className={[
+                "text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-all border flex items-center gap-1.5 cursor-pointer",
+                showBreakdown || (line.breakdownItems && line.breakdownItems.length > 0)
+                  ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold"
+                  : "border-line/60 bg-background/50 text-muted hover:text-ink hover:border-line",
+              ].join(" ")}
+            >
+              <span>🧩</span>
+              <span>
+                {showBreakdown
+                  ? `Hide Recipe BOM${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`
+                  : `Recipe Breakdown (BOM)${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`}
               </span>
-            ) : null}
-
-            {line.vatCategory !== "standard" ? (
-              <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-2xs font-bold text-amber-700 dark:text-amber-400">
-                <span>🏷️ {line.vatCategory === "zero" ? "Zero VAT" : "Exempt"}</span>
-                <button
-                  type="button"
-                  onClick={() => onChange({ vatCategory: "standard" })}
-                  className="text-muted hover:text-danger cursor-pointer ml-0.5 font-bold"
-                  title="Reset to standard VAT"
-                >
-                  ✕
-                </button>
-              </span>
-            ) : null}
-
-            {line.optional ? (
-              <span className="inline-flex items-center gap-1 rounded-md bg-action/10 border border-action/30 px-2 py-0.5 text-2xs font-bold text-action">
-                <span>Option {line.optionGroup || "Line"}</span>
-                <button
-                  type="button"
-                  onClick={() => onChange({ optional: false, optionGroup: "" })}
-                  className="text-muted hover:text-danger cursor-pointer ml-0.5 font-bold"
-                  title="Make line billable"
-                >
-                  ✕
-                </button>
-              </span>
-            ) : null}
-
-            {role === "boss" && line.cost ? (
-              <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-2xs font-mono font-bold text-amber-700 dark:text-amber-400">
-                <span>🔒 Cost: KES {line.cost}</span>
-                <button
-                  type="button"
-                  onClick={() => onChange({ cost: "", setup: "" })}
-                  className="text-muted hover:text-danger cursor-pointer ml-0.5 font-bold"
-                  title="Clear internal cost"
-                >
-                  ✕
-                </button>
-              </span>
-            ) : null}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowMoreOptions((v) => !v)}
-            className="text-2xs font-semibold text-muted hover:text-action transition-colors px-2 py-1 rounded-lg border border-line/40 hover:border-line bg-card cursor-pointer"
-          >
-            {showMoreOptions ? "− Hide Advanced" : "⚙️ Advanced Line Options"}
-          </button>
-        </div>
-
-        {/* Advanced Line Options (Collapsible) */}
-        {showMoreOptions && (
-          <div className="rounded-xl border border-line/60 bg-paper/40 p-3 grid gap-3 sm:grid-cols-2 text-xs">
-            <div>
-              <label className="block text-[11px] font-semibold text-muted mb-1">
-                📍 Site / Branch (optional)
-              </label>
-              <TextInput
-                value={line.siteName}
-                placeholder="e.g. Westlands Branch, City Center"
-                onChange={(e) => onChange({ siteName: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-muted mb-1">
-                🏷️ Tax Treatment
-              </label>
-              <Select
-                value={line.vatCategory}
-                onChange={(e) => onChange({ vatCategory: e.target.value as VatCategory })}
-              >
-                <option value="standard">Standard 16% VAT</option>
-                <option value="zero">Zero-rated (0% VAT)</option>
-                <option value="exempt">VAT Exempt</option>
-              </Select>
-            </div>
-            <div>
-              <label className="flex items-center gap-2 mb-1 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={line.optional}
-                  onChange={(e) => onChange({ optional: e.target.checked })}
-                  className="rounded"
-                />
-                <span className="font-semibold text-muted">Optional Line (not in total)</span>
-              </label>
-              {line.optional && (
-                <TextInput
-                  value={line.optionGroup}
-                  placeholder="Option Group (e.g. A, B)"
-                  onChange={(e) => onChange({ optionGroup: e.target.value })}
-                  className="max-w-28 text-xs"
-                />
-              )}
-            </div>
-            {role === "boss" && (
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] font-semibold text-amber-700 dark:text-amber-400 mb-1">
-                    🔒 Cost KES
-                  </label>
-                  <TextInput
-                    value={line.cost}
-                    inputMode="decimal"
-                    placeholder="0.00"
-                    onChange={(e) => onChange({ cost: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-amber-700 dark:text-amber-400 mb-1">
-                    🔒 Setup KES
-                  </label>
-                  <TextInput
-                    value={line.setup}
-                    inputMode="decimal"
-                    placeholder="0.00"
-                    onChange={(e) => onChange({ setup: e.target.value })}
-                  />
-                </div>
-              </div>
-            )}
+            </button>
           </div>
         )}
 
@@ -1133,7 +990,7 @@ export function QuoteEditor({
   const [clientId, setClientId] = useState(initialClientId || "");
   const [projectTitle, setProjectTitle] = useState("");
   const [clientRef, setClientRef] = useState("");
-  const [vatMode, setVatMode] = useState<"exclusive" | "inclusive">("exclusive");
+  const [vatMode, setVatMode] = useState<"exclusive" | "inclusive" | "exempt">("exclusive");
   const [discountKind, setDiscountKind] = useState<"none" | "percent" | "fixed">("none");
   const [discountValue, setDiscountValue] = useState("0");
   const [validity, setValidity] = useState("");
@@ -1303,7 +1160,7 @@ export function QuoteEditor({
       if (!raw) return;
       const saved = JSON.parse(raw) as {
         projectTitle: string; clientId: string; clientRef: string;
-        vatMode: "exclusive" | "inclusive"; discountKind: "none" | "percent" | "fixed";
+        vatMode: "exclusive" | "inclusive" | "exempt"; discountKind: "none" | "percent" | "fixed";
         discountValue: string; validity: string; terms: string; notes: string;
         costNotes: string; tender: boolean; division: "branding" | "signage"; lines: Draft[];
       };
@@ -1732,6 +1589,31 @@ export function QuoteEditor({
               {selectedClient ? ` · ${selectedClient.name}` : ""}
               {projectTitle ? ` · ${projectTitle}` : ""}
             </p>
+            {/* Global quote settings — Division & VAT mode inline chips */}
+            <div className="flex flex-wrap items-center gap-1.5 mt-1">
+              <select
+                value={division}
+                onChange={(e) => setDivision(e.target.value === "signage" ? "signage" : "branding")}
+                className="h-6 rounded-md border border-line/60 bg-background/70 px-1.5 text-[10px] font-semibold text-ink appearance-none cursor-pointer focus:outline-none focus:border-action/60 pr-4"
+                title="Division / Brand"
+              >
+                <option value="branding">Branding</option>
+                <option value="signage">Signage</option>
+              </select>
+              <select
+                value={vatMode}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setVatMode(v === "inclusive" ? "inclusive" : v === "exempt" ? "exempt" : "exclusive");
+                }}
+                className="h-6 rounded-md border border-line/60 bg-background/70 px-1.5 text-[10px] font-semibold text-ink appearance-none cursor-pointer focus:outline-none focus:border-action/60 pr-4"
+                title="Price display mode"
+              >
+                <option value="exclusive">VAT ex.</option>
+                <option value="inclusive">VAT incl.</option>
+                <option value="exempt">No VAT</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -1994,33 +1876,7 @@ export function QuoteEditor({
               ════════════════════════════════════════ */}
           <Panel>
             <div className="grid gap-4 sm:grid-cols-2">
-              {/* Division / Brand */}
-              <Field label="Division / Brand">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
-                    <img
-                      src={division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
-                      alt={division}
-                      className="theme-light-only max-h-full max-w-full object-contain"
-                    />
-                    <img
-                      src={division === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
-                      alt={division}
-                      className="theme-dark-only max-h-full max-w-full object-contain"
-                    />
-                  </div>
-                  <Select
-                    className="flex-1"
-                    value={division}
-                    onChange={(e) =>
-                      setDivision(e.target.value === "signage" ? "signage" : "branding")
-                    }
-                  >
-                    <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
-                    <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
-                  </Select>
-                </div>
-              </Field>
+
 
               {/* Client picker */}
               <div>
@@ -2093,18 +1949,7 @@ export function QuoteEditor({
                 />
               </Field>
 
-              {/* VAT mode */}
-              <Field label="Price display mode">
-                <Select
-                  value={vatMode}
-                  onChange={(e) =>
-                    setVatMode(e.target.value === "inclusive" ? "inclusive" : "exclusive")
-                  }
-                >
-                  <option value="exclusive">VAT exclusive (prices shown without VAT)</option>
-                  <option value="inclusive">VAT inclusive (VAT already in prices)</option>
-                </Select>
-              </Field>
+
 
               {/* Valid until */}
               <Field label="Valid until">
@@ -2505,7 +2350,7 @@ export function QuoteEditor({
                 )}
 
                 {/* Net after discount — only shown when there IS a discount so the chain is clear */}
-                {totals.discountCents > 0 && vatMode === "exclusive" && (
+                {totals.discountCents > 0 && (vatMode === "exclusive" || vatMode === "exempt") && (
                   <div className="flex items-center justify-between px-4 py-3 text-sm">
                     <span className="text-muted">Net (after discount)</span>
                     <span className="font-semibold tabular-nums">
@@ -2514,24 +2359,26 @@ export function QuoteEditor({
                   </div>
                 )}
 
-                {/* VAT row */}
-                <div className="flex items-center justify-between px-4 py-3 text-sm">
-                  <span className="text-muted">
-                    VAT ({(company.vatRateBps / 100).toFixed(0)}%){" "}
-                    <span className="text-[11px]">
-                      {vatMode === "inclusive" ? "inclusive" : "+ exclusive"}
-                    </span>
-                  </span>
-                  <span className="font-semibold tabular-nums">
-                    {vatMode === "inclusive" ? (
-                      <span className="text-muted/70">
-                        (incl. <Money cents={totals.vatCents} />)
+                {/* VAT row — hidden when quote is VAT-exempt */}
+                {vatMode !== "exempt" && (
+                  <div className="flex items-center justify-between px-4 py-3 text-sm">
+                    <span className="text-muted">
+                      VAT ({(company.vatRateBps / 100).toFixed(0)}%){" "}
+                      <span className="text-[11px]">
+                        {vatMode === "inclusive" ? "inclusive" : "+ exclusive"}
                       </span>
-                    ) : (
-                      <Money cents={totals.vatCents} />
-                    )}
-                  </span>
-                </div>
+                    </span>
+                    <span className="font-semibold tabular-nums">
+                      {vatMode === "inclusive" ? (
+                        <span className="text-muted/70">
+                          (incl. <Money cents={totals.vatCents} />)
+                        </span>
+                      ) : (
+                        <Money cents={totals.vatCents} />
+                      )}
+                    </span>
+                  </div>
+                )}
 
                 {/* Grand Total */}
                 <div className="flex items-center justify-between bg-ink/5 px-4 py-4">

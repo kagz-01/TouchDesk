@@ -104,7 +104,7 @@ export function QuotePaper({ company, quote, words, clientName }: { company: Com
             { label: "Date", value: quote.updatedAt?.slice(0, 10) || "" },
             { label: "Valid until", value: quote.validityUntil },
             { label: "Prepared by", value: quote.preparedBy },
-            { label: "Prices", value: quote.vatMode === "inclusive" ? "VAT inclusive" : "VAT exclusive" },
+            { label: "Prices", value: quote.vatMode === "inclusive" ? "VAT inclusive" : quote.vatMode === "exempt" ? "No VAT" : "VAT exclusive" },
           ]} />
         </div>
       </div>
@@ -120,12 +120,16 @@ export function QuotePaper({ company, quote, words, clientName }: { company: Com
                 ["Net (after discount)", quote.totals.subtotalCents - quote.totals.discountCents] as [string, number],
               ]
             : []),
-          [
-            quote.vatMode === "inclusive"
-              ? `Of which VAT (${company.vatRateBps / 100}%)`
-              : `VAT ${company.vatRateBps / 100}%`,
-            quote.totals.vatCents,
-          ],
+          ...(quote.vatMode !== "exempt"
+            ? [
+                [
+                  quote.vatMode === "inclusive"
+                    ? `Of which VAT (${company.vatRateBps / 100}%)`
+                    : `VAT ${company.vatRateBps / 100}%`,
+                  quote.totals.vatCents,
+                ] as [string, number],
+              ]
+            : []),
           ["Grand total", quote.totals.grandCents],
         ]}
         grand
@@ -199,7 +203,7 @@ export function InvoicePaper({
             { label: "Invoice Date", value: invoice.docDate },
             { label: "Due Date", value: invoice.dueDate },
             { label: "Invoice Kind", value: invoice.kind.toUpperCase() },
-            { label: "Prices", value: invoice.vatMode === "inclusive" ? "VAT inclusive" : "VAT exclusive" },
+            { label: "Prices", value: invoice.vatMode === "inclusive" ? "VAT inclusive" : invoice.vatMode === "exempt" ? "No VAT" : "VAT exclusive" },
           ]} />
         </div>
       </div>
@@ -215,12 +219,16 @@ export function InvoicePaper({
                 ["Net (after discount)", invoice.totals.subtotalCents - invoice.totals.discountCents] as [string, number],
               ]
             : []),
-          [
-            invoice.vatMode === "inclusive"
-              ? `Of which VAT (${company.vatRateBps / 100}%)`
-              : `VAT ${company.vatRateBps / 100}%`,
-            invoice.totals.vatCents,
-          ],
+          ...(invoice.vatMode !== "exempt"
+            ? [
+                [
+                  invoice.vatMode === "inclusive"
+                    ? `Of which VAT (${company.vatRateBps / 100}%)`
+                    : `VAT ${company.vatRateBps / 100}%`,
+                  invoice.totals.vatCents,
+                ] as [string, number],
+              ]
+            : []),
           ["Grand total", invoice.totals.grandCents],
           ...(invoice.totals.withholdingCents + invoice.totals.withholdingVatCents > 0
             ? [["Withholding tax", -(invoice.totals.withholdingCents + invoice.totals.withholdingVatCents)] as [string, number]]
