@@ -12313,27 +12313,29 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
       {/* ── Tab: Tariff Items & Volume Tier Matrix ── */}
       {activeTab === "matrix" && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="font-display text-base font-bold text-ink">Configured Products &amp; Volume Matrix</h3>
+              <h2 className="font-display text-lg font-bold text-ink">Tariff Items &amp; Products</h2>
               <p className="text-xs text-muted">
-                Define specifications, baseline unit prices, and volume discount breaks for each item.
+                {cardItems.length} active{categories.length > 0 && cardItems.length > 0 ? ` · ${categories.length} ${categories.length === 1 ? "category" : "categories"}` : ""}
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                onClick={() => setImportModalOpen(true)}
-                className="text-xs font-semibold flex items-center gap-1.5"
-              >
-                <FileSpreadsheet className="size-3.5 text-action" />
-                <span>Import (.xlsx)</span>
-              </Button>
-              <Button variant="gold" onClick={() => startAddItem()} className="text-xs font-bold shadow-xs flex items-center gap-1.5">
-                <Plus className="size-4" />
-                <span>Add Item</span>
-              </Button>
-            </div>
+            {cardItems.length > 0 && (
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  onClick={() => setImportModalOpen(true)}
+                  className="text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <FileSpreadsheet className="size-3.5 text-action" />
+                  <span>Import (.xlsx)</span>
+                </Button>
+                <Button variant="gold" onClick={() => startAddItem()} className="text-xs font-bold shadow-xs flex items-center gap-1.5">
+                  <Plus className="size-4" />
+                  <span>Add Item</span>
+                </Button>
+              </div>
+            )}
           </div>
 
           {/* Inline Add / Edit Tariff Item Form */}
@@ -12823,18 +12825,22 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
           )}
 
           {cardItems.length === 0 ? (
-            /* ── Empty state: clean two-button chooser ── */
+            /* ── Empty state: clean chooser directly matching Quotation UI ── */
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border-2 border-action/40 bg-action/[0.04] p-4 sm:p-5 shadow-xs">
               <div className="flex items-center gap-3">
                 <span className="flex size-9 items-center justify-center rounded-xl bg-action text-black text-base font-black shrink-0 shadow-2xs">
-                  🏷️
+                  ⚡
                 </span>
                 <div>
-                  <p className="text-sm font-extrabold text-ink">Build your Rate Card:</p>
-                  <p className="text-xs text-muted">Group items by category, or add standalone products.</p>
+                  <p className="text-sm font-extrabold text-ink">
+                    Add Items or Category Tariff:
+                  </p>
+                  <p className="text-xs text-muted">
+                    Choose <strong>Category Group</strong> to bundle items by category, <strong>Solo Item</strong> for individual products, or <strong>Import Excel</strong> spreadsheet.
+                  </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
                 <button
                   type="button"
                   onClick={() => { setNewItemCategory("New Category"); startAddItem("New Category"); }}
@@ -12849,15 +12855,15 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                   className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl border border-line bg-card text-ink font-bold px-4 py-2.5 text-xs hover:border-action/50 transition-all cursor-pointer shadow-2xs"
                 >
                   <span>📦</span>
-                  <span>+ Solo Item</span>
+                  <span>+ Solo / Standalone Item</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setImportModalOpen(true)}
                   className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl border border-line bg-card text-ink font-bold px-4 py-2.5 text-xs hover:border-action/50 transition-all cursor-pointer shadow-2xs"
                 >
-                  <FileSpreadsheet className="size-3.5" />
-                  <span>Import Excel</span>
+                  <FileSpreadsheet className="size-3.5 text-action" />
+                  <span>Import Excel (.xlsx)</span>
                 </button>
               </div>
             </div>
@@ -12999,7 +13005,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 );
               })}
 
-              {/* Bottom continuation — Add Category | Add Solo */}
+              {/* Bottom continuation — Add Category | Add Solo | Import Excel */}
               <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-2">
                 <button
                   type="button"
@@ -13015,7 +13021,15 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                   className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card hover:border-action/40 hover:text-ink py-3 px-4 text-xs font-bold text-muted transition-all cursor-pointer shadow-2xs active:scale-[0.99]"
                 >
                   <span>📦</span>
-                  <span>+ Add Solo Item</span>
+                  <span>+ Add Solo / Standalone Item</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImportModalOpen(true)}
+                  className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card hover:border-action/40 hover:text-ink py-3 px-4 text-xs font-bold text-muted transition-all cursor-pointer shadow-2xs active:scale-[0.99]"
+                >
+                  <FileSpreadsheet className="size-3.5 text-action" />
+                  <span>+ Import Excel (.xlsx)</span>
                 </button>
               </div>
             </div>
