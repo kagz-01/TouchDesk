@@ -10748,7 +10748,6 @@ export function RateCardsPage() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<"all" | "master" | "client" | "branding" | "signage">("all");
   const [search, setSearch] = useState("");
-  const [newModalOpen, setNewModalOpen] = useState(false);
   const [deletingCard, setDeletingCard] = useState<RateCard | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [viewMode, setViewMode] = useViewMode("rate-cards", "linear");
@@ -10766,17 +10765,6 @@ export function RateCardsPage() {
   const [importNewClientName, setImportNewClientName] = useState("");
   const [importCardTitle, setImportCardTitle] = useState("");
   const importFileRef = useRef<HTMLInputElement>(null);
-
-  // Form state for new rate card
-  const [newTitle, setNewTitle] = useState("");
-  const [newKind, setNewKind] = useState<"master" | "client">("master");
-  const [newClientId, setNewClientId] = useState("");
-  const [newDivision, setNewDivision] = useState<"branding" | "signage">("branding");
-  const [newCode, setNewCode] = useState("");
-  const [newValidFrom, setNewValidFrom] = useState(todayNairobi());
-  const [newValidUntil, setNewValidUntil] = useState("");
-  const [newDescription, setNewDescription] = useState("");
-  const [saving, setSaving] = useState(false);
 
   const refresh = () => {
     listRateCards()
@@ -10932,33 +10920,7 @@ export function RateCardsPage() {
     });
   }, [cards, filter, search]);
 
-  const handleCreate = async () => {
-    if (!newTitle.trim()) {
-      alert("Please enter a Rate Card Title");
-      return;
-    }
-    setSaving(true);
-    try {
-      const created = await saveRateCard({
-        data: {
-          title: newTitle.trim(),
-          kind: newKind,
-          clientId: newKind === "client" ? newClientId : undefined,
-          division: newDivision,
-          code: newCode.trim() || undefined,
-          validFrom: newValidFrom,
-          validUntil: newValidUntil || undefined,
-          description: newDescription.trim() || undefined,
-        },
-      });
-      setNewModalOpen(false);
-      navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: created.id } });
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Failed to create rate card");
-    } finally {
-      setSaving(false);
-    }
-  };
+
 
   const handleDuplicate = async (card: RateCard) => {
     try {
@@ -10996,10 +10958,12 @@ export function RateCardsPage() {
             <FileSpreadsheet className="size-4" />
             <span>Import Spreadsheet</span>
           </Button>
-          <Button variant="gold" onClick={() => setNewModalOpen(true)}>
-            <Plus className="size-4" />
-            <span>New Rate Card</span>
-          </Button>
+          <Link to="/rate-cards/new">
+            <Button variant="gold" className="shadow-xs font-bold">
+              <Plus className="size-4" />
+              <span>New Rate Card</span>
+            </Button>
+          </Link>
         </div>
       </PageTitle>
 
@@ -11188,90 +11152,7 @@ export function RateCardsPage() {
         </div>
       )}
 
-      {/* New Rate Card Bottom Sheet */}
-      <BottomSheet isOpen={newModalOpen} onClose={() => setNewModalOpen(false)} title="Create New Rate Card">
-        <div className="grid gap-4 max-h-[80vh] overflow-y-auto pr-1">
-          <Field label="Rate Card Title *">
-            <TextInput
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              placeholder="e.g. Standard Apparel & Uniform Tariff 2026 or Safaricom Retail SLA"
-              autoFocus
-            />
-          </Field>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Tariff Type *">
-              <Select value={newKind} onChange={(e) => setNewKind(e.target.value as any)}>
-                <option value="master">🏷️ Master Tariff (General catalog pricing)</option>
-                <option value="client">🏢 Client Framework SLA (Contract locked rates)</option>
-              </Select>
-            </Field>
-
-            <Field label="Division *">
-              <Select value={newDivision} onChange={(e) => setNewDivision(e.target.value as any)}>
-                <option value="branding">Touchline Branding</option>
-                <option value="signage">Touchline Signage</option>
-              </Select>
-            </Field>
-          </div>
-
-          {newKind === "client" && (
-            <Field label="Assigned Client *">
-              <Select value={newClientId} onChange={(e) => setNewClientId(e.target.value)}>
-                <option value="">— Select Client —</option>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          )}
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Rate Code (optional)">
-              <TextInput
-                value={newCode}
-                onChange={(e) => setNewCode(e.target.value)}
-                placeholder="e.g. TC-RATE-SAF-2026"
-              />
-            </Field>
-            <Field label="Effective From">
-              <TextInput
-                type="date"
-                value={newValidFrom}
-                onChange={(e) => setNewValidFrom(e.target.value)}
-              />
-            </Field>
-            <Field label="Valid Until (optional)">
-              <TextInput
-                type="date"
-                value={newValidUntil}
-                onChange={(e) => setNewValidUntil(e.target.value)}
-              />
-            </Field>
-          </div>
-
-          <Field label="Description & Agreement Scope">
-            <TextArea
-              value={newDescription}
-              onChange={(e) => setNewDescription(e.target.value)}
-              rows={2}
-              placeholder="Describe the contracted scope, eligible products, and SLA terms..."
-            />
-          </Field>
-
-          <div className="pt-2 flex justify-end gap-2 border-t border-line">
-            <Button variant="ghost" onClick={() => setNewModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="gold" onClick={() => void handleCreate()} disabled={saving || !newTitle.trim()}>
-              {saving ? "Creating…" : "Create Rate Card"}
-            </Button>
-          </div>
-        </div>
-      </BottomSheet>
 
       {/* Import Spreadsheet Bottom Sheet */}
       <BottomSheet isOpen={importModalOpen} onClose={() => setImportModalOpen(false)} title="Import Rate Card Spreadsheet">
@@ -11549,7 +11430,45 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   const [description, setDescription] = useState("");
   const [terms, setTerms] = useState("");
 
+  const isNew = rateCardId === "new";
+
   const loadData = useCallback(async () => {
+    if (rateCardId === "new") {
+      const newCard: RateCard = {
+        id: "new",
+        companyId: ws?.company?.id || "",
+        title: "",
+        code: "",
+        kind: "master",
+        division: "branding",
+        clientId: "",
+        status: "draft",
+        currency: "KES",
+        vatMode: "exclusive",
+        items: [],
+        validFrom: todayNairobi(),
+        validUntil: "",
+        description: "",
+        terms: "",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      setCard(newCard);
+      setTitle("");
+      setCode("");
+      setCardKind("master");
+      setClientId("");
+      setEstimatorClientId("");
+      setDivision("branding");
+      setValidFrom(todayNairobi());
+      setValidUntil("");
+      setDescription("");
+      setTerms("");
+      setActiveTab("matrix");
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     try {
       const data = await getRateCard({ data: rateCardId });
@@ -11642,11 +11561,15 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   const handleSaveDetails = async () => {
     setSavingCard(true);
     try {
+      if (!title.trim()) {
+        alert("Please enter a Rate Card Title before saving");
+        return;
+      }
       const updated = await saveRateCard({
         data: {
-          id: card.id,
+          id: card.id === "new" ? undefined : card.id,
           title: title.trim(),
-          code: code.trim(),
+          code: code.trim() || undefined,
           kind: cardKind,
           clientId: cardKind === "client" ? clientId : undefined,
           division,
@@ -11657,7 +11580,10 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
         },
       });
       setCard(updated);
-      import("sonner").then(({ toast }) => toast.success("Rate card details updated"));
+      import("sonner").then(({ toast }) => toast.success("Rate card saved successfully"));
+      if (rateCardId === "new") {
+        navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: updated.id } });
+      }
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Failed to save details");
     } finally {
@@ -11731,10 +11657,29 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
 
     setSavingItem(true);
     try {
+      let targetCardId = card.id;
+      if (targetCardId === "new") {
+        const created = await saveRateCard({
+          data: {
+            title: title.trim() || "New Rate Card",
+            code: code.trim() || undefined,
+            kind: cardKind,
+            clientId: cardKind === "client" ? clientId : undefined,
+            division,
+            validFrom,
+            validUntil: validUntil || undefined,
+            description: description.trim() || undefined,
+            terms: terms.trim() || undefined,
+          },
+        });
+        targetCardId = created.id;
+        setCard(created);
+      }
+
       await saveRateCardItem({
         data: {
           id: editingItemId || undefined,
-          rateCardId: card.id,
+          rateCardId: targetCardId,
           name: newItemName.trim(),
           category: newItemCategory.trim() || "General",
           description: newItemDescription.trim() || undefined,
@@ -11763,7 +11708,11 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
       import("sonner").then(({ toast }) =>
         toast.success(editingItemId ? "Tariff item updated successfully!" : "Tariff item added successfully!")
       );
-      void loadData();
+      if (rateCardId === "new") {
+        navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: targetCardId } });
+      } else {
+        void loadData();
+      }
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Failed to save item");
     } finally {
@@ -11866,66 +11815,229 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
 
   return (
     <div className="grid gap-4 pb-20">
-      <StickyDetailBar
-        backTo="/rate-cards"
-        backLabel="Rate Cards"
-        title={card.title}
-        subtitle={`${card.code ? `${card.code} · ` : ""}${card.kind === "client" ? `Client SLA (${card.clientName || "Client"})` : "Master Standard Tariff"}`}
-        badge={
-          <span className="rounded-full bg-action/10 border border-action/30 px-2.5 py-0.5 text-2xs font-bold uppercase text-action">
-            {card.division}
-          </span>
-        }
-      >
-        <div className="flex items-center gap-1.5 flex-wrap">
+      {/* ── Unified Sticky Top Header (Matching Quotations) ── */}
+      <div className="no-print sticky top-0 z-30 -mx-4 -mt-4 mb-3 flex flex-wrap items-center justify-between gap-2.5 border-b border-line/70 bg-card/95 px-4 py-2.5 backdrop-blur-md shadow-2xs sm:-mx-6 sm:px-6 sm:-mt-6">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Link
+            to="/rate-cards"
+            className="flex h-9 items-center gap-1.5 rounded-xl border border-line bg-background/60 px-3 text-xs font-bold text-ink hover:border-action/40 hover:text-action transition-all shrink-0 active:scale-95"
+          >
+            <span>←</span>
+            <span className="hidden sm:inline">Rate Cards</span>
+            <span className="sm:hidden">Back</span>
+          </Link>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="truncate font-display text-sm font-extrabold sm:text-base text-ink">
+                {rateCardId === "new" ? "New Rate Card" : title || "Rate Card"}
+              </h1>
+              <span className="rounded-full bg-action/10 border border-action/30 px-2.5 py-0.5 text-2xs font-bold uppercase text-action">
+                {division}
+              </span>
+              <span className="rounded-full bg-paper border border-line px-2 py-0.5 text-2xs font-semibold text-muted">
+                {cardKind === "client" ? "Client Framework SLA" : "Master Standard Tariff"}
+              </span>
+            </div>
+            <p className="truncate text-[11px] text-muted">
+              {division === "signage" ? "Touchline Signage" : "Touchline Branding"}
+              {clientId && clients.find((c) => c.id === clientId) ? ` · ${clients.find((c) => c.id === clientId)?.name}` : ""}
+              {code ? ` · ${code}` : ""}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
           <Button
             variant="ghost"
             onClick={() => setImportModalOpen(true)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-action hover:border-action"
+            className="h-9 text-xs font-semibold text-action hover:border-action inline-flex items-center gap-1.5"
             title="Import Excel or CSV items into this Rate Card"
           >
             <FileSpreadsheet className="size-3.5" />
-            <span>Import (.xlsx)</span>
+            <span className="hidden sm:inline">Import (.xlsx)</span>
           </Button>
-          <CopyLinkButton kind="ratecard" docId={card.id} title={card.title} />
-          <SendDialog
-            kind="ratecard"
-            entity="rate_card"
-            docId={card.id}
-            title={`Rate Card - ${card.title}`}
-            clientId={card.clientId}
-          />
-          <PrintButton variant="ghost" label="Print / PDF" />
-          <button
-            type="button"
-            onClick={() =>
-              void run("Duplicating rate card", async () => {
-                const dup = await duplicateRateCard({ data: { id: card.id } });
-                navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: dup.id } });
-              })
-            }
-            className="inline-flex items-center gap-1 rounded-xl border border-line bg-card px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink transition-colors"
-          >
-            <Copy className="size-3.5" />
-            <span>Duplicate</span>
-          </button>
-        </div>
-      </StickyDetailBar>
 
-      {/* Tab Navigation — Clean, Focused, HCI Benchmarked */}
+          {rateCardId !== "new" && (
+            <>
+              <CopyLinkButton kind="ratecard" docId={card.id} title={card.title} />
+              <SendDialog
+                kind="ratecard"
+                entity="rate_card"
+                docId={card.id}
+                title={`Rate Card - ${card.title}`}
+                clientId={card.clientId}
+              />
+            </>
+          )}
+
+          <PrintButton variant="ghost" label="Print / PDF" />
+
+          {rateCardId !== "new" && (
+            <Button
+              variant="ghost"
+              onClick={() =>
+                void run("Duplicating rate card", async () => {
+                  const dup = await duplicateRateCard({ data: { id: card.id } });
+                  navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: dup.id } });
+                })
+              }
+              className="h-9 text-xs font-semibold text-muted hover:text-ink transition-colors inline-flex items-center gap-1"
+              title="Duplicate Rate Card"
+            >
+              <Copy className="size-3.5" />
+              <span className="hidden sm:inline">Duplicate</span>
+            </Button>
+          )}
+
+          <Button
+            variant="gold"
+            className="h-9 text-xs px-3.5 font-bold shadow-xs"
+            disabled={savingCard}
+            onClick={() => void handleSaveDetails()}
+          >
+            💾 {savingCard ? "Saving…" : "Save"}
+          </Button>
+        </div>
+      </div>
+
+      {/* ── PANEL 1: Header Details (Matching Quotations Layer 2) ── */}
+      <Panel>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {/* Division / Brand */}
+          <Field label="Division / Brand">
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
+                <img
+                  src={division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
+                  alt={division}
+                  className="theme-light-only max-h-full max-w-full object-contain"
+                />
+                <img
+                  src={division === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
+                  alt={division}
+                  className="theme-dark-only max-h-full max-w-full object-contain"
+                />
+              </div>
+              <Select
+                className="flex-1"
+                value={division}
+                onChange={(e) => setDivision(e.target.value as any)}
+              >
+                <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
+                <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
+              </Select>
+            </div>
+          </Field>
+
+          {/* Agreement Type */}
+          <Field label="Tariff Agreement Type">
+            <Select
+              value={cardKind}
+              onChange={(e) => setCardKind(e.target.value as any)}
+            >
+              <option value="master">🏷️ Master Standard Tariff (General Catalog Pricing)</option>
+              <option value="client">🏢 Client Framework Agreement (Specific Client SLA)</option>
+            </Select>
+          </Field>
+
+          {/* Rate Card Title */}
+          <Field label="Rate Card Title *">
+            <TextInput
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. Standard Apparel & Uniform Tariff 2026 or Safaricom Retail SLA"
+            />
+          </Field>
+
+          {/* Client partner (when client SLA) or Rate Code */}
+          {cardKind === "client" ? (
+            <Field label="Contract Client Partner *">
+              <Select
+                value={clientId}
+                onChange={(e) => {
+                  setClientId(e.target.value);
+                  setEstimatorClientId(e.target.value);
+                }}
+              >
+                <option value="">— Choose client —</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          ) : (
+            <Field label="Rate Code (optional)">
+              <TextInput
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="e.g. TC-RATE-SAF-2026"
+              />
+            </Field>
+          )}
+
+          {/* Dates */}
+          <div className="grid grid-cols-2 gap-3 sm:col-span-2">
+            <Field label="Effective From">
+              <TextInput
+                type="date"
+                value={validFrom}
+                onChange={(e) => setValidFrom(e.target.value)}
+              />
+            </Field>
+            <Field label="Valid Until (optional)">
+              <TextInput
+                type="date"
+                value={validUntil}
+                onChange={(e) => setValidUntil(e.target.value)}
+              />
+            </Field>
+          </div>
+
+          {/* Agreement Scope / Terms (Collapsible Details) */}
+          <div className="sm:col-span-2 pt-1 border-t border-line/60">
+            <details className="group">
+              <summary className="flex items-center justify-between text-xs font-semibold text-muted cursor-pointer hover:text-ink py-1 select-none">
+                <span>📝 Contract Scope, Payment Terms &amp; SLA Conditions</span>
+                <span className="text-action group-open:rotate-180 transition-transform">▼</span>
+              </summary>
+              <div className="grid gap-3 pt-2 sm:grid-cols-2">
+                <Field label="Description &amp; Agreement Scope">
+                  <TextArea
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    rows={2}
+                    placeholder="Describe contracted scope, eligible products, etc."
+                  />
+                </Field>
+                <Field label="Terms &amp; SLA Conditions">
+                  <TextArea
+                    value={terms}
+                    onChange={(e) => setTerms(e.target.value)}
+                    rows={2}
+                    placeholder="Payment terms, turnaround times, delivery clauses..."
+                  />
+                </Field>
+              </div>
+            </details>
+          </div>
+        </div>
+      </Panel>
+
+      {/* Tab Navigation — 3 Clean Tabs (Matrix, Estimator, Paper) */}
       <div className="flex gap-1.5 border-b border-line pb-3 flex-wrap">
         {[
           { key: "matrix", label: `📋 Tariff Items (${cardItems.length})` },
           { key: "estimator", label: "⚡ Price Estimator" },
           { key: "paper", label: "📄 Document Paper" },
-          { key: "details", label: "⚙️ Terms & SLA" },
         ].map((tab) => (
           <button
             key={tab.key}
             type="button"
             onClick={() => setActiveTab(tab.key as any)}
             className={[
-              "rounded-xl px-3.5 py-2 text-xs font-bold transition-all",
+              "rounded-xl px-3.5 py-2 text-xs font-bold transition-all cursor-pointer",
               activeTab === tab.key
                 ? "bg-action text-on-action shadow-xs"
                 : "border border-line bg-card text-muted hover:border-action/40 hover:text-ink",
@@ -13178,77 +13290,6 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
             <PrintButton variant="gold" label="Print / Export PDF" />
           </div>
           {ws && <RateCardPaper company={ws.company} card={card} canViewCosts={isBossOrAdmin} />}
-        </div>
-      )}
-
-      {/* ── Tab 4: Agreement Terms & Meta ── */}
-      {activeTab === "details" && (
-        <div className="rounded-2xl border border-line bg-card p-6 shadow-xs max-w-2xl space-y-4">
-          <h3 className="font-display text-base font-bold text-ink">Rate Card Agreement Metadata</h3>
-
-          <Field label="Rate Card Title *">
-            <TextInput value={title} onChange={(e) => setTitle(e.target.value)} />
-          </Field>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Rate Code *">
-              <TextInput value={code} onChange={(e) => setCode(e.target.value)} />
-            </Field>
-
-            <Field label="Division *">
-              <Select value={division} onChange={(e) => setDivision(e.target.value as any)}>
-                <option value="branding">Touchline Branding</option>
-                <option value="signage">Touchline Signage</option>
-              </Select>
-            </Field>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Tariff Agreement Type *">
-              <Select value={cardKind} onChange={(e) => setCardKind(e.target.value as any)}>
-                <option value="client">🏢 Client Framework Agreement (SLA)</option>
-                <option value="master">🏷️ Master Standard Tariff (General)</option>
-              </Select>
-            </Field>
-
-            {cardKind === "client" ? (
-              <Field label="Client SLA Partner *">
-                <Select value={clientId} onChange={(e) => setClientId(e.target.value)}>
-                  <option value="">— Select Client —</option>
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            ) : (
-              <div />
-            )}
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Effective From">
-              <TextInput type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
-            </Field>
-            <Field label="Valid Until (blank = ongoing)">
-              <TextInput type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
-            </Field>
-          </div>
-
-          <Field label="Scope & Agreement Description">
-            <TextArea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
-          </Field>
-
-          <Field label="Framework Terms & Conditions">
-            <TextArea value={terms} onChange={(e) => setTerms(e.target.value)} rows={4} />
-          </Field>
-
-          <div className="pt-3 border-t border-line flex justify-end">
-            <Button variant="gold" onClick={() => void handleSaveDetails()} disabled={savingCard}>
-              {savingCard ? "Saving…" : "Save Rate Card Details"}
-            </Button>
-          </div>
         </div>
       )}
     </div>
