@@ -114,7 +114,6 @@ function Login() {
     try {
       const result = await authClient.signIn.passkey();
       if (result?.error) {
-        const msg = result.error.message || "";
         // When no credential is found on this device or prompt cancelled
         setShowBiometricsGuide(true);
         setError("No fingerprint or Face ID credential found on this device yet.");

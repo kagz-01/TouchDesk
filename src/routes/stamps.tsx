@@ -7,18 +7,16 @@ import {
   CheckCircle2,
   FileCheck2,
   FileText,
-  Printer,
   Receipt,
   Shield,
   ShieldCheck,
-  Sparkles,
   Truck,
 } from "lucide-react";
 import { PageTitle, Shell } from "@/components/shell";
 import { DeliveryPaper, InvoicePaper, QuotePaper, ReceiptPaper } from "@/components/paper";
 import { CompanyAuthority, DatedSignStamp, RoundSeal, stampDate } from "@/components/stamps";
 import { PrintButton } from "@/components/print-dialog";
-import { Button, Field, TextInput } from "@/components/ui";
+import { Field, TextInput } from "@/components/ui";
 import { calculate } from "@/lib/touchline/calc";
 import { amountInWords, addDays, todayNairobi } from "@/lib/touchline/money";
 import { getWorkspace } from "@/lib/touchline/api";
@@ -51,7 +49,7 @@ function StampDesk() {
   const [day, setDay] = useState(todayNairobi);
   const [kind, setKind] = useState<DocKind>("invoice");
   const [testClient, setTestClient] = useState("Safaricom PLC");
-  const [testProject, setTestProject] = useState("Headquarters Retail Signage & Pylon Branding");
+  const [testProject] = useState("Headquarters Retail Signage & Pylon Branding");
 
   useEffect(() => {
     getWorkspace()

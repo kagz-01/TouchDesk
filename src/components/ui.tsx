@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Check, Crop, RotateCw, Sparkles, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Check, Crop, RotateCw, Sparkles, X, ZoomOut } from "lucide-react";
 
 /** Subtle tactile haptic feedback for physical touchscreens. */
 export function triggerHaptic(type: "light" | "medium" | "heavy" | "success" | "warning" = "light") {

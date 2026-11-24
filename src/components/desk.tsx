@@ -17,49 +17,31 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
-  Filter,
   Grid,
-  HelpCircle,
   Image as ImageIcon,
   KeyRound,
   List,
   Mail,
   MapPin,
-  Package,
   Pencil,
-  PenTool,
   Phone,
   Plus,
   Printer,
   Receipt,
   Search,
-  Send,
-  Sliders,
   Shield,
   ShieldCheck,
   Smartphone,
   Sparkles,
   Tag,
   Trash2,
-  TrendingUp,
   Truck,
-  UserCheck,
-  UserPlus,
   Users,
   Wrench,
-  Calculator,
-  Check,
   Copy,
-  ExternalLink,
-  Layers,
-  Percent,
-  ArrowUpRight,
-  BookOpen,
-  Compass,
   Stamp,
   Wallet,
   X,
-  Zap,
 } from "lucide-react";
 import { PageTitle, setGlobalAlarmCount } from "./shell";
 import { QuoteEditor } from "./quote-editor";
@@ -67,7 +49,7 @@ import { AttachmentsPanel } from "./attachments-panel";
 import { DeliveryPaper, InvoicePaper, JobCardPaper, QuotePaper, RateCardPaper, ReceiptPaper, StatementPaper } from "./paper";
 import { CompanyAuthority } from "./stamps";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
-import { DocumentActionsBar, PrintButton, PrintSetupModal, touchlineWhatsAppUrl, triggerSavePdf } from "./print-dialog";
+import { DocumentActionsBar, PrintButton, touchlineWhatsAppUrl, triggerSavePdf } from "./print-dialog";
 import { downloadQuotationDocx } from "@/lib/touchline/docx-export";
 import { PublicDocError } from "./error-pages";
 import { ConfirmDeleteDialog } from "./confirm-delete";
@@ -88,7 +70,6 @@ import {
   createDirectJobCard,
   createInvoice,
   createJobCardFromJob,
-  createJobCardFromQuote,
   createQuoteFromJobCard,
   createQuoteFromRateCard,
   createShareLink,
@@ -162,7 +143,7 @@ import {
   voidReceipt,
 } from "@/lib/touchline/api";
 import { addDays, dimensionToMm, formatKes, parseKes, todayNairobi, type DimUnit } from "@/lib/touchline/money";
-import type { Workspace, Invoice, JobCard, JobCardLine, Quotation, RateCard, RateCardItem, RateCardTier, StatementLedgerEntry, StatementSummary, AlarmItem } from "@/lib/touchline/types";
+import type { Workspace, Invoice, Quotation, RateCard, RateCardItem, StatementLedgerEntry, StatementSummary, AlarmItem } from "@/lib/touchline/types";
 import { CLIENT_TYPES } from "@/lib/touchline/types";
 import type { PricingType } from "@/lib/touchline/calc";
 import { parseRateFile, type ParsedRateRow } from "@/lib/touchline/import-parser";
@@ -3309,94 +3290,6 @@ export function DeliveriesPage() {
 }
 
 
-function SignPad({ onChange }: { onChange: (dataUrl: string) => void }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const cb = useRef(onChange);
-  cb.current = onChange;
-  const [hasDrawn, setHasDrawn] = useState(false);
-
-  const clear = () => {
-    const canvas = ref.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    setHasDrawn(false);
-    cb.current("");
-  };
-
-  useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.strokeStyle = "#031bb8";
-    ctx.lineWidth = 2.8;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    let drawing = false;
-    const point = (event: PointerEvent) => {
-      const box = canvas.getBoundingClientRect();
-      return { x: ((event.clientX - box.left) / box.width) * canvas.width, y: ((event.clientY - box.top) / box.height) * canvas.height };
-    };
-    const down = (event: PointerEvent) => {
-      drawing = true;
-      setHasDrawn(true);
-      const p = point(event);
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-    };
-    const move = (event: PointerEvent) => {
-      if (!drawing) return;
-      const p = point(event);
-      ctx.lineTo(p.x, p.y);
-      ctx.stroke();
-    };
-    const up = () => {
-      if (!drawing) return;
-      drawing = false;
-      cb.current(canvas.toDataURL("image/png"));
-    };
-    canvas.addEventListener("pointerdown", down);
-    canvas.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    return () => {
-      canvas.removeEventListener("pointerdown", down);
-      canvas.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-    };
-  }, []);
-
-  return (
-    <div className="grid gap-2">
-      <div className="relative">
-        <canvas
-          ref={ref}
-          width={600}
-          height={200}
-          className="h-40 w-full touch-none select-none rounded-2xl border-2 border-dashed border-line bg-white shadow-inner"
-        />
-        {!hasDrawn ? (
-          <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs font-medium text-slate-400">
-            ✍️ Sign here with your finger
-          </p>
-        ) : null}
-      </div>
-      {hasDrawn ? (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={clear}
-            className="text-xs font-semibold text-danger hover:underline"
-          >
-            Clear signature
-          </button>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 // ─── Dispatch & Driver Assignment Modal ───────────────────────────────────────
 
 function DispatchModal({
@@ -4432,7 +4325,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
       const fullUrl = `${window.location.origin}${link.path}`;
       setShareLink(fullUrl);
       return fullUrl;
-    } catch (e) {
+    } catch {
       alert("Could not generate share link");
       return "";
     }
@@ -7960,7 +7853,6 @@ export function ReportsPage() {
   if (!data) return <Wait error={error} text="Analyzing accounts and computing reports…" />;
 
   const maxMonthSales = Math.max(1, ...data.salesByMonth.map((m) => m.branding + m.signage));
-  const totalSalesAll = data.salesByMonth.reduce((acc, m) => acc + m.branding + m.signage, 0);
   const totalAgingOutstanding =
     data.aging.current + data.aging.d30 + data.aging.d60 + data.aging.d90 + data.aging.d90plus;
 
@@ -11429,8 +11321,6 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   const [validUntil, setValidUntil] = useState("");
   const [description, setDescription] = useState("");
   const [terms, setTerms] = useState("");
-
-  const isNew = rateCardId === "new";
 
   const loadData = useCallback(async () => {
     if (rateCardId === "new") {
