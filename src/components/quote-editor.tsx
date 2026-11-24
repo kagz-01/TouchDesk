@@ -924,7 +924,7 @@ export function QuoteEditor({
   const [costNotes, setCostNotes] = useState("");
   const [tender, setTender] = useState(false);
   const [customPaymentDate, setCustomPaymentDate] = useState("");
-  const [lines, setLines] = useState<Draft[]>([blank()]);
+  const [lines, setLines] = useState<Draft[]>([]);
   const [status, setStatus] = useState("draft");
   const [number, setNumber] = useState("");
   const [revision, setRevision] = useState(1);
@@ -1514,31 +1514,6 @@ export function QuoteEditor({
               {selectedClient ? ` · ${selectedClient.name}` : ""}
               {projectTitle ? ` · ${projectTitle}` : ""}
             </p>
-            {/* Global quote settings — Division & VAT mode inline chips */}
-            <div className="flex flex-wrap items-center gap-1.5 mt-1">
-              <select
-                value={division}
-                onChange={(e) => setDivision(e.target.value === "signage" ? "signage" : "branding")}
-                className="h-6 rounded-md border border-line/60 bg-background/70 px-1.5 text-[10px] font-semibold text-ink appearance-none cursor-pointer focus:outline-none focus:border-action/60 pr-4"
-                title="Division / Brand"
-              >
-                <option value="branding">Branding</option>
-                <option value="signage">Signage</option>
-              </select>
-              <select
-                value={vatMode}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setVatMode(v === "inclusive" ? "inclusive" : v === "exempt" ? "exempt" : "exclusive");
-                }}
-                className="h-6 rounded-md border border-line/60 bg-background/70 px-1.5 text-[10px] font-semibold text-ink appearance-none cursor-pointer focus:outline-none focus:border-action/60 pr-4"
-                title="Price display mode"
-              >
-                <option value="exclusive">VAT ex.</option>
-                <option value="inclusive">VAT incl.</option>
-                <option value="exempt">No VAT</option>
-              </select>
-            </div>
           </div>
         </div>
 
@@ -1801,7 +1776,33 @@ export function QuoteEditor({
               ════════════════════════════════════════ */}
           <Panel>
             <div className="grid gap-4 sm:grid-cols-2">
-
+              {/* Division / Brand */}
+              <Field label="Division / Brand">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
+                    <img
+                      src={division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
+                      alt={division}
+                      className="theme-light-only max-h-full max-w-full object-contain"
+                    />
+                    <img
+                      src={division === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
+                      alt={division}
+                      className="theme-dark-only max-h-full max-w-full object-contain"
+                    />
+                  </div>
+                  <Select
+                    className="flex-1"
+                    value={division}
+                    onChange={(e) =>
+                      setDivision(e.target.value === "signage" ? "signage" : "branding")
+                    }
+                  >
+                    <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
+                    <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
+                  </Select>
+                </div>
+              </Field>
 
               {/* Client picker */}
               <div>
@@ -1874,7 +1875,20 @@ export function QuoteEditor({
                 />
               </Field>
 
-
+              {/* Price display mode */}
+              <Field label="Price display mode">
+                <Select
+                  value={vatMode}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setVatMode(v === "inclusive" ? "inclusive" : v === "exempt" ? "exempt" : "exclusive");
+                  }}
+                >
+                  <option value="exclusive">VAT exclusive (prices shown without VAT)</option>
+                  <option value="inclusive">VAT inclusive (VAT already in prices)</option>
+                  <option value="exempt">No VAT / VAT exempt (prices shown, VAT excluded from totals)</option>
+                </Select>
+              </Field>
 
               {/* Valid until */}
               <Field label="Valid until">
