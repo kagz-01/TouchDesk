@@ -4570,11 +4570,342 @@ const INVOICE_STATUS_CFG: Record<string, { label: string; tone: "ok" | "warn" | 
   void:    { label: "Void",    tone: "muted",  color: "bg-zinc-500/15 text-zinc-400 border-zinc-300/40" },
 };
 
+// ─── Create Invoice Modal ───────────────────────────────────────────────────────
+
+function CreateInvoiceModal({
+  isOpen,
+  onClose,
+  onCreated,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  onCreated: (invoiceId: string) => void;
+}) {
+  const [source, setSource] = useState<"quote" | "job" | "direct">("quote");
+  const [quotes, setQuotes] = useState<Awaited<ReturnType<typeof listQuotes>>>([]);
+  const [jobs, setJobs] = useState<Awaited<ReturnType<typeof listJobs>>>([]);
+  const [clients, setClients] = useState<Awaited<ReturnType<typeof listClients>>>([]);
+  const [selectedQuoteId, setSelectedQuoteId] = useState("");
+  const [selectedJobId, setSelectedJobId] = useState("");
+  const [selectedClientId, setSelectedClientId] = useState("");
+  const [projectTitle, setProjectTitle] = useState("");
+  const [division, setDivision] = useState<"branding" | "signage">("branding");
+  const [kind, setKind] = useState<"full" | "deposit" | "progress" | "proforma">("full");
+  const [percent, setPercent] = useState(50);
+  const [dueDate, setDueDate] = useState(addDays(todayNairobi(), 30));
+  const [lpoNumber, setLpoNumber] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      listQuotes().then(setQuotes).catch(() => undefined);
+      listJobs().then(setJobs).catch(() => undefined);
+      listClients({ data: "" }).then(setClients).catch(() => undefined);
+    }
+  }, [isOpen]);
+
+  const billableQuotes = useMemo(() => {
+    return quotes.filter((q) => q.status === "approved" || q.status === "accepted" || q.status === "sent" || q.status === "draft");
+  }, [quotes]);
+
+  const handleCreate = async () => {
+    setSubmitting(true);
+    try {
+      const payload: {
+        quoteId?: string;
+        jobId?: string;
+        clientId?: string;
+        projectTitle?: string;
+        division?: "branding" | "signage";
+        kind?: string;
+        percent?: number;
+        dueDate?: string;
+        lpoNumber?: string;
+      } = {
+        kind,
+        dueDate,
+        lpoNumber: lpoNumber.trim() || undefined,
+      };
+
+      if (source === "quote") {
+        if (!selectedQuoteId) return;
+        payload.quoteId = selectedQuoteId;
+        if (kind === "deposit" || kind === "progress") {
+          payload.percent = percent;
+        }
+      } else if (source === "job") {
+        if (!selectedJobId) return;
+        payload.jobId = selectedJobId;
+      } else {
+        if (!selectedClientId || !projectTitle.trim()) return;
+        payload.clientId = selectedClientId;
+        payload.projectTitle = projectTitle.trim();
+        payload.division = division;
+      }
+
+      await run("Invoice draft created", async () => {
+        const res = await createInvoice({ data: payload });
+        onClose();
+        onCreated(res.invoice.id);
+      });
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Failed to create invoice");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <BottomSheet isOpen={isOpen} onClose={onClose} title="Create New Tax Invoice">
+      <div className="space-y-4 max-h-[80vh] overflow-y-auto pr-1 text-xs">
+        {/* Source Chooser */}
+        <div>
+          <label className="text-xs font-bold text-ink block mb-1.5">Invoice Generation Source:</label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() => setSource("quote")}
+              className={[
+                "flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition-all cursor-pointer",
+                source === "quote"
+                  ? "border-action bg-action/10 text-ink shadow-2xs ring-1 ring-action"
+                  : "border-line bg-card text-muted hover:border-action/40 hover:text-ink",
+              ].join(" ")}
+            >
+              <span className="font-extrabold text-xs flex items-center gap-1.5">
+                <span>📄</span> From Approved Quote
+              </span>
+              <span className="text-2xs text-muted">Billable lines from client-approved quote</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSource("job")}
+              className={[
+                "flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition-all cursor-pointer",
+                source === "job"
+                  ? "border-action bg-action/10 text-ink shadow-2xs ring-1 ring-action"
+                  : "border-line bg-card text-muted hover:border-action/40 hover:text-ink",
+              ].join(" ")}
+            >
+              <span className="font-extrabold text-xs flex items-center gap-1.5">
+                <span>🛠️</span> From Production Job
+              </span>
+              <span className="text-2xs text-muted">Invoice deliverables from an active job</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSource("direct")}
+              className={[
+                "flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition-all cursor-pointer",
+                source === "direct"
+                  ? "border-action bg-action/10 text-ink shadow-2xs ring-1 ring-action"
+                  : "border-line bg-card text-muted hover:border-action/40 hover:text-ink",
+              ].join(" ")}
+            >
+              <span className="font-extrabold text-xs flex items-center gap-1.5">
+                <span>✨</span> Direct / Standalone
+              </span>
+              <span className="text-2xs text-muted">Direct invoice from scratch for any client</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Section based on Source */}
+        {source === "quote" && (
+          <div className="space-y-3 rounded-xl border border-line bg-card p-4">
+            <Field label="Choose Quotation to Invoice *">
+              <Select
+                value={selectedQuoteId}
+                onChange={(e) => setSelectedQuoteId(e.target.value)}
+              >
+                <option value="">— Select quotation to invoice —</option>
+                {billableQuotes.map((q) => (
+                  <option key={q.id} value={q.id}>
+                    {q.number || "Draft"} · {q.clientName} — {q.projectTitle || "Quotation"} ({formatKes(q.grandCents)})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label="Invoice Type *">
+                <Select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+                  <option value="full">Full Tax Invoice (100% of Billable Items)</option>
+                  <option value="deposit">Deposit Invoice (Advance Payment)</option>
+                  <option value="progress">Progress / Interim Invoice</option>
+                  <option value="proforma">Proforma Invoice</option>
+                </Select>
+              </Field>
+
+              {(kind === "deposit" || kind === "progress") && (
+                <Field label="Deposit / Milestone Percentage (%) *">
+                  <TextInput
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={percent}
+                    onChange={(e) => setPercent(Math.max(1, Math.min(100, Number(e.target.value) || 50)))}
+                    placeholder="50"
+                  />
+                </Field>
+              )}
+            </div>
+          </div>
+        )}
+
+        {source === "job" && (
+          <div className="space-y-3 rounded-xl border border-line bg-card p-4">
+            <Field label="Choose Production Job *">
+              <Select
+                value={selectedJobId}
+                onChange={(e) => {
+                  setSelectedJobId(e.target.value);
+                  const j = jobs.find((x) => x.id === e.target.value);
+                  if (j?.lpoNumber) setLpoNumber(j.lpoNumber);
+                }}
+              >
+                <option value="">— Select a job to invoice —</option>
+                {jobs.map((j) => (
+                  <option key={j.id} value={j.id}>
+                    {j.number} · {j.clientName || "Client"} — {j.title} ({j.stage})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            <Field label="Invoice Type *">
+              <Select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+                <option value="full">Full Tax Invoice (100%)</option>
+                <option value="deposit">Deposit Invoice</option>
+                <option value="progress">Progress / Interim Invoice</option>
+              </Select>
+            </Field>
+          </div>
+        )}
+
+        {source === "direct" && (
+          <div className="space-y-3 rounded-xl border border-line bg-card p-4">
+            <Field label="Client *">
+              <Select value={selectedClientId} onChange={(e) => setSelectedClientId(e.target.value)}>
+                <option value="">— Choose client —</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            <Field label="Project / Invoice Title *">
+              <TextInput
+                value={projectTitle}
+                onChange={(e) => setProjectTitle(e.target.value)}
+                placeholder="e.g. Fascia Signage & Branding Rollout"
+              />
+            </Field>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label="Division *">
+                <Select value={division} onChange={(e) => setDivision(e.target.value as typeof division)}>
+                  <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
+                  <option value="signage">Touchline Signage (3D, Perspex, Steel)</option>
+                </Select>
+              </Field>
+              <Field label="Invoice Type *">
+                <Select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+                  <option value="full">Full Tax Invoice</option>
+                  <option value="proforma">Proforma Invoice</option>
+                </Select>
+              </Field>
+            </div>
+          </div>
+        )}
+
+        {/* Shared fields: Due Date & LPO */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field label="Client Reference / LPO # (optional)">
+            <TextInput
+              value={lpoNumber}
+              onChange={(e) => setLpoNumber(e.target.value)}
+              placeholder="e.g. LPO-8842 / Tender #12"
+            />
+          </Field>
+
+          <Field label="Agreed Due Date *">
+            <TextInput
+              type="date"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+            />
+          </Field>
+        </div>
+
+        {/* Quick Due Date Presets */}
+        <div className="flex flex-wrap items-center gap-1.5 text-2xs text-muted">
+          <span className="font-semibold">Quick due date:</span>
+          <button
+            type="button"
+            onClick={() => setDueDate(todayNairobi())}
+            className="rounded border border-line px-2 py-0.5 hover:border-action/50 hover:text-ink cursor-pointer"
+          >
+            Cash on Delivery
+          </button>
+          <button
+            type="button"
+            onClick={() => setDueDate(addDays(todayNairobi(), 15))}
+            className="rounded border border-line px-2 py-0.5 hover:border-action/50 hover:text-ink cursor-pointer"
+          >
+            Net 15
+          </button>
+          <button
+            type="button"
+            onClick={() => setDueDate(addDays(todayNairobi(), 30))}
+            className="rounded border border-line px-2 py-0.5 hover:border-action/50 hover:text-ink cursor-pointer"
+          >
+            Net 30
+          </button>
+          <button
+            type="button"
+            onClick={() => setDueDate(addDays(todayNairobi(), 60))}
+            className="rounded border border-line px-2 py-0.5 hover:border-action/50 hover:text-ink cursor-pointer"
+          >
+            Net 60
+          </button>
+        </div>
+
+        {/* Footer buttons */}
+        <div className="flex items-center justify-end gap-2 pt-3 border-t border-line">
+          <Button variant="ghost" onClick={onClose} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button
+            variant="gold"
+            onClick={() => void handleCreate()}
+            disabled={
+              submitting ||
+              (source === "quote" && !selectedQuoteId) ||
+              (source === "job" && !selectedJobId) ||
+              (source === "direct" && (!selectedClientId || !projectTitle.trim()))
+            }
+            className="font-bold shadow-xs flex items-center gap-1.5"
+          >
+            {submitting ? "Generating…" : "Generate Invoice →"}
+          </Button>
+        </div>
+      </div>
+    </BottomSheet>
+  );
+}
+
 export function InvoicesPage() {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listInvoices>> | null>(null);
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState("unpaid");
   const [viewMode, setViewMode] = useViewMode("invoices", "linear");
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const navigate = useNavigate();
 
   useEffect(() => {
     listInvoices()
@@ -4602,15 +4933,31 @@ export function InvoicesPage() {
             Track receivables, issue tax invoices, and record incoming payments
           </p>
         </div>
-        {totalOutstanding > 0 && (
-          <div className="rounded-2xl border border-amber-400/30 bg-amber-50/50 px-4 py-2.5 text-right dark:bg-amber-900/10">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Total Outstanding</span>
-            <p className="font-display text-lg font-black text-ink">
-              <Money cents={totalOutstanding} />
-            </p>
-          </div>
-        )}
+        <div className="flex items-center gap-3">
+          {totalOutstanding > 0 && (
+            <div className="rounded-2xl border border-amber-400/30 bg-amber-50/50 px-4 py-2 text-right dark:bg-amber-900/10">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Total Outstanding</span>
+              <p className="font-display text-base font-black text-ink">
+                <Money cents={totalOutstanding} />
+              </p>
+            </div>
+          )}
+          <Button
+            variant="gold"
+            onClick={() => setShowCreateModal(true)}
+            className="flex items-center gap-1.5 shadow-xs font-bold text-xs"
+          >
+            <Plus className="size-4" />
+            <span>New Invoice</span>
+          </Button>
+        </div>
       </div>
+
+      <CreateInvoiceModal
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        onCreated={(invId) => navigate({ to: "/invoices/$invoiceId", params: { invoiceId: invId } })}
+      />
 
       <div className="flex gap-1.5 flex-wrap items-center">
         {[
@@ -4809,22 +5156,13 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           </span>
           <Pill tone={statusTone(invoice.status)}>{invoice.status}</Pill>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <PrintButton variant="gold" />
-          <CopyLinkButton kind="invoice" docId={invoice.id} title={`Invoice ${invoice.number}`} />
-          <SendDialog
-            kind="invoice"
-            entity="invoice"
-            docId={invoice.id}
-            title={`Invoice ${invoice.number}`}
-            clientId={invoice.clientId}
-          />
-          {invoice.status === "draft" && ws.role !== "viewer" ? (
+        {invoice.status === "draft" && ws.role !== "viewer" ? (
+          <div className="flex flex-wrap gap-2">
             <Button onClick={() => void run("Invoice issued", () => issueInvoice({ data: invoice.id }).then(setData))}>
               🚀 Issue Official Invoice
             </Button>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
       </div>
 
       {/* Draft Settings & Custom Payment Date (Tenders & Corporate Credit) */}
@@ -5712,17 +6050,8 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
           </h1>
           <Pill tone={statusTone(receipt.status)}>{receipt.status}</Pill>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <PrintButton variant="gold" />
-          <CopyLinkButton kind="receipt" docId={receipt.id} title={`Receipt ${receipt.number}`} />
-          <SendDialog
-            kind="receipt"
-            entity="receipt"
-            docId={receipt.id}
-            title={`Receipt ${receipt.number}`}
-            clientId={receipt.clientId}
-          />
-          {receipt.status !== "void" && ws.role !== "viewer" ? (
+        {receipt.status !== "void" && ws.role !== "viewer" ? (
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="danger"
               onClick={() =>
@@ -5735,8 +6064,8 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
             >
               Void Receipt
             </Button>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
       </div>
 
       <ReceiptPaper

@@ -349,6 +349,9 @@ export const createInvoice = createServerFn({ method: "POST" })
     (input: {
       quoteId?: string;
       jobId?: string;
+      clientId?: string;
+      projectTitle?: string;
+      division?: "branding" | "signage";
       kind?: string;
       percent?: number;
       dueDate?: string;

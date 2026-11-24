@@ -2583,12 +2583,67 @@ export async function getInvoice(userId: string, invoiceId: string) {
 
 export async function createInvoice(
   userId: string,
-  input: { quoteId?: string; jobId?: string; kind?: string; percent?: number; dueDate?: string; terms?: string; lpoNumber?: string }
+  input: {
+    quoteId?: string;
+    jobId?: string;
+    clientId?: string;
+    projectTitle?: string;
+    division?: "branding" | "signage";
+    kind?: string;
+    percent?: number;
+    dueDate?: string;
+    terms?: string;
+    lpoNumber?: string;
+  }
 ) {
   const c = await contextFor(userId);
   assertWrite(c.role);
   let quoteId = clip(input.quoteId, 80);
   const jobId = clip(input.jobId, 80);
+  if (!quoteId && !jobId && input.clientId) {
+    const clientRow = (await c.sql<Row>`select * from clients where id = ${input.clientId} and company_id = ${c.companyId}`)[0];
+    if (!clientRow) throw new Error("Client not found.");
+    const client = mapClient(clientRow);
+    const title = clip(input.projectTitle, 200) || "Direct Tax Invoice";
+    const lines: DocLine[] = [
+      {
+        id: id(),
+        description: title,
+        spec: "",
+        siteId: "",
+        siteName: "",
+        pricingType: "lump",
+        qtyMilli: 1000,
+        unitPriceCents: 0,
+        unitCostCents: 0,
+        vatCategory: "standard",
+        unit: "job",
+        optional: false,
+        optionGroup: "",
+        setupFeeCents: 0,
+        lineDiscountKind: "none",
+        lineDiscountValue: 0,
+        widthMm: 0,
+        heightMm: 0,
+        apparel: [],
+      },
+    ];
+    const totals = invoiceCalc(c.company, client, lines, "exclusive", "none", 0);
+    const invoiceId = id();
+    const today = todayNairobi();
+    const calculatedDueDate = dateOrNull(clip(input.dueDate, 10)) ?? addDays(today, client.paymentTermsDays);
+    await c.sql`insert into invoices (
+      id, company_id, number, kind, status, division, client_id, contact_id, quote_id, job_id, project_title, lpo_number,
+      doc_date, due_date, vat_mode, discount_kind, discount_value, lines_json, totals_json, terms, created_by
+    ) values (
+      ${invoiceId}, ${c.companyId}, ${""}, ${input.kind === "proforma" ? "proforma" : "full"}, ${"draft"}, ${divisionOf(input.division)}, ${client.id}, null,
+      null, null, ${title}, ${clip(input.lpoNumber, 80)}, ${today}, ${calculatedDueDate},
+      ${"exclusive"}, ${"none"}, 0,
+      ${JSON.stringify(lines)}, ${JSON.stringify(totals)}, ${c.company.defaultTerms}, ${c.userId}
+    )`;
+    await audit(c, "create", "invoice", invoiceId, input.kind === "proforma" ? "proforma" : "full");
+    return getInvoice(userId, invoiceId);
+  }
   if (jobId && !quoteId) {
     const job = (await c.sql<Row>`select * from jobs where id = ${jobId} and company_id = ${c.companyId}`)[0];
     if (!job) throw new Error("Job not found.");
