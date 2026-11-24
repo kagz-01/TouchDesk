@@ -30,6 +30,7 @@ import {
   PenTool,
   Phone,
   Plus,
+  Printer,
   Receipt,
   Search,
   Send,
@@ -9886,7 +9887,6 @@ export function PublicDoc({ token }: { token: string }) {
   const [quoteLpo, setQuoteLpo] = useState("");
   const [quoteNotes, setQuoteNotes] = useState("");
   const [acceptingQuote, setAcceptingQuote] = useState(false);
-  const [printModalOpen, setPrintModalOpen] = useState(false);
 
   // Job Card Public Sign State
   const [jobCardComments, setJobCardComments] = useState("");
@@ -10295,11 +10295,11 @@ export function PublicDoc({ token }: { token: string }) {
               <div className="pt-2 border-t border-emerald-500/20 flex justify-center gap-4 text-xs">
                 <button
                   type="button"
-                  onClick={() => setPrintModalOpen(true)}
-                  className="text-muted hover:text-ink font-semibold inline-flex items-center gap-1"
+                  onClick={() => triggerSavePdf()}
+                  className="text-muted hover:text-ink font-semibold inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <Sliders className="size-3.5" />
-                  <span>Print Paper Options (A4 / A3 / Custom)</span>
+                  <Printer className="size-3.5" />
+                  <span>Direct Print / PDF</span>
                 </button>
               </div>
             </div>
@@ -10449,7 +10449,6 @@ export function PublicDoc({ token }: { token: string }) {
         />
       ) : null}
 
-      <PrintSetupModal isOpen={printModalOpen} onClose={() => setPrintModalOpen(false)} />
     </main>
   );
 }

@@ -103,7 +103,7 @@ async function main() {
 }
 
 main().catch((err) => {
-  if (err?.code === "ENOTFOUND" || err?.code === "ETIMEDOUT" || err?.code === "ECONNREFUSED") {
+  if (err?.code === "ENOTFOUND" || err?.code === "EAI_AGAIN" || err?.code === "ETIMEDOUT" || err?.code === "ECONNREFUSED") {
     console.warn("[migrate] Remote database unreachable (offline or isolated build sandbox) — skipping remote migration.");
     process.exit(0);
   }
