@@ -340,6 +340,96 @@ export function SaveDropdown({
   );
 }
 
+export interface GenerateOption {
+  id: string;
+  label: string;
+  icon?: string;
+  description?: string;
+  onClick: () => void;
+  disabled?: boolean;
+}
+
+/**
+ * Unified GenerateDropdown — groups all downstream document creation
+ * (e.g. Delivery Note, Job Card, Invoice, Quotation, Receipt) into one intentional menu.
+ */
+export function GenerateDropdown({
+  options,
+  label = "Generate",
+  className = "",
+}: {
+  options: GenerateOption[];
+  label?: string;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  if (options.length === 0) return null;
+
+  return (
+    <div ref={ref} className={`relative inline-block ${className}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-action/40 bg-action/10 px-3 text-xs font-extrabold text-action hover:bg-action/20 transition-colors active:scale-95 cursor-pointer"
+        title="Generate a downstream document from this record"
+      >
+        <span>⚡</span>
+        <span>{label}</span>
+        <svg className="size-3 opacity-80" viewBox="0 0 12 12" fill="currentColor">
+          <path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+
+      {open && (
+        <div className="absolute right-0 top-full mt-1 z-50 min-w-[210px] rounded-xl border border-line bg-card shadow-xl overflow-hidden animate-in fade-in zoom-in-95">
+          <div className="px-3.5 py-2 border-b border-line/60 bg-background/50">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted">
+              Generate from document
+            </p>
+          </div>
+          {options.map((opt, idx) => (
+            <button
+              key={opt.id}
+              type="button"
+              disabled={opt.disabled}
+              onClick={() => {
+                setOpen(false);
+                opt.onClick();
+              }}
+              className={[
+                "flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition-colors cursor-pointer",
+                idx > 0 ? "border-t border-line/50" : "",
+                opt.disabled
+                  ? "opacity-40 cursor-not-allowed"
+                  : "hover:bg-action/10 text-ink",
+              ].join(" ")}
+            >
+              {opt.icon && <span className="text-sm leading-tight mt-0.5">{opt.icon}</span>}
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-ink">{opt.label}</p>
+                {opt.description && (
+                  <p className="text-[10px] text-muted leading-snug">{opt.description}</p>
+                )}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * Frictionless PrintButton that seamlessly integrates across all TouchDesk documents.
  * Directly triggers native print / PDF save with optimal styling applied — zero intrusive modals.

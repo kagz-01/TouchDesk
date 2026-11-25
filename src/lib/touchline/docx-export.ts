@@ -597,3 +597,137 @@ export async function downloadQuotationDocx(
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+
+/** Generic Word (.docx) export for Invoices, Delivery Notes, Job Cards, Receipts & Rate Cards */
+export async function downloadDocumentDocx(opts: {
+  docTitle: string;
+  docNumber: string;
+  company: Company;
+  clientName?: string;
+  meta?: Array<[string, string]>;
+  columns: string[];
+  rows: string[][];
+  totals?: Array<[string, string]>;
+  notes?: string;
+}): Promise<void> {
+  const { docTitle, docNumber, company, clientName, meta = [], columns, rows, totals = [], notes } = opts;
+  const colWidth = Math.floor(100 / Math.max(columns.length, 1));
+
+  const tableHeader = new TableRow({
+    tableHeader: true,
+    children: columns.map(
+      (col) =>
+        new TableCell({
+          borders: cellBorders,
+          shading: { type: ShadingType.CLEAR, fill: DARK },
+          width: { size: colWidth, type: WidthType.PERCENTAGE },
+          children: [
+            new Paragraph({
+              children: [new TextRun({ text: col, bold: true, color: "FFFFFF", size: 18 })],
+            }),
+          ],
+        }),
+    ),
+  });
+
+  const tableRows = rows.map(
+    (row, rIdx) =>
+      new TableRow({
+        children: row.map(
+          (cell) =>
+            new TableCell({
+              borders: cellBorders,
+              shading: rIdx % 2 === 1 ? { type: ShadingType.CLEAR, fill: LIGHT_BG } : undefined,
+              width: { size: colWidth, type: WidthType.PERCENTAGE },
+              children: [
+                new Paragraph({
+                  children: [new TextRun({ text: cell || "—", size: 18, color: DARK })],
+                }),
+              ],
+            }),
+        ),
+      }),
+  );
+
+  const doc = new Document({
+    sections: [
+      {
+        properties: {
+          page: {
+            margin: { top: 720, bottom: 720, left: 720, right: 720 },
+          },
+        },
+        children: [
+          new Paragraph({
+            children: [
+              new TextRun({ text: company.legalName || "TOUCHLINE BRANDING LIMITED", bold: true, size: 28, color: DARK }),
+            ],
+          }),
+          new Paragraph({
+            spacing: { after: 180 },
+            children: [
+              new TextRun({ text: `${docTitle.toUpperCase()} · ${docNumber}`, bold: true, size: 24, color: GOLD }),
+            ],
+          }),
+          ...(clientName
+            ? [
+                new Paragraph({
+                  spacing: { after: 120 },
+                  children: [
+                    new TextRun({ text: "Client: ", bold: true, size: 20, color: GRAY }),
+                    new TextRun({ text: clientName, bold: true, size: 20, color: DARK }),
+                  ],
+                }),
+              ]
+            : []),
+          ...meta.map(
+            ([k, v]) =>
+              new Paragraph({
+                spacing: { after: 60 },
+                children: [
+                  new TextRun({ text: `${k}: `, bold: true, size: 18, color: GRAY }),
+                  new TextRun({ text: v || "—", size: 18, color: DARK }),
+                ],
+              }),
+          ),
+          new Paragraph({ spacing: { before: 140, after: 80 }, children: [] }),
+          new Table({
+            width: { size: 100, type: WidthType.PERCENTAGE },
+            rows: [tableHeader, ...tableRows],
+          }),
+          ...totals.map(
+            ([label, val]) =>
+              new Paragraph({
+                alignment: AlignmentType.RIGHT,
+                spacing: { before: 80 },
+                children: [
+                  new TextRun({ text: `${label}: `, bold: true, size: 20, color: GRAY }),
+                  new TextRun({ text: val, bold: true, size: 20, color: DARK }),
+                ],
+              }),
+          ),
+          ...(notes
+            ? [
+                new Paragraph({
+                  spacing: { before: 200 },
+                  children: [new TextRun({ text: notes, size: 18, color: GRAY })],
+                }),
+              ]
+            : []),
+        ],
+      },
+    ],
+  });
+
+  const blob = await Packer.toBlob(doc);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  const safeDoc = docTitle.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const safeNum = (docNumber || "Draft").replace(/[^a-zA-Z0-9_-]/g, "_");
+  a.download = `${safeDoc}_${safeNum}_Touchline.docx`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}

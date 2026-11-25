@@ -38,7 +38,7 @@ import {
 import type { CatalogItem, Client, Company, DocLine, Quotation, RateCard } from "@/lib/touchline/types";
 import { QuotePaper } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
-import { SaveDropdown, triggerSavePdf } from "./print-dialog";
+import { GenerateDropdown, SaveDropdown, triggerSavePdf } from "./print-dialog";
 import { Button, Field, Money, Panel, Select, TextArea, TextInput, run } from "./ui";
 import { ConfirmDeleteDialog } from "./confirm-delete";
 import { downloadQuotationDocx } from "@/lib/touchline/docx-export";
@@ -1710,41 +1710,58 @@ export function QuoteEditor({
               />
               {!fresh && (
                 <>
-                  <Button
-                    variant="primary"
-                    className="h-9 text-xs px-3"
-                    onClick={() =>
-                      void run("Creating delivery note", async () => {
-                        const curClient = clients.find((c) => c.id === clientId);
-                        const del = await createDeliveryFromQuote({
-                          data: {
-                            quoteId,
-                            recipientName: curClient?.primaryContactName || curClient?.name || "",
-                            deliveryAddress: curClient?.physicalAddress || curClient?.town || "",
-                          },
-                        });
-                        navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: del.id } });
-                      })
-                    }
-                    title="Generate an official Delivery Note from these items"
-                  >
-                    <span className="sm:hidden">🚚</span>
-                    <span className="hidden sm:inline">🚚 Delivery Note</span>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className="h-9 text-xs px-3 font-bold border border-line"
-                    onClick={() =>
-                      void run("Creating Job Card", async () => {
-                        const card = await createJobCardFromQuote({ data: quoteId });
-                        navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: card.id } });
-                      })
-                    }
-                    title="Generate an official Workshop / Field Job Card from this quotation"
-                  >
-                    <span>🛠</span>
-                    <span className="hidden sm:inline">Job Card</span>
-                  </Button>
+                  <GenerateDropdown
+                    options={[
+                      {
+                        id: "delivery",
+                        icon: "🚚",
+                        label: "Delivery Note",
+                        description: "Dispatch sheet from quoted items",
+                        onClick: () =>
+                          void run("Creating delivery note", async () => {
+                            const curClient = clients.find((c) => c.id === clientId);
+                            const del = await createDeliveryFromQuote({
+                              data: {
+                                quoteId,
+                                recipientName: curClient?.primaryContactName || curClient?.name || "",
+                                deliveryAddress: curClient?.physicalAddress || curClient?.town || "",
+                              },
+                            });
+                            navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: del.id } });
+                          }),
+                      },
+                      {
+                        id: "jobcard",
+                        icon: "🛠️",
+                        label: "Workshop Job Card",
+                        description: "Fabrication & client sign-off card",
+                        onClick: () =>
+                          void run("Creating Job Card", async () => {
+                            const card = await createJobCardFromQuote({ data: quoteId });
+                            navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: card.id } });
+                          }),
+                      },
+                      {
+                        id: "invoice",
+                        icon: "🧾",
+                        label: "Invoice",
+                        description: "Bill client from this quotation",
+                        onClick: () =>
+                          void run("Creating Invoice", async () => {
+                            const res = await createInvoice({
+                              data: {
+                                quoteId,
+                                clientId,
+                                projectTitle,
+                                division,
+                                lpoNumber: clientRef || undefined,
+                              },
+                            });
+                            navigate({ to: "/invoices/$invoiceId", params: { invoiceId: res.invoice.id } });
+                          }),
+                      },
+                    ]}
+                  />
                   <CopyLinkButton
                     kind="quote"
                     docId={quoteId}

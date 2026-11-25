@@ -49,8 +49,8 @@ import { AttachmentsPanel } from "./attachments-panel";
 import { DeliveryPaper, InvoicePaper, JobCardPaper, QuotePaper, RateCardPaper, ReceiptPaper, StatementPaper } from "./paper";
 import { CompanyAuthority } from "./stamps";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
-import { DocumentActionsBar, PrintButton, touchlineWhatsAppUrl, triggerSavePdf } from "./print-dialog";
-import { downloadQuotationDocx } from "@/lib/touchline/docx-export";
+import { DocumentActionsBar, GenerateDropdown, PrintButton, SaveDropdown, touchlineWhatsAppUrl, triggerSavePdf } from "./print-dialog";
+import { downloadDocumentDocx, downloadQuotationDocx } from "@/lib/touchline/docx-export";
 import { PublicDocError } from "./error-pages";
 import { ConfirmDeleteDialog } from "./confirm-delete";
 import { SignatureCanvas } from "./signature-canvas";
@@ -3602,6 +3602,7 @@ function DispatchModal({
 
 export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
   const { ws, error } = useWs();
+  const navigate = useNavigate();
   const [note, setNote] = useState<Awaited<ReturnType<typeof getDelivery>> | null>(null);
   const [name, setName] = useState("");
   const [sig, setSig] = useState("");
@@ -3621,7 +3622,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
 
   return (
     <div className="grid gap-4">
-      {/* Sticky Navigation & Actions */}
+      {/* First Header: Document Identity & Lifecycle */}
       <StickyDetailBar
         backTo="/deliveries"
         backLabel="Deliveries"
@@ -3629,54 +3630,101 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
         subtitle={note.clientName}
         badge={<Pill tone={statusTone(note.status)}>{note.status}</Pill>}
       >
-        <PrintButton variant="gold" />
-        <CopyLinkButton kind="delivery" docId={note.id} title={`Delivery ${note.number}`} />
-        <SendDialog
-          kind="delivery"
-          entity="delivery"
-          docId={note.id}
-          title={`Delivery ${note.number}`}
-          clientId={note.clientId}
-        />
+        {note.status === "draft" && (
+          <Button onClick={() => void run("Issued", () => saveDelivery({ data: { ...note, issue: true } }).then(setNote))}>
+            Issue
+          </Button>
+        )}
+        <Button variant="ghost" onClick={() => setShowDispatchModal(true)}>
+          🚚 {note.driverName ? "Update Driver" : "Assign Driver"}
+        </Button>
+        {note.status === "dispatched" && (
+          <Button
+            variant="primary"
+            onClick={() =>
+              void run("In Transit", () =>
+                updateDeliveryDispatch({ data: { id: note.id, status: "in_transit" } }).then(setNote)
+              )
+            }
+          >
+            Mark In Transit
+          </Button>
+        )}
+        {note.status === "in_transit" && (
+          <Button
+            variant="primary"
+            onClick={() =>
+              void run("Delivered", () =>
+                updateDeliveryDispatch({ data: { id: note.id, status: "delivered" } }).then(setNote)
+              )
+            }
+          >
+            ✓ Mark Delivered
+          </Button>
+        )}
       </StickyDetailBar>
 
-      <div className="no-print flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
-          {note.status === "draft" && (
-            <Button onClick={() => void run("Issued", () => saveDelivery({ data: { ...note, issue: true } }).then(setNote))}>
-              Issue
-            </Button>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="ghost" onClick={() => setShowDispatchModal(true)}>
-            🚚 {note.driverName ? "Update Driver / Dispatch" : "Assign Driver"}
-          </Button>
-          {note.status === "dispatched" && (
-            <Button
-              variant="primary"
-              onClick={() =>
-                void run("In Transit", () =>
-                  updateDeliveryDispatch({ data: { id: note.id, status: "in_transit" } }).then(setNote)
-                )
-              }
-            >
-              🚚 Mark In Transit
-            </Button>
-          )}
-          {note.status === "in_transit" && (
-            <Button
-              variant="primary"
-              onClick={() =>
-                void run("Delivered", () =>
-                  updateDeliveryDispatch({ data: { id: note.id, status: "delivered" } }).then(setNote)
-                )
-              }
-            >
-              ✓ Mark Delivered
-            </Button>
-          )}
+      {/* Second Header: Document Output & Workflow Toolbar */}
+      <div className="no-print sticky top-[52px] z-20 -mx-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 bg-card/95 px-4 py-2 backdrop-blur-md shadow-xs sm:-mx-6 sm:px-6">
+        <span className="text-xs font-semibold text-muted">🚚 Delivery Note</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <SaveDropdown
+            onSavePdf={() => triggerSavePdf()}
+            onSaveWord={() =>
+              void downloadDocumentDocx({
+                docTitle: "Delivery Note",
+                docNumber: note.number || "Draft",
+                company: ws.company,
+                clientName: note.clientName,
+                meta: [
+                  ["Date", note.docDate],
+                  ["Status", note.status],
+                  ["Recipient", note.recipientName || "—"],
+                  ["Address", note.deliveryAddress || "—"],
+                ],
+                columns: ["No.", "Description", "Delivered Qty", "Ordered Qty"],
+                rows: note.lines.map((l, idx) => [
+                  String(idx + 1),
+                  l.description,
+                  String(l.qtyMilli / 1000),
+                  String(l.orderedMilli / 1000),
+                ]),
+              })
+            }
+          />
+          <GenerateDropdown
+            options={
+              note.clientId
+                ? [
+                    {
+                      id: "invoice",
+                      icon: "🧾",
+                      label: "Invoice",
+                      description: "Bill client for this delivery",
+                      onClick: () =>
+                        void run("Creating Invoice", async () => {
+                          const res = await createInvoice({
+                            data: {
+                              jobId: note.jobId || undefined,
+                              clientId: note.clientId,
+                              division: note.division,
+                            },
+                          });
+                          navigate({ to: "/invoices/$invoiceId", params: { invoiceId: res.invoice.id } });
+                        }),
+                    },
+                  ]
+                : []
+            }
+          />
+          <CopyLinkButton kind="delivery" docId={note.id} title={`Delivery ${note.number}`} />
+          <SendDialog
+            kind="delivery"
+            entity="delivery"
+            docId={note.id}
+            title={`Delivery ${note.number}`}
+            clientId={note.clientId}
+          />
         </div>
       </div>
 
@@ -4690,93 +4738,145 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
             <span>📄</span>
             <span>Quote {card.quoteNumber || ""}</span>
           </Link>
-        ) : (
+        ) : null}
+        {card.status === "draft" && (
           <Button
             variant="gold"
             onClick={() =>
-              void run("Quotation created from Job Card", async () => {
-                const res = await createQuoteFromJobCard({ data: card.id });
-                navigate({ to: "/quotes/$quoteId", params: { quoteId: res.quote.id } });
+              void run("Status updated", async () => {
+                const updated = await saveJobCard({ data: { id: card.id, status: "ready" } });
+                setCard(updated);
               })
             }
-            title="Convert this Job Card into an official Quotation"
           >
-            📄 Generate Quotation
+            📦 Mark Work Ready
           </Button>
         )}
-        <PrintButton variant="gold" />
-        <CopyLinkButton kind="jobcard" docId={card.id} title={`Job Card ${card.number}`} />
-        <SendDialog
-          kind="jobcard"
-          entity="job_card"
-          docId={card.id}
-          title={`Job Card ${card.number}`}
-          clientId={card.clientId}
-        />
       </StickyDetailBar>
 
-      {/* Document Action Bar (Save PDF / WhatsApp / Print Options) */}
-      <DocumentActionsBar
-        title={`Job Card ${card.number}`}
-        docKind="jobcard"
-        docNumber={card.number}
-        clientName={card.clientTitle}
-        companyPhones={ws.company.phones}
-        isSigned={isSigned}
-        signerName={card.clientName}
-        signedAt={card.clientSignedAt}
-      />
-
-      <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {card.quoteId ? (
-            <Link
-              to="/quotes/$quoteId"
-              params={{ quoteId: card.quoteId }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-card px-3 py-2 text-xs font-bold text-ink hover:border-action hover:text-action transition-all shadow-2xs"
+      {/* Second Header: Document Output & Workflow Toolbar */}
+      <div className="no-print sticky top-[52px] z-20 -mx-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 bg-card/95 px-4 py-2 backdrop-blur-md shadow-xs sm:-mx-6 sm:px-6">
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-semibold text-muted hidden sm:inline">Mode:</span>
+          <div className="inline-flex rounded-lg border border-line bg-background p-0.5 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => { if (isTechnical) void handleTogglePricingMode(); }}
+              className={[
+                "rounded-md px-3 py-1 text-xs font-bold transition-all cursor-pointer",
+                !isTechnical ? "bg-action text-black font-black shadow-xs" : "text-muted hover:text-ink",
+              ].join(" ")}
             >
-              <span>📄</span>
-              <span>View Linked Quote {card.quoteNumber ? `(${card.quoteNumber})` : ""}</span>
-            </Link>
-          ) : (
-            <Button
-              variant="primary"
-              onClick={() =>
-                void run("Quotation created from Job Card", async () => {
-                  const res = await createQuoteFromJobCard({ data: card.id });
-                  navigate({ to: "/quotes/$quoteId", params: { quoteId: res.quote.id } });
-                })
-              }
-              title="Convert this Job Card into an official Quotation"
+              💰 Commercial
+            </button>
+            <button
+              type="button"
+              onClick={() => { if (!isTechnical) void handleTogglePricingMode(); }}
+              className={[
+                "rounded-md px-3 py-1 text-xs font-bold transition-all cursor-pointer",
+                isTechnical ? "bg-action text-black font-black shadow-xs" : "text-muted hover:text-ink",
+              ].join(" ")}
             >
-              📄 Generate Quotation
-            </Button>
-          )}
-
-          <Button variant="ghost" onClick={() => void handleTogglePricingMode()}>
-            {isTechnical ? "💰 Show Commercial Rates" : "⚙️ Switch to Technical (Hide Prices)"}
-          </Button>
-
-          {card.status === "draft" && (
-            <Button
-              variant="gold"
-              onClick={() =>
-                void run("Status updated", async () => {
-                  const updated = await saveJobCard({ data: { id: card.id, status: "ready" } });
-                  setCard(updated);
-                })
-              }
-            >
-              📦 Mark Work Ready
-            </Button>
-          )}
-
-          <Button variant="ghost" onClick={() => void handleCopyLink()}>
-            {copied ? "✓ Copied Client Link!" : "🔗 Copy Client Link"}
-          </Button>
+              ⚙️ Technical
+            </button>
+          </div>
         </div>
 
-        {card.jobNumber && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <SaveDropdown
+            onSavePdf={() => triggerSavePdf()}
+            onSaveWord={() =>
+              void downloadDocumentDocx({
+                docTitle: "Job Card",
+                docNumber: card.number || "Draft",
+                company: ws.company,
+                clientName: card.clientTitle,
+                meta: [
+                  ["Date", card.docDate || "—"],
+                  ["Division", card.division],
+                  ["Status", card.status],
+                  ["Work Ready", card.dateWorkReady || "—"],
+                ],
+                columns: ["No.", "Description", "Qty", "Total"],
+                rows: card.lines.map((l, idx) => [
+                  String(idx + 1),
+                  l.description,
+                  String(l.qty),
+                  `KES ${(l.totalCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`,
+                ]),
+                notes: card.repairsWorks,
+              })
+            }
+          />
+          <GenerateDropdown
+            options={[
+              ...(!card.quoteId
+                ? [
+                    {
+                      id: "quote",
+                      icon: "📄",
+                      label: "Quotation",
+                      description: "Convert this Job Card into a quote",
+                      onClick: () =>
+                        void run("Quotation created from Job Card", async () => {
+                          const res = await createQuoteFromJobCard({ data: card.id });
+                          navigate({ to: "/quotes/$quoteId", params: { quoteId: res.quote.id } });
+                        }),
+                    },
+                  ]
+                : []),
+              ...(card.clientId
+                ? [
+                    {
+                      id: "invoice",
+                      icon: "🧾",
+                      label: "Invoice",
+                      description: "Bill client for this job",
+                      onClick: () =>
+                        void run("Creating Invoice", async () => {
+                          const res = await createInvoice({
+                            data: {
+                              quoteId: card.quoteId || undefined,
+                              jobId: card.jobId || undefined,
+                              clientId: card.clientId,
+                              division: card.division,
+                            },
+                          });
+                          navigate({ to: "/invoices/$invoiceId", params: { invoiceId: res.invoice.id } });
+                        }),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+          <CopyLinkButton kind="jobcard" docId={card.id} title={`Job Card ${card.number}`} />
+          <SendDialog
+            kind="jobcard"
+            entity="job_card"
+            docId={card.id}
+            title={`Job Card ${card.number}`}
+            clientId={card.clientId}
+          />
+        </div>
+      </div>
+
+      {card.status === "ready" && (
+        <div className="no-print flex flex-wrap items-center justify-end gap-2">
+          <Button
+            variant="primary"
+            onClick={() =>
+              void run("Job Card completed", async () => {
+                const updated = await saveJobCard({ data: { id: card.id, status: "completed" } });
+                setCard(updated);
+              })
+            }
+          >
+            ✓ Mark Completed
+          </Button>
+        </div>
+      )}
+      {card.jobNumber && (
+        <div className="no-print flex items-center justify-end">
           <Link
             to="/jobs/$jobId"
             params={{ jobId: card.jobId }}
@@ -4784,8 +4884,8 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
           >
             ← View Job {card.jobNumber}
           </Link>
-        )}
-      </div>
+        </div>
+      )}
 
       {isSigned && (
         <div className="no-print rounded-2xl border-2 border-emerald-500/40 bg-emerald-50/80 dark:bg-emerald-950/20 p-4 sm:p-5 shadow-sm">
@@ -5451,48 +5551,92 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
 
   return (
     <div className="grid gap-4 pb-4">
-      {/* Sticky Navigation & Quick Actions */}
+      {/* First Header: Document Identity & Lifecycle */}
       <StickyDetailBar
         backTo="/invoices"
         backLabel="Invoices"
         title={invoice.number || "Draft Invoice"}
         subtitle={invoice.clientName}
-        badge={<Pill tone={statusTone(invoice.status)}>{invoice.status}</Pill>}
+        badge={
+          <div className="flex items-center gap-1.5">
+            <span className="rounded-full border border-line bg-muted/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted">
+              {invoice.kind}
+            </span>
+            <Pill tone={statusTone(invoice.status)}>{invoice.status}</Pill>
+          </div>
+        }
       >
-        <PrintButton variant="gold" />
-        <CopyLinkButton kind="invoice" docId={invoice.id} title={`Invoice ${invoice.number}`} />
-        <SendDialog
-          kind="invoice"
-          entity="invoice"
-          docId={invoice.id}
-          title={`Invoice ${invoice.number}`}
-          clientId={invoice.clientId}
-        />
         {invoice.status === "draft" && ws.role !== "viewer" ? (
           <Button onClick={() => void run("Invoice issued", () => issueInvoice({ data: invoice.id }).then(setData))}>
-            🚀 Issue
+            🚀 Issue Official Invoice
           </Button>
         ) : null}
       </StickyDetailBar>
 
-      {/* Action Header */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          <h1 className="font-display text-2xl font-extrabold sm:text-3xl">
-            {invoice.number || "Draft Invoice"}
-          </h1>
-          <span className="rounded-full border border-line bg-muted/10 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-muted">
-            {invoice.kind}
-          </span>
-          <Pill tone={statusTone(invoice.status)}>{invoice.status}</Pill>
+      {/* Second Header: Document Output & Workflow Toolbar */}
+      <div className="no-print sticky top-[52px] z-20 -mx-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 bg-card/95 px-4 py-2 backdrop-blur-md shadow-xs sm:-mx-6 sm:px-6">
+        <span className="text-xs font-semibold text-muted">
+          🧾 {invoice.status === "draft" ? "Draft Invoice" : "Tax Invoice"}
+        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <SaveDropdown
+            onSavePdf={() => triggerSavePdf()}
+            onSaveWord={() =>
+              void downloadDocumentDocx({
+                docTitle: "Tax Invoice",
+                docNumber: invoice.number || "Draft",
+                company: ws.company,
+                clientName: invoice.clientName,
+                meta: [
+                  ["Invoice Date", invoice.docDate || "—"],
+                  ["Due Date", invoice.dueDate || "—"],
+                  ["Kind", invoice.kind],
+                  ["Status", invoice.status],
+                ],
+                columns: ["No.", "Description", "Qty", "Unit", "Unit Price", "Total"],
+                rows: invoice.lines.map((l, idx) => [
+                  String(idx + 1),
+                  l.description,
+                  String(l.qtyMilli / 1000),
+                  l.unit,
+                  `KES ${(l.unitPriceCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`,
+                  `KES ${(((l.qtyMilli / 1000) * l.unitPriceCents) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`,
+                ]),
+                totals: [
+                  ["Grand Total", `KES ${(invoice.totals.grandCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`],
+                  ["Balance Due", `KES ${((invoice.balanceCents ?? 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`],
+                ],
+                notes: invoice.terms,
+              })
+            }
+          />
+          <GenerateDropdown
+            options={
+              hasBalance && ws.role !== "viewer"
+                ? [
+                    {
+                      id: "receipt",
+                      icon: "💳",
+                      label: "Record Payment / Receipt",
+                      description: "Post M-Pesa, bank or cash payment",
+                      onClick: () => {
+                        const el = document.getElementById("invoice-record-payment");
+                        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      },
+                    },
+                  ]
+                : []
+            }
+          />
+          <CopyLinkButton kind="invoice" docId={invoice.id} title={`Invoice ${invoice.number}`} />
+          <SendDialog
+            kind="invoice"
+            entity="invoice"
+            docId={invoice.id}
+            title={`Invoice ${invoice.number}`}
+            clientId={invoice.clientId}
+          />
         </div>
-        {invoice.status === "draft" && ws.role !== "viewer" ? (
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => void run("Invoice issued", () => issueInvoice({ data: invoice.id }).then(setData))}>
-              🚀 Issue Official Invoice
-            </Button>
-          </div>
-        ) : null}
       </div>
 
       {/* Draft Settings & Custom Payment Date (Tenders & Corporate Credit) */}
@@ -5699,6 +5843,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
 
       {/* Record Payment Section */}
       {invoice.status !== "draft" && invoice.status !== "void" && ws.role !== "viewer" ? (
+        <div id="invoice-record-payment">
         <Panel
           title="Record Payment & Issue Receipt"
           action={
@@ -5876,6 +6021,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
             </div>
           )}
         </Panel>
+        </div>
       ) : null}
     </div>
   );
@@ -6354,7 +6500,7 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
 
   return (
     <div className="grid gap-4 pb-4">
-      {/* Sticky Navigation & Quick Actions */}
+      {/* First Header: Document Identity & Lifecycle */}
       <StickyDetailBar
         backTo="/payments"
         backLabel="Payments"
@@ -6362,40 +6508,62 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
         subtitle={receipt.clientName}
         badge={<Pill tone={statusTone(receipt.status)}>{receipt.status}</Pill>}
       >
-        <PrintButton variant="gold" />
-        <CopyLinkButton kind="receipt" docId={receipt.id} title={`Receipt ${receipt.number}`} />
-        <SendDialog
-          kind="receipt"
-          entity="receipt"
-          docId={receipt.id}
-          title={`Receipt ${receipt.number}`}
-          clientId={receipt.clientId}
-        />
+        {receipt.status !== "void" && ws.role !== "viewer" ? (
+          <Button
+            variant="danger"
+            onClick={() =>
+              void run("Receipt voided", () =>
+                voidReceipt({
+                  data: { receiptId: receipt.id, reason: "Voided by the office" },
+                }).then(setReceipt),
+              )
+            }
+          >
+            Void Receipt
+          </Button>
+        ) : null}
       </StickyDetailBar>
 
-      <div className="no-print flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h1 className="font-display text-2xl font-extrabold sm:text-3xl">
-            Receipt {receipt.number}
-          </h1>
-          <Pill tone={statusTone(receipt.status)}>{receipt.status}</Pill>
+      {/* Second Header: Document Output Toolbar */}
+      <div className="no-print sticky top-[52px] z-20 -mx-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 bg-card/95 px-4 py-2 backdrop-blur-md shadow-xs sm:-mx-6 sm:px-6">
+        <span className="text-xs font-semibold text-muted">🧾 Official Receipt</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <SaveDropdown
+            onSavePdf={() => triggerSavePdf()}
+            onSaveWord={() =>
+              void downloadDocumentDocx({
+                docTitle: "Official Receipt",
+                docNumber: receipt.number || "Receipt",
+                company: ws.company,
+                clientName: receipt.clientName,
+                meta: [
+                  ["Date", receipt.paidOn || "—"],
+                  ["Method", receipt.method || "—"],
+                  ["Reference", receipt.reference || "—"],
+                  ["Status", receipt.status],
+                ],
+                columns: ["Description", "Amount"],
+                rows: [
+                  [
+                    receipt.invoiceNumber ? `Payment for ${receipt.invoiceNumber}` : "Payment received",
+                    `KES ${(receipt.amountCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`,
+                  ],
+                ],
+                totals: [
+                  ["Total Received", `KES ${(receipt.amountCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`],
+                ],
+              })
+            }
+          />
+          <CopyLinkButton kind="receipt" docId={receipt.id} title={`Receipt ${receipt.number}`} />
+          <SendDialog
+            kind="receipt"
+            entity="receipt"
+            docId={receipt.id}
+            title={`Receipt ${receipt.number}`}
+            clientId={receipt.clientId}
+          />
         </div>
-        {receipt.status !== "void" && ws.role !== "viewer" ? (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="danger"
-              onClick={() =>
-                void run("Receipt voided", () =>
-                  voidReceipt({
-                    data: { receiptId: receipt.id, reason: "Voided by the office" },
-                  }).then(setReceipt),
-                )
-              }
-            >
-              Void Receipt
-            </Button>
-          </div>
-        ) : null}
       </div>
 
       <ReceiptPaper
@@ -12407,21 +12575,6 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
           </Button>
 
           {rateCardId !== "new" && (
-            <>
-              <CopyLinkButton kind="ratecard" docId={card.id} title={card.title} />
-              <SendDialog
-                kind="ratecard"
-                entity="rate_card"
-                docId={card.id}
-                title={`Rate Card - ${card.title}`}
-                clientId={card.clientId}
-              />
-            </>
-          )}
-
-          <PrintButton variant="ghost" label="Print / PDF" />
-
-          {rateCardId !== "new" && (
             <Button
               variant="ghost"
               onClick={() =>
@@ -13846,11 +13999,61 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
       {/* ── Tab 3: Formal Paper Layout View ── */}
       {activeTab === "paper" && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-muted">
-              Official Touchline corporate letterhead layout with client chop and terms.
-            </p>
-            <PrintButton variant="gold" label="Print / Export PDF" />
+          <div className="no-print sticky top-[52px] z-20 -mx-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 bg-card/95 px-4 py-2 backdrop-blur-md shadow-xs sm:-mx-6 sm:px-6">
+            <span className="text-xs font-semibold text-muted">
+              🏷️ Official Rate Card Letterhead
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <SaveDropdown
+                onSavePdf={() => triggerSavePdf()}
+                onSaveWord={() =>
+                  ws &&
+                  void downloadDocumentDocx({
+                    docTitle: "Rate Card",
+                    docNumber: code || title || "Tariff",
+                    company: ws.company,
+                    clientName: clients.find((c) => c.id === clientId)?.name,
+                    meta: [
+                      ["Division", division],
+                      ["Agreement", cardKind === "client" ? "Client Framework SLA" : "Master Standard Tariff"],
+                      ["Effective From", validFrom || "—"],
+                      ["Valid Until", validUntil || "—"],
+                    ],
+                    columns: ["Category", "Item", "Unit", "Unit Price"],
+                    rows: cardItems.map((it) => [
+                      it.category || "General",
+                      it.name,
+                      it.unit,
+                      `KES ${(it.baseRateCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`,
+                    ]),
+                    notes: terms,
+                  })
+                }
+              />
+              {rateCardId !== "new" && (
+                <>
+                  <GenerateDropdown
+                    options={[
+                      {
+                        id: "quote",
+                        icon: "📄",
+                        label: "Quotation",
+                        description: "Create a quote from this Rate Card",
+                        onClick: () => setActiveTab("estimator"),
+                      },
+                    ]}
+                  />
+                  <CopyLinkButton kind="ratecard" docId={card.id} title={card.title} />
+                  <SendDialog
+                    kind="ratecard"
+                    entity="rate_card"
+                    docId={card.id}
+                    title={`Rate Card - ${card.title}`}
+                    clientId={card.clientId}
+                  />
+                </>
+              )}
+            </div>
           </div>
           {ws && <RateCardPaper company={ws.company} card={card} canViewCosts={isBossOrAdmin} />}
         </div>
