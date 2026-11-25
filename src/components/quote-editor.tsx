@@ -715,29 +715,31 @@ function LineCard({
             >
               <span>🧩</span>
               <span>
-                {showBreakdown
-                  ? `Hide Recipe BOM${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`
-                  : `Recipe Breakdown (BOM)${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`}
+                {showBreakdown || (line.breakdownItems && line.breakdownItems.length > 0)
+                  ? (showBreakdown
+                    ? `Hide Material Costing${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`
+                    : `Material Costing (${line.breakdownItems!.length} items — click to expand)`)
+                  : `+ Add Material Costing`}
               </span>
             </button>
           </div>
         )}
 
         {/* Component / Material Breakdown (BOM) — Solo items only */}
-        {!line.sectionTitle && showBreakdown && (
+        {!line.sectionTitle && (showBreakdown || (line.breakdownItems && line.breakdownItems.length > 0)) && (
           <div className="rounded-xl border border-action/25 bg-background/60 p-3.5 grid gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-line/40">
               <div>
                 <p className="text-xs font-bold text-ink flex items-center gap-1.5">
-                  <span className="text-action">🧩</span> Raw Materials & Fabrication Breakdown (BOM)
+                  <span className="text-action">🧩</span> Material Costing
                 </p>
                 <p className="text-[11px] text-muted">
-                  Itemized materials (Perspex, Vinyl, LED, Steel) & fabrication steps for this item.
+                  List materials (Perspex, Vinyl, LED, Steel) & labour — total auto-proposes a selling price.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-mono font-bold text-action bg-card px-2.5 py-1 rounded-lg border border-action/30">
-                  Total Recipe: KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                  Total: KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
                 </span>
                 {breakdownSum > 0 && (
                   <button
@@ -763,6 +765,26 @@ function LineCard({
             </div>
 
             <div className="space-y-2">
+              {/* Quick material preset chips — above the rows */}
+              <div className="flex flex-wrap gap-1.5 pb-1">
+                {[
+                  "Perspex", "Printing", "Cutting / CNC", "LED Lights", "F2 Adhesive",
+                  "Insulation", "Celluka", "Wire & Cabling", "Steel / RHS", "Vinyl", "Labour & Install"
+                ].map((chipName) => (
+                  <button
+                    key={chipName}
+                    type="button"
+                    onClick={() => {
+                      const newItem = { id: crypto.randomUUID(), name: chipName, qty: 1, unit: "pcs", unitPriceCents: 0 };
+                      onChange({ breakdownItems: [...(line.breakdownItems || []), newItem] });
+                    }}
+                    className="rounded-full border border-line bg-background/80 px-2 py-0.5 text-[11px] font-semibold text-muted hover:bg-action/10 hover:text-action hover:border-action/30 cursor-pointer transition-colors"
+                  >
+                    + {chipName}
+                  </button>
+                ))}
+              </div>
+
               {(line.breakdownItems || []).map((item, bIdx) => (
                 <div key={item.id || bIdx} className="flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-lg border border-line/60 bg-card p-2 text-xs">
                   <span className="text-action font-bold">★</span>
@@ -835,7 +857,7 @@ function LineCard({
                       onChange({ breakdownItems: next });
                     }}
                     className="text-danger hover:text-danger/80 px-1 font-bold cursor-pointer"
-                    aria-label="Remove component"
+                    aria-label="Remove material"
                   >
                     ✕
                   </button>
@@ -857,34 +879,14 @@ function LineCard({
                   }}
                   className="rounded-lg border border-line bg-background/80 px-2.5 py-1 text-xs font-semibold text-action hover:bg-action/10 hover:border-action/30 cursor-pointer"
                 >
-                  + Add Component (ABS, Printing, Cutting, etc.)
+                  + Add Material / Step
                 </button>
 
                 {line.breakdownItems && line.breakdownItems.length > 0 && (
                   <span className="text-xs font-semibold text-muted">
-                    Component Subtotal: <strong className="text-ink font-mono">KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong>
+                    Material Total: <strong className="text-ink font-mono">KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong>
                   </span>
                 )}
-              </div>
-
-              {/* Quick material preset chips */}
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {[
-                  "Perspex", "Printing", "Cutting / CNC", "LED Lights", "F2 Adhesive",
-                  "Insulation", "Celluka", "Wire & Cabling", "Steel / RHS", "Vinyl", "Labour & Install"
-                ].map((chipName) => (
-                  <button
-                    key={chipName}
-                    type="button"
-                    onClick={() => {
-                      const newItem = { id: crypto.randomUUID(), name: chipName, qty: 1, unit: "pcs", unitPriceCents: 0 };
-                      onChange({ breakdownItems: [...(line.breakdownItems || []), newItem] });
-                    }}
-                    className="rounded-full border border-line bg-background/80 px-2 py-0.5 text-[11px] font-semibold text-muted hover:bg-action/10 hover:text-action hover:border-action/30 cursor-pointer transition-colors"
-                  >
-                    + {chipName}
-                  </button>
-                ))}
               </div>
             </div>
           </div>
@@ -2189,19 +2191,16 @@ export function QuoteEditor({
                           />
                         ))}
 
-                        {/* Direct Component Addition inside package */}
-                        <div className="pt-1.5 flex items-center justify-between border-t border-action/20">
+                        {/* Add item to group — subtle inline link at bottom of package */}
+                        <div className="pt-1.5 flex items-center justify-center border-t border-action/10">
                           <button
                             type="button"
                             onClick={() => addComponentToSection(group.sectionId!, group.title)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-action text-black font-extrabold px-3.5 py-2 text-xs hover:bg-action/90 transition-all cursor-pointer shadow-2xs active:scale-[0.98]"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted hover:text-action transition-colors cursor-pointer py-0.5"
                           >
-                            <span>➕</span>
-                            <span>Add Component</span>
+                            <span>+</span>
+                            <span>Add item to this package</span>
                           </button>
-                          <span className="text-[11px] text-muted">
-                            Adds sub-deliverable inside {group.title || `Package ${groupIdx + 1}`}
-                          </span>
                         </div>
                       </div>
                     </div>
