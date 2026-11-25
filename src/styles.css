@@ -155,13 +155,31 @@
 
 @media print {
   /* ── Hide ALL app chrome — only the document-sheet prints ── */
-  body > *:not(#root):not(#app) {
+  [data-sonner-toaster],
+  .no-print,
+  nav,
+  aside,
+  header:not(.document-sheet header),
+  footer:not(.document-sheet footer),
+  [data-sidebar],
+  [role="navigation"],
+  [data-radix-popper-content-wrapper] {
     display: none !important;
   }
-  /* Hide everything inside root except the document-sheet itself */
+  /* Flatten shell grid & sticky wrappers so the document prints full-width */
+  .print-shell-root,
+  .print-shell-grid,
+  .print-shell-main {
+    display: block !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    position: static !important;
+  }
   body,
-  #root,
-  #app,
   html {
     margin: 0 !important;
     padding: 0 !important;
@@ -172,17 +190,6 @@
     color: #1c1914 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
-  }
-  /* Suppress everything that isn't the document content */
-  .no-print,
-  nav,
-  aside,
-  header:not(.document-sheet header),
-  footer:not(.document-sheet footer),
-  [data-sidebar],
-  [role="navigation"],
-  [data-radix-popper-content-wrapper] {
-    display: none !important;
   }
   .document-sheet {
     display: block !important;

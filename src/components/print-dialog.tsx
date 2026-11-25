@@ -136,8 +136,6 @@ export function applyPrintStyles(settings: PrintSettings) {
         width: 100% !important;
         max-width: 100% !important;
         zoom: ${scaleFactor};
-        -moz-transform: scale(${scaleFactor});
-        -moz-transform-origin: top center;
       }
       ${
         settings.fitToOnePage

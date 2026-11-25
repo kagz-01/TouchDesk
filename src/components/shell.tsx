@@ -312,8 +312,8 @@ export function Shell({ children }: { children: ReactNode }) {
       {/* Global network offline banner */}
       <NetworkBanner />
 
-      <div className="min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
-        <div className={desktopCollapsed ? "min-w-0" : "lg:grid lg:grid-cols-[280px_1fr] lg:items-start"}>
+      <div className="print-shell-root min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
+        <div className={desktopCollapsed ? "print-shell-grid min-w-0" : "print-shell-grid lg:grid lg:grid-cols-[280px_1fr] lg:items-start"}>
 
           {/* ── Mobile drawer backdrop ── */}
           {open && (
@@ -450,7 +450,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </aside>
 
           {/* ── Main content ── */}
-          <div className="min-w-0">
+          <div className="print-shell-main min-w-0">
             <header className="no-print sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line bg-paper/95 px-4 py-3 backdrop-blur">
               <div className="flex items-center gap-2.5">
                 <button

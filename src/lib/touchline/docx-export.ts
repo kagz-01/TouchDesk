@@ -595,7 +595,7 @@ export async function downloadQuotationDocx(
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 /** Generic Word (.docx) export for Invoices, Delivery Notes, Job Cards, Receipts & Rate Cards */
@@ -729,5 +729,5 @@ export async function downloadDocumentDocx(opts: {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
