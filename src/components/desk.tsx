@@ -5575,9 +5575,51 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
 
       {/* Second Header: Document Output & Workflow Toolbar */}
       <div className="no-print sticky top-[52px] z-20 -mx-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 bg-card/95 px-4 py-2 backdrop-blur-md shadow-xs sm:-mx-6 sm:px-6">
-        <span className="text-xs font-semibold text-muted">
-          🧾 {invoice.status === "draft" ? "Draft Invoice" : "Tax Invoice"}
-        </span>
+        <div className="flex items-center gap-2">
+          {ws.role !== "viewer" ? (
+            <>
+              <span className="text-[11px] font-semibold text-muted hidden sm:inline">View:</span>
+              <div className="inline-flex rounded-lg border border-line bg-background p-0.5 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void run("Switched to Summary view", () =>
+                      saveInvoice({ data: { id: invoice.id, breakdownDisplayMode: "summary" } }).then(setData)
+                    )
+                  }
+                  className={[
+                    "rounded-md px-3 py-1 text-xs font-bold transition-all cursor-pointer",
+                    (invoice.breakdownDisplayMode ?? "summary") === "summary"
+                      ? "bg-action text-black font-black shadow-xs"
+                      : "text-muted hover:text-ink",
+                  ].join(" ")}
+                >
+                  📦 Summary
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void run("Switched to Detailed view", () =>
+                      saveInvoice({ data: { id: invoice.id, breakdownDisplayMode: "detailed" } }).then(setData)
+                    )
+                  }
+                  className={[
+                    "rounded-md px-3 py-1 text-xs font-bold transition-all cursor-pointer",
+                    invoice.breakdownDisplayMode === "detailed"
+                      ? "bg-action text-black font-black shadow-xs"
+                      : "text-muted hover:text-ink",
+                  ].join(" ")}
+                >
+                  📑 Detailed
+                </button>
+              </div>
+            </>
+          ) : (
+            <span className="text-xs font-semibold text-muted">
+              🧾 {invoice.status === "draft" ? "Draft Invoice" : "Tax Invoice"}
+            </span>
+          )}
+        </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <SaveDropdown
             onSavePdf={() => triggerSavePdf()}

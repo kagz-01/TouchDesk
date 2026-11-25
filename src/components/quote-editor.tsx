@@ -1661,40 +1661,92 @@ export function QuoteEditor({
         <div>
           {/* Sticky preview toolbar */}
           <div className="no-print sticky top-[52px] z-20 -mx-4 mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 bg-card/95 px-4 py-2.5 backdrop-blur-md shadow-xs sm:-mx-6 sm:px-6">
-            {/* Left: breakdown mode toggle */}
+            {/* Left: breakdown mode toggle (boss / admin controls what client sees & prints) */}
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-semibold text-muted hidden sm:inline">View:</span>
-              <div className="inline-flex rounded-lg border border-line bg-background p-0.5 shadow-2xs">
-                <button
-                  type="button"
-                  onClick={() => setBreakdownDisplayMode("summary")}
-                  className={[
-                    "rounded-md px-3 py-1 text-xs font-bold transition-all flex items-center gap-1 cursor-pointer",
-                    breakdownDisplayMode === "summary"
-                      ? "bg-action text-black font-black shadow-xs"
-                      : "text-muted hover:text-ink",
-                  ].join(" ")}
-                >
-                  <span>📦</span>
-                  <span>Summary</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBreakdownDisplayMode("detailed")}
-                  className={[
-                    "rounded-md px-3 py-1 text-xs font-bold transition-all flex items-center gap-1 cursor-pointer",
-                    breakdownDisplayMode === "detailed"
-                      ? "bg-action text-black font-black shadow-xs"
-                      : "text-muted hover:text-ink",
-                  ].join(" ")}
-                >
-                  <span>📑</span>
-                  <span>Detailed</span>
-                </button>
-              </div>
+              {role !== "viewer" && (
+                <>
+                  <span className="text-[11px] font-semibold text-muted hidden sm:inline">View:</span>
+                  <div className="inline-flex rounded-lg border border-line bg-background p-0.5 shadow-2xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBreakdownDisplayMode("summary");
+                        if (!fresh && !locked) {
+                          void saveQuote({
+                            data: {
+                              id: quoteId,
+                              division,
+                              clientId,
+                              projectTitle,
+                              clientRef,
+                              vatMode,
+                              discountKind,
+                              discountValue: discount,
+                              selectedOptions: ["A"],
+                              validityUntil: validity,
+                              terms,
+                              internalNotes: notes,
+                              costNotes,
+                              tender,
+                              lines: docs,
+                              breakdownDisplayMode: "summary",
+                            },
+                          });
+                        }
+                      }}
+                      className={[
+                        "rounded-md px-3 py-1 text-xs font-bold transition-all flex items-center gap-1 cursor-pointer",
+                        breakdownDisplayMode === "summary"
+                          ? "bg-action text-black font-black shadow-xs"
+                          : "text-muted hover:text-ink",
+                      ].join(" ")}
+                    >
+                      <span>📦</span>
+                      <span>Summary</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBreakdownDisplayMode("detailed");
+                        if (!fresh && !locked) {
+                          void saveQuote({
+                            data: {
+                              id: quoteId,
+                              division,
+                              clientId,
+                              projectTitle,
+                              clientRef,
+                              vatMode,
+                              discountKind,
+                              discountValue: discount,
+                              selectedOptions: ["A"],
+                              validityUntil: validity,
+                              terms,
+                              internalNotes: notes,
+                              costNotes,
+                              tender,
+                              lines: docs,
+                              breakdownDisplayMode: "detailed",
+                            },
+                          });
+                        }
+                      }}
+                      className={[
+                        "rounded-md px-3 py-1 text-xs font-bold transition-all flex items-center gap-1 cursor-pointer",
+                        breakdownDisplayMode === "detailed"
+                          ? "bg-action text-black font-black shadow-xs"
+                          : "text-muted hover:text-ink",
+                      ].join(" ")}
+                    >
+                      <span>📑</span>
+                      <span>Detailed</span>
+                    </button>
+                  </div>
+                </>
+              )}
               <span className="text-[10px] text-muted hidden md:inline">
                 {breakdownDisplayMode === "detailed"
-                  ? "Showing component breakdown"
+                  ? "Showing component & material breakdown"
                   : "Lump-sum view (client-facing)"}
               </span>
             </div>

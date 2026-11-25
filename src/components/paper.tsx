@@ -1163,6 +1163,32 @@ function LineTable({ lines, vatMode, breakdownDisplayMode }: { lines: DocLine[];
             return sum + amt;
           }, 0);
           const hasSection = !!section.title;
+          const isSummaryPackage = hasSection && breakdownDisplayMode !== "detailed";
+
+          if (isSummaryPackage) {
+            const componentNames = section.lines
+              .map((l) => l.description)
+              .filter(Boolean)
+              .join(" · ");
+            return (
+              <tr key={`section-${sectionIdx}`} className="hover:bg-background/20 transition-colors">
+                <td className="border border-line px-3 py-2.5 text-muted">{sectionIdx + 1}</td>
+                <td className="border border-line px-3 py-2.5">
+                  <span className="font-bold text-ink">{section.title}</span>
+                  {componentNames ? (
+                    <span className="block text-xs text-muted mt-0.5">
+                      Includes: {componentNames}
+                    </span>
+                  ) : null}
+                </td>
+                <td className="border border-line px-3 py-2.5 tabular-nums">1</td>
+                <td className="border border-line px-3 py-2.5 text-muted">package</td>
+                <td className="border border-line px-3 py-2.5 text-right tabular-nums font-medium">{money(sectionTotal)}</td>
+                <td className="border border-line px-3 py-2.5 text-right tabular-nums font-bold text-ink">{money(sectionTotal)}</td>
+              </tr>
+            );
+          }
+
           return (
             <React.Fragment key={`section-${sectionIdx}`}>
               {hasSection && (
