@@ -280,4 +280,9 @@
     page-break-inside: avoid !important;
     break-before: avoid !important;
   }
+  /* Stamps block: allow a page break before it so stamps never crowd page 1 */
+  .doc-stamps-block {
+    break-before: auto !important;
+    break-inside: avoid-page !important;
+  }
 }

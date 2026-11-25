@@ -75,7 +75,32 @@ function money(cents: number) {
   return formatKes(cents);
 }
 
-export function QuotePaper({ company, quote, words, clientName }: { company: Company; quote: Quotation; words: string; clientName: string }) {
+export interface QuotePrintOptions {
+  showTerms?: boolean;
+  showBankDetails?: boolean;
+  showAuthorityStamp?: boolean;
+  showCustomerStamp?: boolean;
+}
+
+export function QuotePaper({
+  company,
+  quote,
+  words,
+  clientName,
+  printOptions,
+}: {
+  company: Company;
+  quote: Quotation;
+  words: string;
+  clientName: string;
+  printOptions?: QuotePrintOptions;
+}) {
+  const opts: Required<QuotePrintOptions> = {
+    showTerms: printOptions?.showTerms ?? true,
+    showBankDetails: printOptions?.showBankDetails ?? true,
+    showAuthorityStamp: printOptions?.showAuthorityStamp ?? true,
+    showCustomerStamp: printOptions?.showCustomerStamp ?? true,
+  };
   const number = quote.revision > 1 ? `${quote.number} Rev ${quote.revision}` : quote.number || "DRAFT";
   return (
     <article className="document-sheet mx-auto max-w-4xl rounded-2xl border border-line bg-card p-6 shadow-sm sm:p-8">
@@ -140,20 +165,29 @@ export function QuotePaper({ company, quote, words, clientName }: { company: Com
           Zero-rated {money(quote.totals.byVat.zero.netCents)} · Exempt {money(quote.totals.byVat.exempt.netCents)}
         </p>
       ) : null}
-      <section className="mt-5 text-sm">
-        <h2 className="font-display text-xs font-bold uppercase tracking-wider text-muted">Terms &amp; Conditions</h2>
-        <p className="mt-1 whitespace-pre-wrap text-pretty leading-relaxed text-ink/80">{quote.terms}</p>
-      </section>
-      <PaymentBlock company={company} />
-      <CompanyAuthority date={quote.updatedAt} caption="For Touchline Branding Ltd" />
-      <section className="print-avoid-break mt-5 grid gap-3 rounded-xl border border-line bg-background/20 p-4 text-sm sm:grid-cols-2">
-        <p className="sm:col-span-2 text-xs font-bold uppercase tracking-wider text-muted">Customer acceptance — signature and stamp</p>
-        <p className="text-muted">Accepted by: <span className="text-ink">______________________________</span></p>
-        <p className="text-muted">Date: <span className="text-ink">________________</span></p>
-        <p className="text-muted">Signature: <span className="text-ink">______________________________</span></p>
-        <p className="text-muted">LPO No.: <span className="text-ink">________________</span></p>
-        <CustomerStampBox />
-      </section>
+      {opts.showTerms && (
+        <section className="mt-5 text-sm">
+          <h2 className="font-display text-xs font-bold uppercase tracking-wider text-muted">Terms &amp; Conditions</h2>
+          <p className="mt-1 whitespace-pre-wrap text-pretty leading-relaxed text-ink/80">{quote.terms}</p>
+        </section>
+      )}
+      {opts.showBankDetails && <PaymentBlock company={company} />}
+      {/* Push authority stamp + customer acceptance onto a new print page if content is long */}
+      <div className="doc-stamps-block">
+        {opts.showAuthorityStamp && (
+          <CompanyAuthority date={quote.updatedAt} caption="For Touchline Branding Ltd" />
+        )}
+        {opts.showCustomerStamp && (
+          <section className="print-avoid-break mt-5 grid gap-3 rounded-xl border border-line bg-background/20 p-4 text-sm sm:grid-cols-2">
+            <p className="sm:col-span-2 text-xs font-bold uppercase tracking-wider text-muted">Customer acceptance — signature and stamp</p>
+            <p className="text-muted">Accepted by: <span className="text-ink">______________________________</span></p>
+            <p className="text-muted">Date: <span className="text-ink">________________</span></p>
+            <p className="text-muted">Signature: <span className="text-ink">______________________________</span></p>
+            <p className="text-muted">LPO No.: <span className="text-ink">________________</span></p>
+            <CustomerStampBox />
+          </section>
+        )}
+      </div>
       <Footer company={company} />
     </article>
   );

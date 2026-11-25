@@ -36,7 +36,7 @@ import {
   setQuoteStatus,
 } from "@/lib/touchline/api";
 import type { CatalogItem, Client, Company, DocLine, Quotation, RateCard } from "@/lib/touchline/types";
-import { QuotePaper } from "./paper";
+import { QuotePaper, type QuotePrintOptions } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { GenerateDropdown, SaveDropdown, triggerSavePdf } from "./print-dialog";
 import { Button, Field, Money, Panel, Select, TextArea, TextInput, run } from "./ui";
@@ -945,6 +945,13 @@ export function QuoteEditor({
   const [breakdownDisplayMode, setBreakdownDisplayMode] = useState<"detailed" | "summary">("summary");
   const [showClientLogo, setShowClientLogo] = useState(true);
   const [clientRateCard, setClientRateCard] = useState<RateCard | null>(null);
+  const [printOptions, setPrintOptions] = useState<Required<QuotePrintOptions>>({
+    showTerms: true,
+    showBankDetails: true,
+    showAuthorityStamp: true,
+    showCustomerStamp: true,
+  });
+  const [showPrintOptions, setShowPrintOptions] = useState(false);
 
   // ── LPO Modal ─────────────────────────────────────────────────────────────
   const [showLpoModal, setShowLpoModal] = useState(false);
@@ -1752,6 +1759,43 @@ export function QuoteEditor({
             </div>
             {/* Right: export & send actions */}
             <div className="flex flex-wrap items-center gap-1.5">
+              {/* ── Print options popover ── */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowPrintOptions((v) => !v)}
+                  className="flex items-center gap-1 rounded-md border border-line/60 bg-background/60 px-2.5 py-1 text-xs font-semibold text-muted hover:text-ink transition-colors"
+                  title="Print / PDF section visibility"
+                >
+                  <span>⚙️</span>
+                  <span className="hidden sm:inline">Print options</span>
+                </button>
+                {showPrintOptions && (
+                  <div className="absolute right-0 top-full z-50 mt-1 min-w-52 rounded-xl border border-line bg-card p-3 shadow-xl">
+                    <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted">Sections to print / export</p>
+                    {(
+                      [
+                        ["showTerms", "Terms & Conditions"],
+                        ["showBankDetails", "Bank / M-Pesa details"],
+                        ["showAuthorityStamp", "Authority stamp (Touchline)"],
+                        ["showCustomerStamp", "Customer acceptance block"],
+                      ] as [keyof QuotePrintOptions, string][]
+                    ).map(([key, label]) => (
+                      <label key={key} className="flex cursor-pointer items-center gap-2 py-1 text-xs text-ink">
+                        <input
+                          type="checkbox"
+                          className="accent-gold h-3.5 w-3.5 cursor-pointer"
+                          checked={printOptions[key]}
+                          onChange={(e) =>
+                            setPrintOptions((prev) => ({ ...prev, [key]: e.target.checked }))
+                          }
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
               {/* ── Unified Save dropdown: PDF or Word ── */}
               <SaveDropdown
                 onSavePdf={() => triggerSavePdf()}
@@ -1838,6 +1882,7 @@ export function QuoteEditor({
             quote={quoteView}
             words={amountInWords(totals.grandCents)}
             clientName={clients.find((c) => c.id === clientId)?.name || "Client"}
+            printOptions={printOptions}
           />
         </div>
       ) : (
