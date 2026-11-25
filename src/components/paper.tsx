@@ -75,12 +75,15 @@ function money(cents: number) {
   return formatKes(cents);
 }
 
-export interface QuotePrintOptions {
+export interface DocumentPrintOptions {
   showTerms?: boolean;
   showBankDetails?: boolean;
   showAuthorityStamp?: boolean;
   showCustomerStamp?: boolean;
+  showItemSpecs?: boolean;
 }
+
+export type QuotePrintOptions = DocumentPrintOptions;
 
 export function QuotePaper({
   company,
@@ -93,13 +96,14 @@ export function QuotePaper({
   quote: Quotation;
   words: string;
   clientName: string;
-  printOptions?: QuotePrintOptions;
+  printOptions?: DocumentPrintOptions;
 }) {
-  const opts: Required<QuotePrintOptions> = {
+  const opts: Required<DocumentPrintOptions> = {
     showTerms: printOptions?.showTerms ?? true,
     showBankDetails: printOptions?.showBankDetails ?? true,
     showAuthorityStamp: printOptions?.showAuthorityStamp ?? true,
     showCustomerStamp: printOptions?.showCustomerStamp ?? true,
+    showItemSpecs: printOptions?.showItemSpecs ?? true,
   };
   const number = quote.revision > 1 ? `${quote.number} Rev ${quote.revision}` : quote.number || "DRAFT";
   return (
@@ -133,7 +137,7 @@ export function QuotePaper({
           ]} />
         </div>
       </div>
-      <LineTable lines={quote.lines} vatMode={quote.vatMode} breakdownDisplayMode={quote.breakdownDisplayMode} />
+      <LineTable lines={quote.lines} vatMode={quote.vatMode} breakdownDisplayMode={quote.breakdownDisplayMode} showItemSpecs={opts.showItemSpecs} />
       <Totals
         discount={quote.totals.discountCents}
         vatMode={quote.vatMode}
@@ -198,12 +202,21 @@ export function InvoicePaper({
   invoice,
   words,
   receipts,
+  printOptions,
 }: {
   company: Company;
   invoice: Invoice;
   words: string;
   receipts?: { id: string; number: string; amountCents: number; status: string; method: string; reference: string; paidOn: string }[];
+  printOptions?: DocumentPrintOptions;
 }) {
+  const opts: Required<DocumentPrintOptions> = {
+    showTerms: printOptions?.showTerms ?? true,
+    showBankDetails: printOptions?.showBankDetails ?? true,
+    showAuthorityStamp: printOptions?.showAuthorityStamp ?? true,
+    showCustomerStamp: printOptions?.showCustomerStamp ?? true,
+    showItemSpecs: printOptions?.showItemSpecs ?? true,
+  };
   const title = invoice.kind === "proforma" ? "PROFORMA INVOICE" : "TAX INVOICE";
   return (
     <article className="document-sheet mx-auto max-w-4xl rounded-2xl border border-line bg-card p-6 shadow-sm sm:p-8">
@@ -241,7 +254,7 @@ export function InvoicePaper({
           ]} />
         </div>
       </div>
-      <LineTable lines={invoice.lines} vatMode={invoice.vatMode} breakdownDisplayMode={invoice.breakdownDisplayMode} />
+      <LineTable lines={invoice.lines} vatMode={invoice.vatMode} breakdownDisplayMode={invoice.breakdownDisplayMode} showItemSpecs={opts.showItemSpecs} />
       <Totals
         discount={invoice.totals.discountCents}
         vatMode={invoice.vatMode}
@@ -322,12 +335,18 @@ export function InvoicePaper({
           </div>
         </div>
       ) : null}
-      <section className="mt-5 text-sm">
-        <h2 className="font-display text-xs font-bold uppercase tracking-wider text-muted">Payment Terms</h2>
-        <p className="mt-1 whitespace-pre-wrap leading-relaxed text-ink/80">{invoice.terms}</p>
-      </section>
-      <PaymentBlock company={company} />
-      <CompanyAuthority date={invoice.docDate} />
+      {opts.showTerms && (
+        <section className="mt-5 text-sm">
+          <h2 className="font-display text-xs font-bold uppercase tracking-wider text-muted">Payment Terms</h2>
+          <p className="mt-1 whitespace-pre-wrap leading-relaxed text-ink/80">{invoice.terms}</p>
+        </section>
+      )}
+      {opts.showBankDetails && <PaymentBlock company={company} />}
+      {opts.showAuthorityStamp && (
+        <div className="doc-stamps-block">
+          <CompanyAuthority date={invoice.docDate} />
+        </div>
+      )}
       <Footer company={company} />
     </article>
   );
@@ -483,7 +502,9 @@ export function StatementPaper({
   );
 }
 
-export function DeliveryPaper({ company, note }: { company: Company; note: DeliveryNote }) {
+export function DeliveryPaper({ company, note, printOptions }: { company: Company; note: DeliveryNote; printOptions?: DocumentPrintOptions }) {
+  const showAuthorityStamp = printOptions?.showAuthorityStamp ?? true;
+  const showCustomerStamp = printOptions?.showCustomerStamp ?? true;
   const driverDetails = [
     note.driverName,
     note.vehicleReg ? `(${note.vehicleReg})` : "",
@@ -592,8 +613,10 @@ export function DeliveryPaper({ company, note }: { company: Company; note: Deliv
       )}
 
       {/* Customer acknowledgement + Touchline Dispatch (Smooth Two-Way Handover) */}
+      {(showCustomerStamp || showAuthorityStamp) && (
       <div className="print-avoid-break mt-5 rounded-2xl border border-line bg-paper/60 p-5 shadow-2xs divide-y sm:divide-y-0 sm:divide-x divide-line/80 grid gap-6 sm:grid-cols-2 text-sm">
         {/* Left Column: Customer Acceptance & Sign-off */}
+        {showCustomerStamp && (
         <div className="flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-line/60">
@@ -717,8 +740,10 @@ export function DeliveryPaper({ company, note }: { company: Company; note: Deliv
             )}
           </div>
         </div>
+        )}
 
         {/* Right Column: Touchline Dispatch & Official Authority */}
+        {showAuthorityStamp && (
         <div className="flex flex-col justify-between pt-4 sm:pt-0 sm:pl-6">
           <div>
             <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-line/60">
@@ -768,7 +793,9 @@ export function DeliveryPaper({ company, note }: { company: Company; note: Deliv
             </div>
           </div>
         </div>
+        )}
       </div>
+      )}
 
       <p className="mt-3 text-xs font-semibold text-muted">E&amp;OE — This document serves as official proof of delivery. Retain a copy for your records.</p>
       <Footer company={company} />
@@ -776,7 +803,9 @@ export function DeliveryPaper({ company, note }: { company: Company; note: Deliv
   );
 }
 
-export function JobCardPaper({ company, jobCard }: { company: Company; jobCard: JobCard }) {
+export function JobCardPaper({ company, jobCard, printOptions }: { company: Company; jobCard: JobCard; printOptions?: DocumentPrintOptions }) {
+  const showAuthorityStamp = printOptions?.showAuthorityStamp ?? true;
+  const showCustomerStamp = printOptions?.showCustomerStamp ?? true;
   const isTechnical = jobCard.pricingMode === "technical_no_prices";
 
   return (
@@ -956,17 +985,20 @@ export function JobCardPaper({ company, jobCard }: { company: Company; jobCard: 
             </div>
           </div>
 
-          <div className="mt-3.5 rounded-xl border border-line/60 bg-white/60 dark:bg-card/60 p-3 flex flex-col items-start justify-center overflow-hidden">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1 block">
-              Official Workshop Stamp
-            </span>
-            <div className="w-full flex items-center justify-start scale-95 sm:scale-100 origin-left">
-              <CompanyAuthority date={jobCard.docDate} />
+          {showAuthorityStamp && (
+            <div className="mt-3.5 rounded-xl border border-line/60 bg-white/60 dark:bg-card/60 p-3 flex flex-col items-start justify-center overflow-hidden">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1 block">
+                Official Workshop Stamp
+              </span>
+              <div className="w-full flex items-center justify-start scale-95 sm:scale-100 origin-left">
+                <CompanyAuthority date={jobCard.docDate} />
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Right: Client Acknowledgement & Signature on Glass */}
+        {showCustomerStamp && (
         <div className="flex flex-col justify-between pt-4 sm:pt-0 sm:pl-6">
           <div>
             <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-line/60">
@@ -1084,6 +1116,7 @@ export function JobCardPaper({ company, jobCard }: { company: Company; jobCard: 
             )}
           </div>
         </div>
+        )}
       </div>
 
       <p className="mt-3 text-[11px] font-semibold text-muted">
@@ -1105,6 +1138,7 @@ export function ReceiptPaper({
   paidOn,
   invoiceNumber,
   status,
+  printOptions,
 }: {
   company: Company;
   number: string;
@@ -1116,7 +1150,9 @@ export function ReceiptPaper({
   paidOn: string;
   invoiceNumber: string;
   status: string;
+  printOptions?: DocumentPrintOptions;
 }) {
+  const showAuthorityStamp = printOptions?.showAuthorityStamp ?? true;
   return (
     <article className="document-sheet mx-auto max-w-3xl rounded-2xl border border-line bg-card p-6 shadow-sm sm:p-8">
       <Letterhead
@@ -1160,13 +1196,25 @@ export function ReceiptPaper({
           </p>
         ) : null}
       </div>
-      <CompanyAuthority date={paidOn} caption="Authorized Signature &amp; Stamp — Touchline Branding Ltd" />
+      {showAuthorityStamp && (
+        <CompanyAuthority date={paidOn} caption="Authorized Signature &amp; Stamp — Touchline Branding Ltd" />
+      )}
       <Footer company={company} />
     </article>
   );
 }
 
-function LineTable({ lines, vatMode, breakdownDisplayMode }: { lines: DocLine[]; vatMode: string; breakdownDisplayMode?: "detailed" | "summary" }) {
+function LineTable({
+  lines,
+  vatMode,
+  breakdownDisplayMode,
+  showItemSpecs = true,
+}: {
+  lines: DocLine[];
+  vatMode: string;
+  breakdownDisplayMode?: "detailed" | "summary";
+  showItemSpecs?: boolean;
+}) {
   // Group lines by sectionTitle, preserving order of first appearance
   const sections: { title: string | null; lines: DocLine[] }[] = [];
   let currentSection: { title: string | null; lines: DocLine[] } | null = null;
@@ -1241,13 +1289,13 @@ function LineTable({ lines, vatMode, breakdownDisplayMode }: { lines: DocLine[];
                       <td className="border border-line px-3 py-2.5 text-muted">{index + 1}</td>
                       <td className="border border-line px-3 py-2.5">
                         <span className="font-semibold text-ink">{line.description}</span>
-                        {line.spec ? <span className="block text-xs text-muted mt-0.5">{line.spec}</span> : null}
+                        {showItemSpecs && line.spec ? <span className="block text-xs text-muted mt-0.5">{line.spec}</span> : null}
                         {line.optional ? <span className="block text-xs font-semibold text-amber-600">Optional — not in total</span> : null}
                         {line.optionGroup ? <span className="block text-xs text-action font-semibold">Option {line.optionGroup}</span> : null}
-                        {line.siteName ? <span className="block text-xs text-muted font-medium">📍 {line.siteName}</span> : null}
+                        {showItemSpecs && line.siteName ? <span className="block text-xs text-muted font-medium">📍 {line.siteName}</span> : null}
                       </td>
                       <td className="border border-line px-3 py-2.5 tabular-nums">
-                        {line.pricingType === "sqm"
+                        {showItemSpecs && line.pricingType === "sqm"
                           ? `${formatMilli(line.qtyMilli)} (${line.widthMm}×${line.heightMm} mm)`
                           : formatMilli(line.qtyMilli)}
                       </td>

@@ -36,9 +36,9 @@ import {
   setQuoteStatus,
 } from "@/lib/touchline/api";
 import type { CatalogItem, Client, Company, DocLine, Quotation, RateCard } from "@/lib/touchline/types";
-import { QuotePaper, type QuotePrintOptions } from "./paper";
+import { QuotePaper, type DocumentPrintOptions } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
-import { GenerateDropdown, SaveDropdown, triggerSavePdf } from "./print-dialog";
+import { DEFAULT_DOC_PRINT_OPTIONS, GenerateDropdown, PrintOptionsDropdown, SaveDropdown, triggerSavePdf } from "./print-dialog";
 import { Button, Field, Money, Panel, Select, TextArea, TextInput, run } from "./ui";
 import { ConfirmDeleteDialog } from "./confirm-delete";
 import { downloadQuotationDocx } from "@/lib/touchline/docx-export";
@@ -945,13 +945,7 @@ export function QuoteEditor({
   const [breakdownDisplayMode, setBreakdownDisplayMode] = useState<"detailed" | "summary">("summary");
   const [showClientLogo, setShowClientLogo] = useState(true);
   const [clientRateCard, setClientRateCard] = useState<RateCard | null>(null);
-  const [printOptions, setPrintOptions] = useState<Required<QuotePrintOptions>>({
-    showTerms: true,
-    showBankDetails: true,
-    showAuthorityStamp: true,
-    showCustomerStamp: true,
-  });
-  const [showPrintOptions, setShowPrintOptions] = useState(false);
+  const [printOptions, setPrintOptions] = useState<Required<DocumentPrintOptions>>({ ...DEFAULT_DOC_PRINT_OPTIONS });
 
   // ── LPO Modal ─────────────────────────────────────────────────────────────
   const [showLpoModal, setShowLpoModal] = useState(false);
@@ -1668,140 +1662,55 @@ export function QuoteEditor({
         <div>
           {/* Sticky preview toolbar */}
           <div className="no-print sticky top-[52px] z-20 -mx-4 mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 bg-card/95 px-4 py-2.5 backdrop-blur-md shadow-xs sm:-mx-6 sm:px-6">
-            {/* Left: breakdown mode toggle (boss / admin controls what client sees & prints) */}
-            <div className="flex items-center gap-2">
-              {role !== "viewer" && (
-                <>
-                  <span className="text-[11px] font-semibold text-muted hidden sm:inline">View:</span>
-                  <div className="inline-flex rounded-lg border border-line bg-background p-0.5 shadow-2xs">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBreakdownDisplayMode("summary");
-                        if (!fresh && !locked) {
-                          void saveQuote({
-                            data: {
-                              id: quoteId,
-                              division,
-                              clientId,
-                              projectTitle,
-                              clientRef,
-                              vatMode,
-                              discountKind,
-                              discountValue: discount,
-                              selectedOptions: ["A"],
-                              validityUntil: validity,
-                              terms,
-                              internalNotes: notes,
-                              costNotes,
-                              tender,
-                              lines: docs,
-                              breakdownDisplayMode: "summary",
-                            },
-                          });
-                        }
-                      }}
-                      className={[
-                        "rounded-md px-3 py-1 text-xs font-bold transition-all flex items-center gap-1 cursor-pointer",
-                        breakdownDisplayMode === "summary"
-                          ? "bg-action text-black font-black shadow-xs"
-                          : "text-muted hover:text-ink",
-                      ].join(" ")}
-                    >
-                      <span>📦</span>
-                      <span>Summary</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBreakdownDisplayMode("detailed");
-                        if (!fresh && !locked) {
-                          void saveQuote({
-                            data: {
-                              id: quoteId,
-                              division,
-                              clientId,
-                              projectTitle,
-                              clientRef,
-                              vatMode,
-                              discountKind,
-                              discountValue: discount,
-                              selectedOptions: ["A"],
-                              validityUntil: validity,
-                              terms,
-                              internalNotes: notes,
-                              costNotes,
-                              tender,
-                              lines: docs,
-                              breakdownDisplayMode: "detailed",
-                            },
-                          });
-                        }
-                      }}
-                      className={[
-                        "rounded-md px-3 py-1 text-xs font-bold transition-all flex items-center gap-1 cursor-pointer",
-                        breakdownDisplayMode === "detailed"
-                          ? "bg-action text-black font-black shadow-xs"
-                          : "text-muted hover:text-ink",
-                      ].join(" ")}
-                    >
-                      <span>📑</span>
-                      <span>Detailed</span>
-                    </button>
-                  </div>
-                </>
-              )}
-              <span className="text-[10px] text-muted hidden md:inline">
-                {breakdownDisplayMode === "detailed"
-                  ? "Showing component & material breakdown"
-                  : "Lump-sum view (client-facing)"}
+            {/* Left: live preview status */}
+            <div className="flex items-center gap-2 text-xs text-muted">
+              <span className="font-semibold text-ink">📄 Live Preview</span>
+              <span className="rounded-full border border-line bg-background px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted">
+                {breakdownDisplayMode === "detailed" ? "📑 Detailed" : "📦 Summary"}
               </span>
             </div>
             {/* Right: export & send actions */}
             <div className="flex flex-wrap items-center gap-1.5">
-              {/* ── Print options popover ── */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setShowPrintOptions((v) => !v)}
-                  className="flex items-center gap-1 rounded-md border border-line/60 bg-background/60 px-2.5 py-1 text-xs font-semibold text-muted hover:text-ink transition-colors"
-                  title="Print / PDF section visibility"
-                >
-                  <span>⚙️</span>
-                  <span className="hidden sm:inline">Print options</span>
-                </button>
-                {showPrintOptions && (
-                  <div className="absolute right-0 top-full z-50 mt-1 min-w-52 rounded-xl border border-line bg-card p-3 shadow-xl">
-                    <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted">Sections to print / export</p>
-                    {(
-                      [
-                        ["showTerms", "Terms & Conditions"],
-                        ["showBankDetails", "Bank / M-Pesa details"],
-                        ["showAuthorityStamp", "Authority stamp (Touchline)"],
-                        ["showCustomerStamp", "Customer acceptance block"],
-                      ] as [keyof QuotePrintOptions, string][]
-                    ).map(([key, label]) => (
-                      <label key={key} className="flex cursor-pointer items-center gap-2 py-1 text-xs text-ink">
-                        <input
-                          type="checkbox"
-                          className="accent-gold h-3.5 w-3.5 cursor-pointer"
-                          checked={printOptions[key]}
-                          onChange={(e) =>
-                            setPrintOptions((prev) => ({ ...prev, [key]: e.target.checked }))
-                          }
-                        />
-                        {label}
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <PrintOptionsDropdown
+                options={printOptions}
+                onChange={setPrintOptions}
+                breakdownMode={role !== "viewer" ? breakdownDisplayMode : undefined}
+                onBreakdownChange={
+                  role !== "viewer"
+                    ? (mode) => {
+                        setBreakdownDisplayMode(mode);
+                        if (!fresh && !locked) {
+                          void saveQuote({
+                            data: {
+                              id: quoteId,
+                              division,
+                              clientId,
+                              projectTitle,
+                              clientRef,
+                              vatMode,
+                              discountKind,
+                              discountValue: discount,
+                              selectedOptions: ["A"],
+                              validityUntil: validity,
+                              terms,
+                              internalNotes: notes,
+                              costNotes,
+                              tender,
+                              lines: docs,
+                              breakdownDisplayMode: mode,
+                            },
+                          });
+                        }
+                      }
+                    : undefined
+                }
+              />
               {/* ── Unified Save dropdown: PDF or Word ── */}
               <SaveDropdown
                 onSavePdf={() => triggerSavePdf()}
                 onSaveWord={() => {
                   const clientName = clients.find((c) => c.id === clientId)?.name || "Client";
-                  void downloadQuotationDocx(quoteView, company, clientName);
+                  void downloadQuotationDocx(quoteView, company, clientName, printOptions);
                 }}
               />
               {!fresh && (

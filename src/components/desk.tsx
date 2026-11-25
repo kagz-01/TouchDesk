@@ -46,10 +46,10 @@ import {
 import { PageTitle, setGlobalAlarmCount } from "./shell";
 import { QuoteEditor } from "./quote-editor";
 import { AttachmentsPanel } from "./attachments-panel";
-import { DeliveryPaper, InvoicePaper, JobCardPaper, QuotePaper, RateCardPaper, ReceiptPaper, StatementPaper } from "./paper";
+import { DeliveryPaper, InvoicePaper, JobCardPaper, QuotePaper, RateCardPaper, ReceiptPaper, StatementPaper, type DocumentPrintOptions } from "./paper";
 import { CompanyAuthority } from "./stamps";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
-import { DocumentActionsBar, GenerateDropdown, PrintButton, SaveDropdown, touchlineWhatsAppUrl, triggerSavePdf } from "./print-dialog";
+import { DEFAULT_DOC_PRINT_OPTIONS, DocumentActionsBar, GenerateDropdown, PrintButton, PrintOptionsDropdown, SaveDropdown, touchlineWhatsAppUrl, triggerSavePdf } from "./print-dialog";
 import { downloadDocumentDocx, downloadQuotationDocx } from "@/lib/touchline/docx-export";
 import { PublicDocError } from "./error-pages";
 import { ConfirmDeleteDialog } from "./confirm-delete";
@@ -3609,6 +3609,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
   const [stampData, setStampData] = useState("");
   const [err, setErr] = useState("");
   const [showDispatchModal, setShowDispatchModal] = useState(false);
+  const [printOptions, setPrintOptions] = useState<Required<DocumentPrintOptions>>({ ...DEFAULT_DOC_PRINT_OPTIONS });
 
   useEffect(() => {
     getDelivery({ data: deliveryId }).then(setNote).catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found"));
@@ -3668,6 +3669,11 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
       <div className="no-print sticky top-[52px] z-20 -mx-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 bg-card/95 px-4 py-2 backdrop-blur-md shadow-xs sm:-mx-6 sm:px-6">
         <span className="text-xs font-semibold text-muted">🚚 Delivery Note</span>
         <div className="flex flex-wrap items-center gap-1.5">
+          <PrintOptionsDropdown
+            options={printOptions}
+            onChange={setPrintOptions}
+            fields={["showAuthorityStamp", "showCustomerStamp"]}
+          />
           <SaveDropdown
             onSavePdf={() => triggerSavePdf()}
             onSaveWord={() =>
@@ -3806,7 +3812,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
         </div>
       ) : null}
 
-      <DeliveryPaper company={ws.company} note={note} />
+      <DeliveryPaper company={ws.company} note={note} printOptions={printOptions} />
 
       {!isSigned ? (
         <Panel title="In-Office Customer Sign-off">
@@ -4647,6 +4653,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
   const [stampData, setStampData] = useState("");
   const [shareLink, setShareLink] = useState("");
   const [copied, setCopied] = useState(false);
+  const [printOptions, setPrintOptions] = useState<Required<DocumentPrintOptions>>({ ...DEFAULT_DOC_PRINT_OPTIONS });
 
   useEffect(() => {
     getJobCard({ data: jobCardId })
@@ -4783,6 +4790,11 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          <PrintOptionsDropdown
+            options={printOptions}
+            onChange={setPrintOptions}
+            fields={["showAuthorityStamp", "showCustomerStamp"]}
+          />
           <SaveDropdown
             onSavePdf={() => triggerSavePdf()}
             onSaveWord={() =>
@@ -4923,7 +4935,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
       )}
 
       {/* Printable Sheet */}
-      <JobCardPaper company={ws.company} jobCard={card} />
+      <JobCardPaper company={ws.company} jobCard={card} printOptions={printOptions} />
 
       {/* In-Office Customer Sign-Off Panel */}
       {!isSigned && (
@@ -5530,6 +5542,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   const [draftDueDate, setDraftDueDate] = useState("");
   const [draftLpo, setDraftLpo] = useState("");
   const [draftTerms, setDraftTerms] = useState("");
+  const [printOptions, setPrintOptions] = useState<Required<DocumentPrintOptions>>({ ...DEFAULT_DOC_PRINT_OPTIONS });
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -5575,52 +5588,31 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
 
       {/* Second Header: Document Output & Workflow Toolbar */}
       <div className="no-print sticky top-[52px] z-20 -mx-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 bg-card/95 px-4 py-2 backdrop-blur-md shadow-xs sm:-mx-6 sm:px-6">
-        <div className="flex items-center gap-2">
-          {ws.role !== "viewer" ? (
-            <>
-              <span className="text-[11px] font-semibold text-muted hidden sm:inline">View:</span>
-              <div className="inline-flex rounded-lg border border-line bg-background p-0.5 shadow-2xs">
-                <button
-                  type="button"
-                  onClick={() =>
-                    void run("Switched to Summary view", () =>
-                      saveInvoice({ data: { id: invoice.id, breakdownDisplayMode: "summary" } }).then(setData)
-                    )
-                  }
-                  className={[
-                    "rounded-md px-3 py-1 text-xs font-bold transition-all cursor-pointer",
-                    (invoice.breakdownDisplayMode ?? "summary") === "summary"
-                      ? "bg-action text-black font-black shadow-xs"
-                      : "text-muted hover:text-ink",
-                  ].join(" ")}
-                >
-                  📦 Summary
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void run("Switched to Detailed view", () =>
-                      saveInvoice({ data: { id: invoice.id, breakdownDisplayMode: "detailed" } }).then(setData)
-                    )
-                  }
-                  className={[
-                    "rounded-md px-3 py-1 text-xs font-bold transition-all cursor-pointer",
-                    invoice.breakdownDisplayMode === "detailed"
-                      ? "bg-action text-black font-black shadow-xs"
-                      : "text-muted hover:text-ink",
-                  ].join(" ")}
-                >
-                  📑 Detailed
-                </button>
-              </div>
-            </>
-          ) : (
-            <span className="text-xs font-semibold text-muted">
-              🧾 {invoice.status === "draft" ? "Draft Invoice" : "Tax Invoice"}
-            </span>
-          )}
+        <div className="flex items-center gap-2 text-xs text-muted">
+          <span className="font-semibold text-ink">
+            🧾 {invoice.status === "draft" ? "Draft Invoice" : "Tax Invoice"}
+          </span>
+          <span className="rounded-full border border-line bg-background px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted">
+            {invoice.breakdownDisplayMode === "detailed" ? "📑 Detailed" : "📦 Summary"}
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          <PrintOptionsDropdown
+            options={printOptions}
+            onChange={setPrintOptions}
+            fields={["showItemSpecs", "showTerms", "showBankDetails", "showAuthorityStamp"]}
+            breakdownMode={ws.role !== "viewer" ? (invoice.breakdownDisplayMode ?? "summary") : undefined}
+            onBreakdownChange={
+              ws.role !== "viewer"
+                ? (mode) => {
+                    setData((prev) =>
+                      prev ? { ...prev, invoice: { ...prev.invoice, breakdownDisplayMode: mode } } : prev
+                    );
+                    void saveInvoice({ data: { id: invoice.id, breakdownDisplayMode: mode } }).then(setData);
+                  }
+                : undefined
+            }
+          />
           <SaveDropdown
             onSavePdf={() => triggerSavePdf()}
             onSaveWord={() =>
@@ -5805,7 +5797,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
       )}
 
       {/* Printable Invoice Paper component */}
-      <InvoicePaper company={ws.company} invoice={invoice} words={data.words} receipts={data.receipts} />
+      <InvoicePaper company={ws.company} invoice={invoice} words={data.words} receipts={data.receipts} printOptions={printOptions} />
 
       {/* Official Receipts section if any */}
       {data.receipts && data.receipts.length > 0 && (
@@ -6531,6 +6523,7 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
   const { ws, error } = useWs();
   const [receipt, setReceipt] = useState<Awaited<ReturnType<typeof getReceipt>> | null>(null);
   const [err, setErr] = useState("");
+  const [printOptions, setPrintOptions] = useState<Required<DocumentPrintOptions>>({ ...DEFAULT_DOC_PRINT_OPTIONS });
 
   useEffect(() => {
     getReceipt({ data: receiptId })
@@ -6570,6 +6563,11 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
       <div className="no-print sticky top-[52px] z-20 -mx-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 bg-card/95 px-4 py-2 backdrop-blur-md shadow-xs sm:-mx-6 sm:px-6">
         <span className="text-xs font-semibold text-muted">🧾 Official Receipt</span>
         <div className="flex flex-wrap items-center gap-1.5">
+          <PrintOptionsDropdown
+            options={printOptions}
+            onChange={setPrintOptions}
+            fields={["showAuthorityStamp"]}
+          />
           <SaveDropdown
             onSavePdf={() => triggerSavePdf()}
             onSaveWord={() =>
@@ -6619,6 +6617,7 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
         paidOn={receipt.paidOn}
         invoiceNumber={receipt.invoiceNumber}
         status={receipt.status}
+        printOptions={printOptions}
       />
     </div>
   );

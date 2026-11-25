@@ -12,6 +12,7 @@ import {
   ShadingType,
 } from "docx";
 import type { Company, DocLine, Quotation } from "./types";
+import type { DocumentPrintOptions } from "@/components/paper";
 import { formatKes, formatMilli, mulDivRound, amountInWords } from "./money";
 import { measureMilli } from "./calc";
 
@@ -50,8 +51,13 @@ const transparentBorders = {
 export async function generateQuotationDocxBlob(
   quote: Quotation,
   company: Company,
-  clientName: string
+  clientName: string,
+  printOptions?: DocumentPrintOptions
 ): Promise<Blob> {
+  const showTerms = printOptions?.showTerms ?? true;
+  const showBankDetails = printOptions?.showBankDetails ?? true;
+  const showCustomerStamp = printOptions?.showCustomerStamp ?? true;
+  const showItemSpecs = printOptions?.showItemSpecs ?? true;
   const number = quote.revision > 1 ? `${quote.number} Rev ${quote.revision}` : quote.number || "DRAFT";
   const dateStr = quote.updatedAt ? quote.updatedAt.slice(0, 10) : new Date().toISOString().slice(0, 10);
   const words = amountInWords(quote.totals.grandCents);
@@ -293,10 +299,10 @@ export async function generateQuotationDocxBlob(
       const descRuns = [
         new TextRun({ text: line.description, bold: true, size: 18, font: "Arial" }),
       ];
-      if (line.spec) {
+      if (showItemSpecs && line.spec) {
         descRuns.push(new TextRun({ text: `\n${line.spec}`, size: 16, color: GRAY, font: "Arial" }));
       }
-      if (line.siteName) {
+      if (showItemSpecs && line.siteName) {
         descRuns.push(new TextRun({ text: `\n📍 Site: ${line.siteName}`, size: 16, color: GRAY, font: "Arial" }));
       }
       if (line.optional) {
@@ -321,7 +327,7 @@ export async function generateQuotationDocxBlob(
                   alignment: AlignmentType.CENTER,
                   children: [
                     new TextRun({
-                      text: line.pricingType === "sqm"
+                      text: showItemSpecs && line.pricingType === "sqm"
                         ? `${formatMilli(line.qtyMilli)} (${line.widthMm}×${line.heightMm}mm)`
                         : formatMilli(line.qtyMilli),
                       size: 18,
@@ -538,40 +544,52 @@ export async function generateQuotationDocxBlob(
           }),
 
           // Terms
-          new Paragraph({
-            children: [new TextRun({ text: "TERMS & CONDITIONS", bold: true, size: 18, color: GOLD, font: "Arial" })],
-          }),
-          new Paragraph({
-            spacing: { after: 200 },
-            children: [new TextRun({ text: quote.terms || company.defaultTerms || "Standard Touchline trading terms apply. Quotation valid for 30 days.", size: 16, color: GRAY, font: "Arial" })],
-          }),
+          ...(showTerms
+            ? [
+                new Paragraph({
+                  children: [new TextRun({ text: "TERMS & CONDITIONS", bold: true, size: 18, color: GOLD, font: "Arial" })],
+                }),
+                new Paragraph({
+                  spacing: { after: 200 },
+                  children: [new TextRun({ text: quote.terms || company.defaultTerms || "Standard Touchline trading terms apply. Quotation valid for 30 days.", size: 16, color: GRAY, font: "Arial" })],
+                }),
+              ]
+            : []),
 
           // Payment Details
-          new Paragraph({
-            children: [new TextRun({ text: "PAYMENT INSTRUCTIONS", bold: true, size: 18, color: GOLD, font: "Arial" })],
-          }),
-          new Paragraph({
-            spacing: { after: 300 },
-            children: [
-              new TextRun({
-                text: `Bank: ${company.bankName || "Co-operative Bank"} · Account: ${company.bankAccountNumber || "Touchline Branding Ltd"} · M-Pesa Paybill: ${company.mpesaPaybill || "400200"} Acc: ${company.mpesaAccount || "TOUCHLINE"}`,
-                size: 16,
-                font: "Arial",
-              }),
-            ],
-          }),
+          ...(showBankDetails
+            ? [
+                new Paragraph({
+                  children: [new TextRun({ text: "PAYMENT INSTRUCTIONS", bold: true, size: 18, color: GOLD, font: "Arial" })],
+                }),
+                new Paragraph({
+                  spacing: { after: 300 },
+                  children: [
+                    new TextRun({
+                      text: `Bank: ${company.bankName || "Co-operative Bank"} · Account: ${company.bankAccountNumber || "Touchline Branding Ltd"} · M-Pesa Paybill: ${company.mpesaPaybill || "400200"} Acc: ${company.mpesaAccount || "TOUCHLINE"}`,
+                      size: 16,
+                      font: "Arial",
+                    }),
+                  ],
+                }),
+              ]
+            : []),
 
           // Acceptance Box
-          new Paragraph({
-            children: [new TextRun({ text: "CUSTOMER ACCEPTANCE — SIGNATURE & STAMP", bold: true, size: 18, color: DARK, font: "Arial" })],
-          }),
-          new Paragraph({
-            children: [
-              new TextRun({ text: "Accepted By: __________________________________        Date: ________________________\n", size: 16, font: "Arial" }),
-              new TextRun({ text: "Signature:   __________________________________        LPO No: ______________________\n", size: 16, font: "Arial" }),
-              new TextRun({ text: "Official Company Stamp:\n\n\n", size: 16, font: "Arial" }),
-            ],
-          }),
+          ...(showCustomerStamp
+            ? [
+                new Paragraph({
+                  children: [new TextRun({ text: "CUSTOMER ACCEPTANCE — SIGNATURE & STAMP", bold: true, size: 18, color: DARK, font: "Arial" })],
+                }),
+                new Paragraph({
+                  children: [
+                    new TextRun({ text: "Accepted By: __________________________________        Date: ________________________\n", size: 16, font: "Arial" }),
+                    new TextRun({ text: "Signature:   __________________________________        LPO No: ______________________\n", size: 16, font: "Arial" }),
+                    new TextRun({ text: "Official Company Stamp:\n\n\n", size: 16, font: "Arial" }),
+                  ],
+                }),
+              ]
+            : []),
         ],
       },
     ],
@@ -584,9 +602,10 @@ export async function generateQuotationDocxBlob(
 export async function downloadQuotationDocx(
   quote: Quotation,
   company: Company,
-  clientName: string
+  clientName: string,
+  printOptions?: DocumentPrintOptions
 ): Promise<void> {
-  const blob = await generateQuotationDocxBlob(quote, company, clientName);
+  const blob = await generateQuotationDocxBlob(quote, company, clientName, printOptions);
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

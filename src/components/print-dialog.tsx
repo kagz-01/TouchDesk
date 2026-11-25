@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
-import { Printer, Download, MessageSquare } from "lucide-react";
+import { Printer, Download, MessageSquare, SlidersHorizontal } from "lucide-react";
 import { Button } from "./ui";
+import type { DocumentPrintOptions } from "./paper";
 
 export type PaperSizeKey = "a4" | "a3" | "a5" | "a1" | "letter" | "legal" | "custom";
 export type Orientation = "portrait" | "landscape";
@@ -594,6 +595,161 @@ export function DocumentActionsBar({
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+export const DEFAULT_DOC_PRINT_OPTIONS: Required<DocumentPrintOptions> = {
+  showTerms: true,
+  showBankDetails: true,
+  showAuthorityStamp: true,
+  showCustomerStamp: true,
+  showItemSpecs: true,
+};
+
+const PRINT_OPTION_LABELS: Array<{ key: keyof DocumentPrintOptions; label: string }> = [
+  { key: "showItemSpecs", label: "Item specs & dimensions" },
+  { key: "showTerms", label: "Terms & Conditions" },
+  { key: "showBankDetails", label: "Bank / M-Pesa details" },
+  { key: "showAuthorityStamp", label: "Authority stamp (Touchline)" },
+  { key: "showCustomerStamp", label: "Customer acceptance block" },
+];
+
+/**
+ * Unified Print & View Options Dropdown:
+ * - Houses Summary / Detailed breakdown toggle (when supported)
+ * - Houses real-time section visibility checkboxes (specs, terms, bank, stamps)
+ * - Closes on outside click
+ */
+export function PrintOptionsDropdown({
+  options,
+  onChange,
+  breakdownMode,
+  onBreakdownChange,
+  fields = ["showItemSpecs", "showTerms", "showBankDetails", "showAuthorityStamp", "showCustomerStamp"],
+}: {
+  options: Required<DocumentPrintOptions>;
+  onChange: (next: Required<DocumentPrintOptions>) => void;
+  breakdownMode?: "summary" | "detailed";
+  onBreakdownChange?: (mode: "summary" | "detailed") => void;
+  fields?: Array<keyof DocumentPrintOptions>;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  const visibleItems = PRINT_OPTION_LABELS.filter((item) => fields.includes(item.key));
+  const hiddenCount = visibleItems.filter((item) => !options[item.key]).length;
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className={[
+          "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+          open || hiddenCount > 0
+            ? "border-gold/60 bg-gold/10 text-ink"
+            : "border-line/70 bg-background/60 text-muted hover:text-ink hover:border-line",
+        ].join(" ")}
+        title="View & Print Options"
+      >
+        <SlidersHorizontal className="size-3.5" />
+        <span className="hidden sm:inline">Print options</span>
+        {hiddenCount > 0 && (
+          <span className="rounded-full bg-gold/25 px-1.5 py-0.2 text-[10px] font-bold text-ink tabular-nums">
+            {visibleItems.length - hiddenCount}/{visibleItems.length}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div className="absolute right-0 top-full z-50 mt-1.5 w-64 rounded-xl border border-line bg-card p-3 shadow-xl">
+          {onBreakdownChange && (
+            <div className="mb-3 border-b border-line/60 pb-3">
+              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted">
+                Line Breakdown View
+              </p>
+              <div className="grid grid-cols-2 gap-1 rounded-lg border border-line bg-background p-0.5">
+                <button
+                  type="button"
+                  onClick={() => onBreakdownChange("summary")}
+                  className={[
+                    "rounded-md px-2 py-1.5 text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer",
+                    (breakdownMode ?? "summary") === "summary"
+                      ? "bg-[#c4962c] text-[#1c1914] shadow-xs"
+                      : "text-muted hover:text-ink",
+                  ].join(" ")}
+                >
+                  <span>📦</span>
+                  <span>Summary</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onBreakdownChange("detailed")}
+                  className={[
+                    "rounded-md px-2 py-1.5 text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer",
+                    breakdownMode === "detailed"
+                      ? "bg-[#c4962c] text-[#1c1914] shadow-xs"
+                      : "text-muted hover:text-ink",
+                  ].join(" ")}
+                >
+                  <span>📑</span>
+                  <span>Detailed</span>
+                </button>
+              </div>
+              <p className="mt-1 text-[10px] text-muted">
+                {breakdownMode === "detailed"
+                  ? "Showing component & material breakdown"
+                  : "Lump-sum view (client-facing)"}
+              </p>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between mb-1.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted">
+              Sections to print / export
+            </p>
+            {hiddenCount > 0 && (
+              <button
+                type="button"
+                onClick={() => onChange({ ...DEFAULT_DOC_PRINT_OPTIONS })}
+                className="text-[10px] font-semibold text-gold-deep hover:underline cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+
+          <div className="space-y-0.5">
+            {visibleItems.map(({ key, label }) => (
+              <label
+                key={key}
+                className="flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 text-xs text-ink hover:bg-background/60 transition-colors"
+              >
+                <input
+                  type="checkbox"
+                  className="accent-[#c4962c] h-3.5 w-3.5 cursor-pointer"
+                  checked={options[key]}
+                  onChange={(e) =>
+                    onChange({ ...options, [key]: e.target.checked })
+                  }
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
