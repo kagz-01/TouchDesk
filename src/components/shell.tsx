@@ -313,7 +313,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <NetworkBanner />
 
       <div className="min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
-        <div className={desktopCollapsed ? "min-w-0" : "lg:grid lg:grid-cols-[280px_1fr]"}>
+        <div className={desktopCollapsed ? "min-w-0" : "lg:grid lg:grid-cols-[280px_1fr] lg:items-start"}>
 
           {/* ── Mobile drawer backdrop ── */}
           {open && (
@@ -333,7 +333,7 @@ export function Shell({ children }: { children: ReactNode }) {
               "no-print fixed inset-y-0 left-0 z-40 w-72 sm:w-80 bg-card border-r border-line transition-transform duration-300 flex flex-col",
               desktopCollapsed
                 ? "lg:hidden"
-                : "lg:static lg:z-auto lg:w-auto lg:min-h-screen lg:translate-x-0",
+                : "lg:inset-auto lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-auto lg:translate-x-0",
               open ? "translate-x-0 shadow-2xl" : "-translate-x-full",
             ].join(" ")}
           >
