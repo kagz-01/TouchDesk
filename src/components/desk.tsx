@@ -13176,12 +13176,13 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-          {/* ── Sticky View Switcher (Overview Paper / Tariff Items / Estimator) ── */}
+          {/* ── Sticky View Switcher (Overview Paper / Tariff Items / Estimator / Card Details) ── */}
           <div className="inline-flex rounded-xl border border-line bg-background/80 p-0.5 shadow-2xs">
             {[
               { key: "paper", label: "📄 Overview" },
               { key: "matrix", label: `📋 Items (${cardItems.length})` },
               { key: "estimator", label: "⚡ Estimator" },
+              { key: "details", label: "⚙️ Details" },
             ].map((tab) => (
               <button
                 key={tab.key}
@@ -13237,8 +13238,8 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
         </div>
       </div>
 
-      {/* ── PANEL 1: Header Details (shown in Items & Setup workspace) ── */}
-      {activeTab === "matrix" && (
+      {/* ── PANEL 1: Header Details & SLA Scope (Dedicated Details Tab) ── */}
+      {activeTab === "details" && (
       <Panel>
         <div className="grid gap-4 sm:grid-cols-2">
           {/* Division / Brand */}
@@ -13748,14 +13749,6 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
             </div>
             {cardItems.length > 0 && (
               <div className="flex items-center gap-2">
-                <Button
-                  variant="ghost"
-                  onClick={() => setImportModalOpen(true)}
-                  className="text-xs font-semibold flex items-center gap-1.5"
-                >
-                  <FileSpreadsheet className="size-3.5 text-action" />
-                  <span>Import (.xlsx)</span>
-                </Button>
                 <Button variant="gold" onClick={() => startAddItem()} className="text-xs font-bold shadow-xs flex items-center gap-1.5">
                   <Plus className="size-4" />
                   <span>Add Item</span>
