@@ -3213,6 +3213,9 @@ export function DeliveriesPage() {
                         </div>
 
                         <div>
+                          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted">
+                            Package / Section Name
+                          </label>
                           <TextInput
                             value={group.sectionTitle}
                             onChange={(e) => {
@@ -3223,7 +3226,7 @@ export function DeliveriesPage() {
                                 )
                               );
                             }}
-                            placeholder="Package / Deliverable Name"
+                            placeholder="e.g. 1. Main Fascia Signage, Staff Uniform Kit"
                             className="w-full text-xs font-bold bg-background/90"
                           />
                         </div>
@@ -3263,18 +3266,14 @@ export function DeliveriesPage() {
                             </div>
                           ))}
 
-                          <div className="pt-1 flex items-center justify-between border-t border-action/20">
+                          <div className="pt-1.5 flex items-center justify-center border-t border-action/20">
                             <button
                               type="button"
                               onClick={() => handleAddDeliveryComponent(group.sectionTitle!)}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-action text-black font-extrabold px-3 py-1.5 text-xs hover:bg-action/90 transition-all cursor-pointer shadow-2xs"
+                              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold text-muted hover:text-action hover:bg-action/10 transition-all cursor-pointer"
                             >
-                              <span>➕</span>
-                              <span>Add Component</span>
+                              <span>+ Add item to this package</span>
                             </button>
-                            <span className="text-[11px] text-muted">
-                              Adds item under {group.sectionTitle || "Package"}
-                            </span>
                           </div>
                         </div>
                       </div>
@@ -3290,7 +3289,7 @@ export function DeliveriesPage() {
                     className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-action/60 bg-action/5 hover:bg-action/15 py-2 px-3 text-xs font-extrabold text-action transition-all cursor-pointer shadow-2xs"
                   >
                     <span>📑</span>
-                    <span>{division === "signage" ? "+ Add Deliverable Group" : "+ Add Package Group (Kit)"}</span>
+                    <span>+ Add Deliverable Section Group</span>
                   </button>
                   <button
                     type="button"
@@ -3298,7 +3297,7 @@ export function DeliveriesPage() {
                     className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card hover:border-action/40 hover:text-ink py-2 px-3 text-xs font-bold text-muted transition-all cursor-pointer shadow-2xs"
                   >
                     <span>📦</span>
-                    <span>+ Add Solo Item</span>
+                    <span>+ Add Solo / Standalone Item</span>
                   </button>
                 </div>
               </div>
@@ -4262,7 +4261,11 @@ export function JobCardsPage() {
                                           : "border-line text-muted hover:border-emerald-400/40 hover:text-emerald-600",
                                       ].join(" ")}
                                     >
-                                      🧩 {line.breakdownItems?.length ? `BOM (${line.breakdownItems.length})` : "BOM"}
+                                      {line.breakdownItems?.length
+                                        ? `🧩 Material Costing (${line.breakdownItems.length})`
+                                        : line.showBom
+                                          ? "Hide Material Costing"
+                                          : "+ Add Material Costing"}
                                     </button>
                                     <button
                                       type="button"
@@ -4274,25 +4277,27 @@ export function JobCardsPage() {
                                   </div>
                                   {(line.showBom || (line.breakdownItems && line.breakdownItems.length > 0)) && (
                                     <div className="border-t border-line/50 bg-background/50 rounded-b-xl p-3 grid gap-2">
-                                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted">🧩 Bill of Materials</p>
+                                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted">🧩 Material Costing</p>
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {["Perspex", "Printing", "Cutting / CNC", "LED Lights", "F2 Adhesive", "Insulation", "Celluka", "Wire & Cabling", "Steel / RHS", "Vinyl", "Labour & Install"].map((chipName) => (
+                                          <button key={chipName} type="button" onClick={() => { const newItem = { id: crypto.randomUUID(), name: chipName, qty: 1, unit: "pcs", unitPriceCents: 0 }; handleLineChange(originalIndex, { breakdownItems: [...(line.breakdownItems || []), newItem] }); }} className="rounded-full border border-line bg-background/80 px-2 py-0.5 text-[11px] font-semibold text-muted hover:bg-action/10 hover:text-action hover:border-action/30 cursor-pointer transition-colors">+ {chipName}</button>
+                                        ))}
+                                      </div>
                                       {(line.breakdownItems || []).map((item, bIdx) => (
                                         <div key={item.id} className="flex items-center gap-2">
-                                          <input type="text" value={item.name} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, name: e.target.value }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Component name" className="flex-1 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink placeholder:text-muted/50 focus:outline-none focus:ring-1 focus:ring-action/40" />
+                                          <input type="text" value={item.name} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, name: e.target.value }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Material / step name" className="flex-1 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink placeholder:text-muted/50 focus:outline-none focus:ring-1 focus:ring-action/40" />
                                           <input type="number" value={item.qty} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, qty: Number(e.target.value) || 0 }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Qty" className="w-14 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40" />
                                           <input type="number" value={item.unitPriceCents / 100} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, unitPriceCents: Math.round((Number(e.target.value) || 0) * 100) }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Unit price" className="w-24 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40" />
                                           <button type="button" onClick={() => { const next = (line.breakdownItems || []).filter((_, i) => i !== bIdx); handleLineChange(originalIndex, { breakdownItems: next }); }} className="text-muted hover:text-danger text-xs p-1 cursor-pointer">✕</button>
                                         </div>
                                       ))}
                                       <div className="flex flex-wrap gap-1.5 pt-1">
-                                        <button type="button" onClick={() => { const newItem = { id: crypto.randomUUID(), name: "", qty: 1, unit: "pcs", unitPriceCents: 0 }; handleLineChange(originalIndex, { breakdownItems: [...(line.breakdownItems || []), newItem] }); }} className="rounded-lg border border-line bg-background/80 px-2.5 py-1 text-xs font-semibold text-action hover:bg-action/10 hover:border-action/30 cursor-pointer">+ Add Component</button>
-                                        {["Perspex", "Printing", "Cutting / CNC", "LED Lights", "F2 Adhesive", "Insulation", "Celluka", "Wire & Cabling", "Steel / RHS", "Vinyl", "Labour & Install"].map((chipName) => (
-                                          <button key={chipName} type="button" onClick={() => { const newItem = { id: crypto.randomUUID(), name: chipName, qty: 1, unit: "pcs", unitPriceCents: 0 }; handleLineChange(originalIndex, { breakdownItems: [...(line.breakdownItems || []), newItem] }); }} className="rounded-full border border-line bg-background/80 px-2 py-0.5 text-[11px] font-semibold text-muted hover:bg-action/10 hover:text-action hover:border-action/30 cursor-pointer transition-colors">+ {chipName}</button>
-                                        ))}
+                                        <button type="button" onClick={() => { const newItem = { id: crypto.randomUUID(), name: "", qty: 1, unit: "pcs", unitPriceCents: 0 }; handleLineChange(originalIndex, { breakdownItems: [...(line.breakdownItems || []), newItem] }); }} className="rounded-lg border border-line bg-background/80 px-2.5 py-1 text-xs font-semibold text-action hover:bg-action/10 hover:border-action/30 cursor-pointer">+ Add Material / Step</button>
                                       </div>
                                       {line.breakdownItems && line.breakdownItems.length > 0 && pricingMode === "with_prices" && (
                                         <div className="flex items-center justify-between pt-1">
-                                          <span className="text-xs text-muted">BOM Subtotal: <strong className="text-ink">KES {(line.breakdownItems.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong></span>
-                                          <button type="button" onClick={() => { const sumCents = (line.breakdownItems || []).reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0); handleLineChange(originalIndex, { unitPrice: String(sumCents / 100) }); }} className="text-xs font-bold text-action border border-action/30 bg-action/5 rounded-lg px-2.5 py-1 hover:bg-action/15 transition-colors cursor-pointer">✨ Set Unit Price from BOM</button>
+                                          <span className="text-xs text-muted">Costing Subtotal: <strong className="text-ink">KES {(line.breakdownItems.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong></span>
+                                          <button type="button" onClick={() => { const sumCents = (line.breakdownItems || []).reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0); handleLineChange(originalIndex, { unitPrice: String(sumCents / 100) }); }} className="text-xs font-bold text-action border border-action/30 bg-action/5 rounded-lg px-2.5 py-1 hover:bg-action/15 transition-colors cursor-pointer">✨ Set Unit Price from Costing</button>
                                         </div>
                                       )}
                                     </div>
@@ -4325,19 +4330,24 @@ export function JobCardsPage() {
                               </div>
                             </div>
 
-                            <TextInput
-                              value={group.sectionTitle}
-                              onChange={(e) => {
-                                const newTitle = e.target.value;
-                                setLines((rows) =>
-                                  rows.map((r) =>
-                                    (r as any).sectionTitle === group.sectionTitle ? { ...r, sectionTitle: newTitle } : r
-                                  )
-                                );
-                              }}
-                              placeholder={division === "signage" ? "e.g. 1. Fascia Signage, Pylon Sign, 3D Letter Box" : "e.g. Staff Uniform Kit, Event Welcome Pack"}
-                              className="w-full text-sm font-bold bg-background/90"
-                            />
+                            <div>
+                              <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted">
+                                Package / Section Name
+                              </label>
+                              <TextInput
+                                value={group.sectionTitle}
+                                onChange={(e) => {
+                                  const newTitle = e.target.value;
+                                  setLines((rows) =>
+                                    rows.map((r) =>
+                                      (r as any).sectionTitle === group.sectionTitle ? { ...r, sectionTitle: newTitle } : r
+                                    )
+                                  );
+                                }}
+                                placeholder={division === "signage" ? "e.g. 1. Fascia Signage, Pylon Sign, 3D Letter Box" : "e.g. Staff Uniform Kit, Event Welcome Pack"}
+                                className="w-full text-sm font-bold bg-background/90"
+                              />
+                            </div>
 
                             <div className="grid gap-2 pl-0 sm:pl-2">
                               {group.items.map(({ line, originalIndex }) => (
@@ -4378,31 +4388,37 @@ export function JobCardsPage() {
                                           : "border-line text-muted hover:border-emerald-400/40 hover:text-emerald-600",
                                       ].join(" ")}
                                     >
-                                      🧩 {line.breakdownItems?.length ? `BOM (${line.breakdownItems.length})` : "BOM"}
+                                      {line.breakdownItems?.length
+                                        ? `🧩 Material Costing (${line.breakdownItems.length})`
+                                        : line.showBom
+                                          ? "Hide Material Costing"
+                                          : "+ Add Material Costing"}
                                     </button>
                                     <button type="button" onClick={() => handleRemoveLine(originalIndex)} className="text-muted hover:text-danger p-1 text-sm cursor-pointer">✕</button>
                                   </div>
                                   {(line.showBom || (line.breakdownItems && line.breakdownItems.length > 0)) && (
                                     <div className="border-t border-line/50 bg-background/50 rounded-b-xl p-3 grid gap-2">
-                                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted">🧩 Bill of Materials</p>
+                                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted">🧩 Material Costing</p>
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {["Perspex", "Printing", "Cutting / CNC", "LED Lights", "F2 Adhesive", "Insulation", "Celluka", "Wire & Cabling", "Steel / RHS", "Vinyl", "Labour & Install"].map((chipName) => (
+                                          <button key={chipName} type="button" onClick={() => { const newItem = { id: crypto.randomUUID(), name: chipName, qty: 1, unit: "pcs", unitPriceCents: 0 }; handleLineChange(originalIndex, { breakdownItems: [...(line.breakdownItems || []), newItem] }); }} className="rounded-full border border-line bg-background/80 px-2 py-0.5 text-[11px] font-semibold text-muted hover:bg-action/10 hover:text-action hover:border-action/30 cursor-pointer transition-colors">+ {chipName}</button>
+                                        ))}
+                                      </div>
                                       {(line.breakdownItems || []).map((item, bIdx) => (
                                         <div key={item.id} className="flex items-center gap-2">
-                                          <input type="text" value={item.name} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, name: e.target.value }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Component name" className="flex-1 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink placeholder:text-muted/50 focus:outline-none focus:ring-1 focus:ring-action/40" />
+                                          <input type="text" value={item.name} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, name: e.target.value }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Material / step name" className="flex-1 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink placeholder:text-muted/50 focus:outline-none focus:ring-1 focus:ring-action/40" />
                                           <input type="number" value={item.qty} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, qty: Number(e.target.value) || 0 }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Qty" className="w-14 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40" />
                                           <input type="number" value={item.unitPriceCents / 100} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, unitPriceCents: Math.round((Number(e.target.value) || 0) * 100) }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Unit price" className="w-24 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40" />
                                           <button type="button" onClick={() => { const next = (line.breakdownItems || []).filter((_, i) => i !== bIdx); handleLineChange(originalIndex, { breakdownItems: next }); }} className="text-muted hover:text-danger text-xs p-1 cursor-pointer">✕</button>
                                         </div>
                                       ))}
                                       <div className="flex flex-wrap gap-1.5 pt-1">
-                                        <button type="button" onClick={() => { const newItem = { id: crypto.randomUUID(), name: "", qty: 1, unit: "pcs", unitPriceCents: 0 }; handleLineChange(originalIndex, { breakdownItems: [...(line.breakdownItems || []), newItem] }); }} className="rounded-lg border border-line bg-background/80 px-2.5 py-1 text-xs font-semibold text-action hover:bg-action/10 hover:border-action/30 cursor-pointer">+ Add Component</button>
-                                        {["Perspex", "Printing", "Cutting / CNC", "LED Lights", "F2 Adhesive", "Insulation", "Celluka", "Wire & Cabling", "Steel / RHS", "Vinyl", "Labour & Install"].map((chipName) => (
-                                          <button key={chipName} type="button" onClick={() => { const newItem = { id: crypto.randomUUID(), name: chipName, qty: 1, unit: "pcs", unitPriceCents: 0 }; handleLineChange(originalIndex, { breakdownItems: [...(line.breakdownItems || []), newItem] }); }} className="rounded-full border border-line bg-background/80 px-2 py-0.5 text-[11px] font-semibold text-muted hover:bg-action/10 hover:text-action hover:border-action/30 cursor-pointer transition-colors">+ {chipName}</button>
-                                        ))}
+                                        <button type="button" onClick={() => { const newItem = { id: crypto.randomUUID(), name: "", qty: 1, unit: "pcs", unitPriceCents: 0 }; handleLineChange(originalIndex, { breakdownItems: [...(line.breakdownItems || []), newItem] }); }} className="rounded-lg border border-line bg-background/80 px-2.5 py-1 text-xs font-semibold text-action hover:bg-action/10 hover:border-action/30 cursor-pointer">+ Add Material / Step</button>
                                       </div>
                                       {line.breakdownItems && line.breakdownItems.length > 0 && pricingMode === "with_prices" && (
                                         <div className="flex items-center justify-between pt-1">
-                                          <span className="text-xs text-muted">BOM Subtotal: <strong className="text-ink">KES {(line.breakdownItems.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong></span>
-                                          <button type="button" onClick={() => { const sumCents = (line.breakdownItems || []).reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0); handleLineChange(originalIndex, { unitPrice: String(sumCents / 100) }); }} className="text-xs font-bold text-action border border-action/30 bg-action/5 rounded-lg px-2.5 py-1 hover:bg-action/15 transition-colors cursor-pointer">✨ Set Unit Price from BOM</button>
+                                          <span className="text-xs text-muted">Costing Subtotal: <strong className="text-ink">KES {(line.breakdownItems.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong></span>
+                                          <button type="button" onClick={() => { const sumCents = (line.breakdownItems || []).reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0); handleLineChange(originalIndex, { unitPrice: String(sumCents / 100) }); }} className="text-xs font-bold text-action border border-action/30 bg-action/5 rounded-lg px-2.5 py-1 hover:bg-action/15 transition-colors cursor-pointer">✨ Set Unit Price from Costing</button>
                                         </div>
                                       )}
                                     </div>
@@ -4410,18 +4426,14 @@ export function JobCardsPage() {
                                 </div>
                               ))}
 
-                              <div className="pt-1 flex items-center justify-between border-t border-action/20">
+                              <div className="pt-1.5 flex items-center justify-center border-t border-action/20">
                                 <button
                                   type="button"
                                   onClick={() => handleAddJobComponent(group.sectionTitle!)}
-                                  className="inline-flex items-center gap-1.5 rounded-lg bg-action text-black font-extrabold px-3 py-1.5 text-xs hover:bg-action/90 transition-all cursor-pointer shadow-2xs"
+                                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold text-muted hover:text-action hover:bg-action/10 transition-all cursor-pointer"
                                 >
-                                  <span>➕</span>
-                                  <span>Add Component</span>
+                                  <span>+ Add item to this package</span>
                                 </button>
-                                <span className="text-[11px] text-muted">
-                                  Adds item under {group.sectionTitle || `Package ${groupIdx + 1}`}
-                                </span>
                               </div>
                             </div>
                           </div>
@@ -4437,7 +4449,7 @@ export function JobCardsPage() {
                         className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-action/60 bg-action/5 hover:bg-action/15 py-2.5 px-4 text-xs font-extrabold text-action transition-all cursor-pointer shadow-2xs"
                       >
                         <span>📑</span>
-                        <span>{division === "signage" ? "+ Add Deliverable Package" : "+ Add Package Group (Kit)"}</span>
+                        <span>+ Add Deliverable Section Group</span>
                       </button>
                       <button
                         type="button"
@@ -4445,7 +4457,7 @@ export function JobCardsPage() {
                         className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card hover:border-action/40 hover:text-ink py-2.5 px-4 text-xs font-bold text-muted transition-all cursor-pointer shadow-2xs"
                       >
                         <span>📦</span>
-                        <span>+ Add Solo Item</span>
+                        <span>+ Add Solo / Standalone Item</span>
                       </button>
                     </div>
                   </div>
