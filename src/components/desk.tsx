@@ -4159,64 +4159,106 @@ function JobCardLinesEditor({
     setLines((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
   };
 
-  const renderLineCard = (line: EditableJobCardLine, placeholder: string) => (
-    <div key={line.id} className="rounded-xl border border-line bg-card shadow-2xs">
-      <div className="flex flex-wrap items-center gap-2 p-2.5 sm:p-3">
-        <div className="flex-1 min-w-[200px]">
-          <TextInput
-            value={line.description}
-            onChange={(e) => updateLine(line.id, { description: e.target.value })}
-            placeholder={placeholder}
-          />
-        </div>
-        <div className="w-20">
-          <TextInput
-            type="number"
-            min="1"
-            value={line.qty}
-            onChange={(e) => updateLine(line.id, { qty: e.target.value })}
-            placeholder="Qty"
-          />
-        </div>
-        {!isTechnical && (
-          <div className="w-28">
+  const renderLineCard = (line: EditableJobCardLine, placeholder: string) => {
+    const qtyNum = Math.max(1, Number(line.qty) || 1);
+    const rateNum = Number(line.unitPrice) || 0;
+    const lineTotalCents = Math.round(qtyNum * rateNum * 100);
+    return (
+      <div key={line.id} className="rounded-xl border border-line bg-card p-3.5 sm:p-4 shadow-2xs grid gap-3">
+        <div className="grid gap-3 sm:grid-cols-12 items-end">
+          <div className={isTechnical ? "sm:col-span-9" : "sm:col-span-6"}>
+            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+              Description / Workshop Spec
+            </label>
             <TextInput
-              type="number"
-              min="0"
-              value={line.unitPrice}
-              onChange={(e) => updateLine(line.id, { unitPrice: e.target.value })}
-              placeholder="Rate (KES)"
+              value={line.description}
+              onChange={(e) => updateLine(line.id, { description: e.target.value })}
+              placeholder={placeholder}
             />
           </div>
-        )}
-        <button
-          type="button"
-          onClick={() => updateLine(line.id, { showBom: !line.showBom })}
-          className={[
-            "text-xs font-semibold px-2.5 py-1.5 rounded-lg border transition-colors whitespace-nowrap cursor-pointer",
-            (line.breakdownItems && line.breakdownItems.length > 0) || line.showBom
-              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-              : "border-line text-muted hover:border-emerald-400/40 hover:text-emerald-600",
-          ].join(" ")}
-        >
-          {line.breakdownItems?.length
-            ? `🧩 Material Costing (${line.breakdownItems.length})`
-            : line.showBom
-              ? "Hide Material Costing"
-              : "+ Add Material Costing"}
-        </button>
-        <button
-          type="button"
-          onClick={() => removeLine(line.id)}
-          className="text-muted hover:text-danger p-1.5 cursor-pointer"
-          title="Remove item"
-        >
-          <X className="size-4" />
-        </button>
-      </div>
+          <div className={isTechnical ? "sm:col-span-2" : "sm:col-span-2"}>
+            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+              Qty
+            </label>
+            <TextInput
+              type="number"
+              min="1"
+              value={line.qty}
+              onChange={(e) => updateLine(line.id, { qty: e.target.value })}
+              placeholder="1"
+            />
+          </div>
+          {!isTechnical && (
+            <>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Rate (KES)
+                </label>
+                <TextInput
+                  type="number"
+                  min="0"
+                  value={line.unitPrice}
+                  onChange={(e) => updateLine(line.id, { unitPrice: e.target.value })}
+                  placeholder="0.00"
+                />
+              </div>
+              <div className="sm:col-span-2 flex items-center justify-between sm:flex-col sm:items-end sm:justify-end">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Line total</p>
+                <p className={["font-display text-base font-black tabular-nums", lineTotalCents > 0 ? "text-ink" : "text-muted/40"].join(" ")}>
+                  {lineTotalCents > 0 ? <Money cents={lineTotalCents} /> : <span>—</span>}
+                </p>
+              </div>
+            </>
+          )}
+          {isTechnical && (
+            <div className="sm:col-span-1 flex justify-end">
+              <button
+                type="button"
+                onClick={() => removeLine(line.id)}
+                className="text-muted hover:text-danger p-2 rounded-lg hover:bg-danger/10 cursor-pointer"
+                title="Remove item"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line/40">
+          <button
+            type="button"
+            onClick={() => updateLine(line.id, { showBom: !line.showBom })}
+            className={[
+              "text-xs font-semibold px-2.5 py-1.5 rounded-lg border transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1.5",
+              (line.breakdownItems && line.breakdownItems.length > 0) || line.showBom
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold"
+                : "border-line/70 bg-background/50 text-muted hover:border-emerald-400/40 hover:text-emerald-600",
+            ].join(" ")}
+          >
+            <span>🧩</span>
+            <span>
+              {line.breakdownItems?.length
+                ? `Material Costing (${line.breakdownItems.length})`
+                : line.showBom
+                  ? "Hide Material Costing"
+                  : "+ Add Material Costing"}
+            </span>
+          </button>
+          {!isTechnical && (
+            <button
+              type="button"
+              onClick={() => removeLine(line.id)}
+              className="text-xs font-semibold text-muted hover:text-danger px-2 py-1 rounded-lg hover:bg-danger/10 cursor-pointer inline-flex items-center gap-1"
+              title="Remove item"
+            >
+              <X className="size-3.5" />
+              <span>Remove</span>
+            </button>
+          )}
+        </div>
 
       {(line.showBom || (line.breakdownItems && line.breakdownItems.length > 0)) && (
-        <div className="border-t border-line/50 bg-background/50 rounded-b-xl p-3 grid gap-2.5">
+        <div className="rounded-xl border border-action/25 bg-background/60 p-3.5 grid gap-2.5">
           <p className="text-[11px] font-bold uppercase tracking-wider text-muted">🧩 Material Costing &amp; Steps</p>
           <div className="flex flex-wrap gap-1.5">
             {JC_BOM_CHIPS.map((chipName) => (
@@ -4316,7 +4358,8 @@ function JobCardLinesEditor({
         </div>
       )}
     </div>
-  );
+    );
+  };
 
   if (lines.length === 0) {
     return (
@@ -4942,30 +4985,11 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
 
       {/* Second Header: Document Output & Workflow Toolbar */}
       <div className="no-print sticky top-[52px] z-20 -mx-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 bg-card/95 px-4 py-2 backdrop-blur-md shadow-xs sm:-mx-6 sm:px-6">
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-semibold text-muted hidden sm:inline">Mode:</span>
-          <div className="inline-flex rounded-lg border border-line bg-background p-0.5 shadow-2xs">
-            <button
-              type="button"
-              onClick={() => { if (isTechnical) void handleTogglePricingMode(); }}
-              className={[
-                "rounded-md px-3 py-1 text-xs font-bold transition-all cursor-pointer",
-                !isTechnical ? "bg-action text-black font-black shadow-xs" : "text-muted hover:text-ink",
-              ].join(" ")}
-            >
-              Commercial
-            </button>
-            <button
-              type="button"
-              onClick={() => { if (!isTechnical) void handleTogglePricingMode(); }}
-              className={[
-                "rounded-md px-3 py-1 text-xs font-bold transition-all cursor-pointer",
-                isTechnical ? "bg-action text-black font-black shadow-xs" : "text-muted hover:text-ink",
-              ].join(" ")}
-            >
-              Technical (No Prices)
-            </button>
-          </div>
+        <div className="flex items-center gap-2 text-xs text-muted">
+          <span className="font-semibold text-ink">📄 Live Preview</span>
+          <span className="rounded-full border border-line bg-background px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted">
+            {isTechnical ? "🔧 Technical" : "💰 Commercial"}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -4975,6 +4999,8 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
             fields={["showAuthorityStamp", "showCustomerStamp"]}
             breakdownMode={breakdownDisplayMode}
             onBreakdownChange={setBreakdownDisplayMode}
+            pricingMode={isTechnical ? "technical_no_prices" : "with_prices"}
+            onPricingModeChange={() => void handleTogglePricingMode()}
           />
           <SaveDropdown
             onSavePdf={() => triggerSavePdf()}

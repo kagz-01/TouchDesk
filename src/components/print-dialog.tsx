@@ -651,12 +651,16 @@ export function PrintOptionsDropdown({
   onChange,
   breakdownMode,
   onBreakdownChange,
+  pricingMode,
+  onPricingModeChange,
   fields = ["showItemSpecs", "showTerms", "showBankDetails", "showAuthorityStamp", "showCustomerStamp"],
 }: {
   options: Required<DocumentPrintOptions>;
   onChange: (next: Required<DocumentPrintOptions>) => void;
   breakdownMode?: "summary" | "detailed";
   onBreakdownChange?: (mode: "summary" | "detailed") => void;
+  pricingMode?: "with_prices" | "technical_no_prices";
+  onPricingModeChange?: (mode: "with_prices" | "technical_no_prices") => void;
   fields?: Array<keyof DocumentPrintOptions>;
 }) {
   const [open, setOpen] = useState(false);
@@ -710,6 +714,47 @@ export function PrintOptionsDropdown({
             alignLeft ? "left-0" : "right-0",
           ].join(" ")}
         >
+          {onPricingModeChange && (
+            <div className="mb-3 border-b border-line/60 pb-3">
+              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted">
+                Pricing Display
+              </p>
+              <div className="grid grid-cols-2 gap-1 rounded-lg border border-line bg-background p-0.5">
+                <button
+                  type="button"
+                  onClick={() => { if (pricingMode === "technical_no_prices") onPricingModeChange("with_prices"); }}
+                  className={[
+                    "rounded-md px-2 py-1.5 text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer",
+                    pricingMode !== "technical_no_prices"
+                      ? "bg-[#c4962c] text-[#1c1914] shadow-xs"
+                      : "text-muted hover:text-ink",
+                  ].join(" ")}
+                >
+                  <span>💰</span>
+                  <span>Commercial</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { if (pricingMode !== "technical_no_prices") onPricingModeChange("technical_no_prices"); }}
+                  className={[
+                    "rounded-md px-2 py-1.5 text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer",
+                    pricingMode === "technical_no_prices"
+                      ? "bg-[#c4962c] text-[#1c1914] shadow-xs"
+                      : "text-muted hover:text-ink",
+                  ].join(" ")}
+                >
+                  <span>🔧</span>
+                  <span>Technical</span>
+                </button>
+              </div>
+              <p className="mt-1 text-[10px] text-muted">
+                {pricingMode === "technical_no_prices"
+                  ? "Quantities only — prices hidden for workshop"
+                  : "Showing unit rates & KSHS totals"}
+              </p>
+            </div>
+          )}
+
           {onBreakdownChange && (
             <div className="mb-3 border-b border-line/60 pb-3">
               <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted">
