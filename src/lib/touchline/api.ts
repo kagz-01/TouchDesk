@@ -566,7 +566,11 @@ export const dashboard = createServerFn({ method: "GET" })
 
 export const report = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async ({ context }) => (await data()).report(context.userId));
+  .validator(
+    (input?: { from?: string; to?: string; division?: "all" | "branding" | "signage" }) =>
+      input ?? {},
+  )
+  .handler(async ({ context, data: input }) => (await data()).report(context.userId, input));
 
 export const listAudit = createServerFn({ method: "GET" })
   .middleware([authMiddleware])

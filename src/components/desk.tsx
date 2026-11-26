@@ -9591,19 +9591,56 @@ export function SuppliersPage() {
 // ─── Business Reports & Analytics Page ─────────────────────────────────────────
 
 export function ReportsPage() {
+  const { ws } = useWs();
   const [data, setData] = useState<Awaited<ReturnType<typeof report>> | null>(null);
+  const [auditRows, setAuditRows] = useState<Awaited<ReturnType<typeof listAudit>>>([]);
   const [error, setError] = useState("");
-  const [reportTab, setReportTab] = useState<"sales" | "aging" | "clients" | "vat">("sales");
+  const [reportTab, setReportTab] = useState<"overview" | "aging" | "clients" | "operations" | "audit">("overview");
+  const [periodPreset, setPeriodPreset] = useState<"all" | "month" | "30d" | "quarter" | "year" | "custom">("all");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [divisionFilter, setDivisionFilter] = useState<"all" | "branding" | "signage">("all");
+  const [auditSearch, setAuditSearch] = useState("");
+
+  const applyPreset = (preset: typeof periodPreset) => {
+    setPeriodPreset(preset);
+    const today = todayNairobi();
+    if (preset === "all") {
+      setFromDate("");
+      setToDate("");
+    } else if (preset === "month") {
+      setFromDate(`${today.slice(0, 7)}-01`);
+      setToDate(today);
+    } else if (preset === "30d") {
+      setFromDate(addDays(today, -30));
+      setToDate(today);
+    } else if (preset === "quarter") {
+      setFromDate(addDays(today, -90));
+      setToDate(today);
+    } else if (preset === "year") {
+      setFromDate(`${today.slice(0, 4)}-01-01`);
+      setToDate(today);
+    }
+  };
 
   useEffect(() => {
-    report()
+    report({ data: { from: fromDate || undefined, to: toDate || undefined, division: divisionFilter } })
       .then(setData)
       .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load reports"));
-  }, []);
+  }, [fromDate, toDate, divisionFilter]);
+
+  useEffect(() => {
+    if (ws?.role && ws.role !== "viewer") {
+      listAudit().then(setAuditRows).catch(() => undefined);
+    }
+  }, [ws?.role]);
 
   if (!data) return <Wait error={error} text="Analyzing accounts and computing reports…" />;
 
-  const maxMonthSales = Math.max(1, ...data.salesByMonth.map((m) => m.branding + m.signage));
+  const maxMonthVal = Math.max(
+    1,
+    ...data.salesByMonth.map((m) => Math.max(m.branding + m.signage, m.collected, m.spend)),
+  );
   const totalAgingOutstanding =
     data.aging.current + data.aging.d30 + data.aging.d60 + data.aging.d90 + data.aging.d90plus;
 
@@ -9616,74 +9653,243 @@ export function ReportsPage() {
   const quoteWinRate =
     totalQuotes > 0 ? Math.round((data.conversion.approved / totalQuotes) * 100) : 0;
 
+  const peakMonth =
+    data.salesByMonth.length > 0
+      ? [...data.salesByMonth].sort((a, b) => b.branding + b.signage - (a.branding + a.signage))[0]!
+      : null;
+  const peakDay = [...data.peakTimes.byDay].sort((a, b) => b.count - a.count)[0];
+  const peakHour = [...data.peakTimes.byHour].sort((a, b) => b.count - a.count)[0];
+  const maxDayCount = Math.max(1, ...data.peakTimes.byDay.map((d) => d.count));
+  const maxHourCount = Math.max(1, ...data.peakTimes.byHour.map((h) => h.count));
+
+  const downloadCsvReport = () => {
+    let headers: string[] = [];
+    let rows: string[][] = [];
+    let filename = `touchline-report-${todayNairobi()}.csv`;
+    if (reportTab === "overview") {
+      headers = ["Month", "Branding (KES)", "Signage (KES)", "Total Invoiced (KES)", "Collected (KES)", "Procurement (KES)"];
+      rows = data.salesByMonth.map((m) => [
+        m.month,
+        (m.branding / 100).toFixed(2),
+        (m.signage / 100).toFixed(2),
+        ((m.branding + m.signage) / 100).toFixed(2),
+        (m.collected / 100).toFixed(2),
+        (m.spend / 100).toFixed(2),
+      ]);
+      filename = `touchline-sales-summary-${todayNairobi()}.csv`;
+    } else if (reportTab === "aging") {
+      headers = ["Invoice #", "Client", "Due Date", "Days Overdue", "Balance Due (KES)"];
+      rows = data.overdueInvoices.map((o) => [
+        o.number,
+        o.clientName,
+        o.dueDate,
+        String(o.daysOverdue),
+        (o.balanceCents / 100).toFixed(2),
+      ]);
+      filename = `touchline-aging-${todayNairobi()}.csv`;
+    } else if (reportTab === "clients") {
+      headers = ["Client", "Total Billed (KES)", "Paid (KES)", "Balance Due (KES)"];
+      rows = data.clients.map((cl) => [
+        cl.name,
+        (cl.billed / 100).toFixed(2),
+        (cl.paid / 100).toFixed(2),
+        (cl.balance / 100).toFixed(2),
+      ]);
+      filename = `touchline-clients-${todayNairobi()}.csv`;
+    } else if (reportTab === "operations") {
+      headers = ["Vendor", "PO Count", "Total Spend (KES)"];
+      rows = data.vendors.map((v) => [v.name, String(v.count), (v.amountCents / 100).toFixed(2)]);
+      filename = `touchline-procurement-${todayNairobi()}.csv`;
+    } else {
+      headers = ["Timestamp", "User", "Action", "Entity", "Detail"];
+      rows = auditRows.map((a) => [a.at, a.userName, a.action, a.entity, a.detail]);
+      filename = `touchline-audit-${todayNairobi()}.csv`;
+    }
+    const esc = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const csv = [headers.map(esc).join(","), ...rows.map((r) => r.map(esc).join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const filteredAudit = auditRows.filter((a) => {
+    if (!auditSearch.trim()) return true;
+    const q = auditSearch.toLowerCase();
+    return (
+      a.userName.toLowerCase().includes(q) ||
+      a.action.toLowerCase().includes(q) ||
+      a.entity.toLowerCase().includes(q) ||
+      a.detail.toLowerCase().includes(q)
+    );
+  });
+
   return (
-    <div className="grid gap-5 pb-8">
-      {/* ── Header ── */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="grid gap-5 pb-12">
+      {/* ── Header & Export Controls ── */}
+      <div className="no-print flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-extrabold sm:text-3xl">Financial &amp; Executive Reports</h1>
+          <h1 className="font-display text-2xl font-extrabold sm:text-3xl">Reports &amp; Internal Audit</h1>
           <p className="text-sm text-muted">
-            Revenue tracking, KRA VAT summary, quotation conversions, and aging receivables
+            Executive turnover, cashflow graphs, peak activity times, debt aging, and operational audit
           </p>
         </div>
-        <Button variant="ghost" onClick={() => window.print()}>
-          🖨 Print Reports
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="ghost" onClick={downloadCsvReport} className="h-9 text-xs font-bold">
+            <Download className="size-3.5" /> Export CSV
+          </Button>
+          <SaveDropdown
+            onSavePdf={() => triggerSavePdf()}
+            onSaveWord={() =>
+              ws &&
+              void downloadDocumentDocx({
+                docTitle: "Executive Audit Report",
+                docNumber: todayNairobi(),
+                company: ws.company,
+                meta: [
+                  ["Period", fromDate || toDate ? `${fromDate || "Start"} → ${toDate || "Today"}` : "All Time"],
+                  ["Division", divisionFilter === "all" ? "All Divisions" : divisionFilter],
+                  ["Taxable Turnover", `KES ${(data.vat.taxableCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`],
+                  ["Cash Collected", `KES ${(data.totals.collectedCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`],
+                  ["Uncollected Receivables", `KES ${(totalAgingOutstanding / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`],
+                ],
+                columns: ["Month", "Branding (KES)", "Signage (KES)", "Collected (KES)", "Procurement (KES)"],
+                rows: data.salesByMonth.map((m) => [
+                  m.month,
+                  (m.branding / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 }),
+                  (m.signage / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 }),
+                  (m.collected / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 }),
+                  (m.spend / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 }),
+                ]),
+              })
+            }
+          />
+        </div>
+      </div>
+
+      {/* ── Filter Bar: Time Period & Division ── */}
+      <div className="no-print rounded-2xl border border-line bg-card p-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted mr-1">Period:</span>
+          {[
+            { key: "all", label: "All Time" },
+            { key: "month", label: "This Month" },
+            { key: "30d", label: "Last 30 Days" },
+            { key: "quarter", label: "90 Days" },
+            { key: "year", label: "This Year" },
+            { key: "custom", label: "Custom" },
+          ].map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              onClick={() => applyPreset(p.key as typeof periodPreset)}
+              className={[
+                "rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer border",
+                periodPreset === p.key
+                  ? "border-action bg-action/15 text-action font-bold"
+                  : "border-line/70 bg-background/50 text-muted hover:text-ink",
+              ].join(" ")}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {periodPreset === "custom" && (
+            <div className="flex items-center gap-1.5 text-xs">
+              <TextInput type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-8 text-xs w-34" />
+              <span className="text-muted">→</span>
+              <TextInput type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-8 text-xs w-34" />
+            </div>
+          )}
+          <div className="inline-flex rounded-xl border border-line bg-background p-0.5">
+            {[
+              { key: "all", label: "All Divisions" },
+              { key: "branding", label: "Branding" },
+              { key: "signage", label: "Signage" },
+            ].map((d) => (
+              <button
+                key={d.key}
+                type="button"
+                onClick={() => setDivisionFilter(d.key as typeof divisionFilter)}
+                className={[
+                  "rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer",
+                  divisionFilter === d.key ? "bg-action text-on-action" : "text-muted hover:text-ink",
+                ].join(" ")}
+              >
+                {d.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* ── Top Level KPIs ── */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Taxable Turnover</span>
-          <p className="font-display text-2xl font-black text-ink mt-0.5">
-            <Money cents={data.vat.taxableCents} />
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Invoiced Turnover</span>
+          <p className="font-display text-xl font-black text-ink mt-0.5">
+            <Money cents={data.totals.invoicedCents} />
           </p>
-          <p className="text-xs text-muted">Net sales before output VAT</p>
+          <p className="text-xs text-muted">{data.totals.invoiceCount} issued ({data.vat.plainCount} plain · {data.vat.taxCount} tax)</p>
+        </div>
+
+        <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/5 p-4 shadow-2xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Cash Collected</span>
+          <p className="font-display text-xl font-black text-emerald-700 dark:text-emerald-400 mt-0.5">
+            <Money cents={data.totals.collectedCents} />
+          </p>
+          <p className="text-xs text-muted">Posted receipts in period</p>
         </div>
 
         <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
           <span className="text-[10px] font-bold uppercase tracking-wider text-action">Output VAT (16%)</span>
-          <p className="font-display text-2xl font-black text-action mt-0.5">
+          <p className="font-display text-xl font-black text-action mt-0.5">
             <Money cents={data.vat.outputVatCents} />
           </p>
-          <p className="text-xs text-muted">To declare for KRA returns</p>
+          <p className="text-xs text-muted">Taxable net: <Money cents={data.vat.taxableCents} /></p>
+        </div>
+
+        <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Receivables Due</span>
+          <p className="font-display text-xl font-black text-amber-700 dark:text-amber-400 mt-0.5">
+            <Money cents={totalAgingOutstanding} />
+          </p>
+          <p className="text-xs text-muted">{data.overdueInvoices.length} overdue invoice(s)</p>
         </div>
 
         <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
           <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Quote Win Rate</span>
-          <p className="font-display text-2xl font-black text-emerald-600 mt-0.5">
+          <p className="font-display text-xl font-black text-emerald-600 mt-0.5">
             {quoteWinRate}%
           </p>
           <p className="text-xs text-muted">
             {data.conversion.approved} of {totalQuotes} approved
           </p>
         </div>
-
-        <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Uncollected Receivables</span>
-          <p className="font-display text-2xl font-black text-amber-700 dark:text-amber-400 mt-0.5">
-            <Money cents={totalAgingOutstanding} />
-          </p>
-          <p className="text-xs text-muted">Active client balances due</p>
-        </div>
       </div>
 
       {/* ── Report Tab Switcher ── */}
-      <div className="flex gap-1.5 flex-wrap border-b border-line/60 pb-2">
+      <div className="no-print flex gap-1.5 flex-wrap border-b border-line/60 pb-2">
         {[
-          { key: "sales", label: "📈 Sales by Month" },
+          { key: "overview", label: "📈 Overview & Peak Times" },
           { key: "aging", label: "⏳ Debt Aging (Who Owes)" },
-          { key: "clients", label: "👥 Top Clients by Revenue" },
-          { key: "vat", label: "🧾 VAT & Payment Channels" },
+          { key: "clients", label: "👥 Clients & Channels" },
+          { key: "operations", label: "🛠️ Operations & Procurement" },
+          ...(ws?.role !== "viewer" ? [{ key: "audit", label: "🛡️ Internal Audit Log" }] : []),
         ].map((t) => (
           <button
             key={t.key}
             type="button"
             onClick={() => setReportTab(t.key as typeof reportTab)}
             className={[
-              "rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all",
+              "rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
               reportTab === t.key
-                ? "border-action bg-action/10 text-action"
+                ? "border-action bg-action/10 text-action font-bold"
                 : "border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink",
             ].join(" ")}
           >
@@ -9692,47 +9898,141 @@ export function ReportsPage() {
         ))}
       </div>
 
-      {/* ── Tab 1: Sales By Month ── */}
-      {reportTab === "sales" && (
+      {/* ── Tab 1: Overview, SVG Graphs & Peak Times ── */}
+      {reportTab === "overview" && (
         <div className="grid gap-4">
-          <Panel title="Monthly Invoiced Revenue Breakdown">
+          <Panel title="Monthly Revenue vs Collections &amp; Procurement Graph">
             {data.salesByMonth.length === 0 ? (
-              <Empty text="No issued invoices yet to calculate sales history." />
+              <Empty text="No issued invoices or collections yet in this period." />
             ) : (
-              <div className="grid gap-3 pt-2">
-                {data.salesByMonth.map((row) => {
-                  const total = row.branding + row.signage;
-                  const pct = Math.round((total / maxMonthSales) * 100);
-                  const brandingPct = total > 0 ? Math.round((row.branding / total) * 100) : 0;
-                  const signagePct = total > 0 ? 100 - brandingPct : 0;
+              <div className="space-y-4">
+                {/* Legend */}
+                <div className="flex flex-wrap items-center gap-4 text-xs">
+                  <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-[#c4962c]" /> Branding</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-sky-500" /> Signage</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-emerald-500" /> Cash Collected</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-rose-500" /> Supplier Spend</span>
+                </div>
+
+                {/* SVG Grouped Bar Chart */}
+                <div className="overflow-x-auto">
+                  <svg
+                    viewBox={`0 0 ${Math.max(480, data.salesByMonth.length * 110)} 210`}
+                    className="w-full min-w-[460px] h-52"
+                    role="img"
+                    aria-label="Monthly Revenue vs Collections Graph"
+                  >
+                    {[0.25, 0.5, 0.75, 1].map((g) => (
+                      <line
+                        key={g}
+                        x1="0"
+                        x2="100%"
+                        y1={170 - g * 145}
+                        y2={170 - g * 145}
+                        stroke="currentColor"
+                        strokeOpacity="0.1"
+                        strokeDasharray="3 3"
+                      />
+                    ))}
+                    {data.salesByMonth.map((m, i) => {
+                      const x = 24 + i * 110;
+                      const bH = Math.round((m.branding / maxMonthVal) * 145);
+                      const sH = Math.round((m.signage / maxMonthVal) * 145);
+                      const cH = Math.round((m.collected / maxMonthVal) * 145);
+                      const pH = Math.round((m.spend / maxMonthVal) * 145);
+                      return (
+                        <g key={m.month}>
+                          {/* Stacked Branding + Signage Revenue */}
+                          <rect x={x} y={170 - bH} width="20" height={bH} rx="3" fill="#c4962c">
+                            <title>{`${m.month} Branding: KES ${(m.branding / 100).toLocaleString("en-KE")}`}</title>
+                          </rect>
+                          <rect x={x} y={170 - bH - sH} width="20" height={sH} rx="3" fill="#0ea5e9">
+                            <title>{`${m.month} Signage: KES ${(m.signage / 100).toLocaleString("en-KE")}`}</title>
+                          </rect>
+                          {/* Collected */}
+                          <rect x={x + 24} y={170 - cH} width="20" height={cH} rx="3" fill="#10b981">
+                            <title>{`${m.month} Collected: KES ${(m.collected / 100).toLocaleString("en-KE")}`}</title>
+                          </rect>
+                          {/* Spend */}
+                          <rect x={x + 48} y={170 - pH} width="20" height={pH} rx="3" fill="#f43f5e">
+                            <title>{`${m.month} Procurement: KES ${(m.spend / 100).toLocaleString("en-KE")}`}</title>
+                          </rect>
+                          <text x={x + 34} y="192" textAnchor="middle" className="fill-muted text-[11px] font-mono">
+                            {m.month}
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+              </div>
+            )}
+          </Panel>
+
+          {/* Peak Times Analytics */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Panel title="Peak Days of Week (Sales &amp; Workshop Activity)">
+              <div className="flex flex-wrap items-center gap-2 mb-3 text-xs">
+                {peakMonth && (
+                  <span className="rounded-full border border-gold/40 bg-gold/10 px-2.5 py-0.5 font-bold text-ink">
+                    🏆 Peak Month: {peakMonth.month} (<Money cents={peakMonth.branding + peakMonth.signage} />)
+                  </span>
+                )}
+                {peakDay && peakDay.count > 0 && (
+                  <span className="rounded-full border border-action/30 bg-action/10 px-2.5 py-0.5 font-bold text-action">
+                    🔥 Peak Day: {peakDay.day} ({peakDay.count} actions)
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-7 gap-2 items-end h-32 pt-2">
+                {data.peakTimes.byDay.map((d) => {
+                  const pct = Math.max(6, Math.round((d.count / maxDayCount) * 100));
                   return (
-                    <div key={row.month} className="rounded-xl border border-line/60 bg-background/40 p-3">
-                      <div className="flex items-center justify-between mb-1.5 text-xs">
-                        <span className="font-bold text-ink">{row.month}</span>
-                        <div className="flex items-center gap-3">
-                          <span className="text-muted">Branding: {brandingPct}%</span>
-                          <span className="text-muted">Signage: {signagePct}%</span>
-                          <span className="font-extrabold text-ink"><Money cents={total} /></span>
-                        </div>
-                      </div>
-                      <div className="h-3 w-full rounded-full bg-line/60 overflow-hidden flex">
+                    <div key={d.day} className="flex flex-col items-center gap-1 h-full justify-end">
+                      <span className="text-[10px] font-mono text-muted">{d.count}</span>
+                      <div className="w-full bg-line/40 rounded-t-lg overflow-hidden flex items-end h-20">
                         <div
-                          className="h-full bg-gold transition-all"
-                          style={{ width: `${(pct * brandingPct) / 100}%` }}
-                          title={`Branding: ${brandingPct}%`}
-                        />
-                        <div
-                          className="h-full bg-action transition-all"
-                          style={{ width: `${(pct * signagePct) / 100}%` }}
-                          title={`Signage: ${signagePct}%`}
+                          className="w-full bg-[#c4962c] rounded-t-lg transition-all"
+                          style={{ height: `${pct}%` }}
                         />
                       </div>
+                      <span className="text-[11px] font-bold text-ink">{d.day}</span>
                     </div>
                   );
                 })}
               </div>
-            )}
-          </Panel>
+            </Panel>
+
+            <Panel title="Peak Hours of Day (EAT / Nairobi)">
+              <div className="flex items-center gap-2 mb-3 text-xs">
+                {peakHour && peakHour.count > 0 ? (
+                  <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-bold text-emerald-700 dark:text-emerald-400">
+                    ⏰ Peak Hour: {String(peakHour.hour).padStart(2, "0")}:00 ({peakHour.count} actions)
+                  </span>
+                ) : (
+                  <span className="text-muted">Activity timestamps populate as team works</span>
+                )}
+              </div>
+              <div className="grid grid-cols-12 gap-1 items-end h-32 pt-2">
+                {data.peakTimes.byHour
+                  .filter((_, idx) => idx % 2 === 0)
+                  .map((h, idx) => {
+                    const pairCount = h.count + (data.peakTimes.byHour[idx * 2 + 1]?.count ?? 0);
+                    const pct = Math.max(6, Math.round((pairCount / Math.max(1, maxHourCount * 2)) * 100));
+                    return (
+                      <div key={h.hour} className="flex flex-col items-center gap-1 h-full justify-end">
+                        <div
+                          className="w-full bg-action/80 rounded-t transition-all"
+                          style={{ height: `${pct}%` }}
+                          title={`${String(h.hour).padStart(2, "0")}:00–${String(h.hour + 1).padStart(2, "0")}:59: ${pairCount} actions`}
+                        />
+                        <span className="text-[9px] font-mono text-muted">{String(h.hour).padStart(2, "0")}h</span>
+                      </div>
+                    );
+                  })}
+              </div>
+            </Panel>
+          </div>
 
           {/* Quotation Pipeline Conversion */}
           <Panel title="Quotation Pipeline &amp; Win Rate">
@@ -9764,86 +10064,103 @@ export function ReportsPage() {
 
       {/* ── Tab 2: Aging Receivables ── */}
       {reportTab === "aging" && (
-        <Panel title="Aging Receivables (Days Overdue)">
-          <div className="grid gap-3 sm:grid-cols-5 text-center mb-5">
-            <div className="rounded-2xl border border-line bg-background/40 p-4">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Not Yet Due</span>
-              <p className="font-display text-lg font-black text-ink mt-1"><Money cents={data.aging.current} /></p>
-            </div>
-            <div className="rounded-2xl border border-amber-300/40 bg-amber-500/5 p-4">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">1–30 Days</span>
-              <p className="font-display text-lg font-black text-amber-700 dark:text-amber-400 mt-1"><Money cents={data.aging.d30} /></p>
-            </div>
-            <div className="rounded-2xl border border-orange-300/40 bg-orange-500/5 p-4">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-orange-700 dark:text-orange-400">31–60 Days</span>
-              <p className="font-display text-lg font-black text-orange-700 dark:text-orange-400 mt-1"><Money cents={data.aging.d60} /></p>
-            </div>
-            <div className="rounded-2xl border border-red-300/40 bg-red-500/5 p-4">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-red-600">61–90 Days</span>
-              <p className="font-display text-lg font-black text-red-600 mt-1"><Money cents={data.aging.d90} /></p>
-            </div>
-            <div className="rounded-2xl border border-red-500/40 bg-red-500/10 p-4">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-red-700 font-extrabold">Over 90 Days</span>
-              <p className="font-display text-lg font-black text-red-700 mt-1"><Money cents={data.aging.d90plus} /></p>
-            </div>
-          </div>
-          <p className="text-xs text-muted">
-            Track unpaid balances to follow up with clients before payment grace periods expire.
-          </p>
-        </Panel>
-      )}
-
-      {/* ── Tab 3: Top Clients by Revenue ── */}
-      {reportTab === "clients" && (
-        <Panel title="Top Clients by Cumulative Invoiced Billing">
-          {data.clients.length === 0 ? (
-            <Empty text="No client billing data recorded yet." />
-          ) : (
-            <Table>
-              <thead>
-                <tr>
-                  <Th>Client Name</Th>
-                  <Th className="text-right">Total Billed</Th>
-                  <Th className="text-right">Outstanding Balance</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.clients.map((c) => (
-                  <tr key={c.name} className="hover:bg-background/40 transition-colors">
-                    <Td className="font-bold text-ink">{c.name}</Td>
-                    <Td className="text-right font-semibold"><Money cents={c.billed} /></Td>
-                    <Td className={["text-right font-bold", c.balance > 0 ? "text-amber-700 dark:text-amber-400" : "text-emerald-600"].join(" ")}>
-                      {c.balance > 0 ? <Money cents={c.balance} /> : "Settled ✓"}
-                    </Td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          )}
-        </Panel>
-      )}
-
-      {/* ── Tab 4: VAT & Payment Methods ── */}
-      {reportTab === "vat" && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Panel title="VAT Liability Summary">
-            <div className="grid gap-3">
-              <div className="flex justify-between border-b border-line/50 pb-2 text-sm">
-                <span className="text-muted">Standard Taxable Net:</span>
-                <span className="font-bold text-ink"><Money cents={data.vat.taxableCents} /></span>
+        <div className="grid gap-4">
+          <Panel title="Aging Receivables (Days Overdue)">
+            <div className="grid gap-3 sm:grid-cols-5 text-center">
+              <div className="rounded-2xl border border-line bg-background/40 p-4">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Not Yet Due</span>
+                <p className="font-display text-lg font-black text-ink mt-1"><Money cents={data.aging.current} /></p>
               </div>
-              <div className="flex justify-between border-b border-line/50 pb-2 text-sm">
-                <span className="text-muted">Output VAT (16%):</span>
-                <span className="font-bold text-action"><Money cents={data.vat.outputVatCents} /></span>
+              <div className="rounded-2xl border border-amber-300/40 bg-amber-500/5 p-4">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">1–30 Days</span>
+                <p className="font-display text-lg font-black text-amber-700 dark:text-amber-400 mt-1"><Money cents={data.aging.d30} /></p>
               </div>
-              <p className="text-xs text-muted mt-1 leading-relaxed">
-                Use these values directly when preparing monthly KRA iTax VAT returns.
-              </p>
+              <div className="rounded-2xl border border-orange-300/40 bg-orange-500/5 p-4">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-orange-700 dark:text-orange-400">31–60 Days</span>
+                <p className="font-display text-lg font-black text-orange-700 dark:text-orange-400 mt-1"><Money cents={data.aging.d60} /></p>
+              </div>
+              <div className="rounded-2xl border border-red-300/40 bg-red-500/5 p-4">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-red-600">61–90 Days</span>
+                <p className="font-display text-lg font-black text-red-600 mt-1"><Money cents={data.aging.d90} /></p>
+              </div>
+              <div className="rounded-2xl border border-red-500/40 bg-red-500/10 p-4">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-red-700 font-extrabold">Over 90 Days</span>
+                <p className="font-display text-lg font-black text-red-700 mt-1"><Money cents={data.aging.d90plus} /></p>
+              </div>
             </div>
           </Panel>
 
+          <Panel title={`Overdue Invoices Breakdown (${data.overdueInvoices.length})`}>
+            {data.overdueInvoices.length === 0 ? (
+              <Empty text="No overdue invoices in this period!" />
+            ) : (
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>Invoice #</Th>
+                    <Th>Client</Th>
+                    <Th>Due Date</Th>
+                    <Th className="text-right">Overdue</Th>
+                    <Th className="text-right">Balance Due</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.overdueInvoices.map((inv) => (
+                    <tr key={inv.id} className="hover:bg-background/40 transition-colors">
+                      <Td className="font-mono font-bold">
+                        <Link to="/invoices/$invoiceId" params={{ invoiceId: inv.id }} className="text-action hover:underline">
+                          {inv.number}
+                        </Link>
+                      </Td>
+                      <Td className="font-semibold text-ink">{inv.clientName}</Td>
+                      <Td className="text-muted font-mono text-xs">{inv.dueDate}</Td>
+                      <Td className="text-right font-bold text-danger">{inv.daysOverdue}d</Td>
+                      <Td className="text-right font-bold text-amber-700 dark:text-amber-400"><Money cents={inv.balanceCents} /></Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+          </Panel>
+        </div>
+      )}
+
+      {/* ── Tab 3: Clients & Payment Channels ── */}
+      {reportTab === "clients" && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+            <Panel title="Top Clients by Cumulative Invoiced Billing">
+              {data.clients.length === 0 ? (
+                <Empty text="No client billing data recorded yet." />
+              ) : (
+                <Table>
+                  <thead>
+                    <tr>
+                      <Th>Client Name</Th>
+                      <Th className="text-right">Total Billed</Th>
+                      <Th className="text-right">Paid</Th>
+                      <Th className="text-right">Balance</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.clients.map((cl) => (
+                      <tr key={cl.name} className="hover:bg-background/40 transition-colors">
+                        <Td className="font-bold text-ink">{cl.name}</Td>
+                        <Td className="text-right font-semibold"><Money cents={cl.billed} /></Td>
+                        <Td className="text-right font-semibold text-emerald-600"><Money cents={cl.paid} /></Td>
+                        <Td className={["text-right font-bold", cl.balance > 0 ? "text-amber-700 dark:text-amber-400" : "text-emerald-600"].join(" ")}>
+                          {cl.balance > 0 ? <Money cents={cl.balance} /> : "Settled ✓"}
+                        </Td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              )}
+            </Panel>
+          </div>
+
           <Panel title="Collections by Payment Channel">
-            <div className="grid gap-2">
+            <div className="grid gap-2.5">
               {data.payments.length === 0 ? (
                 <Empty text="No payments recorded yet." />
               ) : (
@@ -9863,27 +10180,112 @@ export function ReportsPage() {
         </div>
       )}
 
-      {/* ── Boss Only: Job Profitability ── */}
-      {data.profit && (
-        <Panel title="🔒 Job Profitability (Boss View)">
-          <div className="divide-y divide-line/60 rounded-xl border border-line overflow-hidden">
-            {data.profit.map((row) => (
-              <div key={row.job} className="flex flex-wrap items-center justify-between p-3.5 text-sm hover:bg-background/40 transition-colors">
-                <div>
-                  <p className="font-bold text-ink">{row.job}</p>
-                  <p className="text-xs text-muted">
-                    Billed: <Money cents={row.revenueCents} /> · Cost: <Money cents={row.costCents} />
-                  </p>
+      {/* ── Tab 4: Operations, Procurement & Profitability ── */}
+      {reportTab === "operations" && (
+        <div className="grid gap-4">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Production Jobs</span>
+              <p className="font-display text-2xl font-black text-ink mt-0.5">{data.operations.totalJobs}</p>
+              <p className="text-xs text-muted">
+                {data.operations.jobsByStage.map((s) => `${s.stage.split(" / ")[0]}: ${s.count}`).join(" · ") || "No jobs"}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Workshop Job Cards</span>
+              <p className="font-display text-2xl font-black text-ink mt-0.5">{data.operations.jobCardsTotal}</p>
+              <p className="text-xs text-muted">{data.operations.jobCardsSigned} signed off by clients</p>
+            </div>
+            <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Delivery Notes</span>
+              <p className="font-display text-2xl font-black text-ink mt-0.5">{data.operations.deliveriesTotal}</p>
+              <p className="text-xs text-muted">{data.operations.deliveriesSigned} signed handover(s)</p>
+            </div>
+          </div>
+
+          <Panel title="Vendor Procurement Spend">
+            {data.vendors.length === 0 ? (
+              <Empty text="No supplier purchase orders recorded in this period." />
+            ) : (
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>Supplier / Vendor</Th>
+                    <Th className="text-right">PO Count</Th>
+                    <Th className="text-right">Total Spend</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.vendors.map((v) => (
+                    <tr key={v.name}>
+                      <Td className="font-bold text-ink">{v.name}</Td>
+                      <Td className="text-right font-mono">{v.count}</Td>
+                      <Td className="text-right font-bold text-ink"><Money cents={v.amountCents} /></Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+          </Panel>
+
+          {data.profit && (
+            <Panel title="🔒 Job Profitability (Boss View)">
+              {data.profit.length === 0 ? (
+                <Empty text="No jobs in this period." />
+              ) : (
+                <div className="divide-y divide-line/60 rounded-xl border border-line overflow-hidden">
+                  {data.profit.map((row) => (
+                    <div key={row.job} className="flex flex-wrap items-center justify-between p-3.5 text-sm hover:bg-background/40 transition-colors">
+                      <div>
+                        <p className="font-bold text-ink">{row.job}</p>
+                        <p className="text-xs text-muted">
+                          Billed: <Money cents={row.revenueCents} /> · Cost: <Money cents={row.costCents} />
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-muted block">Net Profit</span>
+                        <span className={["font-display text-base font-black", row.profitCents >= 0 ? "text-emerald-600" : "text-danger"].join(" ")}>
+                          <Money cents={row.profitCents} />
+                        </span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-                <div className="text-right">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted block">Net Profit</span>
-                  <span className={["font-display text-base font-black", row.profitCents >= 0 ? "text-emerald-600" : "text-danger"].join(" ")}>
-                    <Money cents={row.profitCents} />
+              )}
+            </Panel>
+          )}
+        </div>
+      )}
+
+      {/* ── Tab 5: Internal Activity Audit Log ── */}
+      {reportTab === "audit" && (
+        <Panel title="🛡️ Internal Activity Audit Trail">
+          <div className="mb-3">
+            <TextInput
+              value={auditSearch}
+              onChange={(e) => setAuditSearch(e.target.value)}
+              placeholder="Filter audit log by staff member, action, entity (invoice, quote, job)…"
+            />
+          </div>
+          {filteredAudit.length === 0 ? (
+            <Empty text="No audit events match your search." />
+          ) : (
+            <div className="divide-y divide-line/50 rounded-xl border border-line overflow-hidden">
+              {filteredAudit.slice(0, 80).map((a, idx) => (
+                <div key={`${a.at}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs hover:bg-background/40">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-ink">{a.userName}</span>
+                    <span className="rounded bg-action/10 px-1.5 py-0.5 text-[10px] font-bold uppercase text-action">{a.action}</span>
+                    <span className="rounded bg-muted/10 px-1.5 py-0.5 text-[10px] font-mono text-muted">{a.entity}</span>
+                    <span className="text-ink/80">{a.detail}</span>
+                  </div>
+                  <span className="font-mono text-[11px] text-muted">
+                    {new Date(a.at).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" })}
                   </span>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </Panel>
       )}
     </div>

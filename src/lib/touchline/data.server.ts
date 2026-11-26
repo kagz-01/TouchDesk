@@ -4123,26 +4123,52 @@ export async function dashboard(userId: string) {
   };
 }
 
-export async function report(userId: string) {
+export async function report(
+  userId: string,
+  filter?: { from?: string; to?: string; division?: "all" | "branding" | "signage" },
+) {
   const c = await contextFor(userId);
+  const from = clip(filter?.from, 10) || "";
+  const to = clip(filter?.to, 10) || "";
+  const divFilter = filter?.division === "branding" || filter?.division === "signage" ? filter.division : "all";
+  const inRange = (d: string) => {
+    const day = (d || "").slice(0, 10);
+    if (!day) return true;
+    if (from && day < from) return false;
+    if (to && day > to) return false;
+    return true;
+  };
+
   const invoices = await c.sql<Row>`select i.*, cl.name as client_name from invoices i left join clients cl on cl.id = i.client_id where i.company_id = ${c.companyId}`;
   const { paid, credited } = await paidMaps(c);
   const live = [];
+  const allFilteredInvoices = [];
   for (const row of invoices) {
     const invoice = mapInvoice(row, paid.get(s(row, "id")) ?? 0, credited.get(s(row, "id")) ?? 0);
     invoice.clientName = s(row, "client_name");
+    if (divFilter !== "all" && invoice.division !== divFilter) continue;
+    if (!inRange(invoice.docDate)) continue;
+    allFilteredInvoices.push(invoice);
     if (invoice.status === "draft" || invoice.status === "void" || invoice.kind === "proforma") continue;
     live.push(invoice);
   }
-  const months = new Map<string, { branding: number; signage: number }>();
+
+  const months = new Map<string, { branding: number; signage: number; collected: number; spend: number }>();
+  const ensureMonth = (m: string) => {
+    const cur = months.get(m) ?? { branding: 0, signage: 0, collected: 0, spend: 0 };
+    months.set(m, cur);
+    return cur;
+  };
+
   for (const invoice of live) {
     const key = (invoice.docDate || todayNairobi()).slice(0, 7);
-    const bucket = months.get(key) ?? { branding: 0, signage: 0 };
+    const bucket = ensureMonth(key);
     bucket[invoice.division] += invoice.totals.grandCents;
-    months.set(key, bucket);
   }
+
   const today = todayNairobi();
   const aging = { current: 0, d30: 0, d60: 0, d90: 0, d90plus: 0 };
+  const overdueInvoices: Array<{ id: string; number: string; clientName: string; dueDate: string; daysOverdue: number; balanceCents: number }> = [];
   for (const invoice of live) {
     const balance = invoice.balanceCents ?? 0;
     if (balance <= 0) continue;
@@ -4153,24 +4179,95 @@ export async function report(userId: string) {
     else if (days <= 60) aging.d60 += balance;
     else if (days <= 90) aging.d90 += balance;
     else aging.d90plus += balance;
+    if (days > 0) {
+      overdueInvoices.push({
+        id: invoice.id,
+        number: invoice.number || "Draft",
+        clientName: invoice.clientName || "Client",
+        dueDate: due,
+        daysOverdue: days,
+        balanceCents: balance,
+      });
+    }
   }
-  const quotes = await c.sql<Row>`select status from quotations where company_id = ${c.companyId} and is_template = false`;
+  overdueInvoices.sort((a, b) => b.daysOverdue - a.daysOverdue);
+
+  const quoteRows = await c.sql<Row>`select status, division, doc_date, created_at from quotations where company_id = ${c.companyId} and is_template = false`;
+  const quotes = quoteRows.filter(
+    (q) => (divFilter === "all" || s(q, "division") === divFilter) && inRange(s(q, "doc_date") || s(q, "created_at")),
+  );
   const count = (status: string) => quotes.filter((q) => s(q, "status") === status).length;
-  const payments = await c.sql<Row>`select method, amount_cents from payments where company_id = ${c.companyId} and status = 'posted'`;
+
+  const paymentRows = await c.sql<Row>`select method, amount_cents, paid_on, created_at from payments where company_id = ${c.companyId} and status = 'posted'`;
+  const filteredPayments = paymentRows.filter((p) => inRange(s(p, "paid_on") || s(p, "created_at")));
   const byMethod = new Map<string, number>();
-  for (const row of payments) byMethod.set(s(row, "method"), (byMethod.get(s(row, "method")) ?? 0) + n(row, "amount_cents"));
-  const clientTotals = new Map<string, { name: string; billed: number; balance: number }>();
+  let totalCollectedCents = 0;
+  for (const row of filteredPayments) {
+    const amt = n(row, "amount_cents");
+    totalCollectedCents += amt;
+    byMethod.set(s(row, "method"), (byMethod.get(s(row, "method")) ?? 0) + amt);
+    const pm = (s(row, "paid_on") || s(row, "created_at") || today).slice(0, 7);
+    if (pm.length === 7) ensureMonth(pm).collected += amt;
+  }
+
+  const purchaseRows = await c.sql<Row>`select p.*, sp.name as supplier_name from purchases p left join suppliers sp on sp.id = p.supplier_id where p.company_id = ${c.companyId}`;
+  const filteredPurchases = purchaseRows.filter((p) => inRange(s(p, "created_at")));
+  let totalProcurementCents = 0;
+  const vendorSpend = new Map<string, { name: string; count: number; amountCents: number }>();
+  for (const p of filteredPurchases) {
+    const amt = n(p, "amount_cents");
+    totalProcurementCents += amt;
+    const pm = (s(p, "created_at") || today).slice(0, 7);
+    if (pm.length === 7) ensureMonth(pm).spend += amt;
+    const vName = s(p, "supplier_name") || "Vendor";
+    const cur = vendorSpend.get(vName) ?? { name: vName, count: 0, amountCents: 0 };
+    cur.count += 1;
+    cur.amountCents += amt;
+    vendorSpend.set(vName, cur);
+  }
+
+  // Peak Times Analytics (Day of Week & Hour of Day across audit log + documents)
+  const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const byDay = dayNames.map((day) => ({ day, count: 0 }));
+  const byHour = Array.from({ length: 24 }, (_, hour) => ({ hour, count: 0 }));
+  const activityRows = await c.sql<Row>`select created_at from audit_log where company_id = ${c.companyId}`;
+  for (const r of activityRows) {
+    const ts = s(r, "created_at");
+    if (!ts || !inRange(ts)) continue;
+    const dt = new Date(ts);
+    if (Number.isNaN(dt.getTime())) continue;
+    const nairobi = new Date(dt.getTime() + 3 * 3600 * 1000);
+    byDay[nairobi.getUTCDay()]!.count += 1;
+    byHour[nairobi.getUTCHours()]!.count += 1;
+  }
+
+  // Operations Summary (Jobs, Job Cards, Deliveries)
+  const jobRows = await c.sql<Row>`select id, number, title, stage, division, created_at from jobs where company_id = ${c.companyId}`;
+  const filteredJobs = jobRows.filter((j) => (divFilter === "all" || s(j, "division") === divFilter) && inRange(s(j, "created_at")));
+  const jobsByStageMap = new Map<string, number>();
+  for (const j of filteredJobs) {
+    const st = s(j, "stage") || "Brief / Sourcing";
+    jobsByStageMap.set(st, (jobsByStageMap.get(st) ?? 0) + 1);
+  }
+
+  const jcRows = await c.sql<Row>`select status, division, doc_date from job_cards where company_id = ${c.companyId}`;
+  const filteredJc = jcRows.filter((j) => (divFilter === "all" || s(j, "division") === divFilter) && inRange(s(j, "doc_date")));
+  const dnRows = await c.sql<Row>`select status, division, doc_date from deliveries where company_id = ${c.companyId}`;
+  const filteredDn = dnRows.filter((d) => (divFilter === "all" || s(d, "division") === divFilter) && inRange(s(d, "doc_date")));
+
+  const clientTotals = new Map<string, { name: string; billed: number; paid: number; balance: number }>();
   for (const invoice of live) {
-    const cur = clientTotals.get(invoice.clientId) ?? { name: invoice.clientName || "Client", billed: 0, balance: 0 };
+    const cur = clientTotals.get(invoice.clientId) ?? { name: invoice.clientName || "Client", billed: 0, paid: 0, balance: 0 };
     cur.billed += invoice.totals.grandCents;
+    cur.paid += invoice.paidCents ?? 0;
     cur.balance += invoice.balanceCents ?? 0;
     clientTotals.set(invoice.clientId, cur);
   }
+
   let profit: { job: string; revenueCents: number; costCents: number; profitCents: number }[] | null = null;
   if (c.role === "boss") {
-    const jobs = await c.sql<Row>`select id, number, title, quote_id from jobs where company_id = ${c.companyId}`;
     profit = [];
-    for (const job of jobs) {
+    for (const job of filteredJobs) {
       const detail = await getJob(userId, s(job, "id"));
       profit.push({
         job: `${s(job, "number")} ${s(job, "title")}`.trim(),
@@ -4180,16 +4277,43 @@ export async function report(userId: string) {
       });
     }
   }
+
+  const plainCount = live.filter((i) => i.vatMode === "exempt").length;
+  const taxCount = live.length - plainCount;
+
   return {
     salesByMonth: [...months.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([month, v]) => ({ month, ...v })),
     conversion: { approved: count("approved"), rejected: count("rejected"), expired: count("expired"), sent: count("sent") + count("viewed"), draft: count("draft") },
     vat: {
       taxableCents: live.reduce((sum, i) => sum + i.totals.taxableNetCents, 0),
       outputVatCents: live.reduce((sum, i) => sum + i.totals.vatCents, 0),
+      plainCount,
+      taxCount,
+    },
+    totals: {
+      invoicedCents: live.reduce((sum, i) => sum + i.totals.grandCents, 0),
+      collectedCents: totalCollectedCents,
+      procurementCents: totalProcurementCents,
+      invoiceCount: live.length,
+      draftInvoiceCount: allFilteredInvoices.filter((i) => i.status === "draft").length,
     },
     aging,
-    clients: [...clientTotals.values()].sort((a, b) => b.billed - a.billed).slice(0, 12),
+    overdueInvoices: overdueInvoices.slice(0, 20),
+    clients: [...clientTotals.values()].sort((a, b) => b.billed - a.billed).slice(0, 15),
     payments: [...byMethod.entries()].map(([method, amountCents]) => ({ method, amountCents })),
+    vendors: [...vendorSpend.values()].sort((a, b) => b.amountCents - a.amountCents),
+    peakTimes: {
+      byDay,
+      byHour,
+    },
+    operations: {
+      totalJobs: filteredJobs.length,
+      jobsByStage: [...jobsByStageMap.entries()].map(([stage, count]) => ({ stage, count })),
+      jobCardsTotal: filteredJc.length,
+      jobCardsSigned: filteredJc.filter((j) => s(j, "status") === "signed").length,
+      deliveriesTotal: filteredDn.length,
+      deliveriesSigned: filteredDn.filter((d) => s(d, "status") === "signed").length,
+    },
     profit,
   };
 }
