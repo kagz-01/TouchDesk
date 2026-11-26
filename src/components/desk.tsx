@@ -3850,28 +3850,11 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
 export function JobCardsPage() {
   const navigate = useNavigate();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listJobCards>> | null>(null);
-  const [clients, setClients] = useState<Awaited<ReturnType<typeof listClients>>>([]);
-  const [jobs, setJobs] = useState<Awaited<ReturnType<typeof listJobs>>>([]);
-  const [quotes, setQuotes] = useState<Awaited<ReturnType<typeof listQuotes>>>([]);
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [divisionFilter, setDivisionFilter] = useState<"all" | "branding" | "signage">("all");
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useViewMode("job-cards", "grid");
-
-  // Create Modal State
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [creationMode, setCreationMode] = useState<"direct" | "job" | "quote">("direct");
-  const [selectedClientId, setSelectedClientId] = useState("");
-  const [selectedJobId, setSelectedJobId] = useState("");
-  const [selectedQuoteId, setSelectedQuoteId] = useState("");
-  const [division, setDivision] = useState<"branding" | "signage">("branding");
-  const [pricingMode, setPricingMode] = useState<"with_prices" | "technical_no_prices">("with_prices");
-  const [dateWorkReady, setDateWorkReady] = useState("");
-  const [companyRep, setCompanyRep] = useState("");
-  const [repairsWorks, setRepairsWorks] = useState("");
-  const [lines, setLines] = useState<{ description: string; qty: string; unitPrice: string; sectionTitle?: string; breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[]; showBom?: boolean }[]>([]);
 
   const load = () => {
     listJobCards()
@@ -3881,141 +3864,7 @@ export function JobCardsPage() {
 
   useEffect(() => {
     load();
-    listClients({ data: "" }).then(setClients).catch(() => undefined);
-    listJobs().then(setJobs).catch(() => undefined);
-    listQuotes().then(setQuotes).catch(() => undefined);
   }, []);
-
-  const extractLinesFromQuoteObj = (q: Quotation) => {
-    return q.lines.map((l) => {
-      let desc = l.description;
-      if (l.pricingType === "sqm" && l.widthMm && l.heightMm) {
-        desc += ` [${l.widthMm}×${l.heightMm} mm]`;
-      } else if (l.pricingType === "linear" && l.lengthMm) {
-        desc += ` [${l.lengthMm} mm]`;
-      }
-      if (l.spec) desc += ` (${l.spec})`;
-      return {
-        description: desc,
-        qty: String(Math.max(1, Math.round(l.qtyMilli / 1000))),
-        unitPrice: String((l.unitPriceCents || 0) / 100),
-        sectionTitle: l.sectionTitle || undefined,
-        breakdownItems: l.breakdownItems ? l.breakdownItems.map((b) => ({ ...b })) : undefined,
-        showBom: Boolean(l.breakdownItems && l.breakdownItems.length > 0),
-      };
-    });
-  };
-
-  const handleExtractFromJob = async (jobId: string) => {
-    setSelectedJobId(jobId);
-    if (!jobId) return;
-    try {
-      const res = await getJob({ data: jobId });
-      const j = res.job;
-      setSelectedClientId(j.clientId);
-      setDivision(j.division);
-      if (j.deadline) setDateWorkReady(j.deadline);
-      if (j.assignee) setCompanyRep(j.assignee);
-      if (j.quoteId) {
-        const qRes = await getQuote({ data: j.quoteId });
-        const q = qRes.quote;
-        if (q.projectTitle) setRepairsWorks(q.projectTitle);
-        const qLines = extractLinesFromQuoteObj(q);
-        if (qLines.length > 0) setLines(qLines);
-      } else {
-        setLines([{ description: j.title, qty: "1", unitPrice: "0" }]);
-        setRepairsWorks(j.title);
-      }
-    } catch (e) {
-      console.error("Failed to extract from job:", e);
-    }
-  };
-
-  const handleExtractFromQuote = async (quoteId: string) => {
-    setSelectedQuoteId(quoteId);
-    if (!quoteId) return;
-    try {
-      const res = await getQuote({ data: quoteId });
-      const q = res.quote;
-      setSelectedClientId(q.clientId);
-      setDivision(q.division);
-      if (q.projectTitle) setRepairsWorks(q.projectTitle);
-      const qLines = extractLinesFromQuoteObj(q);
-      if (qLines.length > 0) setLines(qLines);
-    } catch (e) {
-      console.error("Failed to extract from quote:", e);
-    }
-  };
-
-  const handleAddJobGroup = (defaultTitle?: string) => {
-    const title = defaultTitle || (division === "signage" ? "Package 1: Fascia Signage" : "Kit 1: Staff Uniforms");
-    setLines((prev) => [...prev, { description: "", qty: "1", unitPrice: "0", sectionTitle: title }]);
-  };
-
-  const handleAddJobSolo = () => {
-    setLines((prev) => [...prev, { description: "", qty: "1", unitPrice: "0" }]);
-  };
-
-  const handleAddJobComponent = (sectionTitle: string) => {
-    setLines((prev) => [...prev, { description: "", qty: "1", unitPrice: "0", sectionTitle }]);
-  };
-
-  const handleUngroupJob = (sectionTitle: string) => {
-    setLines((prev) => prev.map((l) => (l.sectionTitle === sectionTitle ? { ...l, sectionTitle: undefined } : l)));
-  };
-
-  const handleRemoveJobGroup = (sectionTitle: string) => {
-    setLines((prev) => prev.filter((l) => l.sectionTitle !== sectionTitle));
-  };
-
-  const handleRemoveLine = (idx: number) => {
-    setLines((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  const handleLineChange = (idx: number, patch: Partial<{ description: string; qty: string; unitPrice: string; sectionTitle: string; breakdownItems: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[]; showBom: boolean }>) => {
-    setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
-  };
-
-  const handleCreateCard = async () => {
-    if (!selectedClientId) {
-      alert("Please select a client.");
-      return;
-    }
-    const validLines = lines
-      .filter((l) => l.description.trim())
-      .map((l) => ({
-        description: l.description.trim(),
-        qty: Math.max(1, Number(l.qty) || 1),
-        unitPriceCents: Math.round((Number(l.unitPrice) || 0) * 100),
-        sectionTitle: l.sectionTitle?.trim() || undefined,
-        breakdownItems: l.breakdownItems && l.breakdownItems.length > 0 ? l.breakdownItems : undefined,
-      }));
-
-    if (validLines.length === 0) {
-      alert("Please add at least one line item description.");
-      return;
-    }
-
-    setCreating(true);
-    await run("Job card created", async () => {
-      const card = await createDirectJobCard({
-        data: {
-          clientId: selectedClientId,
-          division,
-          jobId: selectedJobId || undefined,
-          quoteId: selectedQuoteId || undefined,
-          dateWorkReady: dateWorkReady.trim(),
-          repairsWorks: repairsWorks.trim(),
-          companyRep: companyRep.trim(),
-          pricingMode,
-          lines: validLines,
-        },
-      });
-      setShowCreateModal(false);
-      navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: card.id } });
-    });
-    setCreating(false);
-  };
 
   const filtered = (rows || []).filter((jc) => {
     if (statusFilter === "active" && (jc.status === "signed" || jc.status === "cancelled")) return false;
@@ -4037,7 +3886,7 @@ export function JobCardsPage() {
   return (
     <div className="grid gap-4">
       <PageTitle title="Job Cards" onRefresh={load}>
-        <Button variant="gold" onClick={() => setShowCreateModal(true)}>
+        <Button variant="gold" onClick={() => navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: "new" } })}>
           <Plus className="size-4" /> New Job Card
         </Button>
       </PageTitle>
@@ -4213,468 +4062,433 @@ export function JobCardsPage() {
         </div>
       )}
 
-      {/* New Job Card Modal */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-line bg-card p-5 sm:p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-line pb-4">
-              <div className="flex items-center gap-2">
-                <span className="text-2xl">🛠</span>
-                <div>
-                  <h2 className="font-display text-lg font-bold text-ink">Create Job Card</h2>
-                  <p className="text-xs text-muted">Generate workshop fabrication and client sign-off card</p>
-                </div>
-              </div>
+    </div>
+  );
+}
+
+type EditableJobCardLine = {
+  id: string;
+  description: string;
+  qty: string;
+  unitPrice: string;
+  sectionTitle?: string;
+  breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
+  showBom?: boolean;
+};
+
+const JC_BOM_CHIPS = [
+  "Perspex",
+  "Printing",
+  "Cutting / CNC",
+  "LED Lights",
+  "F2 Adhesive",
+  "Insulation",
+  "Celluka",
+  "Wire & Cabling",
+  "Steel / RHS",
+  "Vinyl",
+  "Labour & Install",
+];
+
+function extractJobCardLinesFromQuote(q: Quotation): EditableJobCardLine[] {
+  return q.lines.map((l) => {
+    let desc = l.description;
+    if (l.pricingType === "sqm" && l.widthMm && l.heightMm) {
+      desc += ` [${l.widthMm}×${l.heightMm} mm]`;
+    } else if (l.pricingType === "linear" && l.lengthMm) {
+      desc += ` [${l.lengthMm} mm]`;
+    }
+    if (l.spec) desc += ` (${l.spec})`;
+    return {
+      id: crypto.randomUUID(),
+      description: desc,
+      qty: String(Math.max(1, Math.round(l.qtyMilli / 1000))),
+      unitPrice: String((l.unitPriceCents || 0) / 100),
+      sectionTitle: l.sectionTitle || undefined,
+      breakdownItems: l.breakdownItems ? l.breakdownItems.map((b) => ({ ...b })) : undefined,
+      showBom: Boolean(l.breakdownItems && l.breakdownItems.length > 0),
+    };
+  });
+}
+
+function JobCardLinesEditor({
+  lines,
+  setLines,
+  division,
+  pricingMode,
+}: {
+  lines: EditableJobCardLine[];
+  setLines: React.Dispatch<React.SetStateAction<EditableJobCardLine[]>>;
+  division: "branding" | "signage";
+  pricingMode: "with_prices" | "technical_no_prices";
+}) {
+  const isTechnical = pricingMode === "technical_no_prices";
+
+  const addGroup = () => {
+    const title = division === "signage" ? "Package 1: Fascia Signage" : "Kit 1: Staff Uniforms";
+    setLines((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), description: "", qty: "1", unitPrice: "0", sectionTitle: title },
+    ]);
+  };
+
+  const addSolo = () => {
+    setLines((prev) => [...prev, { id: crypto.randomUUID(), description: "", qty: "1", unitPrice: "0" }]);
+  };
+
+  const addToGroup = (sectionTitle: string) => {
+    setLines((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), description: "", qty: "1", unitPrice: "0", sectionTitle },
+    ]);
+  };
+
+  const ungroup = (sectionTitle: string) => {
+    setLines((prev) => prev.map((l) => (l.sectionTitle === sectionTitle ? { ...l, sectionTitle: undefined } : l)));
+  };
+
+  const removeGroup = (sectionTitle: string) => {
+    setLines((prev) => prev.filter((l) => l.sectionTitle !== sectionTitle));
+  };
+
+  const removeLine = (id: string) => {
+    setLines((prev) => prev.filter((l) => l.id !== id));
+  };
+
+  const updateLine = (id: string, patch: Partial<EditableJobCardLine>) => {
+    setLines((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+  };
+
+  const renderLineCard = (line: EditableJobCardLine, placeholder: string) => (
+    <div key={line.id} className="rounded-xl border border-line bg-card shadow-2xs">
+      <div className="flex flex-wrap items-center gap-2 p-2.5 sm:p-3">
+        <div className="flex-1 min-w-[200px]">
+          <TextInput
+            value={line.description}
+            onChange={(e) => updateLine(line.id, { description: e.target.value })}
+            placeholder={placeholder}
+          />
+        </div>
+        <div className="w-20">
+          <TextInput
+            type="number"
+            min="1"
+            value={line.qty}
+            onChange={(e) => updateLine(line.id, { qty: e.target.value })}
+            placeholder="Qty"
+          />
+        </div>
+        {!isTechnical && (
+          <div className="w-28">
+            <TextInput
+              type="number"
+              min="0"
+              value={line.unitPrice}
+              onChange={(e) => updateLine(line.id, { unitPrice: e.target.value })}
+              placeholder="Rate (KES)"
+            />
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => updateLine(line.id, { showBom: !line.showBom })}
+          className={[
+            "text-xs font-semibold px-2.5 py-1.5 rounded-lg border transition-colors whitespace-nowrap cursor-pointer",
+            (line.breakdownItems && line.breakdownItems.length > 0) || line.showBom
+              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+              : "border-line text-muted hover:border-emerald-400/40 hover:text-emerald-600",
+          ].join(" ")}
+        >
+          {line.breakdownItems?.length
+            ? `🧩 Material Costing (${line.breakdownItems.length})`
+            : line.showBom
+              ? "Hide Material Costing"
+              : "+ Add Material Costing"}
+        </button>
+        <button
+          type="button"
+          onClick={() => removeLine(line.id)}
+          className="text-muted hover:text-danger p-1.5 cursor-pointer"
+          title="Remove item"
+        >
+          <X className="size-4" />
+        </button>
+      </div>
+
+      {(line.showBom || (line.breakdownItems && line.breakdownItems.length > 0)) && (
+        <div className="border-t border-line/50 bg-background/50 rounded-b-xl p-3 grid gap-2.5">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-muted">🧩 Material Costing &amp; Steps</p>
+          <div className="flex flex-wrap gap-1.5">
+            {JC_BOM_CHIPS.map((chipName) => (
+              <button
+                key={chipName}
+                type="button"
+                onClick={() => {
+                  const newItem = { id: crypto.randomUUID(), name: chipName, qty: 1, unit: "pcs", unitPriceCents: 0 };
+                  updateLine(line.id, { breakdownItems: [...(line.breakdownItems || []), newItem] });
+                }}
+                className="rounded-full border border-line bg-background/80 px-2.5 py-0.5 text-[11px] font-semibold text-muted hover:bg-action/10 hover:text-action hover:border-action/30 cursor-pointer transition-colors"
+              >
+                + {chipName}
+              </button>
+            ))}
+          </div>
+          {(line.breakdownItems || []).map((item, bIdx) => (
+            <div key={item.id} className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={item.name}
+                onChange={(e) => {
+                  const next = [...(line.breakdownItems || [])];
+                  next[bIdx] = { ...next[bIdx]!, name: e.target.value };
+                  updateLine(line.id, { breakdownItems: next });
+                }}
+                placeholder="Material / step name"
+                className="flex-1 min-w-[160px] rounded-lg border border-line bg-background px-2.5 py-1.5 text-xs text-ink placeholder:text-muted/50 focus:outline-none focus:ring-1 focus:ring-action/40"
+              />
+              <input
+                type="number"
+                value={item.qty}
+                onChange={(e) => {
+                  const next = [...(line.breakdownItems || [])];
+                  next[bIdx] = { ...next[bIdx]!, qty: Number(e.target.value) || 0 };
+                  updateLine(line.id, { breakdownItems: next });
+                }}
+                placeholder="Qty"
+                className="w-16 rounded-lg border border-line bg-background px-2 py-1.5 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40"
+              />
+              <input
+                type="number"
+                value={item.unitPriceCents / 100}
+                onChange={(e) => {
+                  const next = [...(line.breakdownItems || [])];
+                  next[bIdx] = { ...next[bIdx]!, unitPriceCents: Math.round((Number(e.target.value) || 0) * 100) };
+                  updateLine(line.id, { breakdownItems: next });
+                }}
+                placeholder="Unit cost"
+                className="w-24 rounded-lg border border-line bg-background px-2 py-1.5 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40"
+              />
               <button
                 type="button"
-                onClick={() => setShowCreateModal(false)}
-                className="rounded-lg p-1.5 text-muted hover:bg-paper hover:text-ink"
+                onClick={() => {
+                  const next = (line.breakdownItems || []).filter((_, i) => i !== bIdx);
+                  updateLine(line.id, { breakdownItems: next });
+                }}
+                className="text-muted hover:text-danger text-xs p-1 cursor-pointer"
+                title="Remove material"
               >
                 ✕
               </button>
             </div>
-
-            <div className="mt-4 grid gap-4">
-              {/* Creation Source Mode */}
-              <div className="flex gap-2">
-                {[
-                  { key: "direct", label: "✍️ Direct / Walk-in" },
-                  { key: "job", label: "📋 From Production Job" },
-                  { key: "quote", label: "📄 From Quotation" },
-                ].map((m) => (
-                  <button
-                    key={m.key}
-                    type="button"
-                    onClick={() => {
-                      setCreationMode(m.key as any);
-                      if (m.key === "direct") {
-                        setSelectedJobId("");
-                        setSelectedQuoteId("");
-                      }
-                    }}
-                    className={[
-                      "flex-1 rounded-xl border px-3 py-2 text-xs font-bold transition-all",
-                      creationMode === m.key
-                        ? "border-action bg-action/10 text-action"
-                        : "border-line bg-background/50 text-muted hover:text-ink",
-                    ].join(" ")}
-                  >
-                    {m.label}
-                  </button>
-                ))}
+          ))}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                const newItem = { id: crypto.randomUUID(), name: "", qty: 1, unit: "pcs", unitPriceCents: 0 };
+                updateLine(line.id, { breakdownItems: [...(line.breakdownItems || []), newItem] });
+              }}
+              className="rounded-lg border border-line bg-background/80 px-2.5 py-1 text-xs font-semibold text-action hover:bg-action/10 hover:border-action/30 cursor-pointer"
+            >
+              + Add Material / Step
+            </button>
+            {line.breakdownItems && line.breakdownItems.length > 0 && !isTechnical && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-muted">
+                  Costing Subtotal:{" "}
+                  <strong className="text-ink">
+                    KES {(line.breakdownItems.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const sumCents = (line.breakdownItems || []).reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0);
+                    updateLine(line.id, { unitPrice: String(sumCents / 100) });
+                  }}
+                  className="text-xs font-bold text-action border border-action/30 bg-action/5 rounded-lg px-2.5 py-1 hover:bg-action/15 transition-colors cursor-pointer"
+                >
+                  ✨ Set Unit Price from Costing
+                </button>
               </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
-              {creationMode === "job" && (
-                <Field label="Select Production Job">
-                  <Select
-                    value={selectedJobId}
-                    onChange={(e) => void handleExtractFromJob(e.target.value)}
-                  >
-                    <option value="">Choose an active job…</option>
-                    {jobs.map((j) => (
-                      <option key={j.id} value={j.id}>
-                        {j.number} — {j.title} ({j.clientName})
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-              )}
+  if (lines.length === 0) {
+    return (
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border-2 border-action/40 bg-action/[0.04] p-4 shadow-xs">
+        <div className="flex items-center gap-3">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-action text-black text-base font-black shrink-0 shadow-2xs">
+            ⚡
+          </span>
+          <div>
+            <p className="text-sm font-extrabold text-ink">
+              {division === "signage" ? "Add Deliverable Package or Solo Item:" : "Add Package Group (Kit/Uniform) or Solo Item:"}
+            </p>
+            <p className="text-xs text-muted">
+              {division === "signage"
+                ? "Choose Deliverable Package to bundle signage components, or Solo Item for individual fabrication."
+                : "Choose Package Group to bundle uniform sets or event kits, or Solo Item for individual work."}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={addGroup}
+            className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl bg-action text-black font-black px-3.5 py-2 text-xs hover:bg-action/90 shadow-2xs transition-all cursor-pointer"
+          >
+            <span>📑</span>
+            <span>{division === "signage" ? "+ Deliverable Package" : "+ Package Group (Kit)"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={addSolo}
+            className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl border border-line bg-card text-ink font-bold px-3.5 py-2 text-xs hover:border-action/50 transition-all cursor-pointer shadow-2xs"
+          >
+            <span>📦</span>
+            <span>+ Solo / Standalone Item</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
-              {creationMode === "quote" && (
-                <Field label="Select Quotation">
-                  <Select
-                    value={selectedQuoteId}
-                    onChange={(e) => void handleExtractFromQuote(e.target.value)}
-                  >
-                    <option value="">Choose a quotation…</option>
-                    {quotes.map((q) => (
-                      <option key={q.id} value={q.id}>
-                        {q.number} — {q.projectTitle || "Quotation"} ({q.clientName})
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-              )}
+  type JCGroup = {
+    sectionTitle: string | null;
+    items: EditableJobCardLine[];
+  };
+  const groups: JCGroup[] = [];
+  let curr: JCGroup | null = null;
+  for (const line of lines) {
+    const key = line.sectionTitle?.trim() ? line.sectionTitle.trim() : null;
+    if (!curr || curr.sectionTitle !== key) {
+      curr = { sectionTitle: key, items: [] };
+      groups.push(curr);
+    }
+    curr.items.push(line);
+  }
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Client *">
-                  <Select
-                    value={selectedClientId}
-                    onChange={(e) => setSelectedClientId(e.target.value)}
-                  >
-                    <option value="">Select client…</option>
-                    {clients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} {c.primaryPhone ? `(${c.primaryPhone})` : ""}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
+  const grandTotalCents = lines.reduce(
+    (sum, l) => sum + Math.max(1, Number(l.qty) || 1) * Math.round((Number(l.unitPrice) || 0) * 100),
+    0,
+  );
 
-                <Field label="Division">
-                  <Select
-                    value={division}
-                    onChange={(e) => setDivision(e.target.value as any)}
-                  >
-                    <option value="branding">Promotional Branding</option>
-                    <option value="signage">Signage &amp; Fabrication</option>
-                  </Select>
-                </Field>
+  return (
+    <div className="grid gap-3">
+      {groups.map((group, groupIdx) => {
+        if (!group.sectionTitle) {
+          return (
+            <div key={`jc-standalone-${groupIdx}`} className="grid gap-2">
+              {group.items.map((line) => renderLineCard(line, "Item description / workshop spec…"))}
+            </div>
+          );
+        }
+
+        return (
+          <div
+            key={`jc-group-${groupIdx}`}
+            className="rounded-2xl border-2 border-action/40 bg-action/[0.04] p-4 space-y-3 shadow-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-action/20">
+              <div className="flex items-center gap-2">
+                <span className="flex size-6 items-center justify-center rounded-lg bg-action text-black font-black text-xs shrink-0 shadow-2xs">
+                  §
+                </span>
+                <span className="text-xs font-black uppercase tracking-wider text-action">
+                  {division === "signage" ? "Deliverable Package" : "Kit Group"} {groupIdx + 1}
+                </span>
+                <span className="rounded-full bg-action/15 px-2 py-0.5 text-[10px] font-bold text-action">
+                  {group.items.length} {group.items.length === 1 ? "component" : "components"}
+                </span>
               </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Pricing Mode (Hybrid Choice)">
-                  <Select
-                    value={pricingMode}
-                    onChange={(e) => setPricingMode(e.target.value as any)}
-                  >
-                    <option value="with_prices">Commercial (@ Rates &amp; KSHS Totals)</option>
-                    <option value="technical_no_prices">Workshop Technical (Quantities Only — Hide Prices)</option>
-                  </Select>
-                </Field>
-
-                <Field label="Date Work Ready (Committed Date)">
-                  <TextInput
-                    type="date"
-                    value={dateWorkReady}
-                    onChange={(e) => setDateWorkReady(e.target.value)}
-                  />
-                </Field>
-              </div>
-
-              <Field label="Company Representative (Production Lead)">
-                <TextInput
-                  value={companyRep}
-                  onChange={(e) => setCompanyRep(e.target.value)}
-                  placeholder="e.g. Silas Irungu / Workshop Lead"
-                />
-              </Field>
-
-              <Field label="Repairs works / Special Instructions (from Booklet)">
-                <TextArea
-                  value={repairsWorks}
-                  onChange={(e) => setRepairsWorks(e.target.value)}
-                  placeholder="e.g. Replace fascia lighting modules, reinforce mounting brackets, ensure vinyl lamination…"
-                  rows={2}
-                />
-              </Field>
-
-              {/* Line items — Group vs Solo chooser */}
-              <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-muted mb-2 block">
-                  Work Details &amp; Items
-                </label>
-                {lines.length === 0 ? (
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border-2 border-action/40 bg-action/[0.04] p-4 shadow-xs">
-                    <div className="flex items-center gap-3">
-                      <span className="flex size-9 items-center justify-center rounded-xl bg-action text-black text-base font-black shrink-0 shadow-2xs">
-                        ⚡
-                      </span>
-                      <div>
-                        <p className="text-sm font-extrabold text-ink">
-                          {division === "signage" ? "Add Deliverable Package or Solo Item:" : "Add Package Group (Kit/Uniform) or Solo Item:"}
-                        </p>
-                        <p className="text-xs text-muted">
-                          {division === "signage"
-                            ? "Choose Deliverable Package to group signage components, or Solo Item for individual work."
-                            : "Choose Package Group to bundle uniform sets or event kits, or Solo Item for individual products."}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleAddJobGroup()}
-                        className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl bg-action text-black font-black px-3.5 py-2 text-xs hover:bg-action/90 shadow-2xs transition-all cursor-pointer"
-                      >
-                        <span>📑</span>
-                        <span>{division === "signage" ? "+ Deliverable Package" : "+ Package Group (Kit)"}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleAddJobSolo}
-                        className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl border border-line bg-card text-ink font-bold px-3.5 py-2 text-xs hover:border-action/50 transition-all cursor-pointer shadow-2xs"
-                      >
-                        <span>📦</span>
-                        <span>+ Solo Item</span>
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="grid gap-3">
-                    {(() => {
-                      type JCGroup = {
-                        sectionTitle: string | null;
-                        items: { line: typeof lines[0]; originalIndex: number }[];
-                      };
-                      const groups: JCGroup[] = [];
-                      let curr: JCGroup | null = null;
-                      lines.forEach((line, originalIndex) => {
-                        const isSection = Boolean((line as any).sectionTitle?.trim());
-                        const key = isSection ? (line as any).sectionTitle!.trim() : null;
-                        if (!curr || curr.sectionTitle !== key) {
-                          curr = { sectionTitle: key, items: [] };
-                          groups.push(curr);
-                        }
-                        curr.items.push({ line, originalIndex });
-                      });
-
-                      return groups.map((group, groupIdx) => {
-                        if (!group.sectionTitle) {
-                          // Standalone items
-                          return (
-                            <div key={`jc-standalone-${groupIdx}`} className="grid gap-2">
-                              {group.items.map(({ line, originalIndex }) => (
-                                <div key={originalIndex} className="rounded-xl border border-line bg-card">
-                                  <div className="flex items-center gap-2 p-2">
-                                    <div className="flex-1">
-                                      <TextInput
-                                        value={line.description}
-                                        onChange={(e) => handleLineChange(originalIndex, { description: e.target.value })}
-                                        placeholder="Item description / details…"
-                                      />
-                                    </div>
-                                    <div className="w-16">
-                                      <TextInput
-                                        type="number"
-                                        value={line.qty}
-                                        onChange={(e) => handleLineChange(originalIndex, { qty: e.target.value })}
-                                        placeholder="Qty"
-                                      />
-                                    </div>
-                                    {pricingMode === "with_prices" && (
-                                      <div className="w-24">
-                                        <TextInput
-                                          type="number"
-                                          value={line.unitPrice}
-                                          onChange={(e) => handleLineChange(originalIndex, { unitPrice: e.target.value })}
-                                          placeholder="Rate (KES)"
-                                        />
-                                      </div>
-                                    )}
-                                    <button
-                                      type="button"
-                                      onClick={() => handleLineChange(originalIndex, { showBom: !line.showBom })}
-                                      className={[
-                                        "text-xs font-semibold px-2 py-1 rounded-lg border transition-colors whitespace-nowrap cursor-pointer",
-                                        (line.breakdownItems && line.breakdownItems.length > 0) || line.showBom
-                                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                                          : "border-line text-muted hover:border-emerald-400/40 hover:text-emerald-600",
-                                      ].join(" ")}
-                                    >
-                                      {line.breakdownItems?.length
-                                        ? `🧩 Material Costing (${line.breakdownItems.length})`
-                                        : line.showBom
-                                          ? "Hide Material Costing"
-                                          : "+ Add Material Costing"}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveLine(originalIndex)}
-                                      className="text-muted hover:text-danger p-1 text-sm cursor-pointer"
-                                    >
-                                      ✕
-                                    </button>
-                                  </div>
-                                  {(line.showBom || (line.breakdownItems && line.breakdownItems.length > 0)) && (
-                                    <div className="border-t border-line/50 bg-background/50 rounded-b-xl p-3 grid gap-2">
-                                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted">🧩 Material Costing</p>
-                                      <div className="flex flex-wrap gap-1.5">
-                                        {["Perspex", "Printing", "Cutting / CNC", "LED Lights", "F2 Adhesive", "Insulation", "Celluka", "Wire & Cabling", "Steel / RHS", "Vinyl", "Labour & Install"].map((chipName) => (
-                                          <button key={chipName} type="button" onClick={() => { const newItem = { id: crypto.randomUUID(), name: chipName, qty: 1, unit: "pcs", unitPriceCents: 0 }; handleLineChange(originalIndex, { breakdownItems: [...(line.breakdownItems || []), newItem] }); }} className="rounded-full border border-line bg-background/80 px-2 py-0.5 text-[11px] font-semibold text-muted hover:bg-action/10 hover:text-action hover:border-action/30 cursor-pointer transition-colors">+ {chipName}</button>
-                                        ))}
-                                      </div>
-                                      {(line.breakdownItems || []).map((item, bIdx) => (
-                                        <div key={item.id} className="flex items-center gap-2">
-                                          <input type="text" value={item.name} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, name: e.target.value }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Material / step name" className="flex-1 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink placeholder:text-muted/50 focus:outline-none focus:ring-1 focus:ring-action/40" />
-                                          <input type="number" value={item.qty} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, qty: Number(e.target.value) || 0 }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Qty" className="w-14 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40" />
-                                          <input type="number" value={item.unitPriceCents / 100} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, unitPriceCents: Math.round((Number(e.target.value) || 0) * 100) }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Unit price" className="w-24 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40" />
-                                          <button type="button" onClick={() => { const next = (line.breakdownItems || []).filter((_, i) => i !== bIdx); handleLineChange(originalIndex, { breakdownItems: next }); }} className="text-muted hover:text-danger text-xs p-1 cursor-pointer">✕</button>
-                                        </div>
-                                      ))}
-                                      <div className="flex flex-wrap gap-1.5 pt-1">
-                                        <button type="button" onClick={() => { const newItem = { id: crypto.randomUUID(), name: "", qty: 1, unit: "pcs", unitPriceCents: 0 }; handleLineChange(originalIndex, { breakdownItems: [...(line.breakdownItems || []), newItem] }); }} className="rounded-lg border border-line bg-background/80 px-2.5 py-1 text-xs font-semibold text-action hover:bg-action/10 hover:border-action/30 cursor-pointer">+ Add Material / Step</button>
-                                      </div>
-                                      {line.breakdownItems && line.breakdownItems.length > 0 && pricingMode === "with_prices" && (
-                                        <div className="flex items-center justify-between pt-1">
-                                          <span className="text-xs text-muted">Costing Subtotal: <strong className="text-ink">KES {(line.breakdownItems.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong></span>
-                                          <button type="button" onClick={() => { const sumCents = (line.breakdownItems || []).reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0); handleLineChange(originalIndex, { unitPrice: String(sumCents / 100) }); }} className="text-xs font-bold text-action border border-action/30 bg-action/5 rounded-lg px-2.5 py-1 hover:bg-action/15 transition-colors cursor-pointer">✨ Set Unit Price from Costing</button>
-                                        </div>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          );
-                        }
-
-                        // Package Group container
-                        return (
-                          <div
-                            key={`jc-group-${groupIdx}`}
-                            className="rounded-2xl border-2 border-action/40 bg-action/[0.04] p-3.5 space-y-3 shadow-xs"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-action/20">
-                              <div className="flex items-center gap-2">
-                                <span className="flex size-6 items-center justify-center rounded-lg bg-action text-black font-black text-xs shrink-0 shadow-2xs">§</span>
-                                <span className="text-xs font-black uppercase tracking-wider text-action">
-                                  {division === "signage" ? "Deliverable Package" : "Kit Group"} {groupIdx + 1}
-                                </span>
-                                <span className="rounded-full bg-action/15 px-2 py-0.5 text-[10px] font-bold text-action">
-                                  {group.items.length} {group.items.length === 1 ? "component" : "components"}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <button type="button" onClick={() => handleUngroupJob(group.sectionTitle!)} className="text-xs text-muted hover:text-ink px-2 py-0.5 rounded-lg border border-line bg-card transition-colors cursor-pointer" title="Ungroup into solo items">Ungroup</button>
-                                <button type="button" onClick={() => handleRemoveJobGroup(group.sectionTitle!)} className="text-xs text-red-600 hover:text-red-700 hover:bg-red-500/10 px-2 py-0.5 rounded-lg border border-red-500/30 bg-card transition-colors cursor-pointer" title="Remove package">Remove</button>
-                              </div>
-                            </div>
-
-                            <div>
-                              <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted">
-                                Package / Section Name
-                              </label>
-                              <TextInput
-                                value={group.sectionTitle}
-                                onChange={(e) => {
-                                  const newTitle = e.target.value;
-                                  setLines((rows) =>
-                                    rows.map((r) =>
-                                      (r as any).sectionTitle === group.sectionTitle ? { ...r, sectionTitle: newTitle } : r
-                                    )
-                                  );
-                                }}
-                                placeholder={division === "signage" ? "e.g. 1. Fascia Signage, Pylon Sign, 3D Letter Box" : "e.g. Staff Uniform Kit, Event Welcome Pack"}
-                                className="w-full text-sm font-bold bg-background/90"
-                              />
-                            </div>
-
-                            <div className="grid gap-2 pl-0 sm:pl-2">
-                              {group.items.map(({ line, originalIndex }) => (
-                                <div key={originalIndex} className="rounded-xl border border-line bg-card">
-                                  <div className="flex items-center gap-2 p-2">
-                                    <div className="flex-1">
-                                      <TextInput
-                                        value={line.description}
-                                        onChange={(e) => handleLineChange(originalIndex, { description: e.target.value })}
-                                        placeholder="Component description…"
-                                      />
-                                    </div>
-                                    <div className="w-16">
-                                      <TextInput
-                                        type="number"
-                                        value={line.qty}
-                                        onChange={(e) => handleLineChange(originalIndex, { qty: e.target.value })}
-                                        placeholder="Qty"
-                                      />
-                                    </div>
-                                    {pricingMode === "with_prices" && (
-                                      <div className="w-24">
-                                        <TextInput
-                                          type="number"
-                                          value={line.unitPrice}
-                                          onChange={(e) => handleLineChange(originalIndex, { unitPrice: e.target.value })}
-                                          placeholder="Rate (KES)"
-                                        />
-                                      </div>
-                                    )}
-                                    <button
-                                      type="button"
-                                      onClick={() => handleLineChange(originalIndex, { showBom: !line.showBom })}
-                                      className={[
-                                        "text-xs font-semibold px-2 py-1 rounded-lg border transition-colors whitespace-nowrap cursor-pointer",
-                                        (line.breakdownItems && line.breakdownItems.length > 0) || line.showBom
-                                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                                          : "border-line text-muted hover:border-emerald-400/40 hover:text-emerald-600",
-                                      ].join(" ")}
-                                    >
-                                      {line.breakdownItems?.length
-                                        ? `🧩 Material Costing (${line.breakdownItems.length})`
-                                        : line.showBom
-                                          ? "Hide Material Costing"
-                                          : "+ Add Material Costing"}
-                                    </button>
-                                    <button type="button" onClick={() => handleRemoveLine(originalIndex)} className="text-muted hover:text-danger p-1 text-sm cursor-pointer">✕</button>
-                                  </div>
-                                  {(line.showBom || (line.breakdownItems && line.breakdownItems.length > 0)) && (
-                                    <div className="border-t border-line/50 bg-background/50 rounded-b-xl p-3 grid gap-2">
-                                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted">🧩 Material Costing</p>
-                                      <div className="flex flex-wrap gap-1.5">
-                                        {["Perspex", "Printing", "Cutting / CNC", "LED Lights", "F2 Adhesive", "Insulation", "Celluka", "Wire & Cabling", "Steel / RHS", "Vinyl", "Labour & Install"].map((chipName) => (
-                                          <button key={chipName} type="button" onClick={() => { const newItem = { id: crypto.randomUUID(), name: chipName, qty: 1, unit: "pcs", unitPriceCents: 0 }; handleLineChange(originalIndex, { breakdownItems: [...(line.breakdownItems || []), newItem] }); }} className="rounded-full border border-line bg-background/80 px-2 py-0.5 text-[11px] font-semibold text-muted hover:bg-action/10 hover:text-action hover:border-action/30 cursor-pointer transition-colors">+ {chipName}</button>
-                                        ))}
-                                      </div>
-                                      {(line.breakdownItems || []).map((item, bIdx) => (
-                                        <div key={item.id} className="flex items-center gap-2">
-                                          <input type="text" value={item.name} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, name: e.target.value }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Material / step name" className="flex-1 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink placeholder:text-muted/50 focus:outline-none focus:ring-1 focus:ring-action/40" />
-                                          <input type="number" value={item.qty} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, qty: Number(e.target.value) || 0 }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Qty" className="w-14 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40" />
-                                          <input type="number" value={item.unitPriceCents / 100} onChange={(e) => { const next = [...(line.breakdownItems || [])]; next[bIdx] = { ...next[bIdx]!, unitPriceCents: Math.round((Number(e.target.value) || 0) * 100) }; handleLineChange(originalIndex, { breakdownItems: next }); }} placeholder="Unit price" className="w-24 rounded-lg border border-line bg-background px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-action/40" />
-                                          <button type="button" onClick={() => { const next = (line.breakdownItems || []).filter((_, i) => i !== bIdx); handleLineChange(originalIndex, { breakdownItems: next }); }} className="text-muted hover:text-danger text-xs p-1 cursor-pointer">✕</button>
-                                        </div>
-                                      ))}
-                                      <div className="flex flex-wrap gap-1.5 pt-1">
-                                        <button type="button" onClick={() => { const newItem = { id: crypto.randomUUID(), name: "", qty: 1, unit: "pcs", unitPriceCents: 0 }; handleLineChange(originalIndex, { breakdownItems: [...(line.breakdownItems || []), newItem] }); }} className="rounded-lg border border-line bg-background/80 px-2.5 py-1 text-xs font-semibold text-action hover:bg-action/10 hover:border-action/30 cursor-pointer">+ Add Material / Step</button>
-                                      </div>
-                                      {line.breakdownItems && line.breakdownItems.length > 0 && pricingMode === "with_prices" && (
-                                        <div className="flex items-center justify-between pt-1">
-                                          <span className="text-xs text-muted">Costing Subtotal: <strong className="text-ink">KES {(line.breakdownItems.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong></span>
-                                          <button type="button" onClick={() => { const sumCents = (line.breakdownItems || []).reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0); handleLineChange(originalIndex, { unitPrice: String(sumCents / 100) }); }} className="text-xs font-bold text-action border border-action/30 bg-action/5 rounded-lg px-2.5 py-1 hover:bg-action/15 transition-colors cursor-pointer">✨ Set Unit Price from Costing</button>
-                                        </div>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                              ))}
-
-                              <div className="pt-1.5 flex items-center justify-center border-t border-action/20">
-                                <button
-                                  type="button"
-                                  onClick={() => handleAddJobComponent(group.sectionTitle!)}
-                                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold text-muted hover:text-action hover:bg-action/10 transition-all cursor-pointer"
-                                >
-                                  <span>+ Add item to this package</span>
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      });
-                    })()}
-
-                    {/* Bottom continuation bar */}
-                    <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => handleAddJobGroup()}
-                        className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-action/60 bg-action/5 hover:bg-action/15 py-2.5 px-4 text-xs font-extrabold text-action transition-all cursor-pointer shadow-2xs"
-                      >
-                        <span>📑</span>
-                        <span>+ Add Deliverable Section Group</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleAddJobSolo}
-                        className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card hover:border-action/40 hover:text-ink py-2.5 px-4 text-xs font-bold text-muted transition-all cursor-pointer shadow-2xs"
-                      >
-                        <span>📦</span>
-                        <span>+ Add Solo / Standalone Item</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => ungroup(group.sectionTitle!)}
+                  className="text-xs text-muted hover:text-ink px-2 py-0.5 rounded-lg border border-line bg-card transition-colors cursor-pointer"
+                  title="Ungroup into solo items"
+                >
+                  Ungroup
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeGroup(group.sectionTitle!)}
+                  className="text-xs text-red-600 hover:text-red-700 hover:bg-red-500/10 px-2 py-0.5 rounded-lg border border-red-500/30 bg-card transition-colors cursor-pointer"
+                  title="Remove package"
+                >
+                  Remove
+                </button>
               </div>
             </div>
 
-            <div className="mt-6 flex justify-end gap-2 border-t border-line pt-4">
-              <Button variant="ghost" onClick={() => setShowCreateModal(false)}>
-                Cancel
-              </Button>
-              <Button variant="gold" onClick={() => void handleCreateCard()} disabled={creating}>
-                {creating ? "Creating Job Card…" : "Generate Job Card"}
-              </Button>
+            <div>
+              <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted">
+                Package / Section Name
+              </label>
+              <TextInput
+                value={group.sectionTitle}
+                onChange={(e) => {
+                  const newTitle = e.target.value;
+                  setLines((prev) =>
+                    prev.map((r) => (r.sectionTitle === group.sectionTitle ? { ...r, sectionTitle: newTitle } : r)),
+                  );
+                }}
+                placeholder={
+                  division === "signage"
+                    ? "e.g. 1. Fascia Signage, Pylon Sign, 3D Letter Box"
+                    : "e.g. Staff Uniform Kit, Event Welcome Pack"
+                }
+                className="w-full text-sm font-bold bg-background/90"
+              />
+            </div>
+
+            <div className="grid gap-2 pl-0 sm:pl-2">
+              {group.items.map((line) => renderLineCard(line, "Component description…"))}
+              <div className="pt-1.5 flex items-center justify-center border-t border-action/20">
+                <button
+                  type="button"
+                  onClick={() => addToGroup(group.sectionTitle!)}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold text-muted hover:text-action hover:bg-action/10 transition-all cursor-pointer"
+                >
+                  <span>+ Add item to this package</span>
+                </button>
+              </div>
             </div>
           </div>
+        );
+      })}
+
+      {/* Bottom continuation bar */}
+      <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-1">
+        <button
+          type="button"
+          onClick={addGroup}
+          className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-action/60 bg-action/5 hover:bg-action/15 py-2.5 px-4 text-xs font-extrabold text-action transition-all cursor-pointer shadow-2xs"
+        >
+          <span>📑</span>
+          <span>+ Add Deliverable Section Group</span>
+        </button>
+        <button
+          type="button"
+          onClick={addSolo}
+          className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card hover:border-action/40 hover:text-ink py-2.5 px-4 text-xs font-bold text-muted transition-all cursor-pointer shadow-2xs"
+        >
+          <span>📦</span>
+          <span>+ Add Solo / Standalone Item</span>
+        </button>
+      </div>
+
+      {!isTechnical && (
+        <div className="flex items-center justify-end gap-3 pt-2 border-t border-line/60 text-sm">
+          <span className="text-muted font-medium">Job Card Total:</span>
+          <span className="font-display font-extrabold text-ink tabular-nums">
+            KES {(grandTotalCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+          </span>
         </div>
       )}
     </div>
@@ -4684,6 +4498,7 @@ export function JobCardsPage() {
 export function JobCardPage({ jobCardId }: { jobCardId: string }) {
   const navigate = useNavigate();
   const { ws, error } = useWs();
+  const isNew = jobCardId === "new";
   const [card, setCard] = useState<Awaited<ReturnType<typeof getJobCard>> | null>(null);
   const [err, setErr] = useState("");
   const [signerName, setSignerName] = useState("");
@@ -4694,30 +4509,285 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
   const [printOptions, setPrintOptions] = useState<Required<DocumentPrintOptions>>({ ...DEFAULT_DOC_PRINT_OPTIONS });
   const [breakdownDisplayMode, setBreakdownDisplayMode] = useState<"summary" | "detailed">("detailed");
 
-  // Edit Mode State
+  // New Job Card setup state
+  const [clients, setClients] = useState<Awaited<ReturnType<typeof listClients>>>([]);
+  const [jobs, setJobs] = useState<Awaited<ReturnType<typeof listJobs>>>([]);
+  const [quotes, setQuotes] = useState<Awaited<ReturnType<typeof listQuotes>>>([]);
+  const [newClientId, setNewClientId] = useState("");
+  const [newJobId, setNewJobId] = useState("");
+  const [newQuoteId, setNewQuoteId] = useState("");
+  const [newDivision, setNewDivision] = useState<"branding" | "signage">("branding");
+  const [newPricingMode, setNewPricingMode] = useState<"with_prices" | "technical_no_prices">("with_prices");
+  const [creating, setCreating] = useState(false);
+
+  // Edit / New Mode shared state
   const [editing, setEditing] = useState(false);
   const [draftDateWorkReady, setDraftDateWorkReady] = useState("");
   const [draftCompanyRep, setDraftCompanyRep] = useState("");
   const [draftRepairsWorks, setDraftRepairsWorks] = useState("");
-  const [draftLines, setDraftLines] = useState<
-    Array<{
-      id: string;
-      description: string;
-      qty: string;
-      unitPrice: string;
-      sectionTitle?: string;
-      breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
-      showBom?: boolean;
-    }>
-  >([]);
+  const [draftLines, setDraftLines] = useState<EditableJobCardLine[]>([]);
 
   useEffect(() => {
+    if (isNew) {
+      listClients({ data: "" }).then(setClients).catch(() => undefined);
+      listJobs().then(setJobs).catch(() => undefined);
+      listQuotes().then(setQuotes).catch(() => undefined);
+      return;
+    }
     getJobCard({ data: jobCardId })
       .then(setCard)
       .catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found"));
-  }, [jobCardId]);
+  }, [jobCardId, isNew]);
 
-  if (!ws || !card) return <Wait error={error || err} text="Opening the job card…" />;
+  const handleExtractFromJob = async (jId: string) => {
+    setNewJobId(jId);
+    setNewQuoteId("");
+    if (!jId) return;
+    try {
+      const res = await getJob({ data: jId });
+      const j = res.job;
+      setNewClientId(j.clientId);
+      setNewDivision(j.division);
+      if (j.deadline) setDraftDateWorkReady(j.deadline);
+      if (j.assignee) setDraftCompanyRep(j.assignee);
+      if (j.quoteId) {
+        const qRes = await getQuote({ data: j.quoteId });
+        const q = qRes.quote;
+        if (q.projectTitle) setDraftRepairsWorks(q.projectTitle);
+        const qLines = extractJobCardLinesFromQuote(q);
+        if (qLines.length > 0) setDraftLines(qLines);
+      } else {
+        setDraftLines([{ id: crypto.randomUUID(), description: j.title, qty: "1", unitPrice: "0" }]);
+        setDraftRepairsWorks(j.title);
+      }
+    } catch (e) {
+      console.error("Failed to extract from job:", e);
+    }
+  };
+
+  const handleExtractFromQuote = async (qId: string) => {
+    setNewQuoteId(qId);
+    setNewJobId("");
+    if (!qId) return;
+    try {
+      const res = await getQuote({ data: qId });
+      const q = res.quote;
+      setNewClientId(q.clientId);
+      setNewDivision(q.division);
+      if (q.projectTitle) setDraftRepairsWorks(q.projectTitle);
+      const qLines = extractJobCardLinesFromQuote(q);
+      if (qLines.length > 0) setDraftLines(qLines);
+    } catch (e) {
+      console.error("Failed to extract from quote:", e);
+    }
+  };
+
+  const handleCreateNew = async () => {
+    if (!newClientId) {
+      alert("Please select a client.");
+      return;
+    }
+    const validLines = draftLines
+      .filter((l) => l.description.trim())
+      .map((l) => ({
+        description: l.description.trim(),
+        qty: Math.max(1, Number(l.qty) || 1),
+        unitPriceCents: Math.round((Number(l.unitPrice) || 0) * 100),
+        sectionTitle: l.sectionTitle?.trim() || undefined,
+        breakdownItems: l.breakdownItems && l.breakdownItems.length > 0 ? l.breakdownItems : undefined,
+      }));
+    if (validLines.length === 0) {
+      alert("Please add at least one line item description.");
+      return;
+    }
+    setCreating(true);
+    try {
+      await run("Job card created", async () => {
+        const created = await createDirectJobCard({
+          data: {
+            clientId: newClientId,
+            division: newDivision,
+            jobId: newJobId || undefined,
+            quoteId: newQuoteId || undefined,
+            dateWorkReady: draftDateWorkReady.trim(),
+            repairsWorks: draftRepairsWorks.trim(),
+            companyRep: draftCompanyRep.trim(),
+            pricingMode: newPricingMode,
+            lines: validLines,
+          },
+        });
+        navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: created.id } });
+      });
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  if (!ws) return <Wait error={error || err} text="Loading workspace…" />;
+
+  if (isNew) {
+    const selectedClient = clients.find((c) => c.id === newClientId);
+    return (
+      <div className="grid gap-4 pb-16">
+        <StickyDetailBar
+          backTo="/job-cards"
+          backLabel="Job Cards"
+          title="New Job Card"
+          subtitle={`${newDivision === "signage" ? "Touchline Signage" : "Touchline Branding"}${selectedClient ? ` · ${selectedClient.name}` : ""}`}
+        >
+          <Button
+            variant="gold"
+            onClick={() => void handleCreateNew()}
+            disabled={creating}
+            className="h-9 text-xs px-3.5 font-bold"
+          >
+            💾 {creating ? "Creating…" : "Create Job Card"}
+          </Button>
+        </StickyDetailBar>
+
+        {/* Speed-up Pickers (Matching Quotation Layer 1) */}
+        {(jobs.length > 0 || quotes.length > 0) && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {jobs.length > 0 && (
+              <div className="rounded-2xl border border-action/30 bg-action/5 p-4 flex flex-col justify-between gap-2.5">
+                <div>
+                  <p className="text-xs font-bold text-action">📋 Speed up — import from a Production Job</p>
+                  <p className="text-[11px] text-muted">
+                    Pull client, deadline, production lead &amp; items from an active job
+                  </p>
+                </div>
+                <Select
+                  className="w-full text-xs"
+                  value={newJobId}
+                  onChange={(e) => void handleExtractFromJob(e.target.value)}
+                >
+                  <option value="">Choose a production job…</option>
+                  {jobs.map((j) => (
+                    <option key={j.id} value={j.id}>
+                      {j.number} · {j.clientName || "Client"} · {j.title}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+
+            {quotes.length > 0 && (
+              <div className="rounded-2xl border border-action/30 bg-action/5 p-4 flex flex-col justify-between gap-2.5">
+                <div>
+                  <p className="text-xs font-bold text-action">📄 Speed up — import from a Quotation</p>
+                  <p className="text-[11px] text-muted">
+                    Import client, section packages, dimensions &amp; BOM costing from a quote
+                  </p>
+                </div>
+                <Select
+                  className="w-full text-xs"
+                  value={newQuoteId}
+                  onChange={(e) => void handleExtractFromQuote(e.target.value)}
+                >
+                  <option value="">Choose a quotation…</option>
+                  {quotes.map((q) => (
+                    <option key={q.id} value={q.id}>
+                      {q.number || "Draft"} · {q.clientName || "Client"} · {q.projectTitle || "Quotation"}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Header Details Panel (Job Card specific fields) */}
+        <Panel>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Division / Brand">
+              <div className="flex items-center gap-2.5">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
+                  <img
+                    src={newDivision === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
+                    alt={newDivision}
+                    className="theme-light-only max-h-full max-w-full object-contain"
+                  />
+                  <img
+                    src={newDivision === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
+                    alt={newDivision}
+                    className="theme-dark-only max-h-full max-w-full object-contain"
+                  />
+                </div>
+                <Select
+                  className="flex-1"
+                  value={newDivision}
+                  onChange={(e) => setNewDivision(e.target.value as "branding" | "signage")}
+                >
+                  <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
+                  <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
+                </Select>
+              </div>
+            </Field>
+
+            <Field label="Client *">
+              <Select value={newClientId} onChange={(e) => setNewClientId(e.target.value)}>
+                <option value="">— Choose client —</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} {c.primaryPhone ? `(${c.primaryPhone})` : ""}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            <Field label="Pricing Mode (Hybrid Choice)">
+              <Select
+                value={newPricingMode}
+                onChange={(e) => setNewPricingMode(e.target.value as "with_prices" | "technical_no_prices")}
+              >
+                <option value="with_prices">Commercial (@ Rates &amp; KSHS Totals)</option>
+                <option value="technical_no_prices">Workshop Technical (Quantities Only — Hide Prices)</option>
+              </Select>
+            </Field>
+
+            <Field label="Date Work Ready (Committed Date)">
+              <TextInput
+                type="date"
+                value={draftDateWorkReady}
+                onChange={(e) => setDraftDateWorkReady(e.target.value)}
+              />
+            </Field>
+
+            <Field label="Company Representative (Production Lead)">
+              <TextInput
+                value={draftCompanyRep}
+                onChange={(e) => setDraftCompanyRep(e.target.value)}
+                placeholder="e.g. Silas Irungu / Workshop Lead"
+              />
+            </Field>
+
+            <div className="sm:col-span-2">
+              <Field label="Repairs works / Special Instructions (from Booklet)">
+                <TextArea
+                  value={draftRepairsWorks}
+                  onChange={(e) => setDraftRepairsWorks(e.target.value)}
+                  rows={2}
+                  placeholder="e.g. Replace fascia lighting modules, reinforce mounting brackets, ensure vinyl lamination…"
+                />
+              </Field>
+            </div>
+          </div>
+        </Panel>
+
+        {/* Work Details & Items Panel (Quotation-benchmark Grouping & BOM) */}
+        <Panel title="Work Details &amp; Items">
+          <JobCardLinesEditor
+            lines={draftLines}
+            setLines={setDraftLines}
+            division={newDivision}
+            pricingMode={newPricingMode}
+          />
+        </Panel>
+      </div>
+    );
+  }
+
+  if (!card) return <Wait error={error || err} text="Opening the job card…" />;
 
   const isSigned = card.status === "signed";
   const isTechnical = card.pricingMode === "technical_no_prices";
@@ -5075,145 +5145,13 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
             </div>
           </Panel>
 
-          <Panel title="Job Card Line Items & Material Costing">
-            <div className="grid gap-2.5">
-              {draftLines.map((line, idx) => (
-                <div key={line.id} className="rounded-xl border border-line bg-background/40 p-3 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex-1 min-w-44">
-                      <TextInput
-                        value={line.description}
-                        onChange={(e) =>
-                          setDraftLines((prev) => prev.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r)))
-                        }
-                        placeholder="Item description…"
-                      />
-                    </div>
-                    <div className="w-20">
-                      <TextInput
-                        type="number"
-                        min="1"
-                        value={line.qty}
-                        onChange={(e) =>
-                          setDraftLines((prev) => prev.map((r, i) => (i === idx ? { ...r, qty: e.target.value } : r)))
-                        }
-                        placeholder="Qty"
-                      />
-                    </div>
-                    {!isTechnical && (
-                      <div className="w-28">
-                        <TextInput
-                          type="number"
-                          value={line.unitPrice}
-                          onChange={(e) =>
-                            setDraftLines((prev) => prev.map((r, i) => (i === idx ? { ...r, unitPrice: e.target.value } : r)))
-                          }
-                          placeholder="Rate (KES)"
-                        />
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDraftLines((prev) => prev.map((r, i) => (i === idx ? { ...r, showBom: !r.showBom } : r)))
-                      }
-                      className="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-line text-muted hover:text-ink cursor-pointer"
-                    >
-                      {line.breakdownItems?.length
-                        ? `🧩 Material Costing (${line.breakdownItems.length})`
-                        : line.showBom
-                          ? "Hide Material Costing"
-                          : "+ Add Material Costing"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDraftLines((prev) => prev.filter((_, i) => i !== idx))}
-                      className="text-muted hover:text-danger p-1 cursor-pointer"
-                      title="Remove item"
-                    >
-                      <X className="size-4" />
-                    </button>
-                  </div>
-
-                  {(line.showBom || (line.breakdownItems && line.breakdownItems.length > 0)) && (
-                    <div className="border-t border-line/50 pt-2 grid gap-2">
-                      <div className="flex flex-wrap gap-1.5">
-                        {["Perspex", "Printing", "Cutting / CNC", "LED Lights", "F2 Adhesive", "Celluka", "Steel / RHS", "Vinyl", "Labour & Install"].map((chipName) => (
-                          <button
-                            key={chipName}
-                            type="button"
-                            onClick={() => {
-                              const newItem = { id: crypto.randomUUID(), name: chipName, qty: 1, unit: "pcs", unitPriceCents: 0 };
-                              setDraftLines((prev) =>
-                                prev.map((r, i) =>
-                                  i === idx ? { ...r, breakdownItems: [...(r.breakdownItems || []), newItem] } : r
-                                )
-                              );
-                            }}
-                            className="rounded-full border border-line bg-card px-2 py-0.5 text-[11px] font-semibold text-muted hover:text-action cursor-pointer"
-                          >
-                            + {chipName}
-                          </button>
-                        ))}
-                      </div>
-                      {(line.breakdownItems || []).map((bi, bIdx) => (
-                        <div key={bi.id} className="flex items-center gap-2">
-                          <TextInput
-                            value={bi.name}
-                            onChange={(e) => {
-                              const next = [...(line.breakdownItems || [])];
-                              next[bIdx] = { ...next[bIdx]!, name: e.target.value };
-                              setDraftLines((prev) => prev.map((r, i) => (i === idx ? { ...r, breakdownItems: next } : r)));
-                            }}
-                            placeholder="Material / step"
-                            className="flex-1 text-xs"
-                          />
-                          <TextInput
-                            type="number"
-                            value={bi.qty}
-                            onChange={(e) => {
-                              const next = [...(line.breakdownItems || [])];
-                              next[bIdx] = { ...next[bIdx]!, qty: Number(e.target.value) || 0 };
-                              setDraftLines((prev) => prev.map((r, i) => (i === idx ? { ...r, breakdownItems: next } : r)));
-                            }}
-                            className="w-16 text-xs"
-                          />
-                          <TextInput
-                            type="number"
-                            value={bi.unitPriceCents / 100}
-                            onChange={(e) => {
-                              const next = [...(line.breakdownItems || [])];
-                              next[bIdx] = { ...next[bIdx]!, unitPriceCents: Math.round((Number(e.target.value) || 0) * 100) };
-                              setDraftLines((prev) => prev.map((r, i) => (i === idx ? { ...r, breakdownItems: next } : r)));
-                            }}
-                            className="w-24 text-xs"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const next = (line.breakdownItems || []).filter((_, j) => j !== bIdx);
-                              setDraftLines((prev) => prev.map((r, i) => (i === idx ? { ...r, breakdownItems: next } : r)));
-                            }}
-                            className="text-muted hover:text-danger p-1 cursor-pointer"
-                          >
-                            <X className="size-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() =>
-                  setDraftLines((prev) => [...prev, { id: crypto.randomUUID(), description: "", qty: "1", unitPrice: "0" }])
-                }
-                className="rounded-xl border border-dashed border-line py-2.5 text-xs font-bold text-muted hover:border-gold hover:text-ink cursor-pointer"
-              >
-                + Add Line Item
-              </button>
-            </div>
+          <Panel title="Work Details, Section Packages &amp; Material Costing">
+            <JobCardLinesEditor
+              lines={draftLines}
+              setLines={setDraftLines}
+              division={card.division}
+              pricingMode={isTechnical ? "technical_no_prices" : "with_prices"}
+            />
           </Panel>
         </div>
       ) : (
