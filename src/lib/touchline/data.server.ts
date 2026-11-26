@@ -4192,9 +4192,9 @@ export async function report(
   }
   overdueInvoices.sort((a, b) => b.daysOverdue - a.daysOverdue);
 
-  const quoteRows = await c.sql<Row>`select status, division, doc_date, created_at from quotations where company_id = ${c.companyId} and is_template = false`;
+  const quoteRows = await c.sql<Row>`select status, division, created_at from quotations where company_id = ${c.companyId} and is_template = false`;
   const quotes = quoteRows.filter(
-    (q) => (divFilter === "all" || s(q, "division") === divFilter) && inRange(s(q, "doc_date") || s(q, "created_at")),
+    (q) => (divFilter === "all" || s(q, "division") === divFilter) && inRange(s(q, "created_at")),
   );
   const count = (status: string) => quotes.filter((q) => s(q, "status") === status).length;
 
@@ -4252,7 +4252,7 @@ export async function report(
 
   const jcRows = await c.sql<Row>`select status, division, doc_date from job_cards where company_id = ${c.companyId}`;
   const filteredJc = jcRows.filter((j) => (divFilter === "all" || s(j, "division") === divFilter) && inRange(s(j, "doc_date")));
-  const dnRows = await c.sql<Row>`select status, division, doc_date from deliveries where company_id = ${c.companyId}`;
+  const dnRows = await c.sql<Row>`select status, division, doc_date from delivery_notes where company_id = ${c.companyId}`;
   const filteredDn = dnRows.filter((d) => (divFilter === "all" || s(d, "division") === divFilter) && inRange(s(d, "doc_date")));
 
   const clientTotals = new Map<string, { name: string; billed: number; paid: number; balance: number }>();
