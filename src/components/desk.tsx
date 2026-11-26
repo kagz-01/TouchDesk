@@ -13625,7 +13625,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                     <span className="text-2xs text-muted">
                       {newItemBreakdown.length > 0
                         ? `Costing Subtotal: KES ${(newItemBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`
-                        : "Perspex, Cutting, LEDs, F2, Celluka, Wire, Labor…"}
+                        : "Internal recipe — calculates Floor Cost & carries into Detailed Quotes"}
                     </span>
                   </div>
 
@@ -13788,12 +13788,12 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                         }
                         className="rounded-lg border border-line bg-paper px-2.5 py-1 text-2xs font-bold text-action hover:bg-action/10 hover:border-action/40 transition-all cursor-pointer"
                       >
-                        + Add Custom Component
+                        + Add Material / Step
                       </button>
 
                       {newItemBreakdown.length > 0 && (
                         <span className="text-xs font-semibold text-muted">
-                          Component Subtotal: <strong className="text-ink font-mono font-bold">KES {(newItemBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong>
+                          Costing Subtotal: <strong className="text-ink font-mono font-bold">KES {(newItemBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong>
                         </span>
                       )}
                     </div>
@@ -13849,54 +13849,66 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                     </div>
 
                     {newItemTiers.length === 0 ? (
-                      <p className="text-2xs text-muted italic">No volume breaks configured (flat pricing).</p>
+                      <p className="text-2xs text-muted italic">No volume breaks configured (flat rate for all quantities).</p>
                     ) : (
                       <div className="space-y-2">
-                        {newItemTiers.map((tier, idx) => (
-                          <div key={idx} className="flex items-center gap-2 text-xs">
-                            <span className="text-muted w-14 text-2xs font-semibold">Tier #{idx + 1}:</span>
-                            <div className="flex items-center gap-1">
-                              <input
-                                type="number"
-                                value={tier.minQty}
-                                min={2}
-                                onChange={(e) => {
-                                  const val = parseInt(e.target.value) || 2;
-                                  setNewItemTiers((prev) =>
-                                    prev.map((t, i) => (i === idx ? { ...t, minQty: val } : t))
-                                  );
-                                }}
-                                className="w-20 rounded-lg border border-line bg-card px-2 py-1 text-xs font-mono text-ink text-center"
-                              />
-                              <span className="text-muted text-2xs font-mono">+ {newItemUnit || "pcs"}</span>
+                        {newItemTiers.map((tier, idx) => {
+                          const baseCents = parseKes(newItemRate) || 0;
+                          const tierCents = parseKes(tier.rate) || 0;
+                          const discPct = baseCents > 0 && tierCents > 0 && tierCents < baseCents
+                            ? Math.round(((baseCents - tierCents) / baseCents) * 100)
+                            : null;
+                          return (
+                            <div key={idx} className="flex flex-wrap items-center gap-2 text-xs">
+                              <span className="text-muted w-14 text-2xs font-semibold">Batch ≥</span>
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="number"
+                                  value={tier.minQty}
+                                  min={2}
+                                  onChange={(e) => {
+                                    const val = parseInt(e.target.value) || 2;
+                                    setNewItemTiers((prev) =>
+                                      prev.map((t, i) => (i === idx ? { ...t, minQty: val } : t))
+                                    );
+                                  }}
+                                  className="w-20 rounded-lg border border-line bg-card px-2 py-1 text-xs font-mono text-ink text-center"
+                                />
+                                <span className="text-muted text-2xs font-mono">{newItemUnit || "pcs"}</span>
+                              </div>
+                              <span className="text-muted">→</span>
+                              <div className="flex items-center gap-1">
+                                <span className="text-muted text-2xs">KES</span>
+                                <input
+                                  type="text"
+                                  value={tier.rate}
+                                  placeholder="Discount rate"
+                                  inputMode="decimal"
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setNewItemTiers((prev) =>
+                                      prev.map((t, i) => (i === idx ? { ...t, rate: val } : t))
+                                    );
+                                  }}
+                                  className="w-28 rounded-lg border border-line bg-card px-2 py-1 text-xs font-mono font-bold text-ink"
+                                />
+                              </div>
+                              {discPct !== null && (
+                                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                                  -{discPct}%
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setNewItemTiers((prev) => prev.filter((_, i) => i !== idx))}
+                                className="text-muted hover:text-danger text-xs p-1 cursor-pointer"
+                                title="Remove tier"
+                              >
+                                ✕
+                              </button>
                             </div>
-                            <span className="text-muted">→</span>
-                            <div className="flex items-center gap-1">
-                              <span className="text-muted text-2xs">KES</span>
-                              <input
-                                type="text"
-                                value={tier.rate}
-                                placeholder="Discount rate"
-                                inputMode="decimal"
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setNewItemTiers((prev) =>
-                                    prev.map((t, i) => (i === idx ? { ...t, rate: val } : t))
-                                  );
-                                }}
-                                className="w-28 rounded-lg border border-line bg-card px-2 py-1 text-xs font-mono font-bold text-ink"
-                              />
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setNewItemTiers((prev) => prev.filter((_, i) => i !== idx))}
-                              className="text-muted hover:text-danger text-xs p-1 cursor-pointer"
-                              title="Remove tier"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>
