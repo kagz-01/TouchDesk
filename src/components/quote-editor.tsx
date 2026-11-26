@@ -1080,39 +1080,13 @@ export function QuoteEditor({
   const draftKey = `tl-quote-draft-${quoteId}`;
   const [draftSaved, setDraftSaved] = useState(false);
 
-  // Restore draft on mount (only for new quotes where no server data exists)
+  // Clear any leftover local draft on mount so New Quotation always starts empty
   useEffect(() => {
     if (!fresh) return;
     try {
-      const raw = localStorage.getItem(draftKey);
-      if (!raw) return;
-      const saved = JSON.parse(raw) as {
-        projectTitle: string; clientId: string; clientRef: string;
-        vatMode: "exclusive" | "inclusive" | "exempt"; discountKind: "none" | "percent" | "fixed";
-        discountValue: string; validity: string; terms: string; notes: string;
-        costNotes: string; tender: boolean; division: "branding" | "signage"; lines: Draft[];
-      };
-      // Only restore if there's meaningful content
-      if (saved.projectTitle || saved.lines?.some((l) => l.description)) {
-        setProjectTitle(saved.projectTitle ?? "");
-        setClientId(saved.clientId ?? "");
-        setClientRef(saved.clientRef ?? "");
-        setVatMode(saved.vatMode ?? "exclusive");
-        setDiscountKind(saved.discountKind ?? "none");
-        setDiscountValue(saved.discountValue ?? "0");
-        setValidity(saved.validity ?? "");
-        setTerms(saved.terms ?? company.defaultTerms);
-        setNotes(saved.notes ?? "");
-        setCostNotes(saved.costNotes ?? "");
-        setTender(saved.tender ?? false);
-        setDivision(saved.division ?? "branding");
-        if (saved.lines?.length) setLines(saved.lines);
-        setDraftSaved(true);
-        import("sonner").then(({ toast }) =>
-          toast.info("Draft restored from local storage", { duration: 4000 })
-        ).catch(() => undefined);
-      }
-    } catch { /* ignore parse errors */ }
+      localStorage.removeItem(draftKey);
+    } catch { /* ignore */ }
+    setDraftSaved(false);
   // Run once on mount
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

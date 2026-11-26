@@ -421,62 +421,63 @@ async function insertCompany(sql: Sql, companyId: string) {
   )`;
 }
 
-async function seed(sql: Sql, companyId: string, userName: string) {
+export async function seed(sql: Sql, companyId: string, userName: string) {
   const companyRows = await sql<Row>`select * from companies where id = ${companyId}`;
   const company = mapCompany(companyRows[0]!);
-  const countyId = id();
-  const retailId = id();
+  const clientId = id();
   await sql`insert into clients (
     id, company_id, name, kra_pin, vat_status, client_type, physical_address, postal_address, town, industry,
     payment_terms_days, flag, notes
-  ) values
-    (${countyId}, ${companyId}, ${"County Government of Nairobi"}, ${""}, ${"unknown"}, ${"Government / County"},
-     ${"City Hall, Nairobi"}, ${"P.O. Box 30075 - 00100 Nairobi"}, ${"Nairobi"}, ${"County government"},
-     ${90}, ${"active"}, ${"Sample client. Add the KRA PIN before a tax invoice."}),
-    (${retailId}, ${companyId}, ${"Ridgeway Retail Limited"}, ${""}, ${"unknown"}, ${"Retail chain"},
-     ${"Ngong Road, Nairobi"}, ${"P.O. Box 10020 - 00100 Nairobi"}, ${"Nairobi"}, ${"Retail"},
-     ${30}, ${"active"}, ${"Sample retail chain with two branches."})`;
+  ) values (
+    ${clientId}, ${companyId}, ${"Family Bank Kenya"}, ${"P051123456A"}, ${"registered"}, ${"Corporate"},
+    ${"Four Ways Towers, Muindi Mbingu Street"}, ${"P.O. Box 74145 - 00200 Nairobi"}, ${"Nairobi"}, ${"Banking & Finance"},
+    ${30}, ${"active"}, ${"Branch fascia signage and corporate apparel rollout."}
+  )`;
+
   const contactId = id();
   await sql`insert into contacts (id, company_id, client_id, name, job_title, phone, whatsapp, email, primary_quotes, primary_invoices)
-    values (${contactId}, ${companyId}, ${retailId}, ${"Amina Hassan"}, ${"Procurement"}, ${"+254 711 000 111"}, ${"+254 711 000 111"}, ${"amina@example.com"}, ${true}, ${true})`;
-  await sql`insert into sites (id, company_id, client_id, name, address, contact_name, phone) values
-    (${id()}, ${companyId}, ${retailId}, ${"Westlands branch"}, ${"Waiyaki Way, Westlands"}, ${"Branch lead"}, ${"+254 711 000 222"}),
-    (${id()}, ${companyId}, ${retailId}, ${"Karen branch"}, ${"Karen Road"}, ${"Branch lead"}, ${"+254 711 000 333"})`;
+    values (${contactId}, ${companyId}, ${clientId}, ${"Sarah Mwangi"}, ${"Procurement Officer"}, ${"+254 722 310 450"}, ${"+254 722 310 450"}, ${"smwangi@familybank.co.ke"}, ${true}, ${true})`;
 
-  const items: Array<[Division, string, string, PricingType, string, number, number, number]> = [
-    ["branding", "Branded polo shirt", "Apparel", "apparel", "pcs", 850, 420, 0],
-    ["branding", "Ceramic mug", "Merchandise", "piece", "pcs", 450, 180, 0],
-    ["branding", "Embroidered cap", "Apparel", "piece", "pcs", 650, 250, 0],
-    ["branding", "Screen setup", "Production", "lump", "job", 3500, 1500, 0],
-    ["signage", "Fascia sign", "Signboards", "sqm", "sqm", 6500, 2800, 0],
-    ["signage", "Installation", "Installation", "lump", "job", 8000, 3500, 0],
-    ["signage", "3D channel letter", "Letters", "letter", "letter", 2200, 900, 0],
-    ["signage", "Vehicle wrap vinyl", "Vehicle graphics", "sqm", "sqm", 4800, 2100, 0],
-    ["signage", "Transport", "Logistics", "lump", "trip", 5000, 4000, 0],
-  ];
-  for (const [division, name, category, pricing, unit, price, cost] of items) {
-    const breaks =
-      name === "Branded polo shirt"
-        ? JSON.stringify([
-            { minQtyMilli: 1000, maxQtyMilli: 49000, unitPriceCents: 95000 },
-            { minQtyMilli: 50000, maxQtyMilli: 99000, unitPriceCents: 85000 },
-            { minQtyMilli: 100000, maxQtyMilli: null, unitPriceCents: 75000 },
-          ])
-        : "[]";
-    await sql`insert into catalog_items (
-      id, company_id, division, name, description, category, pricing_type, unit,
-      default_price_cents, default_cost_cents, vat_category, setup_fee_cents, breaks_json, active
-    ) values (
-      ${id()}, ${companyId}, ${division}, ${name}, ${name}, ${category}, ${pricing}, ${unit},
-      ${price * 100}, ${cost * 100}, ${"standard"}, ${0}, ${breaks}, ${true}
-    )`;
+  await sql`insert into sites (id, company_id, client_id, name, address, contact_name, phone)
+    values (${id()}, ${companyId}, ${clientId}, ${"Kamukunji Branch"}, ${"Kamukunji Road, Nairobi"}, ${"Branch Operations"}, ${"+254 722 310 451"})`;
+
+  const existingCatalog = await sql<{ count: number }>`select count(*)::int as count from catalog_items where company_id = ${companyId}`;
+  if ((existingCatalog[0]?.count ?? 0) === 0) {
+    const items: Array<[Division, string, string, PricingType, string, number, number, number]> = [
+      ["branding", "Branded polo shirt", "Apparel", "apparel", "pcs", 850, 420, 0],
+      ["branding", "Ceramic mug", "Merchandise", "piece", "pcs", 450, 180, 0],
+      ["branding", "Embroidered cap", "Apparel", "piece", "pcs", 650, 250, 0],
+      ["branding", "Screen setup", "Production", "lump", "job", 3500, 1500, 0],
+      ["signage", "Fascia sign", "Signboards", "sqm", "sqm", 6500, 2800, 0],
+      ["signage", "Installation", "Installation", "lump", "job", 8000, 3500, 0],
+      ["signage", "3D channel letter", "Letters", "letter", "letter", 2200, 900, 0],
+      ["signage", "Vehicle wrap vinyl", "Vehicle graphics", "sqm", "sqm", 4800, 2100, 0],
+      ["signage", "Transport", "Logistics", "lump", "trip", 5000, 4000, 0],
+    ];
+    for (const [division, name, category, pricing, unit, price, cost] of items) {
+      const breaks =
+        name === "Branded polo shirt"
+          ? JSON.stringify([
+              { minQtyMilli: 1000, maxQtyMilli: 49000, unitPriceCents: 95000 },
+              { minQtyMilli: 50000, maxQtyMilli: 99000, unitPriceCents: 85000 },
+              { minQtyMilli: 100000, maxQtyMilli: null, unitPriceCents: 75000 },
+            ])
+          : "[]";
+      await sql`insert into catalog_items (
+        id, company_id, division, name, description, category, pricing_type, unit,
+        default_price_cents, default_cost_cents, vat_category, setup_fee_cents, breaks_json, active
+      ) values (
+        ${id()}, ${companyId}, ${division}, ${name}, ${name}, ${category}, ${pricing}, ${unit},
+        ${price * 100}, ${cost * 100}, ${"standard"}, ${0}, ${breaks}, ${true}
+      )`;
+    }
   }
 
   const lines: DocLine[] = [
     {
       id: id(),
-      description: "Fascia sign",
-      spec: "4.0 m × 1.0 m",
+      description: "3D Illuminated Fascia Sign",
+      spec: "4.0 m × 1.0 m ACM cladding with LED channel letters",
       pricingType: "sqm",
       qtyMilli: 1000,
       unitPriceCents: 650000,
@@ -498,8 +499,8 @@ async function seed(sql: Sql, companyId: string, userName: string) {
     },
     {
       id: id(),
-      description: "Installation",
-      spec: "Lump sum",
+      description: "Site Installation & Rigging",
+      spec: "Kamukunji Branch — scaffolding & electrical hookup",
       pricingType: "lump",
       qtyMilli: 1000,
       unitPriceCents: 800000,
@@ -521,8 +522,8 @@ async function seed(sql: Sql, companyId: string, userName: string) {
     },
     {
       id: id(),
-      description: "Branded polo shirts",
-      spec: "Mixed sizes, one colour print",
+      description: "Embroidered Corporate Polo Shirts",
+      spec: "260gsm Navy Cotton — left chest logo embroidery",
       pricingType: "apparel",
       qtyMilli: 100000,
       unitPriceCents: 85000,
@@ -549,18 +550,18 @@ async function seed(sql: Sql, companyId: string, userName: string) {
   ];
   const totals = quoteCalc(company, lines, "exclusive", "none", 0, ["A"]);
   const quoteId = id();
-  const quoteNo = await nextNumber(sql, companyId, company.quotePrefixBranding);
+  const quoteNo = await nextNumber(sql, companyId, company.quotePrefixSignage);
   const today = todayNairobi();
   await sql`insert into quotations (
     id, company_id, root_id, number, revision, division, client_id, contact_id, project_title, client_ref,
     status, vat_mode, discount_kind, discount_value, selected_options, validity_until, terms, internal_notes,
     cost_notes, prepared_by, lines_json, totals_json, is_template, template_name, tender, created_by
   ) values (
-    ${quoteId}, ${companyId}, ${quoteId}, ${quoteNo}, ${1}, ${"branding"}, ${retailId}, ${contactId},
-    ${"Sample rollout — fascia, installation and polos"}, ${"SAMPLE"},
+    ${quoteId}, ${companyId}, ${quoteId}, ${quoteNo}, ${1}, ${"signage"}, ${clientId}, ${contactId},
+    ${"Kamukunji Branch Fascia & Staff Polos"}, ${"FBK-LPO-2026-014"},
     ${"approved"}, ${"exclusive"}, ${"none"}, ${0}, ${"A"}, ${addDays(today, 14)}, ${company.defaultTerms},
-    ${"Sample quotation using the worked example in the system notes."},
-    ${"Private cost build-up for the boss."}, ${userName || "Boss"},
+    ${"Approved branch branding & fascia signage package."},
+    ${"Standard 3mm ACM + 12V waterproof LEDs."}, ${userName || "Kenneth"},
     ${JSON.stringify(lines)}, ${JSON.stringify(totals)}, ${false}, ${""}, ${false}, ${"seed"}
   )`;
 
@@ -569,16 +570,60 @@ async function seed(sql: Sql, companyId: string, userName: string) {
   await sql`insert into jobs (
     id, company_id, number, quote_id, client_id, division, title, lpo_number, stage, deadline, priority, assignee, notes, created_at, updated_at
   ) values (
-    ${jobId}, ${companyId}, ${jobNo}, ${quoteId}, ${retailId}, ${"branding"},
-    ${"Sample rollout — fascia, installation and polos"}, ${"LPO-SAMPLE-14"},
-    ${"Production / Sourcing"}, ${addDays(today, 21)}, ${"normal"}, ${userName || "Boss"},
-    ${"Opened from the sample approved quotation."}, now(), now()
+    ${jobId}, ${companyId}, ${jobNo}, ${quoteId}, ${clientId}, ${"signage"},
+    ${"Kamukunji Branch Fascia & Staff Polos"}, ${"FBK-LPO-2026-014"},
+    ${"Production / Sourcing"}, ${addDays(today, 14)}, ${"normal"}, ${userName || "Kenneth"},
+    ${"Fascia fabrication and polo embroidery underway."}, now(), now()
+  )`;
+
+  const jobCardId = id();
+  const jobCardNo = await nextNumber(sql, companyId, "JC");
+  const jcLines = lines.map((l) => {
+    const sqmQty = l.pricingType === "sqm" ? Math.round((((l.widthMm ?? 0) * (l.heightMm ?? 0)) / 1_000_000) * l.qtyMilli) : l.qtyMilli;
+    return {
+      id: id(),
+      description: l.description,
+      spec: l.spec,
+      qtyMilli: sqmQty,
+      unit: l.unit,
+      unitPriceCents: l.unitPriceCents,
+      lineTotalCents: Math.round((sqmQty / 1000) * l.unitPriceCents),
+    };
+  });
+  await sql`insert into job_cards (
+    id, company_id, number, job_id, quote_id, client_id, division, status, doc_date, date_work_ready,
+    repairs_works, company_rep, company_rep_date, pricing_mode, lines_json,
+    subtotal_cents, vat_cents, grand_cents, internal_notes
+  ) values (
+    ${jobCardId}, ${companyId}, ${jobCardNo}, ${jobId}, ${quoteId}, ${clientId}, ${"signage"}, ${"issued"}, ${today},
+    ${addDays(today, 10)}, ${"Fabricate 4.0m x 1.0m illuminated fascia and embroider 100 polo shirts."},
+    ${userName || "Kenneth"}, ${today}, ${"with_prices"}, ${JSON.stringify(jcLines)},
+    ${totals.subtotalCents}, ${totals.vatCents}, ${totals.grandCents}, ${"Workshop production sheet for Kamukunji branch."}
+  )`;
+
+  const dnLines = lines.map((l) => ({
+    id: id(),
+    description: l.description,
+    spec: l.spec,
+    qtyMilli: l.pricingType === "sqm" ? Math.round((((l.widthMm ?? 0) * (l.heightMm ?? 0)) / 1_000_000) * l.qtyMilli) : l.qtyMilli,
+    unit: l.unit,
+    deliveredQtyMilli: 0,
+    remarks: "Pending dispatch",
+  }));
+  const dnNo = await nextNumber(sql, companyId, company.dnPrefix);
+  await sql`insert into delivery_notes (
+    id, company_id, number, job_id, client_id, division, status, doc_date, lpo_number,
+    recipient_name, delivery_address, driver_name, driver_phone, vehicle_reg, lines_json, goods_condition
+  ) values (
+    ${id()}, ${companyId}, ${dnNo}, ${jobId}, ${clientId}, ${"signage"}, ${"draft"}, ${today}, ${"FBK-LPO-2026-014"},
+    ${"Sarah Mwangi"}, ${"Kamukunji Road, Nairobi"}, ${"Joseph Kamau"}, ${"+254 720 555 101"}, ${"KDM 418C"},
+    ${JSON.stringify(dnLines)}, ${"Good condition"}
   )`;
 
   const invLines = lines.map((line) => ({ ...line, id: id() }));
   const invTotals = invoiceCalc(company, mapClient({
-    id: retailId,
-    name: "Ridgeway Retail Limited",
+    id: clientId,
+    name: "Family Bank Kenya",
     wht_enabled: false,
     wht_rate_bps: 0,
     wht_vat_enabled: false,
@@ -593,32 +638,43 @@ async function seed(sql: Sql, companyId: string, userName: string) {
     lpo_number, doc_date, due_date, vat_mode, discount_kind, discount_value, lines_json, totals_json, terms,
     etims_control, etims_qr, etims_provider, created_by
   ) values (
-    ${invoiceId}, ${companyId}, ${invoiceNo}, ${"full"}, ${"partial"}, ${"branding"}, ${retailId}, ${contactId},
-    ${quoteId}, ${jobId}, ${"Sample rollout — fascia, installation and polos"}, ${"LPO-SAMPLE-14"},
+    ${invoiceId}, ${companyId}, ${invoiceNo}, ${"full"}, ${"partial"}, ${"signage"}, ${clientId}, ${contactId},
+    ${quoteId}, ${jobId}, ${"Kamukunji Branch Fascia & Staff Polos"}, ${"FBK-LPO-2026-014"},
     ${today}, ${addDays(today, 30)}, ${"exclusive"}, ${"none"}, ${0},
-    ${JSON.stringify(invLines)}, ${JSON.stringify(invTotals)}, ${"Balance on delivery. 50% deposit received."},
-    ${`MOCK-${invoiceNo}`}, ${""}, ${"mock"}, ${"seed"}
+    ${JSON.stringify(invLines)}, ${JSON.stringify(invTotals)}, ${"50% deposit received; balance due on installation."},
+    ${`ETIMS-${invoiceNo}`}, ${""}, ${"mock"}, ${"seed"}
   )`;
+
   const payId = id();
+  const depositCents = Math.round(invTotals.grandCents / 2);
   await sql`insert into payments (id, company_id, client_id, invoice_id, amount_cents, method, reference, paid_on, status, created_by)
-    values (${payId}, ${companyId}, ${retailId}, ${invoiceId}, ${6902000}, ${"bank"}, ${"SAMPLE-DEP"}, ${today}, ${"posted"}, ${"seed"})`;
+    values (${payId}, ${companyId}, ${clientId}, ${invoiceId}, ${depositCents}, ${"bank"}, ${"FBK-EFT-8841"}, ${today}, ${"posted"}, ${"seed"})`;
   const receiptNo = await nextNumber(sql, companyId, company.rctPrefix);
-  const snapshot = { ...invTotals, paymentsCents: 6902000, balanceCents: invTotals.grandCents - 6902000 };
+  const snapshot = { ...invTotals, paymentsCents: depositCents, balanceCents: invTotals.grandCents - depositCents };
   await sql`insert into receipts (id, company_id, number, payment_id, client_id, invoice_id, amount_cents, status, snapshot_json)
-    values (${id()}, ${companyId}, ${receiptNo}, ${payId}, ${retailId}, ${invoiceId}, ${6902000}, ${"issued"}, ${JSON.stringify(snapshot)})`;
+    values (${id()}, ${companyId}, ${receiptNo}, ${payId}, ${clientId}, ${invoiceId}, ${depositCents}, ${"issued"}, ${JSON.stringify(snapshot)})`;
 
   await sql`insert into requests (id, company_id, source, contact_name, company_name, phone, email, product, quantity, deadline, message, division, status)
-    values (${id()}, ${companyId}, ${"website"}, ${"Peter Otieno"}, ${"Harbour Logistics"}, ${"+254 722 100 200"}, ${"peter@example.com"},
-      ${"Vehicle branding for 6 vans"}, ${"6"}, ${addDays(today, 30)}, ${"Please quote full wraps and door logos."}, ${"signage"}, ${"new"})`;
+    values (${id()}, ${companyId}, ${"website"}, ${"Peter Otieno"}, ${"Harbour Logistics"}, ${"+254 722 100 200"}, ${"peter@harbourlogistics.co.ke"},
+      ${"Vehicle branding for 6 vans"}, ${"6"}, ${addDays(today, 30)}, ${"Please quote full vinyl wraps and door logos."}, ${"signage"}, ${"new"})`;
 
-  await sql`insert into suppliers (id, company_id, name, phone, email, notes) values
-    (${id()}, ${companyId}, ${"Nairobi Flex Supplies"}, ${"+254 700 111 222"}, ${"sales@example.com"}, ${"Flex, vinyl and ACP."})`;
-  await sql`insert into compliance_docs (id, company_id, name, reference, notes) values
-    (${id()}, ${companyId}, ${"Tax compliance certificate"}, ${""}, ${"Add the certificate and its expiry. The date is not invented here."}),
-    (${id()}, ${companyId}, ${"Single business permit"}, ${""}, ${"Add the permit and its expiry."}),
-    (${id()}, ${companyId}, ${"Certificate of incorporation"}, ${""}, ${"Touchline Branding Limited."})`;
+  const supplierId = id();
+  await sql`insert into suppliers (id, company_id, name, category, kra_pin, phone, email, address, materials, notes) values
+    (${supplierId}, ${companyId}, ${"Nairobi Flex & Acrylics Ltd"}, ${"Materials & Acrylics"}, ${"P051889900K"}, ${"+254 700 111 222"}, ${"sales@nairobiflex.co.ke"}, ${"Kirinyaga Road, Nairobi"}, ${"3mm ACM, Cast Vinyl, 12V LEDs"}, ${"Primary signage materials supplier."})`;
+
+  const poNo = await nextNumber(sql, companyId, "PO");
+  await sql`insert into purchases (id, company_id, number, supplier_id, job_id, description, amount_cents, status) values
+    (${id()}, ${companyId}, ${poNo}, ${supplierId}, ${jobId}, ${"2 sheets 3mm White ACM + 12V waterproof LED modules"}, ${1850000}, ${"issued"})`;
+
+  const existingDocs = await sql<{ count: number }>`select count(*)::int as count from compliance_docs where company_id = ${companyId}`;
+  if ((existingDocs[0]?.count ?? 0) === 0) {
+    await sql`insert into compliance_docs (id, company_id, name, reference, notes) values
+      (${id()}, ${companyId}, ${"Tax compliance certificate"}, ${""}, ${"Add the certificate and its expiry."}),
+      (${id()}, ${companyId}, ${"Single business permit"}, ${""}, ${"Add the permit and its expiry."}),
+      (${id()}, ${companyId}, ${"Certificate of incorporation"}, ${""}, ${"Touchline Branding Limited."})`;
+  }
   await sql`insert into audit_log (company_id, user_id, action, entity, entity_id, detail)
-    values (${companyId}, ${"seed"}, ${"seed"}, ${"company"}, ${companyId}, ${"Sample clients, catalogue, quotation, job, invoice and receipt created."})`;
+    values (${companyId}, ${"seed"}, ${"seed"}, ${"company"}, ${companyId}, ${"Clean 1-of-each baseline data seeded."})`;
 }
 
 export async function contextFor(userId: string): Promise<Ctx> {
