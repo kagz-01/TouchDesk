@@ -1944,9 +1944,10 @@ export function JobsPage() {
   const [clients, setClients] = useState<Awaited<ReturnType<typeof listClients>>>([]);
   const [error, setError] = useState("");
   const [stageFilter, setStageFilter] = useState("active");
+  const [divisionFilter, setDivisionFilter] = useState<"all" | "branding" | "signage">("all");
+  const [search, setSearch] = useState("");
   const [showNewJobModal, setShowNewJobModal] = useState(false);
   const [creatingJob, setCreatingJob] = useState(false);
-  const [clientSearch, setClientSearch] = useState("");
   const [viewMode, setViewMode] = useViewMode("jobs", "linear");
   const navigate = useNavigate();
 
@@ -1984,7 +1985,6 @@ export function JobsPage() {
     setNotes("");
     setIsTender(false);
     setPaymentDueDate("");
-    setClientSearch("");
     listClients({ data: "" }).then(setClients).catch(() => undefined);
   };
 
@@ -2024,15 +2024,20 @@ export function JobsPage() {
   };
 
   const filtered = rows?.filter((j) => {
-    if (stageFilter === "active") return !["Completed", "Cancelled"].includes(j.stage);
-    if (stageFilter === "done") return ["Completed", "Cancelled"].includes(j.stage);
+    if (stageFilter === "active" && ["Completed", "Cancelled"].includes(j.stage)) return false;
+    if (stageFilter === "done" && !["Completed", "Cancelled"].includes(j.stage)) return false;
+    if (divisionFilter !== "all" && j.division !== divisionFilter) return false;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      const match =
+        j.number.toLowerCase().includes(q) ||
+        j.title.toLowerCase().includes(q) ||
+        (j.clientName || "").toLowerCase().includes(q) ||
+        (j.lpoNumber || "").toLowerCase().includes(q);
+      if (!match) return false;
+    }
     return true;
   }) ?? [];
-
-  const filteredClients = clients.filter((c) =>
-    !clientSearch ||
-    `${c.name} ${c.town} ${c.kraPin}`.toLowerCase().includes(clientSearch.toLowerCase()),
-  );
 
   return (
     <div className="grid gap-4">
@@ -2042,19 +2047,69 @@ export function JobsPage() {
           <p className="text-sm text-muted">Track production through workshop sign-offs, deliveries, and invoicing</p>
         </div>
         <Button variant="gold" onClick={openModal}>
-          + New Job
+          <Plus className="size-4" /> New Job
         </Button>
       </div>
 
-      <div className="flex gap-1.5 flex-wrap items-center">
-        {[{ key: "active", label: "🔥 Active" }, { key: "all", label: "All" }, { key: "done", label: "✅ Done" }].map((f) => (
-          <button key={f.key} type="button" onClick={() => setStageFilter(f.key)}
-            className={["rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all", stageFilter === f.key ? "border-action/60 bg-action/10 text-action" : "border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink"].join(" ")}>
-            {f.label}
-          </button>
-        ))}
-        {rows && <span className="ml-1 self-center text-xs text-muted">{filtered.length} job{filtered.length !== 1 ? "s" : ""}</span>}
-        <div className="ml-auto"><ViewToggle mode={viewMode} onChange={setViewMode} /></div>
+      {/* Unified Filter & Search Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-xl border border-line bg-card p-1">
+            {[{ key: "active", label: "Active" }, { key: "all", label: "All" }, { key: "done", label: "Done" }].map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setStageFilter(f.key)}
+                className={[
+                  "rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer",
+                  stageFilter === f.key ? "bg-action text-on-action" : "text-muted hover:text-ink",
+                ].join(" ")}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <div className="inline-flex rounded-xl border border-line bg-card p-1">
+            {[{ key: "all", label: "All Divisions" }, { key: "branding", label: "Branding" }, { key: "signage", label: "Signage" }].map((d) => (
+              <button
+                key={d.key}
+                type="button"
+                onClick={() => setDivisionFilter(d.key as "all" | "branding" | "signage")}
+                className={[
+                  "rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer",
+                  divisionFilter === d.key ? "bg-action text-on-action" : "text-muted hover:text-ink",
+                ].join(" ")}
+              >
+                {d.label}
+              </button>
+            ))}
+          </div>
+          {rows && <span className="text-xs text-muted tabular-nums">{filtered.length} job{filtered.length !== 1 ? "s" : ""}</span>}
+        </div>
+
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-64">
+            <Search className="size-3.5 absolute left-3 top-2.5 text-muted pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search job #, title, client, LPO…"
+              className="w-full rounded-xl border border-line bg-card pl-8 pr-7 py-1.5 text-xs text-ink placeholder:text-muted/70 focus:border-gold focus:outline-none"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2.5 top-2 text-muted hover:text-ink cursor-pointer"
+                aria-label="Clear search"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
+          <ViewToggle mode={viewMode} onChange={setViewMode} />
+        </div>
       </div>
 
       {!rows ? (
@@ -2064,7 +2119,7 @@ export function JobsPage() {
           <p className="text-base font-semibold text-ink">No jobs found</p>
           <p className="mt-1 text-sm text-muted">Create a direct job or approve a quotation to start production</p>
           <Button variant="gold" className="mt-4" onClick={openModal}>
-            + Open First Job
+            <Plus className="size-4" /> Open First Job
           </Button>
         </div>
       ) : viewMode === "linear" ? (
@@ -2084,10 +2139,11 @@ export function JobsPage() {
                   <span className="truncate font-medium text-sm text-ink">{job.title}</span>
                   <span className="hidden sm:block truncate text-xs text-muted max-w-44">· {job.clientName}</span>
                 </div>
-                <div className="shrink-0 text-right">
+                <div className="shrink-0 text-right flex items-center gap-2">
                   {job.deadline ? (
-                    <span className={["text-xs font-semibold", isUrgent ? "text-danger font-bold" : "text-muted"].join(" ")}>
-                      {isUrgent ? "⚠️ " : ""}Due {job.deadline}
+                    <span className={["inline-flex items-center gap-1 text-xs font-semibold tabular-nums", isUrgent ? "text-rose-600 dark:text-rose-400 font-bold" : "text-muted"].join(" ")}>
+                      {isUrgent && <AlertTriangle className="size-3" />}
+                      Due {job.deadline}
                     </span>
                   ) : (
                     <span className="text-xs text-muted">No deadline</span>
@@ -2111,13 +2167,14 @@ export function JobsPage() {
                       <span className="font-display text-sm font-extrabold text-ink group-hover:text-action">{job.number}</span>
                       <StagePill stage={job.stage} />
                     </div>
-                    <p className="mt-0.5 truncate text-sm font-medium text-ink/80">{job.title}</p>
+                    <p className="mt-1 truncate text-sm font-medium text-ink/80">{job.title}</p>
                     <p className="text-xs text-muted">{job.clientName}</p>
                   </div>
                   <div className="text-right shrink-0">
                     {job.deadline ? (
-                      <p className={["text-xs font-semibold", isUrgent ? "text-red-600" : "text-muted"].join(" ")}>
-                        {isUrgent ? "⚠️ " : ""}Due {job.deadline}
+                      <p className={["inline-flex items-center gap-1 text-xs font-semibold tabular-nums", isUrgent ? "text-rose-600 dark:text-rose-400" : "text-muted"].join(" ")}>
+                        {isUrgent && <AlertTriangle className="size-3" />}
+                        Due {job.deadline}
                       </p>
                     ) : <p className="text-xs text-muted">No deadline</p>}
                     {job.lpoNumber && <p className="mt-0.5 text-[11px] text-muted">LPO: {job.lpoNumber}</p>}
@@ -2134,65 +2191,58 @@ export function JobsPage() {
       <BottomSheet
         isOpen={showNewJobModal}
         onClose={() => setShowNewJobModal(false)}
-        title="Create New Production Job"
+        title="New Production Job"
       >
         <form onSubmit={handleCreateJob} className="grid gap-4 max-h-[75vh] overflow-y-auto pr-1">
+          {/* Division / Brand visual toggle (matching Quotation) */}
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-muted mb-1">
-              Select Client *
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-muted mb-1.5">
+              Division / Brand *
             </label>
-            <TextInput
-              placeholder="Search client by name or town…"
-              value={clientSearch}
-              onChange={(e) => setClientSearch(e.target.value)}
-              className="mb-2 text-xs"
-            />
-            <div className="max-h-36 overflow-y-auto rounded-xl border border-line/60 divide-y divide-line/40 bg-background/50">
-              {filteredClients.map((c) => (
-                <label
-                  key={c.id}
+            <div className="grid grid-cols-2 gap-2">
+              {(["branding", "signage"] as const).map((div) => (
+                <button
+                  key={div}
+                  type="button"
+                  onClick={() => setDivision(div)}
                   className={[
-                    "flex items-center justify-between p-2.5 text-xs cursor-pointer transition-colors",
-                    clientId === c.id ? "bg-action/15 font-bold text-action" : "hover:bg-card text-ink",
+                    "flex items-center gap-2.5 rounded-xl border p-2.5 text-left text-xs font-bold transition-all cursor-pointer",
+                    division === div
+                      ? "border-gold bg-gold/10 text-ink shadow-2xs"
+                      : "border-line bg-card text-muted hover:text-ink",
                   ].join(" ")}
                 >
-                  <div>
-                    <p>{c.name}</p>
-                    {c.town && <p className="text-[10px] text-muted">{c.town}</p>}
+                  <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-line bg-card p-1">
+                    <img
+                      src={div === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
+                      alt={div}
+                      className="theme-light-only max-h-full max-w-full object-contain"
+                    />
+                    <img
+                      src={div === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
+                      alt={div}
+                      className="theme-dark-only max-h-full max-w-full object-contain"
+                    />
                   </div>
-                  <input
-                    type="radio"
-                    name="clientSelect"
-                    checked={clientId === c.id}
-                    onChange={() => setClientId(c.id)}
-                    className="accent-action"
-                  />
-                </label>
+                  <span>{div === "signage" ? "Touchline Signage" : "Touchline Branding"}</span>
+                </button>
               ))}
-              {filteredClients.length === 0 && (
-                <p className="p-3 text-center text-xs text-muted">No matching clients found.</p>
-              )}
             </div>
           </div>
 
-          <Field label="Job Title / Production Scope *">
-            <TextInput
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. 3D Illuminated LED Signboard - Westlands branch"
-              required
-            />
-          </Field>
-
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Division *">
-              <Select value={division} onChange={(e) => setDivision(e.target.value as "branding" | "signage")}>
-                <option value="branding">Touchline Branding</option>
-                <option value="signage">Touchline Signage</option>
+            <Field label="Client *">
+              <Select value={clientId} onChange={(e) => setClientId(e.target.value)} required>
+                <option value="">— Choose client —</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}{c.town ? ` (${c.town})` : ""}
+                  </option>
+                ))}
               </Select>
             </Field>
 
-            <Field label="Client LPO / Tender Reference">
+            <Field label="Client LPO / Tender Ref">
               <TextInput
                 value={lpoNumber}
                 onChange={(e) => setLpoNumber(e.target.value)}
@@ -2200,6 +2250,15 @@ export function JobsPage() {
               />
             </Field>
           </div>
+
+          <Field label="Job Title / Production Scope *">
+            <TextInput
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. 3D Illuminated LED Signboard — Westlands branch"
+              required
+            />
+          </Field>
 
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Deadline">
@@ -2214,7 +2273,7 @@ export function JobsPage() {
               <Select value={priority} onChange={(e) => setPriority(e.target.value)}>
                 <option value="normal">Normal</option>
                 <option value="high">High</option>
-                <option value="urgent">🔥 Urgent</option>
+                <option value="urgent">Urgent</option>
               </Select>
             </Field>
 
@@ -2264,7 +2323,7 @@ export function JobsPage() {
               Cancel
             </Button>
             <Button variant="gold" type="submit" disabled={creatingJob}>
-              {creatingJob ? "Creating Job…" : "🚀 Create Production Job"}
+              {creatingJob ? "Creating Job…" : "Create Production Job"}
             </Button>
           </div>
         </form>
@@ -2300,9 +2359,47 @@ export function JobPage({ jobId }: { jobId: string }) {
   const pipelineStages = ["Approved", "Artwork", "Production / Sourcing", "Ready", "Delivery / Installation", "Completed"];
   const currentStep = pipelineStages.indexOf(job.stage);
 
+  // Recommended next step based on current stage & existing documents
+  const recommendedNext = !isCompleted
+    ? (data.jobCards?.length ?? 0) === 0
+      ? {
+          label: "Raise Workshop Job Card",
+          hint: "Generate fabrication & client sign-off sheet for the workshop",
+          onClick: () =>
+            void run("Job card ready", () =>
+              createJobCardFromJob({ data: jobId }).then((card) =>
+                navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: card.id } }),
+              ),
+            ),
+        }
+      : data.deliveries.length === 0 && (isDeliverable || currentStep >= 2)
+        ? {
+            label: "Create Delivery Note",
+            hint: "Prepare dispatch & handover sign-off sheet",
+            onClick: () =>
+              void run("Delivery note ready", () =>
+                createDelivery({ data: jobId }).then((note) =>
+                  navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: note.id } }),
+                ),
+              ),
+          }
+        : (data.invoices?.length ?? 0) === 0
+          ? {
+              label: "Issue Invoice",
+              hint: "Bill client for this production job",
+              onClick: () =>
+                void run("Invoice draft created", () =>
+                  createInvoice({ data: { jobId, kind: "full" } }).then((inv) =>
+                    navigate({ to: "/invoices/$invoiceId", params: { invoiceId: inv.invoice.id } }),
+                  ),
+                ),
+            }
+          : null
+    : null;
+
   return (
     <div className="grid gap-4 pb-4">
-      {/* Sticky Navigation & Quick Actions Bar */}
+      {/* Sticky Navigation & Unified Generate Dropdown */}
       <StickyDetailBar
         backTo="/jobs"
         backLabel="Production Jobs"
@@ -2310,78 +2407,146 @@ export function JobPage({ jobId }: { jobId: string }) {
         subtitle={`${job.clientName || "Client"} · ${job.title}`}
         badge={<StagePill stage={job.stage} />}
       >
-        {!isCompleted && (
-          <Button
-            variant="ghost"
-            onClick={() =>
-              void run("Job card ready", () =>
-                createJobCardFromJob({ data: jobId }).then((card) =>
-                  navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: card.id } }),
+        <GenerateDropdown
+          options={[
+            ...(!isCompleted
+              ? [
+                  {
+                    id: "jobcard",
+                    icon: "🛠️",
+                    label: "Workshop Job Card",
+                    description: "Fabrication & client sign-off sheet",
+                    onClick: () =>
+                      void run("Job card ready", () =>
+                        createJobCardFromJob({ data: jobId }).then((card) =>
+                          navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: card.id } }),
+                        ),
+                      ),
+                  },
+                  {
+                    id: "delivery",
+                    icon: "🚚",
+                    label: "Delivery Note",
+                    description: "Dispatch & handover sign-off",
+                    onClick: () =>
+                      void run("Delivery note ready", () =>
+                        createDelivery({ data: jobId }).then((note) =>
+                          navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: note.id } }),
+                        ),
+                      ),
+                  },
+                ]
+              : []),
+            {
+              id: "invoice",
+              icon: "🧾",
+              label: "Invoice",
+              description: "Bill client from this job",
+              onClick: () =>
+                void run("Invoice draft created", () =>
+                  createInvoice({ data: { jobId, kind: "full" } }).then((inv) =>
+                    navigate({ to: "/invoices/$invoiceId", params: { invoiceId: inv.invoice.id } }),
+                  ),
                 ),
-              )
-            }
-          >
-            🛠 Job Card
-          </Button>
-        )}
-        {!isCompleted && (
-          <Button
-            onClick={() =>
-              void run("Delivery note ready", () =>
-                createDelivery({ data: jobId }).then((note) =>
-                  navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: note.id } }),
-                ),
-              )
-            }
-          >
-            🚚 Delivery Note
-          </Button>
-        )}
-        <Button
-          variant="ghost"
-          onClick={() =>
-            void run("Invoice draft created", () =>
-              createInvoice({ data: { jobId, kind: "full" } }).then((inv) =>
-                navigate({ to: "/invoices/$invoiceId", params: { invoiceId: inv.invoice.id } }),
-              ),
-            )
-          }
-        >
-          🧾 Invoice
-        </Button>
+            },
+          ]}
+        />
       </StickyDetailBar>
 
-      {/* Production Pipeline visual tracker */}
-      <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs overflow-hidden">
-        <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-muted">Production Pipeline</p>
+      {/* Interactive Production Pipeline Stepper (single source of truth for stage changes) */}
+      <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs space-y-3 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Production Pipeline</p>
+            <p className="text-xs text-muted">Click any step to update the job stage</p>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {job.stage !== "On Hold" && job.stage !== "Cancelled" && (
+              <button
+                type="button"
+                onClick={() => void run("Job placed on hold", () => updateJob({ data: { ...job, stage: "On Hold" } }).then(setData))}
+                className="rounded-lg border border-line bg-background px-2.5 py-1 text-xs font-semibold text-muted hover:text-ink transition-colors cursor-pointer"
+              >
+                Pause / On Hold
+              </button>
+            )}
+            {job.stage === "On Hold" && (
+              <button
+                type="button"
+                onClick={() => void run("Job resumed", () => updateJob({ data: { ...job, stage: "Production / Sourcing" } }).then(setData))}
+                className="rounded-lg border border-gold/50 bg-gold/10 px-2.5 py-1 text-xs font-semibold text-ink hover:bg-gold/20 transition-colors cursor-pointer"
+              >
+                Resume Production
+              </button>
+            )}
+            {job.stage !== "Cancelled" && job.stage !== "Completed" && (
+              <button
+                type="button"
+                onClick={() => void run("Job cancelled", () => updateJob({ data: { ...job, stage: "Cancelled" } }).then(setData))}
+                className="rounded-lg border border-line bg-background px-2.5 py-1 text-xs font-semibold text-muted hover:text-rose-600 transition-colors cursor-pointer"
+              >
+                Cancel Job
+              </button>
+            )}
+          </div>
+        </div>
+
         <div className="flex items-center overflow-x-auto pb-1">
           {pipelineStages.map((s, i) => {
             const done = currentStep > i;
             const active = currentStep === i;
-            const sCfg = STAGE_CFG[s];
             return (
               <div key={s} className="flex shrink-0 items-center">
-                <div className={["flex flex-col items-center gap-1 px-2", active ? "opacity-100" : done ? "opacity-70" : "opacity-30"].join(" ")}>
-                  <span className={["flex size-7 items-center justify-center rounded-full text-sm font-bold", active ? "bg-action text-on-action shadow-md" : done ? "bg-emerald-500 text-white" : "border border-line bg-card text-muted"].join(" ")}>
-                    {done ? "✓" : sCfg?.icon ?? (i + 1)}
+                <button
+                  type="button"
+                  onClick={() => void run(`Stage set to ${s}`, () => updateJob({ data: { ...job, stage: s } }).then(setData))}
+                  className={[
+                    "group flex flex-col items-center gap-1.5 px-2.5 py-1 rounded-xl transition-all cursor-pointer",
+                    active ? "bg-gold/10" : "hover:bg-paper/60",
+                    active || done ? "opacity-100" : "opacity-55 hover:opacity-90",
+                  ].join(" ")}
+                  title={`Set stage to ${s}`}
+                >
+                  <span
+                    className={[
+                      "flex size-7 items-center justify-center rounded-full text-xs font-bold transition-colors",
+                      active
+                        ? "bg-gold text-[#1c1914] shadow-xs"
+                        : done
+                          ? "bg-emerald-600 text-white"
+                          : "border border-line bg-card text-muted group-hover:border-gold/50",
+                    ].join(" ")}
+                  >
+                    {done ? "✓" : i + 1}
                   </span>
-                  <span className={["text-center text-[10px] font-semibold leading-tight max-w-14", active ? "text-action" : "text-muted"].join(" ")}>
+                  <span className={["text-center text-[11px] font-semibold leading-tight max-w-20", active ? "text-ink font-bold" : "text-muted"].join(" ")}>
                     {s.split(" / ")[0]}
                   </span>
-                </div>
+                </button>
                 {i < pipelineStages.length - 1 && (
-                  <div className={["h-0.5 w-6 shrink-0", done ? "bg-emerald-400" : "bg-line"].join(" ")} />
+                  <div className={["h-0.5 w-6 shrink-0", done ? "bg-emerald-500" : "bg-line"].join(" ")} />
                 )}
               </div>
             );
           })}
         </div>
-        {job.stage === "On Hold" && <p className="mt-2 text-xs font-semibold text-orange-600">⏸ On Hold</p>}
-        {job.stage === "Cancelled" && <p className="mt-2 text-xs font-semibold text-red-600">✕ Cancelled</p>}
+
+        {recommendedNext && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gold/40 bg-gold/5 px-3.5 py-2.5">
+            <div>
+              <p className="text-xs font-bold text-ink">Next Step: {recommendedNext.label}</p>
+              <p className="text-[11px] text-muted">{recommendedNext.hint}</p>
+            </div>
+            <Button variant="gold" className="text-xs py-1.5 h-auto" onClick={recommendedNext.onClick}>
+              {recommendedNext.label} →
+            </Button>
+          </div>
+        )}
+
         {job.isTender && (
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-lg bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-800 dark:bg-sky-900/30 dark:text-sky-300">
-              📋 Tender / Credit job
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <span className="inline-flex items-center gap-1 rounded-lg bg-sky-500/10 border border-sky-500/30 px-2.5 py-1 text-xs font-semibold text-sky-700 dark:text-sky-300">
+              Tender / Credit job
             </span>
             {job.paymentDueDate && (
               <span className="text-xs text-muted">Payment due: <span className="font-semibold text-ink">{job.paymentDueDate}</span></span>
@@ -2390,64 +2555,51 @@ export function JobPage({ jobId }: { jobId: string }) {
         )}
       </div>
 
-      {/* Stage control and job metadata */}
+      {/* Job Details & Schedule (No redundant stage buttons) */}
       <Panel>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted">Stage</label>
-            <div className="flex flex-wrap gap-1.5">
-              {STAGES.map((s) => (
-                <button key={s} type="button"
-                  onClick={() => void run("Stage updated", () => updateJob({ data: { ...job, stage: s } }).then(setData))}
-                  className={["rounded-lg border px-2.5 py-1 text-xs font-semibold transition-all", job.stage === s ? (STAGE_CFG[s]?.color ?? "") + " ring-2 ring-action/30 ring-offset-1" : "border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink"].join(" ")}>
-                  {STAGE_CFG[s]?.icon ?? ""} {s}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="grid gap-3">
-            <Field label="Deadline">
-              <TextInput type="date" defaultValue={job.deadline} onBlur={(e) => void run("", () => updateJob({ data: { ...job, deadline: e.target.value } }).then(setData))} />
-            </Field>
-            <Field label="LPO / Order #">
-              <TextInput defaultValue={job.lpoNumber} placeholder="Client LPO number" onBlur={(e) => void run("", () => updateJob({ data: { ...job, lpoNumber: e.target.value } }).then(setData))} />
-            </Field>
-            {/* Tender / Custom Payment Date */}
-            <div className="rounded-xl border border-line bg-background/50 p-3 grid gap-2">
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  defaultChecked={job.isTender}
-                  className="accent-gold-deep h-4 w-4 rounded"
-                  onChange={(e) => void run("", () => updateJob({ data: { ...job, isTender: e.target.checked } }).then(setData))}
-                />
-                <span className="text-sm font-medium text-ink">Tender / Credit job</span>
-                <span className="text-xs text-muted">(client pays after agreed date)</span>
-              </label>
-              {job.isTender && (
-                <Field label="Agreed payment date">
-                  <TextInput
-                    type="date"
-                    defaultValue={job.paymentDueDate}
-                    onBlur={(e) => void run("Payment date saved", () => updateJob({ data: { ...job, paymentDueDate: e.target.value } }).then(setData))}
-                  />
-                </Field>
-              )}
-            </div>
-            <Field label="Assigned to">
-              <TextInput defaultValue={job.assignee} placeholder="e.g. James, Workshop team" onBlur={(e) => void run("", () => updateJob({ data: { ...job, assignee: e.target.value } }).then(setData))} />
-            </Field>
-          </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Deadline">
+            <TextInput type="date" defaultValue={job.deadline} onBlur={(e) => void run("", () => updateJob({ data: { ...job, deadline: e.target.value } }).then(setData))} />
+          </Field>
+          <Field label="LPO / Order #">
+            <TextInput defaultValue={job.lpoNumber} placeholder="Client LPO number" onBlur={(e) => void run("", () => updateJob({ data: { ...job, lpoNumber: e.target.value } }).then(setData))} />
+          </Field>
+          <Field label="Assigned to">
+            <TextInput defaultValue={job.assignee} placeholder="e.g. James, Workshop team" onBlur={(e) => void run("", () => updateJob({ data: { ...job, assignee: e.target.value } }).then(setData))} />
+          </Field>
         </div>
-        <div className="mt-4">
+
+        <div className="mt-3 rounded-xl border border-line bg-background/50 p-3 grid gap-2 sm:grid-cols-2 sm:items-center">
+          <label className="flex items-center gap-2 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              defaultChecked={job.isTender}
+              className="accent-gold-deep h-4 w-4 rounded"
+              onChange={(e) => void run("", () => updateJob({ data: { ...job, isTender: e.target.checked } }).then(setData))}
+            />
+            <span className="text-sm font-medium text-ink">Tender / Credit job</span>
+            <span className="text-xs text-muted">(client pays after agreed date)</span>
+          </label>
+          {job.isTender && (
+            <Field label="Agreed payment date">
+              <TextInput
+                type="date"
+                defaultValue={job.paymentDueDate}
+                onBlur={(e) => void run("Payment date saved", () => updateJob({ data: { ...job, paymentDueDate: e.target.value } }).then(setData))}
+              />
+            </Field>
+          )}
+        </div>
+
+        <div className="mt-3">
           <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted">
             Job notes <span className="normal-case font-normal opacity-60">(internal)</span>
           </label>
           <TextArea defaultValue={job.notes} placeholder="Production instructions, materials needed, client requests…"
             onBlur={(e) => void run("", () => updateJob({ data: { ...job, notes: e.target.value } }).then(setData))} />
         </div>
-        <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1 shadow-2xs">
+        <div className="mt-4 flex items-center gap-3 border-t border-line pt-3">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1 shadow-2xs">
             <img src={job.division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"} alt={job.division} className="theme-light-only max-h-full max-w-full object-contain" />
             <img src={job.division === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"} alt={job.division} className="theme-dark-only max-h-full max-w-full object-contain" />
           </div>
@@ -2462,7 +2614,7 @@ export function JobPage({ jobId }: { jobId: string }) {
 
       {/* 1. Workshop Job Cards */}
       <Panel
-        title={`🛠 Workshop Job Cards (${data.jobCards?.length ?? 0})`}
+        title={`Workshop Job Cards (${data.jobCards?.length ?? 0})`}
         action={
           !isCompleted ? (
             <Button
@@ -2482,7 +2634,7 @@ export function JobPage({ jobId }: { jobId: string }) {
         }
       >
         {!data.jobCards || data.jobCards.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-line py-6 text-center">
+          <div className="rounded-xl border border-dashed border-line py-5 text-center">
             <p className="text-sm font-medium text-muted">No job cards raised yet</p>
             <p className="text-xs text-muted/60 mt-0.5">
               Generate a workshop job card for technicians to complete and clients to sign off
@@ -2498,13 +2650,13 @@ export function JobPage({ jobId }: { jobId: string }) {
                 className="flex items-center justify-between rounded-xl border border-line bg-background/50 px-4 py-3 text-sm hover:border-action/40 transition-colors"
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="text-lg">🛠</span>
+                  <Wrench className="size-4 text-muted shrink-0" />
                   <div>
                     <div className="flex items-center gap-2">
                       <p className="font-semibold text-ink">{jc.number}</p>
                       {jc.hasSignature && (
                         <span className="rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.2 text-[10px] font-bold text-emerald-600">
-                          ✓ Signed
+                          Signed
                         </span>
                       )}
                     </div>
@@ -2525,11 +2677,12 @@ export function JobPage({ jobId }: { jobId: string }) {
 
       {/* 2. Delivery Notes */}
       <Panel
-        title={`🚚 Delivery Notes (${data.deliveries?.length ?? 0})`}
+        title={`Delivery Notes (${data.deliveries?.length ?? 0})`}
         action={
           !isCompleted ? (
             <Button
               className="text-xs py-1 h-auto"
+              variant="ghost"
               onClick={() =>
                 void run("Delivery note ready", () =>
                   createDelivery({ data: jobId }).then((note) =>
@@ -2544,7 +2697,7 @@ export function JobPage({ jobId }: { jobId: string }) {
         }
       >
         {data.deliveries.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-line py-6 text-center">
+          <div className="rounded-xl border border-dashed border-line py-5 text-center">
             <p className="text-sm font-medium text-muted">No delivery notes yet</p>
             <p className="text-xs text-muted/60 mt-0.5">
               {isDeliverable
@@ -2561,8 +2714,8 @@ export function JobPage({ jobId }: { jobId: string }) {
                 params={{ deliveryId: note.id }}
                 className="flex items-center justify-between rounded-xl border border-line bg-background/50 px-4 py-3 text-sm hover:border-action/40 transition-colors"
               >
-                <div className="flex items-center gap-2">
-                  <span className="text-lg">🚚</span>
+                <div className="flex items-center gap-2.5">
+                  <Truck className="size-4 text-muted shrink-0" />
                   <div>
                     <p className="font-semibold text-ink">{note.number}</p>
                     <p className="text-xs text-muted">{note.docDate}</p>
@@ -2580,7 +2733,7 @@ export function JobPage({ jobId }: { jobId: string }) {
 
       {/* 3. Invoices & Billing */}
       <Panel
-        title={`🧾 Invoices & Billing (${data.invoices?.length ?? 0})`}
+        title={`Invoices & Billing (${data.invoices?.length ?? 0})`}
         action={
           <Button
             className="text-xs py-1 h-auto"
@@ -2598,7 +2751,7 @@ export function JobPage({ jobId }: { jobId: string }) {
         }
       >
         {!data.invoices || data.invoices.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-line py-6 text-center">
+          <div className="rounded-xl border border-dashed border-line py-5 text-center">
             <p className="text-sm font-medium text-muted">No invoice raised yet</p>
             <p className="text-xs text-muted/60 mt-0.5">
               Raise a deposit, proforma, or full invoice to bill the client for this job
@@ -2614,7 +2767,7 @@ export function JobPage({ jobId }: { jobId: string }) {
                 className="flex items-center justify-between rounded-xl border border-line bg-background/50 px-4 py-3 text-sm hover:border-action/40 transition-colors"
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="text-lg">🧾</span>
+                  <Receipt className="size-4 text-muted shrink-0" />
                   <div>
                     <div className="flex items-center gap-2">
                       <p className="font-semibold text-ink">{inv.number || "Draft Invoice"}</p>
@@ -2628,7 +2781,7 @@ export function JobPage({ jobId }: { jobId: string }) {
                   </div>
                 </div>
                 <div className="flex items-center gap-2.5">
-                  <span className="font-display font-bold text-ink">
+                  <span className="font-display font-bold text-ink tabular-nums">
                     <Money cents={inv.grandCents} />
                   </span>
                   <Pill tone={statusTone(inv.status)}>{inv.status}</Pill>
@@ -2642,26 +2795,26 @@ export function JobPage({ jobId }: { jobId: string }) {
 
       {/* 4. Financials (Boss only) */}
       {data.profit && ws?.role === "boss" ? (
-        <Panel title="💰 Financials (boss only)">
+        <Panel title="Financials (boss only)">
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-xl border border-line bg-background/50 p-3 text-center">
               <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Billed</p>
-              <p className="font-display text-lg font-extrabold text-ink"><Money cents={data.profit.revenueCents} /></p>
+              <p className="font-display text-lg font-extrabold text-ink tabular-nums"><Money cents={data.profit.revenueCents} /></p>
             </div>
             <div className="rounded-xl border border-line bg-background/50 p-3 text-center">
               <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Cost</p>
-              <p className="font-display text-lg font-extrabold text-ink"><Money cents={data.profit.costCents} /></p>
+              <p className="font-display text-lg font-extrabold text-ink tabular-nums"><Money cents={data.profit.costCents} /></p>
             </div>
-            <div className="rounded-xl border border-emerald-400/30 bg-emerald-50/60 p-3 text-center dark:bg-emerald-900/10">
+            <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/5 p-3 text-center">
               <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Profit</p>
-              <p className="font-display text-lg font-extrabold text-emerald-700 dark:text-emerald-400"><Money cents={data.profit.profitCents} /></p>
+              <p className="font-display text-lg font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums"><Money cents={data.profit.profitCents} /></p>
             </div>
           </div>
         </Panel>
       ) : null}
 
       {ws?.role === "boss" ? (
-        <Panel title="🔒 Costs / Expenses (boss only)">
+        <Panel title="Costs & Expenses (boss only)">
           {data.expenses.length > 0 && (
             <div className="mb-4 divide-y divide-line/50 rounded-xl border border-line overflow-hidden">
               {data.expenses.map((item) => (
@@ -2683,7 +2836,7 @@ export function JobPage({ jobId }: { jobId: string }) {
               <TextInput className="min-w-32 flex-1" placeholder="Description (optional)" value={costDesc} onChange={(e) => setCostDesc(e.target.value)} />
               <TextInput className="max-w-36" placeholder="Amount KES" value={cost} onChange={(e) => setCost(e.target.value)} inputMode="decimal" />
               <Button variant="ghost"
-                onClick={() => void run("Cost saved", () => addExpense({ data: { jobId, category, amountCents: parseKes(cost) ?? 0, spentOn: todayNairobi() } }).then((next) => { setData(next); setCost(""); setCostDesc(""); }))}>
+                onClick={() => void run("Cost saved", () => addExpense({ data: { jobId, category, description: costDesc.trim() || undefined, amountCents: parseKes(cost) ?? 0, spentOn: todayNairobi() } }).then((next) => { setData(next); setCost(""); setCostDesc(""); }))}>
                 Add cost
               </Button>
             </div>
