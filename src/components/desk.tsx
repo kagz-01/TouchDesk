@@ -11973,6 +11973,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   // New item inline editing state
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [showInlineItemForm, setShowInlineItemForm] = useState(false);
+  const [itemFormMode, setItemFormMode] = useState<"group" | "group-add" | "solo" | "edit">("solo");
   const [newItemPricingType, setNewItemPricingType] = useState<PricingType>("piece");
   const [newItemName, setNewItemName] = useState("");
   const [newItemCategory, setNewItemCategory] = useState("Apparel & Uniforms");
@@ -12176,10 +12177,11 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
     }
   };
 
-  const startAddItem = (cat?: string) => {
+  const startAddItem = (cat?: string, mode: "group" | "group-add" | "solo" = "solo") => {
     setEditingItemId(null);
+    setItemFormMode(mode);
     setNewItemName("");
-    setNewItemCategory(cat || "Apparel & Uniforms");
+    setNewItemCategory(mode === "solo" ? "General" : (cat ?? ""));
     setNewItemPricingType("piece");
     setNewItemDescription("");
     setNewItemSizeSpec("");
@@ -12197,6 +12199,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
 
   const startEditItem = (item: RateCardItem) => {
     setEditingItemId(item.id);
+    setItemFormMode("edit");
     setNewItemName(item.name);
     setNewItemCategory(item.category || "General");
     setNewItemPricingType(item.pricingType || "piece");
@@ -12222,6 +12225,10 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   };
 
   const handleSaveItem = async () => {
+    if (itemFormMode === "group" && !newItemCategory.trim()) {
+      alert("Please enter a Category / Section Group Name");
+      return;
+    }
     if (!newItemName.trim()) {
       alert("Please enter item name");
       return;
@@ -13018,35 +13025,108 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
             )}
           </div>
 
-          {/* Inline Add / Edit Tariff Item Form */}
+          {/* Inline Add / Edit Tariff Item Form — Distinct UX for Category Group vs Solo Item */}
           {showInlineItemForm && (
             <div
               ref={itemFormRef}
-              className="rounded-2xl border-2 border-action/40 bg-card p-5 shadow-md space-y-4 transition-all"
+              className={[
+                "rounded-2xl p-5 shadow-md space-y-4 transition-all",
+                itemFormMode === "group"
+                  ? "border-2 border-action/40 bg-action/[0.03]"
+                  : "border-2 border-action/40 bg-card",
+              ].join(" ")}
             >
+              {/* Group Name Header (Only when creating a new Category Group — mirrors Quotation Section Group) */}
+              {itemFormMode === "group" && (
+                <div className="rounded-xl border border-action/30 bg-card p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="flex size-6 items-center justify-center rounded-lg bg-action text-black font-black text-xs shrink-0">
+                        §
+                      </span>
+                      <span className="text-xs font-black uppercase tracking-wider text-action">
+                        New Category Group
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={cancelItemForm}
+                      className="rounded-lg p-1 text-muted hover:text-ink hover:bg-muted/10 transition-colors cursor-pointer"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </div>
+                  <Field label="Category / Section Group Name *">
+                    <TextInput
+                      value={newItemCategory}
+                      onChange={(e) => setNewItemCategory(e.target.value)}
+                      placeholder="e.g. Signage & 3D, Apparel & Uniforms, Large Format & Banners"
+                      autoFocus
+                    />
+                  </Field>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted mr-1">Presets:</span>
+                    {[
+                      "Apparel & Uniforms",
+                      "Signage & 3D",
+                      "Large Format & Banners",
+                      "Promotional Items",
+                      "Vehicle Graphics",
+                      "Print & Stationery",
+                    ].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setNewItemCategory(preset)}
+                        className={[
+                          "rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer",
+                          newItemCategory === preset
+                            ? "border-action bg-action/15 text-action"
+                            : "border-line bg-background text-muted hover:text-ink",
+                        ].join(" ")}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Item Form Container */}
+              <div className={itemFormMode === "group" ? "rounded-xl border border-line bg-card p-4 space-y-4" : "space-y-4"}>
               <div className="flex items-center justify-between border-b border-line pb-3">
                 <div className="flex items-center gap-2">
                   <span className="flex size-7 items-center justify-center rounded-lg bg-action/15 text-sm font-bold text-action">
-                    {editingItemId ? "✏️" : "➕"}
+                    {editingItemId ? "✏️" : itemFormMode === "solo" ? "📦" : "➕"}
                   </span>
                   <div>
                     <h4 className="font-display text-sm font-bold text-ink">
-                      {editingItemId ? "Edit Tariff Item" : "Add Tariff Item to Rate Card"}
+                      {editingItemId
+                        ? "Edit Tariff Item"
+                        : itemFormMode === "group"
+                          ? "First Item in Category Group"
+                          : itemFormMode === "group-add"
+                            ? `Add Item to ${newItemCategory || "Category"}`
+                            : "Add Solo / Standalone Item"}
                     </h4>
                     <p className="text-2xs text-muted">
                       {editingItemId
                         ? "Update rates, pricing dimensions, or volume tier breaks for this item."
-                        : "Define item specifications, pricing unit, and quantity break discounts."}
+                        : itemFormMode === "solo"
+                          ? "Standalone product or service (not bundled under a category group)."
+                          : "Define item specifications, pricing unit, and quantity break discounts."}
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={cancelItemForm}
-                  className="rounded-lg p-1 text-muted hover:text-ink hover:bg-muted/10 transition-colors"
-                >
-                  <X className="size-4" />
-                </button>
+                {itemFormMode !== "group" && (
+                  <button
+                    type="button"
+                    onClick={cancelItemForm}
+                    className="rounded-lg p-1 text-muted hover:text-ink hover:bg-muted/10 transition-colors cursor-pointer"
+                  >
+                    <X className="size-4" />
+                  </button>
+                )}
               </div>
 
               {/* Pricing Type Selector (Chips) */}
@@ -13080,40 +13160,42 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className={itemFormMode === "edit" ? "grid gap-3 sm:grid-cols-2" : "grid gap-3"}>
                 <Field label="Item Name *">
                   <TextInput
                     value={newItemName}
                     onChange={(e) => setNewItemName(e.target.value)}
                     placeholder="e.g. Heavyweight Pique Cotton Polo Shirt or 3D Backlit Acrylic Letters"
-                    autoFocus
+                    autoFocus={itemFormMode !== "group"}
                   />
                 </Field>
 
-                <Field label="Category *">
-                  <div className="flex gap-2">
-                    <TextInput
-                      value={newItemCategory}
-                      onChange={(e) => setNewItemCategory(e.target.value)}
-                      placeholder="e.g. Apparel & Uniforms, Signage & 3D, Large Format"
-                    />
-                    <Select
-                      className="w-28 text-xs shrink-0"
-                      value=""
-                      onChange={(e) => {
-                        if (e.target.value) setNewItemCategory(e.target.value);
-                      }}
-                    >
-                      <option value="">Presets…</option>
-                      <option value="Apparel & Uniforms">Apparel & Uniforms</option>
-                      <option value="Signage & 3D">Signage & 3D</option>
-                      <option value="Large Format & Banners">Large Format & Banners</option>
-                      <option value="Promotional Items">Promotional Items</option>
-                      <option value="Vehicle Graphics">Vehicle Graphics</option>
-                      <option value="Print & Stationery">Print & Stationery</option>
-                    </Select>
-                  </div>
-                </Field>
+                {itemFormMode === "edit" && (
+                  <Field label="Category *">
+                    <div className="flex gap-2">
+                      <TextInput
+                        value={newItemCategory}
+                        onChange={(e) => setNewItemCategory(e.target.value)}
+                        placeholder="e.g. Apparel & Uniforms, Signage & 3D, Large Format"
+                      />
+                      <Select
+                        className="w-28 text-xs shrink-0"
+                        value=""
+                        onChange={(e) => {
+                          if (e.target.value) setNewItemCategory(e.target.value);
+                        }}
+                      >
+                        <option value="">Presets…</option>
+                        <option value="Apparel & Uniforms">Apparel & Uniforms</option>
+                        <option value="Signage & 3D">Signage & 3D</option>
+                        <option value="Large Format & Banners">Large Format & Banners</option>
+                        <option value="Promotional Items">Promotional Items</option>
+                        <option value="Vehicle Graphics">Vehicle Graphics</option>
+                        <option value="Print & Stationery">Print & Stationery</option>
+                      </Select>
+                    </div>
+                  </Field>
+                )}
               </div>
 
               <div className="grid gap-3 sm:grid-cols-4">
@@ -13497,14 +13579,20 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                   {savingItem
                     ? "Saving…"
                     : editingItemId
-                    ? "Save Changes"
-                    : "Add Item to Rate Card"}
+                      ? "Save Changes"
+                      : itemFormMode === "group"
+                        ? "Create Group & Add Item"
+                        : itemFormMode === "solo"
+                          ? "Add Solo Item"
+                          : "Add Item to Group"}
                 </Button>
+              </div>
               </div>
             </div>
           )}
 
           {cardItems.length === 0 ? (
+            showInlineItemForm ? null : (
             /* ── Empty state: clean chooser directly matching Quotation UI ── */
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border-2 border-action/40 bg-action/[0.04] p-4 sm:p-5 shadow-xs">
               <div className="flex items-center gap-3">
@@ -13523,7 +13611,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
               <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => { setNewItemCategory("New Category"); startAddItem("New Category"); }}
+                  onClick={() => startAddItem("", "group")}
                   className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl bg-action text-black font-black px-4 py-2.5 text-xs hover:bg-action/90 shadow-2xs transition-all cursor-pointer"
                 >
                   <span>📑</span>
@@ -13531,7 +13619,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setNewItemCategory("General"); startAddItem("General"); }}
+                  onClick={() => startAddItem("General", "solo")}
                   className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl border border-line bg-card text-ink font-bold px-4 py-2.5 text-xs hover:border-action/50 transition-all cursor-pointer shadow-2xs"
                 >
                   <span>📦</span>
@@ -13547,6 +13635,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 </button>
               </div>
             </div>
+            )
           ) : (
             /* ── Items exist: Category Group Cards ── */
             <div className="space-y-4">
@@ -13576,7 +13665,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                       )}
                       <button
                         type="button"
-                        onClick={() => startAddItem(cat)}
+                        onClick={() => startAddItem(cat, "group-add")}
                         className="ml-auto inline-flex items-center gap-1 rounded-xl bg-action text-black font-extrabold px-3.5 py-2 text-xs hover:bg-action/90 transition-all cursor-pointer shadow-2xs active:scale-[0.98]"
                       >
                         <Plus className="size-3" />
@@ -13689,7 +13778,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
               <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => { const c = `Category ${categories.length + 1}`; setNewItemCategory(c); startAddItem(c); }}
+                  onClick={() => startAddItem("", "group")}
                   className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-action/60 bg-action/5 hover:bg-action/15 py-3 px-4 text-xs font-extrabold text-action transition-all cursor-pointer shadow-2xs active:scale-[0.99]"
                 >
                   <span>📑</span>
@@ -13697,7 +13786,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setNewItemCategory("General"); startAddItem("General"); }}
+                  onClick={() => startAddItem("General", "solo")}
                   className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card hover:border-action/40 hover:text-ink py-3 px-4 text-xs font-bold text-muted transition-all cursor-pointer shadow-2xs active:scale-[0.99]"
                 >
                   <span>📦</span>
