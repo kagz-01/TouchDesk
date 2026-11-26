@@ -12184,6 +12184,36 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
         },
       });
       setCard(updated);
+
+      // If an inline item form is open with valid item details, save it automatically with the card
+      const pendingRateCents = parseKes(newItemRate) || 0;
+      if (showInlineItemForm && newItemName.trim() && pendingRateCents > 0) {
+        const tiers = newItemTiers
+          .filter((t) => t.minQty > 1 && (parseKes(t.rate) || 0) > 0)
+          .map((t) => ({ minQty: t.minQty, rateCents: parseKes(t.rate) || 0 }));
+        await saveRateCardItem({
+          data: {
+            id: editingItemId || undefined,
+            rateCardId: updated.id,
+            name: newItemName.trim(),
+            category: itemFormMode === "solo" ? "General" : (newItemCategory.trim() || "General"),
+            description: newItemDescription.trim() || undefined,
+            sizeSpec: newItemSizeSpec.trim() || undefined,
+            pricingType: newItemPricingType,
+            unit: newItemUnit.trim() || "pcs",
+            baseRateCents: pendingRateCents,
+            floorCostCents: parseKes(newItemFloorCost) || 0,
+            tiers,
+            breakdownItems: newItemBreakdown.length > 0 ? newItemBreakdown : undefined,
+            minOrderQty: parseInt(newItemMoq) || 1,
+            leadTimeDays: parseInt(newItemLeadTime) || undefined,
+          },
+        });
+        const refreshed = await getRateCard({ data: updated.id });
+        setCard(refreshed);
+        cancelItemForm();
+      }
+
       import("sonner").then(({ toast }) => toast.success("Rate card saved successfully"));
       if (rateCardId === "new") {
         navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: updated.id } });
@@ -12196,6 +12226,16 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   };
 
   const startAddItem = (cat?: string, mode: "group" | "group-add" | "solo" = "solo") => {
+    if (showInlineItemForm && newItemName.trim() && (parseKes(newItemRate) || 0) > 0) {
+      void handleSaveItem().then(() => {
+        setEditingItemId(null);
+        setItemFormMode(mode);
+        setNewItemName("");
+        setNewItemCategory(mode === "solo" ? "General" : (cat ?? ""));
+        setShowInlineItemForm(true);
+      });
+      return;
+    }
     setEditingItemId(null);
     setItemFormMode(mode);
     setNewItemName("");
@@ -13862,28 +13902,24 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                   </div>
                 </div>
               </details>
-
-              <div className="pt-2 flex justify-end gap-2 border-t border-line">
-                <Button variant="ghost" onClick={cancelItemForm}>
-                  Cancel
-                </Button>
-                <Button
-                  variant="gold"
-                  onClick={() => void handleSaveItem()}
-                  disabled={savingItem || !newItemName.trim() || !newItemRate.trim()}
-                >
-                  {savingItem
-                    ? "Saving…"
-                    : editingItemId
-                      ? "Save Changes"
-                      : itemFormMode === "group"
-                        ? "Create Group & Add Item"
-                        : itemFormMode === "solo"
-                          ? "Add Solo Item"
-                          : "Add Item to Group"}
-                </Button>
               </div>
-              </div>
+              {(itemFormMode === "group" || itemFormMode === "group-add") && (
+                <div className="pt-1 flex items-center justify-center border-t border-action/20">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (newItemName.trim() && (parseKes(newItemRate) || 0) > 0) {
+                        const targetCat = newItemCategory.trim() || "General";
+                        void handleSaveItem().then(() => startAddItem(targetCat, "group-add"));
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold text-muted hover:text-action hover:bg-action/10 transition-all cursor-pointer"
+                    title="Save this item and add another to this group"
+                  >
+                    <span>+ Add item to this package</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
