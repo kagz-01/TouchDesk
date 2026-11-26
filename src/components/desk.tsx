@@ -267,7 +267,7 @@ function useDebounce<T>(value: T, ms: number): T {
   return debounced;
 }
 
-// ─── Operations Alarm and Urgency Center ─────────────────────────────────────
+// ─── Operations Attention Strip (Urgent Blockers Only) ────────────────────────
 function OperationsAlarmCenter({
   alarms,
   dismissedIds,
@@ -279,97 +279,81 @@ function OperationsAlarmCenter({
   onDismiss: (id: string) => void;
   onRestore: () => void;
 }) {
-  const [filter, setFilter] = useState<"all" | "critical" | "warning" | "info">("all");
+  const [filter, setFilter] = useState<"urgent" | "critical" | "warning">("urgent");
 
-  const visibleAlarms = useMemo(() => {
-    return alarms.filter((a) => !dismissedIds.has(a.id));
+  // Only surface actionable blockers (critical / warning) in the attention strip;
+  // positive sign-offs live in the Recent Sign-offs feed below.
+  const actionableAlarms = useMemo(() => {
+    return alarms.filter((a) => a.severity !== "info" && !dismissedIds.has(a.id));
   }, [alarms, dismissedIds]);
 
   const filtered = useMemo(() => {
-    if (filter === "all") return visibleAlarms;
-    return visibleAlarms.filter((a) => a.severity === filter);
-  }, [visibleAlarms, filter]);
+    if (filter === "urgent") return actionableAlarms;
+    return actionableAlarms.filter((a) => a.severity === filter);
+  }, [actionableAlarms, filter]);
 
-  const criticalCount = useMemo(() => visibleAlarms.filter((a) => a.severity === "critical").length, [visibleAlarms]);
-  const warningCount = useMemo(() => visibleAlarms.filter((a) => a.severity === "warning").length, [visibleAlarms]);
-  const infoCount = useMemo(() => visibleAlarms.filter((a) => a.severity === "info").length, [visibleAlarms]);
+  const criticalCount = useMemo(() => actionableAlarms.filter((a) => a.severity === "critical").length, [actionableAlarms]);
+  const warningCount = useMemo(() => actionableAlarms.filter((a) => a.severity === "warning").length, [actionableAlarms]);
 
-  const hasUrgent = criticalCount > 0 || warningCount > 0;
+  if (actionableAlarms.length === 0) {
+    return (
+      <div
+        role="region"
+        aria-label="Operational status"
+        className="flex items-center justify-between gap-3 rounded-xl border border-line/70 bg-card/60 px-4 py-2.5 text-xs text-muted"
+      >
+        <div className="flex items-center gap-2">
+          <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <span>All operational pipelines clear — no overdue blockers.</span>
+        </div>
+        {dismissedIds.size > 0 && (
+          <button
+            type="button"
+            onClick={onRestore}
+            className="text-[11px] font-medium text-muted underline hover:text-ink transition cursor-pointer"
+          >
+            Restore dismissed ({dismissedIds.size})
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <section
       role="region"
-      aria-label="Operations Alarm and Urgency Center"
-      className={[
-        "rounded-2xl border p-4 sm:p-5 transition-all shadow-xs",
-        criticalCount > 0
-          ? "border-rose-500/40 bg-rose-50/30 dark:bg-rose-950/20"
-          : warningCount > 0
-            ? "border-amber-500/40 bg-amber-50/20 dark:bg-amber-950/15"
-            : "border-line bg-card",
-      ].join(" ")}
+      aria-label="Needs attention"
+      className="rounded-2xl border border-line bg-card shadow-2xs overflow-hidden"
     >
-      {/* Header bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div
-            className={[
-              "flex size-9 items-center justify-center rounded-xl",
-              criticalCount > 0
-                ? "bg-rose-500 text-white animate-bounce"
-                : warningCount > 0
-                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
-                  : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-            ].join(" ")}
-          >
-            {criticalCount > 0 ? (
-              <BellRing className="size-4.5" />
-            ) : warningCount > 0 ? (
-              <Bell className="size-4.5" />
-            ) : (
-              <CheckCircle2 className="size-4.5" />
-            )}
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="font-display text-sm sm:text-base font-bold text-ink">
-                Operational Urgency &amp; Alarm Center
-              </h2>
-              {hasUrgent && (
-                <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-xs font-black text-rose-700 dark:text-rose-400">
-                  {criticalCount + warningCount} requiring action
-                </span>
-              )}
-            </div>
-            <p className="text-2xs sm:text-xs text-muted">
-              {criticalCount > 0
-                ? `🚨 ${criticalCount} critical blocker${criticalCount > 1 ? "s" : ""} need immediate attention today`
-                : warningCount > 0
-                  ? `⚠️ ${warningCount} item${warningCount > 1 ? "s" : ""} approaching deadline or client milestone`
-                  : "✓ All operational pipelines clear — no urgent bottlenecks"}
-            </p>
-          </div>
+      {/* Compact Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 px-4 py-2.5">
+        <div className="flex items-center gap-2">
+          <span className={`size-2 rounded-full ${criticalCount > 0 ? "bg-rose-500" : "bg-amber-500"}`} />
+          <h2 className="font-display text-xs font-bold uppercase tracking-wider text-ink">
+            Needs Attention
+          </h2>
+          <span className="rounded-full bg-line/60 px-2 py-0.5 text-[10px] font-bold text-ink tabular-nums">
+            {actionableAlarms.length}
+          </span>
         </div>
 
-        {/* Filter chips & triage actions */}
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-1.5">
           {[
-            { key: "all", label: `All (${visibleAlarms.length})` },
-            { key: "critical", label: `🚨 Critical (${criticalCount})`, hidden: criticalCount === 0 },
-            { key: "warning", label: `⚠️ Attention (${warningCount})`, hidden: warningCount === 0 },
-            { key: "info", label: `💡 Positive (${infoCount})`, hidden: infoCount === 0 },
+            { key: "urgent", label: `All (${actionableAlarms.length})` },
+            { key: "critical", label: `Critical (${criticalCount})`, hidden: criticalCount === 0 },
+            { key: "warning", label: `Due Soon (${warningCount})`, hidden: warningCount === 0 },
           ]
             .filter((t) => !t.hidden)
             .map((tab) => (
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => setFilter(tab.key as any)}
+                onClick={() => setFilter(tab.key as "urgent" | "critical" | "warning")}
                 className={[
-                  "rounded-xl px-2.5 py-1 text-xs font-bold transition-all",
+                  "rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer",
                   filter === tab.key
-                    ? "bg-action text-on-action shadow-xs"
-                    : "border border-line bg-card text-muted hover:border-action/40 hover:text-ink",
+                    ? "bg-action text-on-action"
+                    : "text-muted hover:text-ink hover:bg-background",
                 ].join(" ")}
               >
                 {tab.label}
@@ -380,8 +364,7 @@ function OperationsAlarmCenter({
             <button
               type="button"
               onClick={onRestore}
-              className="text-2xs text-muted underline hover:text-ink ml-1 transition"
-              title="Restore dismissed alarms for this session"
+              className="text-[11px] text-muted underline hover:text-ink ml-1 cursor-pointer"
             >
               Restore ({dismissedIds.size})
             </button>
@@ -389,120 +372,69 @@ function OperationsAlarmCenter({
         </div>
       </div>
 
-      {/* Alarm Cards List */}
-      <div className="mt-4">
-        {filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-line bg-card/60 p-6 text-center">
-            <CheckCircle2 className="size-6 text-emerald-600 dark:text-emerald-400" />
-            <p className="text-xs font-bold text-ink">
-              {filter === "all" ? "No Active Alarms" : `No ${filter} alarms active`}
-            </p>
-            <p className="text-2xs text-muted">
-              {dismissedIds.size > 0
-                ? "All items have been triaged or acknowledged for this session."
-                : "All operations are running smoothly within schedule."}
-            </p>
-          </div>
-        ) : (
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((item) => {
-              const Icon =
-                item.category === "invoice"
-                  ? CreditCard
-                  : item.category === "job"
-                    ? Briefcase
-                    : item.category === "quote"
-                      ? FileText
-                      : item.category === "compliance"
-                        ? Shield
-                        : item.category === "delivery"
-                          ? Truck
-                          : Wrench;
+      {/* Scannable Hairline-Divided Rows */}
+      <div className="divide-y divide-line/60">
+        {filtered.map((item) => {
+          const Icon =
+            item.category === "invoice"
+              ? CreditCard
+              : item.category === "job"
+                ? Briefcase
+                : item.category === "quote"
+                  ? FileText
+                  : item.category === "compliance"
+                    ? Shield
+                    : item.category === "delivery"
+                      ? Truck
+                      : Wrench;
+          const isCritical = item.severity === "critical";
 
-              const isCritical = item.severity === "critical";
-              const isWarning = item.severity === "warning";
-
-              return (
-                <div
-                  key={item.id}
-                  className={[
-                    "group relative flex flex-col justify-between rounded-xl border bg-card p-3.5 shadow-2xs transition-all hover:shadow-xs",
-                    isCritical
-                      ? "border-line border-l-4 border-l-rose-600 hover:border-rose-500/50"
-                      : isWarning
-                        ? "border-line border-l-4 border-l-amber-500 hover:border-amber-500/50"
-                        : "border-line border-l-4 border-l-emerald-500 hover:border-emerald-500/50",
-                  ].join(" ")}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <div
-                        className={[
-                          "flex size-7 items-center justify-center rounded-lg",
-                          isCritical
-                            ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
-                            : isWarning
-                              ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                              : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-                        ].join(" ")}
-                      >
-                        <Icon className="size-3.5" />
-                      </div>
-                      <span
-                        className={[
-                          "rounded-md px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider",
-                          isCritical
-                            ? "bg-rose-500/15 text-rose-700 dark:text-rose-400"
-                            : isWarning
-                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
-                              : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-                        ].join(" ")}
-                      >
-                        {isCritical ? "Urgent" : isWarning ? "Warning" : "Signal"}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onDismiss(item.id)}
-                      className="size-5 rounded-md text-muted hover:text-ink hover:bg-line/40 flex items-center justify-center transition text-xs"
-                      title="Dismiss alarm for this session"
-                      aria-label="Dismiss alarm"
-                    >
-                      ✕
-                    </button>
-                  </div>
-
-                  <div className="my-2 min-w-0">
-                    <h3 className="font-display text-xs font-bold text-ink truncate group-hover:text-action">
-                      {item.title}
-                    </h3>
-                    <p className="mt-0.5 text-xs text-muted line-clamp-2">
-                      {item.detail}
-                    </p>
-                    {item.amountCents !== undefined && item.amountCents > 0 && (
-                      <p className="mt-1 font-mono text-xs font-black text-rose-600 dark:text-rose-400">
-                        Balance: <Money cents={item.amountCents} />
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="pt-1.5 border-t border-line/60 flex items-center justify-between">
-                    <span className="text-[10px] font-semibold text-muted uppercase tracking-wider">
+          return (
+            <div
+              key={item.id}
+              className={[
+                "group flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-2.5 border-l-2 transition-colors hover:bg-paper/40",
+                isCritical ? "border-l-rose-500" : "border-l-amber-500",
+              ].join(" ")}
+            >
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <Icon className={`size-4 shrink-0 ${isCritical ? "text-rose-500" : "text-amber-500"}`} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-ink truncate">{item.title}</span>
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
                       {item.category.replace("_", " ")}
                     </span>
-                    <a
-                      href={item.href}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-action hover:underline"
-                    >
-                      Resolve <ChevronRight className="size-3 group-hover:translate-x-0.5 transition-transform" />
-                    </a>
                   </div>
+                  <p className="text-xs text-muted truncate">{item.detail}</p>
                 </div>
-              );
-            })}
-          </div>
-        )}
+              </div>
+
+              <div className="flex items-center gap-3 shrink-0 ml-auto">
+                {item.amountCents !== undefined && item.amountCents > 0 && (
+                  <span className="font-mono text-xs font-bold text-rose-600 dark:text-rose-400 tabular-nums">
+                    <Money cents={item.amountCents} />
+                  </span>
+                )}
+                <a
+                  href={item.href}
+                  className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 text-xs font-semibold text-ink hover:border-gold hover:text-gold transition-colors"
+                >
+                  Resolve <ChevronRight className="size-3" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => onDismiss(item.id)}
+                  className="size-6 rounded-md text-muted hover:text-ink hover:bg-line/40 flex items-center justify-center transition cursor-pointer"
+                  title="Dismiss for this session"
+                  aria-label="Dismiss"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </section>
   );
@@ -570,6 +502,9 @@ export function DashboardPage() {
 
   // Filter queues by division and search query
   const filteredQuotes = (data.recentQuotes || []).filter((q) => {
+    if (divisionFilter !== "all" && (q as { division?: string }).division && (q as { division?: string }).division !== divisionFilter) {
+      return false;
+    }
     if (search.trim()) {
       const qLower = search.toLowerCase();
       const match =
@@ -582,6 +517,9 @@ export function DashboardPage() {
   });
 
   const filteredJobs = (data.recentJobs || []).filter((j) => {
+    if (divisionFilter !== "all" && (j as { division?: string }).division && (j as { division?: string }).division !== divisionFilter) {
+      return false;
+    }
     if (search.trim()) {
       const qLower = search.toLowerCase();
       const match =
@@ -594,6 +532,9 @@ export function DashboardPage() {
   });
 
   const filteredInvoices = (data.pendingInvoices || []).filter((inv) => {
+    if (divisionFilter !== "all" && (inv as { division?: string }).division && (inv as { division?: string }).division !== divisionFilter) {
+      return false;
+    }
     if (search.trim()) {
       const qLower = search.toLowerCase();
       const match =
@@ -605,84 +546,49 @@ export function DashboardPage() {
   });
 
   return (
-    <div className="grid gap-6">
-      {/* Header with Quick Shortcuts & Fast Actions Speed Dial */}
+    <div className="grid gap-5">
+      {/* Focused Header: 1 Primary CTA + 1 Utility Action (Sidebar already holds navigation) */}
       <PageTitle title="Operations Hub">
+        <Link to="/rate-cards" title="Rate Cards & Estimator">
+          <Button variant="ghost" className="font-semibold">
+            <Tag className="size-4 text-muted" /> Estimator
+          </Button>
+        </Link>
         <Link to="/quotes/new" title="New Quotation (⌘N)">
           <Button variant="gold" className="shadow-xs font-bold">
             <Plus className="size-4" /> New Quotation
           </Button>
         </Link>
-        <Link to="/rate-cards" title="Rate Cards">
-          <Button variant="ghost" className="font-semibold">
-            <Tag className="size-4 text-action" /> Rate Cards
-          </Button>
-        </Link>
-        <Link to="/job-cards" title="Job Cards">
-          <Button variant="ghost" className="font-semibold">
-            <Wrench className="size-4 text-muted" /> Job Cards
-          </Button>
-        </Link>
-        <Link to="/jobs" title="Production Jobs">
-          <Button variant="ghost" className="font-semibold">
-            <Briefcase className="size-4 text-muted" /> Jobs
-          </Button>
-        </Link>
-        <Link to="/deliveries" title="Deliveries">
-          <Button variant="ghost" className="font-semibold">
-            <Truck className="size-4 text-muted" /> Deliveries
-          </Button>
-        </Link>
-        <Link to="/invoices" title="Invoices">
-          <Button variant="ghost" className="font-semibold">
-            <Receipt className="size-4 text-muted" /> Invoices
-          </Button>
-        </Link>
-        <Link to="/payments" title="Payments">
-          <Button variant="ghost" className="font-semibold">
-            <Wallet className="size-4 text-muted" /> Payments
-          </Button>
-        </Link>
       </PageTitle>
 
-      {/* Keyboard-shortcut hint bar */}
-      <div className="flex items-center gap-3 text-[11px] text-muted" role="note" aria-label="Keyboard shortcuts">
-        <span className="inline-flex items-center gap-1 rounded bg-line/60 px-1.5 py-0.5 font-mono font-bold tracking-tight">⌘N</span>
-        <span>New Quote</span>
-        <span className="ml-3 inline-flex items-center gap-1 rounded bg-line/60 px-1.5 py-0.5 font-mono font-bold tracking-tight">/</span>
-        <span>Focus Search</span>
-      </div>
-
-      {/* Division Pulse & Quick Filter Bar */}
+      {/* Unified Division Segmented Control + Quick Search */}
       <div
         role="region"
         aria-label="Division filter and search"
-        className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-line bg-card p-4 shadow-2xs"
+        className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3"
       >
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-2xs font-bold uppercase tracking-wider text-muted mr-1.5">Division:</span>
+        <div className="inline-flex items-center gap-1 rounded-xl border border-line bg-card p-1 self-start">
           {[
-            { key: "all", label: "🏢 All Touchline" },
+            { key: "all", label: "All Divisions" },
             {
               key: "branding",
-              label: `🎨 Branding (${(data as any).brandingStats?.jobs ?? 0} jobs)`,
+              label: `Branding (${(data as any).brandingStats?.jobs ?? 0})`,
             },
             {
               key: "signage",
-              label: `🔨 Signage (${(data as any).signageStats?.jobs ?? 0} jobs)`,
+              label: `Signage (${(data as any).signageStats?.jobs ?? 0})`,
             },
           ].map((tab) => (
             <button
               key={tab.key}
               type="button"
-              title={tab.label}
               onClick={() => setDivisionFilter(tab.key as "all" | "branding" | "signage")}
               aria-pressed={divisionFilter === tab.key}
               className={[
-                "rounded-xl px-3 py-1.5 text-xs font-bold transition-all",
+                "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                 divisionFilter === tab.key
-                  ? "bg-action text-on-action shadow-xs"
-                  : "border border-line bg-card text-muted hover:border-action/40 hover:text-ink",
+                  ? "bg-action text-on-action shadow-2xs"
+                  : "text-muted hover:text-ink",
               ].join(" ")}
             >
               {tab.label}
@@ -690,10 +596,9 @@ export function DashboardPage() {
           ))}
         </div>
 
-        {/* Quick Document Jump Search */}
         <div className="w-full sm:w-72">
           <div className="relative">
-            <Search className="size-3.5 absolute left-3 top-3 text-muted pointer-events-none" aria-hidden />
+            <Search className="size-3.5 absolute left-3 top-2.5 text-muted pointer-events-none" aria-hidden />
             <input
               ref={searchRef}
               type="text"
@@ -701,169 +606,124 @@ export function DashboardPage() {
               onChange={(e) => setSearchRaw(e.target.value)}
               placeholder="Search ref, job, or client… (/)"
               aria-label="Search quotations, jobs and invoices"
-              className="w-full rounded-xl border border-line bg-paper/70 pl-8 pr-7 py-1.5 text-xs text-ink placeholder:text-muted/70 focus:border-gold focus:outline-none transition-colors"
+              className="w-full rounded-xl border border-line bg-card pl-8 pr-7 py-1.5 text-xs text-ink placeholder:text-muted/70 focus:border-gold focus:outline-none transition-colors"
             />
             {searchRaw && (
               <button
                 type="button"
                 onClick={() => setSearchRaw("")}
                 aria-label="Clear search"
-                className="absolute right-2.5 top-2.5 text-xs text-muted hover:text-ink"
+                className="absolute right-2.5 top-2 text-xs text-muted hover:text-ink cursor-pointer"
               >
-                ✕
+                <X className="size-3.5" />
               </button>
             )}
           </div>
         </div>
       </div>
 
-      {/* 6 Responsive Operational Stat Cards — all navigable */}
-      <div role="region" aria-label="Key performance indicators" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        {/* 1. Quotes — links to quotes list */}
-        <Link
-          to="/quotes"
-          title="Go to Quotations"
-          className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-muted">Quotes / Month</span>
-            <div className="flex size-8 items-center justify-center rounded-xl bg-action/10 text-action">
-              <FileText className="size-4" />
-            </div>
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="font-display text-2xl font-black text-ink">{data.quotesThisMonth}</span>
-            <span className="text-2xs text-muted">created</span>
-          </div>
-          <div className="mt-2 flex items-center gap-2">
-            <WinRateGauge pct={winRate} />
-          </div>
-        </Link>
-
-        {/* 2. Awaiting — links to quotes filtered to sent/viewed */}
-        <Link
-          to="/quotes"
-          title="Quotes awaiting client decision"
-          className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-muted">Awaiting Decision</span>
-            <div className="flex size-8 items-center justify-center rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400">
-              <Clock className="size-4" />
-            </div>
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="font-display text-2xl font-black text-ink">{data.awaiting}</span>
-            <span className="text-2xs text-muted">proposals sent</span>
-          </div>
-          <div className="mt-2 text-2xs text-muted truncate">
-            {data.awaiting > 0 ? (
-              <span className="font-semibold text-action">Decision in progress</span>
-            ) : (
-              <span className="text-emerald-600 font-semibold">✓ All proposals cleared</span>
-            )}
-          </div>
-        </Link>
-
-        {/* 3. Jobs Due — links to jobs */}
-        <Link
-          to="/jobs"
-          title="Jobs due this week"
-          className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-muted">Due This Week</span>
-            <div className={`flex size-8 items-center justify-center rounded-xl ${data.jobsDue > 0 ? "bg-rose-500/10 text-rose-600" : "bg-sky-500/10 text-sky-700 dark:text-sky-400"}`}>
-              <Briefcase className="size-4" />
-            </div>
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className={`font-display text-2xl font-black ${data.jobsDue > 0 ? "text-rose-600" : "text-ink"}`}>{data.jobsDue}</span>
-            <span className="text-2xs text-muted">jobs</span>
-          </div>
-          <div className="mt-2 text-2xs text-muted">
-            {data.jobsDue > 0
-              ? <span className="text-rose-600 font-semibold">⚠ Needs attention</span>
-              : <span>Production &amp; install</span>}
-          </div>
-        </Link>
-
-        {/* 4. Collected — links to payments */}
+      {/* 4 Executive KPI Cards — Monochrome Chrome, Tabular Numbers, Restrained Status Signals */}
+      <div role="region" aria-label="Key performance indicators" className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        {/* 1. Collected MTD (Primary Financial Anchor) */}
         <Link
           to="/payments"
           title="Payments collected this month"
-          className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          className="group rounded-2xl border border-line bg-card p-4 transition-colors hover:border-gold/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-muted">Collected MTD</span>
-            <div className="flex size-8 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-              <Wallet className="size-4" />
-            </div>
+          <div className="flex items-center justify-between text-xs text-muted">
+            <span className="font-semibold uppercase tracking-wider text-[11px]">Collected MTD</span>
+            <Wallet className="size-4 text-muted group-hover:text-ink transition-colors" />
           </div>
           <div className="mt-2.5">
-            <span className="font-display text-lg font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
+            <span className="font-display text-2xl font-black text-ink tabular-nums tracking-tight">
               <Money cents={(data as any).collectedThisMonthCents ?? 0} />
             </span>
           </div>
-          <div className="mt-2 text-2xs text-muted truncate">
+          <div className="mt-2 flex items-center gap-1.5 text-xs text-muted">
+            <span className="size-1.5 rounded-full bg-emerald-500" />
             <span>M-Pesa &amp; Bank posted</span>
           </div>
         </Link>
 
-        {/* 5. Owed — links to invoices */}
+        {/* 2. Unpaid Invoices */}
         <Link
           to="/invoices"
           title="Unpaid invoice balances"
-          className="group rounded-2xl border border-line bg-card p-4 shadow-xs transition hover:border-action/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          className="group rounded-2xl border border-line bg-card p-4 transition-colors hover:border-gold/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-muted">Unpaid Invoices</span>
-            <div className={`flex size-8 items-center justify-center rounded-xl ${data.overdueCents > 0 ? "bg-rose-500/10 text-rose-600" : "bg-amber-500/10 text-amber-600"}`}>
-              <CreditCard className="size-4" />
-            </div>
+          <div className="flex items-center justify-between text-xs text-muted">
+            <span className="font-semibold uppercase tracking-wider text-[11px]">Unpaid Invoices</span>
+            <CreditCard className="size-4 text-muted group-hover:text-ink transition-colors" />
           </div>
           <div className="mt-2.5">
-            <span className="font-display text-lg font-black text-ink tabular-nums">
+            <span className="font-display text-2xl font-black text-ink tabular-nums tracking-tight">
               <Money cents={data.owedCents} />
             </span>
           </div>
-          <div className="mt-2 flex items-center gap-1 text-2xs">
+          <div className="mt-2 flex items-center gap-1.5 text-xs">
             {data.overdueCents > 0 ? (
-              <span className="inline-flex items-center gap-1 font-bold text-rose-600 dark:text-rose-400 truncate">
-                <AlertTriangle className="size-3 shrink-0" /> Overdue: <Money cents={data.overdueCents} />
+              <span className="inline-flex items-center gap-1 font-semibold text-rose-600 dark:text-rose-400 truncate tabular-nums">
+                <AlertTriangle className="size-3 shrink-0" /> Overdue <Money cents={data.overdueCents} />
               </span>
             ) : (
-              <span className="text-emerald-600 font-semibold">✓ No overdue debt</span>
+              <span className="inline-flex items-center gap-1.5 text-muted">
+                <span className="size-1.5 rounded-full bg-emerald-500" />
+                No overdue balance
+              </span>
             )}
           </div>
         </Link>
 
-        {/* 6. Rate Cards — links to rate cards */}
+        {/* 3. Sales Pipeline (Quotes + Awaiting + Win Rate) */}
         <Link
-          to="/rate-cards"
-          title="Rate Tariffs (Estimator Sandbox)"
-          className="group rounded-2xl border border-action/40 bg-action/5 p-4 shadow-xs transition hover:border-action hover:bg-action/10 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          to="/quotes"
+          title="Quotations & active proposals"
+          className="group rounded-2xl border border-line bg-card p-4 transition-colors hover:border-gold/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-2xs font-bold uppercase tracking-wider text-action">Rate Tariffs</span>
-            <div className="flex size-8 items-center justify-center rounded-xl bg-action/20 text-action">
-              <Tag className="size-4" />
+          <div className="flex items-center justify-between text-xs text-muted">
+            <span className="font-semibold uppercase tracking-wider text-[11px]">Sales Pipeline</span>
+            <FileText className="size-4 text-muted group-hover:text-ink transition-colors" />
+          </div>
+          <div className="mt-2.5 flex items-baseline gap-2">
+            <span className="font-display text-2xl font-black text-ink tabular-nums">{data.quotesThisMonth}</span>
+            <span className="text-xs text-muted">quotes this month</span>
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted">
+            <span className="truncate">
+              {data.awaiting > 0 ? `${data.awaiting} awaiting decision` : "All proposals cleared"}
+            </span>
+            <div className="shrink-0">
+              <WinRateGauge pct={winRate} />
             </div>
           </div>
-          <div className="mt-2.5 flex items-baseline gap-1.5">
-            <span className="font-display text-2xl font-black text-ink">
-              {((data as any).masterRateCardsCount ?? 0) + ((data as any).clientRateCardsCount ?? 0)}
-            </span>
-            <span className="text-2xs text-muted">active tariffs</span>
+        </Link>
+
+        {/* 4. Production Due This Week */}
+        <Link
+          to="/jobs"
+          title="Jobs due this week"
+          className="group rounded-2xl border border-line bg-card p-4 transition-colors hover:border-gold/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+        >
+          <div className="flex items-center justify-between text-xs text-muted">
+            <span className="font-semibold uppercase tracking-wider text-[11px]">Production Due</span>
+            <Briefcase className="size-4 text-muted group-hover:text-ink transition-colors" />
           </div>
-          <div className="mt-2 flex items-center justify-between text-2xs font-bold text-action">
-            <span>Estimator Sandbox</span>
-            <ArrowRight className="size-3 group-hover:translate-x-0.5 transition-transform" />
+          <div className="mt-2.5 flex items-baseline gap-2">
+            <span className={`font-display text-2xl font-black tabular-nums ${data.jobsDue > 0 ? "text-rose-600 dark:text-rose-400" : "text-ink"}`}>
+              {data.jobsDue}
+            </span>
+            <span className="text-xs text-muted">{data.jobsDue === 1 ? "job due this week" : "jobs due this week"}</span>
+          </div>
+          <div className="mt-2 flex items-center gap-1.5 text-xs">
+            <span className={`size-1.5 rounded-full ${data.jobsDue > 0 ? "bg-rose-500" : "bg-emerald-500"}`} />
+            <span className={data.jobsDue > 0 ? "font-semibold text-rose-600 dark:text-rose-400" : "text-muted"}>
+              {data.jobsDue > 0 ? "Requires schedule check" : "Schedule on track"}
+            </span>
           </div>
         </Link>
       </div>
 
-      {/* Operations Alarm and Urgency Center */}
+      {/* Calm Actionable Attention Strip */}
       <OperationsAlarmCenter
         alarms={(data as any).alarms || []}
         dismissedIds={dismissedAlarms}
@@ -871,33 +731,31 @@ export function DashboardPage() {
         onRestore={handleRestoreAlarms}
       />
 
-      {/* 3-Column Operational Hub */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-
+      {/* 3-Column Scannable Operational Queues */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* 1. Recent Quotations */}
-        <section role="region" aria-label="Recent quotations" className="flex flex-col rounded-2xl border border-line bg-card shadow-xs">
-          <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
+        <section role="region" aria-label="Recent quotations" className="flex flex-col rounded-2xl border border-line bg-card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-line/70 px-4 py-3">
             <div className="flex items-center gap-2">
-              <FileText className="size-4 text-action" />
-              <h3 className="font-display text-sm font-bold text-ink">Recent Quotations</h3>
+              <FileText className="size-4 text-muted" />
+              <h3 className="font-display text-xs font-bold uppercase tracking-wider text-ink">Recent Quotations</h3>
               {filteredQuotes.length > 0 && (
-                <span className="rounded-full bg-action/10 px-1.5 py-0.5 text-[10px] font-bold text-action">{filteredQuotes.length}</span>
+                <span className="text-[11px] font-semibold text-muted tabular-nums">({filteredQuotes.length})</span>
               )}
             </div>
-            <Link to="/quotes" className="flex items-center gap-1 text-xs font-semibold text-action hover:underline">
-              View all <ChevronRight className="size-3" />
+            <Link to="/quotes" className="flex items-center gap-0.5 text-xs font-semibold text-muted hover:text-ink transition-colors">
+              View all <ChevronRight className="size-3.5" />
             </Link>
           </div>
-          <div className="flex-1 divide-y divide-line">
+          <div className="flex-1 divide-y divide-line/60">
             {filteredQuotes.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-2 p-8 text-center">
-                <FileText className="size-8 text-line" />
-                <p className="text-xs font-medium text-muted">
+                <p className="text-xs text-muted">
                   {search ? `No quotations match "${search}"` : "No recent quotations"}
                 </p>
                 {!search && (
                   <Link to="/quotes/new">
-                    <Button variant="ghost" className="mt-1 text-xs">Create first quotation →</Button>
+                    <Button variant="ghost" className="mt-1 text-xs">Create quotation</Button>
                   </Link>
                 )}
               </div>
@@ -907,54 +765,46 @@ export function DashboardPage() {
                   key={q.id}
                   to="/quotes/$quoteId"
                   params={{ quoteId: q.id }}
-                  className="group flex items-center justify-between gap-3 p-3.5 transition hover:bg-paper focus-visible:outline-none focus-visible:bg-paper"
+                  className="group flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-paper/50 focus-visible:outline-none focus-visible:bg-paper/50"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs font-bold text-ink">{q.number}</span>
                       <Pill tone={statusTone(q.status)}>{q.status}</Pill>
                     </div>
-                    <p className="mt-1 truncate text-xs font-medium text-ink">{q.projectTitle || "Quotation"}</p>
-                    <p className="truncate text-xs text-muted">{q.clientName}</p>
+                    <p className="mt-0.5 truncate text-xs font-medium text-ink">{q.projectTitle || "Quotation"}</p>
+                    <p className="truncate text-[11px] text-muted">{q.clientName}</p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="font-display text-xs font-bold text-ink">
+                    <p className="font-mono text-xs font-bold text-ink tabular-nums">
                       <Money cents={q.grandCents} />
                     </p>
-                    <span className="text-[11px] text-muted group-hover:text-action font-semibold">Open →</span>
+                    <span className="text-[11px] text-muted group-hover:text-ink transition-colors">Open →</span>
                   </div>
                 </Link>
               ))
             )}
           </div>
-          <div className="border-t border-line p-2.5">
-            <Link to="/quotes/new">
-              <Button variant="ghost" className="w-full min-h-9 text-xs font-bold">
-                + New Quotation
-              </Button>
-            </Link>
-          </div>
         </section>
 
         {/* 2. Active Production Jobs */}
-        <section role="region" aria-label="Active production jobs" className="flex flex-col rounded-2xl border border-line bg-card shadow-xs">
-          <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
+        <section role="region" aria-label="Active production jobs" className="flex flex-col rounded-2xl border border-line bg-card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-line/70 px-4 py-3">
             <div className="flex items-center gap-2">
-              <Briefcase className="size-4 text-action" />
-              <h3 className="font-display text-sm font-bold text-ink">Active Production Jobs</h3>
+              <Briefcase className="size-4 text-muted" />
+              <h3 className="font-display text-xs font-bold uppercase tracking-wider text-ink">Production Jobs</h3>
               {filteredJobs.length > 0 && (
-                <span className="rounded-full bg-action/10 px-1.5 py-0.5 text-[10px] font-bold text-action">{filteredJobs.length}</span>
+                <span className="text-[11px] font-semibold text-muted tabular-nums">({filteredJobs.length})</span>
               )}
             </div>
-            <Link to="/jobs" className="flex items-center gap-1 text-xs font-semibold text-action hover:underline">
-              View all <ChevronRight className="size-3" />
+            <Link to="/jobs" className="flex items-center gap-0.5 text-xs font-semibold text-muted hover:text-ink transition-colors">
+              View all <ChevronRight className="size-3.5" />
             </Link>
           </div>
-          <div className="flex-1 divide-y divide-line">
+          <div className="flex-1 divide-y divide-line/60">
             {filteredJobs.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-2 p-8 text-center">
-                <Briefcase className="size-8 text-line" />
-                <p className="text-xs font-medium text-muted">
+                <p className="text-xs text-muted">
                   {search ? `No jobs match "${search}"` : "No active production jobs"}
                 </p>
               </div>
@@ -964,192 +814,169 @@ export function DashboardPage() {
                   key={j.id}
                   to="/jobs/$jobId"
                   params={{ jobId: j.id }}
-                  className="group flex items-center justify-between gap-3 p-3.5 transition hover:bg-paper focus-visible:outline-none focus-visible:bg-paper"
+                  className="group flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-paper/50 focus-visible:outline-none focus-visible:bg-paper/50"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs font-bold text-ink">{j.number}</span>
                       <Pill tone={statusTone(j.stage)}>{j.stage}</Pill>
                     </div>
-                    <p className="mt-1 truncate text-xs font-medium text-ink">{j.title}</p>
-                    <p className="truncate text-xs text-muted">{j.clientName}</p>
+                    <p className="mt-0.5 truncate text-xs font-medium text-ink">{j.title}</p>
+                    <p className="truncate text-[11px] text-muted">{j.clientName}</p>
                   </div>
                   <div className="text-right shrink-0">
                     {j.deadline ? (
-                      <div className={`flex items-center justify-end gap-1 text-[11px] ${j.deadline <= new Date().toISOString().slice(0, 10) ? "text-rose-600 font-bold" : "text-muted"}`}>
+                      <div className={`flex items-center justify-end gap-1 font-mono text-[11px] tabular-nums ${j.deadline <= new Date().toISOString().slice(0, 10) ? "text-rose-600 dark:text-rose-400 font-semibold" : "text-muted"}`}>
                         <Calendar className="size-3" />
                         <span>{j.deadline}</span>
                       </div>
                     ) : (
                       <span className="text-[11px] text-muted">Ongoing</span>
                     )}
-                    <span className="block text-[11px] text-muted group-hover:text-action font-semibold">Job Details →</span>
+                    <span className="block text-[11px] text-muted group-hover:text-ink transition-colors">Open →</span>
                   </div>
                 </Link>
               ))
             )}
           </div>
-          <div className="border-t border-line p-2.5">
-            <Link to="/jobs">
-              <Button variant="ghost" className="w-full min-h-9 text-xs font-bold">
-                View All Jobs
-              </Button>
-            </Link>
-          </div>
         </section>
 
         {/* 3. Pending Invoices / Collections */}
-        <section className="flex flex-col rounded-2xl border border-line bg-card shadow-xs">
-          <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
+        <section role="region" aria-label="Pending invoices" className="flex flex-col rounded-2xl border border-line bg-card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-line/70 px-4 py-3">
             <div className="flex items-center gap-2">
-              <CreditCard className="size-4 text-emerald-600" />
-              <h3 className="font-display text-sm font-bold text-ink">Pending Invoices</h3>
+              <CreditCard className="size-4 text-muted" />
+              <h3 className="font-display text-xs font-bold uppercase tracking-wider text-ink">Pending Invoices</h3>
+              {filteredInvoices.length > 0 && (
+                <span className="text-[11px] font-semibold text-muted tabular-nums">({filteredInvoices.length})</span>
+              )}
             </div>
-            <Link to="/invoices" className="flex items-center gap-1 text-xs font-semibold text-action hover:underline">
-              View all <ChevronRight className="size-3" />
+            <Link to="/invoices" className="flex items-center gap-0.5 text-xs font-semibold text-muted hover:text-ink transition-colors">
+              View all <ChevronRight className="size-3.5" />
             </Link>
           </div>
-          <div className="flex-1 divide-y divide-line">
+          <div className="flex-1 divide-y divide-line/60">
             {filteredInvoices.length === 0 ? (
-              <div className="p-6 text-center text-xs text-muted">All invoice balances cleared!</div>
+              <div className="p-8 text-center text-xs text-muted">All invoice balances cleared.</div>
             ) : (
               filteredInvoices.map((inv) => (
                 <Link
                   key={inv.id}
                   to="/invoices/$invoiceId"
                   params={{ invoiceId: inv.id }}
-                  className="group flex items-center justify-between gap-3 p-3.5 transition hover:bg-paper"
+                  className="group flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-paper/50"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs font-bold text-ink">{inv.number}</span>
                       <Pill tone={statusTone(inv.status)}>{inv.status}</Pill>
                     </div>
-                    <p className="mt-1 truncate text-xs font-medium text-ink">{inv.clientName}</p>
+                    <p className="mt-0.5 truncate text-xs font-medium text-ink">{inv.clientName}</p>
                     {inv.dueDate ? (
                       <p className="text-[11px] text-muted">Due {inv.dueDate}</p>
                     ) : null}
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="font-display text-xs font-bold text-rose-600 dark:text-rose-400">
+                    <p className="font-mono text-xs font-bold text-rose-600 dark:text-rose-400 tabular-nums">
                       <Money cents={inv.balanceCents} />
                     </p>
-                    <span className="text-[11px] text-muted">due of <Money cents={inv.grandCents} /></span>
+                    <span className="text-[11px] text-muted tabular-nums">of <Money cents={inv.grandCents} /></span>
                   </div>
                 </Link>
               ))
             )}
           </div>
-          <div className="border-t border-line p-2.5">
-            <Link to="/invoices">
-              <Button variant="ghost" className="w-full min-h-9 text-xs font-bold">
-                Manage Invoices &amp; Payments
-              </Button>
-            </Link>
-          </div>
         </section>
       </div>
 
-      {/* Live Verifications & Sign-Offs Feed (Deliveries & Job Cards) */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {/* Recent Delivery Handovers */}
-        {(data as any).recentSignedDeliveries?.length > 0 && (
-          <section className="rounded-2xl border border-emerald-500/30 bg-emerald-50/40 dark:bg-emerald-950/20 p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3 mb-3">
-              <div className="flex items-center gap-2">
-                <span className="text-lg">🚚</span>
-                <h2 className="font-display text-sm font-bold text-ink">Recent Handover Signatures</h2>
-                <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                  {(data as any).recentSignedDeliveries.length} signed
-                </span>
-              </div>
-              <Link to="/deliveries" className="flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline">
-                All Deliveries <ChevronRight className="size-3" />
-              </Link>
-            </div>
-
-            <div className="grid gap-2 sm:grid-cols-2">
-              {(data as any).recentSignedDeliveries.map((del: any) => (
-                <Link
-                  key={del.id}
-                  to="/deliveries/$deliveryId"
-                  params={{ deliveryId: del.id }}
-                  className="group flex items-start justify-between gap-2.5 rounded-xl border border-line bg-card p-3 shadow-2xs hover:border-emerald-500/50 hover:shadow-sm transition-all"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-xs font-black text-ink">{del.number}</span>
-                      <span className="rounded-sm bg-emerald-100 dark:bg-emerald-900/40 px-1 py-0.2 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                        Signed
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-xs font-medium text-ink truncate">{del.clientName}</p>
-                    <p className="mt-1 text-[11px] text-muted">
-                      Received by: <strong className="text-ink font-semibold">{del.signedName}</strong>
-                      {del.receiverTitle ? ` (${del.receiverTitle})` : ""}
-                    </p>
-                    {del.signedAt && (
-                      <p className="text-[10px] text-muted font-mono mt-0.5">
-                        🕒 {new Date(del.signedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-                      </p>
-                    )}
-                  </div>
-                  <span className="text-muted text-xs group-hover:text-emerald-600">→</span>
+      {/* Quiet Sign-Offs Feed (Deliveries & Job Cards) */}
+      {((data as any).recentSignedDeliveries?.length > 0 || (data as any).recentSignedJobCards?.length > 0) && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {(data as any).recentSignedDeliveries?.length > 0 && (
+            <section className="rounded-2xl border border-line bg-card overflow-hidden">
+              <div className="flex items-center justify-between border-b border-line/70 px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <Truck className="size-4 text-muted" />
+                  <h2 className="font-display text-xs font-bold uppercase tracking-wider text-ink">Recent Delivery Sign-offs</h2>
+                </div>
+                <Link to="/deliveries" className="flex items-center gap-0.5 text-xs font-semibold text-muted hover:text-ink transition-colors">
+                  All Deliveries <ChevronRight className="size-3.5" />
                 </Link>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Recent Signed Job Cards */}
-        {(data as any).recentSignedJobCards?.length > 0 && (
-          <section className="rounded-2xl border border-sky-500/30 bg-sky-50/40 dark:bg-sky-950/20 p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3 mb-3">
-              <div className="flex items-center gap-2">
-                <span className="text-lg">🛠️</span>
-                <h2 className="font-display text-sm font-bold text-ink">Recent Signed Job Cards</h2>
-                <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-xs font-bold text-sky-700 dark:text-sky-400">
-                  {(data as any).recentSignedJobCards.length} signed
-                </span>
               </div>
-              <Link to="/job-cards" className="flex items-center gap-1 text-xs font-semibold text-sky-700 dark:text-sky-400 hover:underline">
-                All Job Cards <ChevronRight className="size-3" />
-              </Link>
-            </div>
-
-            <div className="grid gap-2 sm:grid-cols-2">
-              {(data as any).recentSignedJobCards.map((jc: any) => (
-                <Link
-                  key={jc.id}
-                  to="/job-cards/$jobCardId"
-                  params={{ jobCardId: jc.id }}
-                  className="group flex items-start justify-between gap-2.5 rounded-xl border border-line bg-card p-3 shadow-2xs hover:border-sky-500/50 hover:shadow-sm transition-all"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-xs font-black text-ink">{jc.number}</span>
-                      <span className="rounded-sm bg-sky-100 dark:bg-sky-900/40 px-1 py-0.2 text-[10px] font-bold text-sky-700 dark:text-sky-300">
-                        Signed
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-xs font-medium text-ink truncate">{jc.clientTitle}</p>
-                    <p className="mt-1 text-[11px] text-muted">
-                      Approved by: <strong className="text-ink font-semibold">{jc.clientName}</strong>
-                      {jc.clientDesignation ? ` (${jc.clientDesignation})` : ""}
-                    </p>
-                    {jc.clientSignedAt && (
-                      <p className="text-[10px] text-muted font-mono mt-0.5">
-                        🕒 {new Date(jc.clientSignedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+              <div className="divide-y divide-line/60">
+                {(data as any).recentSignedDeliveries.map((del: any) => (
+                  <Link
+                    key={del.id}
+                    to="/deliveries/$deliveryId"
+                    params={{ deliveryId: del.id }}
+                    className="group flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-paper/50 transition-colors"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-ink">{del.number}</span>
+                        <span className="text-xs text-ink truncate">{del.clientName}</span>
+                      </div>
+                      <p className="text-[11px] text-muted truncate">
+                        Received by {del.signedName}{del.receiverTitle ? ` (${del.receiverTitle})` : ""}
                       </p>
-                    )}
-                  </div>
-                  <span className="text-muted text-xs group-hover:text-sky-600">→</span>
+                    </div>
+                    <div className="text-right shrink-0">
+                      {del.signedAt && (
+                        <span className="font-mono text-[11px] text-muted tabular-nums">
+                          {new Date(del.signedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", month: "short", day: "numeric" })}
+                        </span>
+                      )}
+                      <span className="block text-[11px] text-muted group-hover:text-ink">Open →</span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {(data as any).recentSignedJobCards?.length > 0 && (
+            <section className="rounded-2xl border border-line bg-card overflow-hidden">
+              <div className="flex items-center justify-between border-b border-line/70 px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <Wrench className="size-4 text-muted" />
+                  <h2 className="font-display text-xs font-bold uppercase tracking-wider text-ink">Recent Job Card Approvals</h2>
+                </div>
+                <Link to="/job-cards" className="flex items-center gap-0.5 text-xs font-semibold text-muted hover:text-ink transition-colors">
+                  All Job Cards <ChevronRight className="size-3.5" />
                 </Link>
-              ))}
-            </div>
-          </section>
-        )}
-      </div>
+              </div>
+              <div className="divide-y divide-line/60">
+                {(data as any).recentSignedJobCards.map((jc: any) => (
+                  <Link
+                    key={jc.id}
+                    to="/job-cards/$jobCardId"
+                    params={{ jobCardId: jc.id }}
+                    className="group flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-paper/50 transition-colors"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-ink">{jc.number}</span>
+                        <span className="text-xs text-ink truncate">{jc.clientTitle}</span>
+                      </div>
+                      <p className="text-[11px] text-muted truncate">
+                        Approved by {jc.clientName}{jc.clientDesignation ? ` (${jc.clientDesignation})` : ""}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      {jc.clientSignedAt && (
+                        <span className="font-mono text-[11px] text-muted tabular-nums">
+                          {new Date(jc.clientSignedAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", month: "short", day: "numeric" })}
+                        </span>
+                      )}
+                      <span className="block text-[11px] text-muted group-hover:text-ink">Open →</span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
     </div>
   );
 }
