@@ -5358,10 +5358,6 @@ export function InvoicesPage() {
       .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load invoices"));
   }, []);
 
-  const totalOutstanding = useMemo(() => {
-    return rows?.reduce((acc, inv) => acc + (inv.status !== "void" ? (inv.balanceCents ?? 0) : 0), 0) ?? 0;
-  }, [rows]);
-
   const filtered = rows?.filter((inv) => {
     if (statusFilter === "unpaid") return ["issued", "partial", "overdue"].includes(inv.status);
     if (statusFilter === "paid") return inv.status === "paid";
@@ -5379,14 +5375,6 @@ export function InvoicesPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          {totalOutstanding > 0 && (
-            <div className="rounded-2xl border border-amber-400/30 bg-amber-50/50 px-4 py-2 text-right dark:bg-amber-900/10">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Total Outstanding</span>
-              <p className="font-display text-base font-black text-ink">
-                <Money cents={totalOutstanding} />
-              </p>
-            </div>
-          )}
           <Button
             variant="gold"
             onClick={() => navigate({ to: "/invoices/$invoiceId", params: { invoiceId: "new" } })}
@@ -8621,7 +8609,6 @@ export function SuppliersPage() {
     state: purchaseDraft,
     updateField: updatePurchaseField,
     clearDraft: clearPurchaseDraft,
-    hasDraft: hasPurchaseDraft,
   } = useFormDraft("new-purchase", {
     supplierId: "",
     purchaseDesc: "",
