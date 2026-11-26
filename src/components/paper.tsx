@@ -1,5 +1,4 @@
-import React, { useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import React from "react";
 import { measureMilli } from "@/lib/touchline/calc";
 import { formatKes, formatMilli, mulDivRound, todayNairobi } from "@/lib/touchline/money";
 import type { Company, DeliveryNote, Division, DocLine, Invoice, JobCard, Quotation, RateCard, StatementLedgerEntry, StatementSummary } from "@/lib/touchline/types";
@@ -1442,160 +1441,32 @@ function Footer({ company }: { company: Company }) {
 export function RateCardPaper({
   company,
   card,
-  canViewCosts = true,
+  showSpecs = true,
+  showTiers = true,
+  showMoq = true,
+  showBreakdown = true,
+  showDescription = true,
+  showTerms = true,
+  showStamps = true,
+  showInternalCosts = false,
 }: {
   company: Company;
   card: RateCard;
-  canViewCosts?: boolean;
+  showSpecs?: boolean;
+  showTiers?: boolean;
+  showMoq?: boolean;
+  showBreakdown?: boolean;
+  showDescription?: boolean;
+  showTerms?: boolean;
+  showStamps?: boolean;
+  showInternalCosts?: boolean;
 }) {
   const cardItems = card.items || [];
   const categories = Array.from(new Set(cardItems.map((i) => i.category || "General")));
   const cardDivision = card.division === "signage" ? "signage" : "branding";
 
-  // Document presentation & client visibility controls
-  const [showSpecs, setShowSpecs] = useState(true);
-  const [showTiers, setShowTiers] = useState(true);
-  const [showMoq, setShowMoq] = useState(true);
-  const [showBreakdown, setShowBreakdown] = useState(true);
-  const [showDescription, setShowDescription] = useState(true);
-  const [showTerms, setShowTerms] = useState(true);
-  const [showStamps, setShowStamps] = useState(true);
-  const [showInternalCosts, setShowInternalCosts] = useState(false);
-
   return (
     <div className="mx-auto max-w-4xl space-y-4">
-      {/* Interactive On-Sheet Client Visibility Bar (Hidden during actual print) */}
-      <div className="no-print rounded-2xl border border-line bg-card/95 p-3.5 shadow-2xs space-y-2">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-ink">
-            <SlidersHorizontal className="size-4 text-action" />
-            <span>Document Print &amp; Presentation Controls</span>
-            <span className="rounded bg-muted/15 px-2 py-0.5 text-2xs text-muted font-normal">
-              Toggle what the end client sees on print or PDF
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setShowSpecs(true);
-                setShowTiers(true);
-                setShowMoq(true);
-                setShowDescription(true);
-                setShowTerms(true);
-                setShowStamps(true);
-                setShowInternalCosts(false);
-              }}
-              className="rounded-lg border border-line bg-background/60 px-2 py-1 text-2xs font-semibold text-muted hover:text-ink hover:border-action/40 transition-colors"
-            >
-              Client Clean Copy
-            </button>
-            {canViewCosts && (
-              <button
-                type="button"
-                onClick={() => {
-                  setShowSpecs(true);
-                  setShowTiers(false);
-                  setShowMoq(true);
-                  setShowDescription(false);
-                  setShowTerms(false);
-                  setShowStamps(false);
-                  setShowInternalCosts(true);
-                }}
-                className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-2xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 transition-colors"
-              >
-                🔒 Internal Cost Audit Copy
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-line/60 text-2xs">
-          <label className="flex items-center gap-1.5 cursor-pointer rounded-lg border border-line/70 bg-background/50 px-2.5 py-1 select-none hover:border-action/40">
-            <input
-              type="checkbox"
-              checked={showSpecs}
-              onChange={(e) => setShowSpecs(e.target.checked)}
-              className="size-3.5 accent-action rounded"
-            />
-            <span className="font-medium text-ink">Item Specs &amp; Sizes</span>
-          </label>
-
-          <label className="flex items-center gap-1.5 cursor-pointer rounded-lg border border-line/70 bg-background/50 px-2.5 py-1 select-none hover:border-action/40">
-            <input
-              type="checkbox"
-              checked={showTiers}
-              onChange={(e) => setShowTiers(e.target.checked)}
-              className="size-3.5 accent-action rounded"
-            />
-            <span className="font-medium text-ink">Volume Tiers</span>
-          </label>
-
-          <label className="flex items-center gap-1.5 cursor-pointer rounded-lg border border-line/70 bg-background/50 px-2.5 py-1 select-none hover:border-action/40">
-            <input
-              type="checkbox"
-              checked={showMoq}
-              onChange={(e) => setShowMoq(e.target.checked)}
-              className="size-3.5 accent-action rounded"
-            />
-            <span className="font-medium text-ink">MOQ / Lead</span>
-          </label>
-
-          <label className="flex items-center gap-1.5 cursor-pointer rounded-lg border border-line/70 bg-background/50 px-2.5 py-1 select-none hover:border-action/40">
-            <input
-              type="checkbox"
-              checked={showDescription}
-              onChange={(e) => setShowDescription(e.target.checked)}
-              className="size-3.5 accent-action rounded"
-            />
-            <span className="font-medium text-ink">Scope Box</span>
-          </label>
-
-          <label className="flex items-center gap-1.5 cursor-pointer rounded-lg border border-line/70 bg-background/50 px-2.5 py-1 select-none hover:border-action/40">
-            <input
-              type="checkbox"
-              checked={showBreakdown}
-              onChange={(e) => setShowBreakdown(e.target.checked)}
-              className="size-3.5 accent-action rounded"
-            />
-            <span className="font-medium text-ink">BOM Components</span>
-          </label>
-
-          <label className="flex items-center gap-1.5 cursor-pointer rounded-lg border border-line/70 bg-background/50 px-2.5 py-1 select-none hover:border-action/40">
-            <input
-              type="checkbox"
-              checked={showTerms}
-              onChange={(e) => setShowTerms(e.target.checked)}
-              className="size-3.5 accent-action rounded"
-            />
-            <span className="font-medium text-ink">Terms &amp; Conditions</span>
-          </label>
-
-          <label className="flex items-center gap-1.5 cursor-pointer rounded-lg border border-line/70 bg-background/50 px-2.5 py-1 select-none hover:border-action/40">
-            <input
-              type="checkbox"
-              checked={showStamps}
-              onChange={(e) => setShowStamps(e.target.checked)}
-              className="size-3.5 accent-action rounded"
-            />
-            <span className="font-medium text-ink">Stamp &amp; Seal</span>
-          </label>
-
-          {canViewCosts && (
-            <label className="flex items-center gap-1.5 cursor-pointer rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 select-none font-bold text-amber-900 dark:text-amber-200 ml-auto">
-              <input
-                type="checkbox"
-                checked={showInternalCosts}
-                onChange={(e) => setShowInternalCosts(e.target.checked)}
-                className="size-3.5 accent-amber-600 rounded"
-              />
-              <span>🔒 Show Production Cost &amp; Margin %</span>
-            </label>
-          )}
-        </div>
-      </div>
-
       <article className="document-sheet rounded-2xl border border-line bg-card p-6 shadow-sm sm:p-8">
         <Letterhead
           company={company}

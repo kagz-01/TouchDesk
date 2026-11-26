@@ -31,6 +31,7 @@ import {
   Search,
   Shield,
   ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
   Tag,
@@ -11495,7 +11496,7 @@ export function PublicDoc({ token }: { token: string }) {
 
       {doc.kind === "ratecard" && (doc as any).rateCard ? (
         <div className="mx-auto max-w-4xl grid gap-5">
-          <RateCardPaper company={doc.company} card={(doc as any).rateCard} canViewCosts={false} />
+          <RateCardPaper company={doc.company} card={(doc as any).rateCard} showInternalCosts={false} />
           <PublicRateCardEstimator card={(doc as any).rateCard} company={doc.company} currentHref={currentHref} />
         </div>
       ) : null}
@@ -12433,19 +12434,191 @@ export function RateCardsPage() {
   );
 }
 
+// ── Rate Card Print Options Dropdown ──────────────────────────────────────────
+type RcPrintOptsState = {
+  showSpecs: boolean;
+  showTiers: boolean;
+  showMoq: boolean;
+  showBreakdown: boolean;
+  showDescription: boolean;
+  showTerms: boolean;
+  showStamps: boolean;
+  showInternalCosts: boolean;
+};
+
+const RC_PRINT_DEFAULTS: RcPrintOptsState = {
+  showSpecs: true,
+  showTiers: true,
+  showMoq: true,
+  showBreakdown: true,
+  showDescription: true,
+  showTerms: true,
+  showStamps: true,
+  showInternalCosts: false,
+};
+
+const RC_PRINT_FIELDS: Array<{ key: keyof RcPrintOptsState; label: string; internal?: boolean }> = [
+  { key: "showSpecs", label: "Item Specs & Sizes" },
+  { key: "showTiers", label: "Volume Tiers" },
+  { key: "showMoq", label: "MOQ / Lead" },
+  { key: "showDescription", label: "Scope Box" },
+  { key: "showBreakdown", label: "BOM Components" },
+  { key: "showTerms", label: "Terms & Conditions" },
+  { key: "showStamps", label: "Stamp & Seal" },
+  { key: "showInternalCosts", label: "🔒 Show Production Cost & Margin %", internal: true },
+];
+
+function RcPrintOptionsDropdown({
+  opts,
+  onChange,
+  canViewCosts,
+}: {
+  opts: RcPrintOptsState;
+  onChange: (next: RcPrintOptsState) => void;
+  canViewCosts: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  const visibleFields = RC_PRINT_FIELDS.filter((f) => !f.internal || canViewCosts);
+  const hiddenCount = visibleFields.filter((f) => !opts[f.key]).length;
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className={[
+          "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+          open || hiddenCount > 0
+            ? "border-gold/60 bg-gold/10 text-ink"
+            : "border-line/70 bg-background/60 text-muted hover:text-ink hover:border-line",
+        ].join(" ")}
+        title="View & Print Options"
+      >
+        <SlidersHorizontal className="size-3.5" />
+        <span className="hidden sm:inline">Print options</span>
+        {hiddenCount > 0 && (
+          <span className="rounded-full bg-gold/25 px-1.5 py-0.5 text-[10px] font-bold text-ink tabular-nums">
+            {visibleFields.length - hiddenCount}/{visibleFields.length}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div className="absolute right-0 top-full z-50 mt-1.5 w-64 rounded-xl border border-line bg-card p-3 shadow-xl">
+          {/* Quick presets */}
+          <div className="mb-2.5 flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => onChange({ ...RC_PRINT_DEFAULTS, showInternalCosts: false })}
+              className="flex-1 rounded-lg border border-line bg-background/60 px-2 py-1.5 text-[10px] font-semibold text-muted hover:text-ink hover:border-action/40 transition-colors cursor-pointer"
+            >
+              Client Clean Copy
+            </button>
+            {canViewCosts && (
+              <button
+                type="button"
+                onClick={() =>
+                  onChange({
+                    showSpecs: true,
+                    showTiers: false,
+                    showMoq: true,
+                    showBreakdown: false,
+                    showDescription: false,
+                    showTerms: false,
+                    showStamps: false,
+                    showInternalCosts: true,
+                  })
+                }
+                className="flex-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[10px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
+              >
+                🔒 Internal Audit
+              </button>
+            )}
+          </div>
+
+          {/* Section toggles */}
+          <div className="flex items-center justify-between mb-1.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted">
+              Sections to print / export
+            </p>
+            {hiddenCount > 0 && (
+              <button
+                type="button"
+                onClick={() => onChange({ ...RC_PRINT_DEFAULTS })}
+                className="text-[10px] font-semibold text-gold-deep hover:underline cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+
+          <div className="space-y-0.5">
+            {visibleFields.map(({ key, label, internal }) => (
+              <label
+                key={key}
+                className={[
+                  "flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 text-xs text-ink hover:bg-background/60 transition-colors",
+                  internal ? "text-amber-800 dark:text-amber-300 font-semibold" : "",
+                ].join(" ")}
+              >
+                <input
+                  type="checkbox"
+                  className={[
+                    "h-3.5 w-3.5 cursor-pointer",
+                    internal ? "accent-amber-600" : "accent-[#c4962c]",
+                  ].join(" ")}
+                  checked={opts[key]}
+                  onChange={(e) => onChange({ ...opts, [key]: e.target.checked })}
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   const navigate = useNavigate();
   const [card, setCard] = useState<RateCard | null>(null);
   const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [activeTab, setActiveTab] = useState<"estimator" | "matrix" | "paper" | "details">("estimator");
+  const [activeTab, setActiveTab] = useState<"estimator" | "matrix" | "paper" | "details">(
+    rateCardId === "new" ? "matrix" : "paper",
+  );
   const [savingCard, setSavingCard] = useState(false);
   const { ws } = useWs();
 
   // Estimator state
   const [estimatorQuantities, setEstimatorQuantities] = useState<Record<string, number>>({});
   const [draftingQuote, setDraftingQuote] = useState(false);
+
+  // Rate Card paper print/visibility options (lifted from RateCardPaper for toolbar placement)
+  const [rcPrintOpts, setRcPrintOpts] = useState({
+    showSpecs: true,
+    showTiers: true,
+    showMoq: true,
+    showBreakdown: true,
+    showDescription: true,
+    showTerms: true,
+    showStamps: true,
+    showInternalCosts: false,
+  });
 
   // New item inline editing state
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
@@ -12553,7 +12726,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
       setDescription(data.description || "");
       setTerms(data.terms || "");
 
-      // Initialise default quantities for first item, or default to matrix tab if empty
+      // Initialise default quantities for first item; existing populated cards default to Document Paper Overview
       const initialQtys: Record<string, number> = {};
       const dataItems = data.items || [];
       if (dataItems.length > 0) {
@@ -12580,7 +12753,6 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
 
   const cardItems = card.items || [];
 
-  // Calculate estimator totals
   const isBossOrAdmin = ws?.role === "boss" || ws?.role === "admin";
 
   const estimatorItems = cardItems
@@ -13004,6 +13176,29 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+          {/* ── Sticky View Switcher (Overview Paper / Tariff Items / Estimator) ── */}
+          <div className="inline-flex rounded-xl border border-line bg-background/80 p-0.5 shadow-2xs">
+            {[
+              { key: "paper", label: "📄 Overview" },
+              { key: "matrix", label: `📋 Items (${cardItems.length})` },
+              { key: "estimator", label: "⚡ Estimator" },
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveTab(tab.key as any)}
+                className={[
+                  "rounded-lg px-2.5 py-1.5 text-xs font-bold transition-all cursor-pointer",
+                  activeTab === tab.key
+                    ? "bg-action text-on-action shadow-xs"
+                    : "text-muted hover:text-ink",
+                ].join(" ")}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
           <Button
             variant="ghost"
             onClick={() => setImportModalOpen(true)}
@@ -13042,7 +13237,8 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
         </div>
       </div>
 
-      {/* ── PANEL 1: Header Details (Matching Quotations Layer 2) ── */}
+      {/* ── PANEL 1: Header Details (shown in Items & Setup workspace) ── */}
+      {activeTab === "matrix" && (
       <Panel>
         <div className="grid gap-4 sm:grid-cols-2">
           {/* Division / Brand */}
@@ -13166,29 +13362,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
           </div>
         </div>
       </Panel>
-
-      {/* Tab Navigation — 3 Clean Tabs (Matrix, Estimator, Paper) */}
-      <div className="flex gap-1.5 border-b border-line pb-3 flex-wrap">
-        {[
-          { key: "matrix", label: `📋 Tariff Items (${cardItems.length})` },
-          { key: "estimator", label: "⚡ Price Estimator" },
-          { key: "paper", label: "📄 Document Paper" },
-        ].map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setActiveTab(tab.key as any)}
-            className={[
-              "rounded-xl px-3.5 py-2 text-xs font-bold transition-all cursor-pointer",
-              activeTab === tab.key
-                ? "bg-action text-on-action shadow-xs"
-                : "border border-line bg-card text-muted hover:border-action/40 hover:text-ink",
-            ].join(" ")}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      )}
 
       {/* ── Tab: Price Estimator & 1-Click Quote Drafter ── */}
       {activeTab === "estimator" && (
@@ -14828,6 +15002,11 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
               🏷️ Official Rate Card Letterhead
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
+              <RcPrintOptionsDropdown
+                opts={rcPrintOpts}
+                onChange={setRcPrintOpts}
+                canViewCosts={isBossOrAdmin}
+              />
               <SaveDropdown
                 onSavePdf={() => triggerSavePdf()}
                 onSaveWord={() =>
@@ -14879,7 +15058,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
               )}
             </div>
           </div>
-          {ws && <RateCardPaper company={ws.company} card={card} canViewCosts={isBossOrAdmin} />}
+          {ws && <RateCardPaper company={ws.company} card={card} {...rcPrintOpts} />}
         </div>
       )}
     </div>
