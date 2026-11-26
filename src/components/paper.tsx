@@ -803,7 +803,17 @@ export function DeliveryPaper({ company, note, printOptions }: { company: Compan
   );
 }
 
-export function JobCardPaper({ company, jobCard, printOptions }: { company: Company; jobCard: JobCard; printOptions?: DocumentPrintOptions }) {
+export function JobCardPaper({
+  company,
+  jobCard,
+  printOptions,
+  breakdownDisplayMode = "detailed",
+}: {
+  company: Company;
+  jobCard: JobCard;
+  printOptions?: DocumentPrintOptions;
+  breakdownDisplayMode?: "summary" | "detailed";
+}) {
   const showAuthorityStamp = printOptions?.showAuthorityStamp ?? true;
   const showCustomerStamp = printOptions?.showCustomerStamp ?? true;
   const isTechnical = jobCard.pricingMode === "technical_no_prices";
@@ -874,60 +884,64 @@ export function JobCardPaper({ company, jobCard, printOptions }: { company: Comp
           </tr>
         </thead>
         <tbody>
-          {jobCard.lines.map((line, index) => {
-            const isLegacySection = line.qty === 0 && line.unitPriceCents === 0 && line.description.startsWith("──");
-            const isNamedSection = Boolean(line.sectionTitle && (index === 0 || jobCard.lines[index - 1]?.sectionTitle !== line.sectionTitle));
-            if (isLegacySection) {
-              return (
-                <tr key={line.id} className="bg-action/10">
-                  <td colSpan={isTechnical ? 3 : 5} className="border border-line px-3 py-2 font-display text-xs font-bold uppercase tracking-wide text-ink">
-                    {line.description.replace(/^──\s*/, "").replace(/\s*──$/, "")}
-                  </td>
-                </tr>
-              );
-            }
-            return (
-              <React.Fragment key={line.id}>
-                {isNamedSection && (
-                  <tr className="bg-action/10">
+          {(() => {
+            let itemNumber = 0;
+            return jobCard.lines.map((line, index) => {
+              const isLegacySection = line.qty === 0 && line.unitPriceCents === 0 && line.description.startsWith("──");
+              const isNamedSection = Boolean(line.sectionTitle && (index === 0 || jobCard.lines[index - 1]?.sectionTitle !== line.sectionTitle));
+              if (isLegacySection) {
+                return (
+                  <tr key={line.id} className="bg-action/10">
                     <td colSpan={isTechnical ? 3 : 5} className="border border-line px-3 py-2 font-display text-xs font-bold uppercase tracking-wide text-ink">
-                      § {line.sectionTitle}
+                      {line.description.replace(/^──\s*/, "").replace(/\s*──$/, "")}
                     </td>
                   </tr>
-                )}
-                <tr>
-                  <td className="border border-line px-3 py-2.5 text-muted font-mono">{index + 1}</td>
-                  <td className="border border-line px-3 py-2.5 font-medium">{line.description}</td>
-                  <td className="border border-line px-3 py-2.5 text-center font-bold tabular-nums">{line.qty}</td>
-                  {!isTechnical && (
-                    <>
-                      <td className="border border-line px-3 py-2.5 text-right font-mono text-muted tabular-nums">
-                        {formatKes(line.unitPriceCents)}
+                );
+              }
+              itemNumber += 1;
+              return (
+                <React.Fragment key={line.id}>
+                  {isNamedSection && (
+                    <tr className="bg-action/10">
+                      <td colSpan={isTechnical ? 3 : 5} className="border border-line px-3 py-2 font-display text-xs font-bold uppercase tracking-wide text-ink">
+                        § {line.sectionTitle}
                       </td>
-                      <td className="border border-line px-3 py-2.5 text-right font-mono font-bold tabular-nums text-ink">
-                        {formatKes(line.totalCents)}
-                      </td>
-                    </>
+                    </tr>
                   )}
-                </tr>
-                {line.breakdownItems?.map((bi) => (
-                  <tr key={bi.id} className="bg-background/30 text-xs text-muted">
-                    <td className="border border-line/50 px-3 py-1" />
-                    <td className="border border-line/50 px-3 py-1 pl-6">
-                      <span className="mr-1 text-action">★</span>{bi.name}
-                    </td>
-                    <td className="border border-line/50 px-3 py-1 text-center tabular-nums">{bi.qty} {bi.unit}</td>
+                  <tr>
+                    <td className="border border-line px-3 py-2.5 text-muted font-mono">{itemNumber}</td>
+                    <td className="border border-line px-3 py-2.5 font-medium">{line.description}</td>
+                    <td className="border border-line px-3 py-2.5 text-center font-bold tabular-nums">{line.qty}</td>
                     {!isTechnical && (
                       <>
-                        <td className="border border-line/50 px-3 py-1 text-right font-mono tabular-nums">{formatKes(bi.unitPriceCents)}</td>
-                        <td className="border border-line/50 px-3 py-1 text-right font-mono tabular-nums">{formatKes(bi.qty * bi.unitPriceCents)}</td>
+                        <td className="border border-line px-3 py-2.5 text-right font-mono text-muted tabular-nums">
+                          {formatKes(line.unitPriceCents)}
+                        </td>
+                        <td className="border border-line px-3 py-2.5 text-right font-mono font-bold tabular-nums text-ink">
+                          {formatKes(line.totalCents)}
+                        </td>
                       </>
                     )}
                   </tr>
-                ))}
-              </React.Fragment>
-            );
-          })}
+                  {breakdownDisplayMode !== "summary" && line.breakdownItems?.map((bi) => (
+                    <tr key={bi.id} className="bg-background/30 text-xs text-muted">
+                      <td className="border border-line/50 px-3 py-1" />
+                      <td className="border border-line/50 px-3 py-1 pl-6">
+                        <span className="mr-1 text-action">★</span>{bi.name}
+                      </td>
+                      <td className="border border-line/50 px-3 py-1 text-center tabular-nums">{bi.qty} {bi.unit}</td>
+                      {!isTechnical && (
+                        <>
+                          <td className="border border-line/50 px-3 py-1 text-right font-mono tabular-nums">{formatKes(bi.unitPriceCents)}</td>
+                          <td className="border border-line/50 px-3 py-1 text-right font-mono tabular-nums">{formatKes(bi.qty * bi.unitPriceCents)}</td>
+                        </>
+                      )}
+                    </tr>
+                  ))}
+                </React.Fragment>
+              );
+            });
+          })()}
           {!isTechnical && (
             <tr className="bg-paper font-bold">
               <td colSpan={4} className="border border-line px-3 py-2.5 text-right text-xs uppercase tracking-wider text-muted">

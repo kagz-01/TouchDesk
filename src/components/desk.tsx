@@ -3863,6 +3863,8 @@ export function JobCardsPage() {
   const [quotes, setQuotes] = useState<Awaited<ReturnType<typeof listQuotes>>>([]);
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [divisionFilter, setDivisionFilter] = useState<"all" | "branding" | "signage">("all");
+  const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useViewMode("job-cards", "grid");
 
   // Create Modal State
@@ -4024,9 +4026,19 @@ export function JobCardsPage() {
   };
 
   const filtered = (rows || []).filter((jc) => {
-    if (statusFilter === "active") return jc.status !== "signed" && jc.status !== "cancelled";
-    if (statusFilter === "ready") return jc.status === "ready";
-    if (statusFilter === "signed") return jc.status === "signed";
+    if (statusFilter === "active" && (jc.status === "signed" || jc.status === "cancelled")) return false;
+    if (statusFilter === "ready" && jc.status !== "ready") return false;
+    if (statusFilter === "signed" && jc.status !== "signed") return false;
+    if (divisionFilter !== "all" && jc.division !== divisionFilter) return false;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      const match =
+        (jc.number || "").toLowerCase().includes(q) ||
+        (jc.clientTitle || "").toLowerCase().includes(q) ||
+        (jc.clientName || "").toLowerCase().includes(q) ||
+        (jc.jobNumber || "").toLowerCase().includes(q);
+      if (!match) return false;
+    }
     return true;
   });
 
@@ -4038,33 +4050,77 @@ export function JobCardsPage() {
         </Button>
       </PageTitle>
 
-      <div className="flex gap-1.5 flex-wrap items-center">
-        {[
-          { key: "all", label: "📋 All" },
-          { key: "active", label: "🛠 In Progress" },
-          { key: "ready", label: "📦 Work Ready" },
-          { key: "signed", label: "✅ Signed" },
-        ].map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            onClick={() => setStatusFilter(f.key)}
-            className={[
-              "rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all",
-              statusFilter === f.key
-                ? "border-action/60 bg-action/10 text-action"
-                : "border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink",
-            ].join(" ")}
-          >
-            {f.label}
-          </button>
-        ))}
-        {rows && (
-          <span className="ml-1 self-center text-xs text-muted">
-            {filtered.length} card{filtered.length !== 1 ? "s" : ""}
-          </span>
-        )}
-        <div className="ml-auto"><ViewToggle mode={viewMode} onChange={setViewMode} /></div>
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-xl border border-line bg-card p-1">
+            {[
+              { key: "all", label: "All" },
+              { key: "active", label: "In Progress" },
+              { key: "ready", label: "Work Ready" },
+              { key: "signed", label: "Signed" },
+            ].map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setStatusFilter(f.key)}
+                className={[
+                  "rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer",
+                  statusFilter === f.key ? "bg-action text-on-action" : "text-muted hover:text-ink",
+                ].join(" ")}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <div className="inline-flex rounded-xl border border-line bg-card p-1">
+            {[
+              { key: "all", label: "All Divisions" },
+              { key: "branding", label: "Branding" },
+              { key: "signage", label: "Signage" },
+            ].map((d) => (
+              <button
+                key={d.key}
+                type="button"
+                onClick={() => setDivisionFilter(d.key as "all" | "branding" | "signage")}
+                className={[
+                  "rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer",
+                  divisionFilter === d.key ? "bg-action text-on-action" : "text-muted hover:text-ink",
+                ].join(" ")}
+              >
+                {d.label}
+              </button>
+            ))}
+          </div>
+          {rows && (
+            <span className="text-xs text-muted tabular-nums">
+              {filtered.length} card{filtered.length !== 1 ? "s" : ""}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-64">
+            <Search className="size-3.5 absolute left-3 top-2.5 text-muted pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search card #, client, job #…"
+              className="w-full rounded-xl border border-line bg-card pl-8 pr-7 py-1.5 text-xs text-ink placeholder:text-muted/70 focus:border-gold focus:outline-none"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2.5 top-2 text-muted hover:text-ink cursor-pointer"
+                aria-label="Clear search"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
+          <ViewToggle mode={viewMode} onChange={setViewMode} />
+        </div>
       </div>
 
       {!rows ? (
@@ -4643,9 +4699,25 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
   const [signerComments, setSignerComments] = useState("");
   const [signatureData, setSignatureData] = useState("");
   const [stampData, setStampData] = useState("");
-  const [shareLink, setShareLink] = useState("");
-  const [copied, setCopied] = useState(false);
   const [printOptions, setPrintOptions] = useState<Required<DocumentPrintOptions>>({ ...DEFAULT_DOC_PRINT_OPTIONS });
+  const [breakdownDisplayMode, setBreakdownDisplayMode] = useState<"summary" | "detailed">("detailed");
+
+  // Edit Mode State
+  const [editing, setEditing] = useState(false);
+  const [draftDateWorkReady, setDraftDateWorkReady] = useState("");
+  const [draftCompanyRep, setDraftCompanyRep] = useState("");
+  const [draftRepairsWorks, setDraftRepairsWorks] = useState("");
+  const [draftLines, setDraftLines] = useState<
+    Array<{
+      id: string;
+      description: string;
+      qty: string;
+      unitPrice: string;
+      sectionTitle?: string;
+      breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
+      showBom?: boolean;
+    }>
+  >([]);
 
   useEffect(() => {
     getJobCard({ data: jobCardId })
@@ -4657,6 +4729,66 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
 
   const isSigned = card.status === "signed";
   const isTechnical = card.pricingMode === "technical_no_prices";
+
+  const startEditing = () => {
+    setDraftDateWorkReady(card.dateWorkReady || "");
+    setDraftCompanyRep(card.companyRep || "");
+    setDraftRepairsWorks(card.repairsWorks || "");
+    let activeSection: string | undefined;
+    const editableLines: typeof draftLines = [];
+    for (const l of card.lines) {
+      if (l.qty === 0 && l.unitPriceCents === 0 && l.description.startsWith("──")) {
+        activeSection = l.description.replace(/^──\s*/, "").replace(/\s*──$/, "").trim();
+        continue;
+      }
+      editableLines.push({
+        id: l.id,
+        description: l.description,
+        qty: String(l.qty),
+        unitPrice: String((l.unitPriceCents || 0) / 100),
+        sectionTitle: l.sectionTitle || activeSection,
+        breakdownItems: l.breakdownItems ? l.breakdownItems.map((b) => ({ ...b })) : undefined,
+        showBom: Boolean(l.breakdownItems && l.breakdownItems.length > 0),
+      });
+    }
+    setDraftLines(editableLines.length > 0 ? editableLines : [{ id: crypto.randomUUID(), description: "", qty: "1", unitPrice: "0" }]);
+    setEditing(true);
+  };
+
+  const handleSaveEdit = async () => {
+    const validLines = draftLines
+      .filter((l) => l.description.trim())
+      .map((l) => {
+        const qty = Math.max(1, Number(l.qty) || 1);
+        const unitPriceCents = Math.round((Number(l.unitPrice) || 0) * 100);
+        return {
+          id: l.id,
+          description: l.description.trim(),
+          qty,
+          unitPriceCents,
+          totalCents: qty * unitPriceCents,
+          sectionTitle: l.sectionTitle?.trim() || undefined,
+          breakdownItems: l.breakdownItems && l.breakdownItems.length > 0 ? l.breakdownItems : undefined,
+        };
+      });
+    if (validLines.length === 0) {
+      alert("Please keep at least one line item.");
+      return;
+    }
+    await run("Job Card saved", async () => {
+      const updated = await saveJobCard({
+        data: {
+          id: card.id,
+          dateWorkReady: draftDateWorkReady.trim(),
+          companyRep: draftCompanyRep.trim(),
+          repairsWorks: draftRepairsWorks.trim(),
+          lines: validLines,
+        },
+      });
+      setCard(updated);
+      setEditing(false);
+    });
+  };
 
   const handleTogglePricingMode = async () => {
     const nextMode = isTechnical ? "with_prices" : "technical_no_prices";
@@ -4696,28 +4828,6 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
     });
   };
 
-  const handleGenerateShare = async () => {
-    try {
-      const link = await createShareLink({ data: { kind: "jobcard", docId: card.id } });
-      const fullUrl = `${window.location.origin}${link.path}`;
-      setShareLink(fullUrl);
-      return fullUrl;
-    } catch {
-      alert("Could not generate share link");
-      return "";
-    }
-  };
-
-  const handleCopyLink = async () => {
-    let url = shareLink;
-    if (!url) url = await handleGenerateShare();
-    if (url) {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  };
-
   return (
     <div className="grid gap-4">
       {/* Sticky Navigation & Quick Actions */}
@@ -4734,11 +4844,26 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
             params={{ quoteId: card.quoteId }}
             className="flex items-center gap-1 rounded-xl border border-line bg-card px-3 py-1.5 text-xs font-bold text-ink hover:border-action hover:text-action transition-all shadow-2xs"
           >
-            <span>📄</span>
             <span>Quote {card.quoteNumber || ""}</span>
           </Link>
         ) : null}
-        {card.status === "draft" && (
+        {!isSigned && ws.role !== "viewer" && (
+          editing ? (
+            <>
+              <Button variant="ghost" onClick={() => setEditing(false)}>
+                Cancel
+              </Button>
+              <Button variant="gold" onClick={() => void handleSaveEdit()}>
+                Save Changes
+              </Button>
+            </>
+          ) : (
+            <Button variant="ghost" onClick={startEditing}>
+              <Pencil className="size-3.5" /> Edit
+            </Button>
+          )
+        )}
+        {!editing && card.status === "draft" && (
           <Button
             variant="gold"
             onClick={() =>
@@ -4748,7 +4873,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
               })
             }
           >
-            📦 Mark Work Ready
+            Mark Work Ready
           </Button>
         )}
       </StickyDetailBar>
@@ -4766,7 +4891,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
                 !isTechnical ? "bg-action text-black font-black shadow-xs" : "text-muted hover:text-ink",
               ].join(" ")}
             >
-              💰 Commercial
+              Commercial
             </button>
             <button
               type="button"
@@ -4776,7 +4901,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
                 isTechnical ? "bg-action text-black font-black shadow-xs" : "text-muted hover:text-ink",
               ].join(" ")}
             >
-              ⚙️ Technical
+              Technical (No Prices)
             </button>
           </div>
         </div>
@@ -4786,6 +4911,8 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
             options={printOptions}
             onChange={setPrintOptions}
             fields={["showAuthorityStamp", "showCustomerStamp"]}
+            breakdownMode={breakdownDisplayMode}
+            onBreakdownChange={setBreakdownDisplayMode}
           />
           <SaveDropdown
             onSavePdf={() => triggerSavePdf()}
@@ -4801,13 +4928,19 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
                   ["Status", card.status],
                   ["Work Ready", card.dateWorkReady || "—"],
                 ],
-                columns: ["No.", "Description", "Qty", "Total"],
-                rows: card.lines.map((l, idx) => [
-                  String(idx + 1),
-                  l.description,
-                  String(l.qty),
-                  `KES ${(l.totalCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`,
-                ]),
+                columns: isTechnical ? ["No.", "Description", "Qty"] : ["No.", "Description", "Qty", "Total"],
+                rows: card.lines
+                  .filter((l) => !(l.qty === 0 && l.unitPriceCents === 0 && l.description.startsWith("──")))
+                  .map((l, idx) =>
+                    isTechnical
+                      ? [String(idx + 1), l.description, String(l.qty)]
+                      : [
+                          String(idx + 1),
+                          l.description,
+                          String(l.qty),
+                          `KES ${(l.totalCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`,
+                        ]
+                  ),
                 notes: card.repairsWorks,
               })
             }
@@ -4926,8 +5059,187 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
         </div>
       )}
 
-      {/* Printable Sheet */}
-      <JobCardPaper company={ws.company} jobCard={card} printOptions={printOptions} />
+      {/* Edit Mode vs Printable Sheet */}
+      {editing ? (
+        <div className="grid gap-4">
+          <Panel title="Edit Job Card Details">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Date Work Ready / Target">
+                <TextInput
+                  value={draftDateWorkReady}
+                  onChange={(e) => setDraftDateWorkReady(e.target.value)}
+                  placeholder="e.g. 2026-12-01"
+                />
+              </Field>
+              <Field label="Touchline Representative">
+                <TextInput
+                  value={draftCompanyRep}
+                  onChange={(e) => setDraftCompanyRep(e.target.value)}
+                  placeholder="e.g. James"
+                />
+              </Field>
+              <div className="sm:col-span-2">
+                <Field label="Repairs / Workshop Instructions">
+                  <TextArea
+                    value={draftRepairsWorks}
+                    onChange={(e) => setDraftRepairsWorks(e.target.value)}
+                    rows={2}
+                    placeholder="Workshop notes, installation instructions, site access…"
+                  />
+                </Field>
+              </div>
+            </div>
+          </Panel>
+
+          <Panel title="Job Card Line Items & Material Costing">
+            <div className="grid gap-2.5">
+              {draftLines.map((line, idx) => (
+                <div key={line.id} className="rounded-xl border border-line bg-background/40 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex-1 min-w-44">
+                      <TextInput
+                        value={line.description}
+                        onChange={(e) =>
+                          setDraftLines((prev) => prev.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r)))
+                        }
+                        placeholder="Item description…"
+                      />
+                    </div>
+                    <div className="w-20">
+                      <TextInput
+                        type="number"
+                        min="1"
+                        value={line.qty}
+                        onChange={(e) =>
+                          setDraftLines((prev) => prev.map((r, i) => (i === idx ? { ...r, qty: e.target.value } : r)))
+                        }
+                        placeholder="Qty"
+                      />
+                    </div>
+                    {!isTechnical && (
+                      <div className="w-28">
+                        <TextInput
+                          type="number"
+                          value={line.unitPrice}
+                          onChange={(e) =>
+                            setDraftLines((prev) => prev.map((r, i) => (i === idx ? { ...r, unitPrice: e.target.value } : r)))
+                          }
+                          placeholder="Rate (KES)"
+                        />
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraftLines((prev) => prev.map((r, i) => (i === idx ? { ...r, showBom: !r.showBom } : r)))
+                      }
+                      className="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-line text-muted hover:text-ink cursor-pointer"
+                    >
+                      {line.breakdownItems?.length
+                        ? `🧩 Material Costing (${line.breakdownItems.length})`
+                        : line.showBom
+                          ? "Hide Material Costing"
+                          : "+ Add Material Costing"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDraftLines((prev) => prev.filter((_, i) => i !== idx))}
+                      className="text-muted hover:text-danger p-1 cursor-pointer"
+                      title="Remove item"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </div>
+
+                  {(line.showBom || (line.breakdownItems && line.breakdownItems.length > 0)) && (
+                    <div className="border-t border-line/50 pt-2 grid gap-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        {["Perspex", "Printing", "Cutting / CNC", "LED Lights", "F2 Adhesive", "Celluka", "Steel / RHS", "Vinyl", "Labour & Install"].map((chipName) => (
+                          <button
+                            key={chipName}
+                            type="button"
+                            onClick={() => {
+                              const newItem = { id: crypto.randomUUID(), name: chipName, qty: 1, unit: "pcs", unitPriceCents: 0 };
+                              setDraftLines((prev) =>
+                                prev.map((r, i) =>
+                                  i === idx ? { ...r, breakdownItems: [...(r.breakdownItems || []), newItem] } : r
+                                )
+                              );
+                            }}
+                            className="rounded-full border border-line bg-card px-2 py-0.5 text-[11px] font-semibold text-muted hover:text-action cursor-pointer"
+                          >
+                            + {chipName}
+                          </button>
+                        ))}
+                      </div>
+                      {(line.breakdownItems || []).map((bi, bIdx) => (
+                        <div key={bi.id} className="flex items-center gap-2">
+                          <TextInput
+                            value={bi.name}
+                            onChange={(e) => {
+                              const next = [...(line.breakdownItems || [])];
+                              next[bIdx] = { ...next[bIdx]!, name: e.target.value };
+                              setDraftLines((prev) => prev.map((r, i) => (i === idx ? { ...r, breakdownItems: next } : r)));
+                            }}
+                            placeholder="Material / step"
+                            className="flex-1 text-xs"
+                          />
+                          <TextInput
+                            type="number"
+                            value={bi.qty}
+                            onChange={(e) => {
+                              const next = [...(line.breakdownItems || [])];
+                              next[bIdx] = { ...next[bIdx]!, qty: Number(e.target.value) || 0 };
+                              setDraftLines((prev) => prev.map((r, i) => (i === idx ? { ...r, breakdownItems: next } : r)));
+                            }}
+                            className="w-16 text-xs"
+                          />
+                          <TextInput
+                            type="number"
+                            value={bi.unitPriceCents / 100}
+                            onChange={(e) => {
+                              const next = [...(line.breakdownItems || [])];
+                              next[bIdx] = { ...next[bIdx]!, unitPriceCents: Math.round((Number(e.target.value) || 0) * 100) };
+                              setDraftLines((prev) => prev.map((r, i) => (i === idx ? { ...r, breakdownItems: next } : r)));
+                            }}
+                            className="w-24 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = (line.breakdownItems || []).filter((_, j) => j !== bIdx);
+                              setDraftLines((prev) => prev.map((r, i) => (i === idx ? { ...r, breakdownItems: next } : r)));
+                            }}
+                            className="text-muted hover:text-danger p-1 cursor-pointer"
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() =>
+                  setDraftLines((prev) => [...prev, { id: crypto.randomUUID(), description: "", qty: "1", unitPrice: "0" }])
+                }
+                className="rounded-xl border border-dashed border-line py-2.5 text-xs font-bold text-muted hover:border-gold hover:text-ink cursor-pointer"
+              >
+                + Add Line Item
+              </button>
+            </div>
+          </Panel>
+        </div>
+      ) : (
+        <JobCardPaper
+          company={ws.company}
+          jobCard={card}
+          printOptions={printOptions}
+          breakdownDisplayMode={breakdownDisplayMode}
+        />
+      )}
 
       {/* In-Office Customer Sign-Off Panel */}
       {!isSigned && (

@@ -2415,13 +2415,20 @@ export async function saveJobCard(
   const current = await getJobCard(userId, input.id);
   if (current.status === "signed") throw new Error("A signed job card is locked.");
 
-  const lines = (input.lines ?? current.lines).map((l) => ({
-    id: clip(l.id, 80) || id(),
-    description: clip(l.description, 400),
-    qty: Math.max(1, Number(l.qty) || 1),
-    unitPriceCents: Math.max(0, Number(l.unitPriceCents) || 0),
-    totalCents: Math.max(1, Number(l.qty) || 1) * Math.max(0, Number(l.unitPriceCents) || 0),
-  }));
+  const lines = (input.lines ?? current.lines).map((l) => {
+    const isLegacySection = l.qty === 0 && l.unitPriceCents === 0 && l.description.startsWith("──");
+    const qty = isLegacySection ? 0 : Math.max(1, Number(l.qty) || 1);
+    const unitPriceCents = isLegacySection ? 0 : Math.max(0, Number(l.unitPriceCents) || 0);
+    return {
+      id: clip(l.id, 80) || id(),
+      description: clip(l.description, 400),
+      qty,
+      unitPriceCents,
+      totalCents: qty * unitPriceCents,
+      sectionTitle: l.sectionTitle ? clip(l.sectionTitle, 200) : undefined,
+      breakdownItems: l.breakdownItems && l.breakdownItems.length > 0 ? l.breakdownItems : undefined,
+    };
+  });
 
   const subtotalCents = lines.reduce((acc, curr) => acc + curr.totalCents, 0);
   const grandCents = subtotalCents;
