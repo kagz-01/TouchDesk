@@ -363,6 +363,15 @@ export const createInvoice = createServerFn({ method: "POST" })
       dueDate?: string;
       terms?: string;
       lpoNumber?: string;
+      vatMode?: "exclusive" | "inclusive" | "exempt";
+      lines?: Array<{
+        description: string;
+        spec?: string;
+        qtyMilli: number;
+        unitPriceCents: number;
+        unit?: string;
+        sectionTitle?: string;
+      }>;
     }) => input,
   )
   .handler(async ({ context, data: input }) => (await data()).createInvoice(context.userId, input));

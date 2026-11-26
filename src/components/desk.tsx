@@ -5326,339 +5326,11 @@ const INVOICE_STATUS_CFG: Record<string, { label: string; tone: "ok" | "warn" | 
 
 // ─── Create Invoice Modal ───────────────────────────────────────────────────────
 
-function CreateInvoiceModal({
-  isOpen,
-  onClose,
-  onCreated,
-}: {
-  isOpen: boolean;
-  onClose: () => void;
-  onCreated: (invoiceId: string) => void;
-}) {
-  const [source, setSource] = useState<"quote" | "job" | "direct">("quote");
-  const [quotes, setQuotes] = useState<Awaited<ReturnType<typeof listQuotes>>>([]);
-  const [jobs, setJobs] = useState<Awaited<ReturnType<typeof listJobs>>>([]);
-  const [clients, setClients] = useState<Awaited<ReturnType<typeof listClients>>>([]);
-  const [selectedQuoteId, setSelectedQuoteId] = useState("");
-  const [selectedJobId, setSelectedJobId] = useState("");
-  const [selectedClientId, setSelectedClientId] = useState("");
-  const [projectTitle, setProjectTitle] = useState("");
-  const [division, setDivision] = useState<"branding" | "signage">("branding");
-  const [kind, setKind] = useState<"full" | "deposit" | "progress" | "proforma">("full");
-  const [percent, setPercent] = useState(50);
-  const [dueDate, setDueDate] = useState(addDays(todayNairobi(), 30));
-  const [lpoNumber, setLpoNumber] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (isOpen) {
-      listQuotes().then(setQuotes).catch(() => undefined);
-      listJobs().then(setJobs).catch(() => undefined);
-      listClients({ data: "" }).then(setClients).catch(() => undefined);
-    }
-  }, [isOpen]);
-
-  const billableQuotes = useMemo(() => {
-    return quotes.filter((q) => q.status === "approved" || q.status === "accepted" || q.status === "sent" || q.status === "draft");
-  }, [quotes]);
-
-  const handleCreate = async () => {
-    setSubmitting(true);
-    try {
-      const payload: {
-        quoteId?: string;
-        jobId?: string;
-        clientId?: string;
-        projectTitle?: string;
-        division?: "branding" | "signage";
-        kind?: string;
-        percent?: number;
-        dueDate?: string;
-        lpoNumber?: string;
-      } = {
-        kind,
-        dueDate,
-        lpoNumber: lpoNumber.trim() || undefined,
-      };
-
-      if (source === "quote") {
-        if (!selectedQuoteId) return;
-        payload.quoteId = selectedQuoteId;
-        if (kind === "deposit" || kind === "progress") {
-          payload.percent = percent;
-        }
-      } else if (source === "job") {
-        if (!selectedJobId) return;
-        payload.jobId = selectedJobId;
-      } else {
-        if (!selectedClientId || !projectTitle.trim()) return;
-        payload.clientId = selectedClientId;
-        payload.projectTitle = projectTitle.trim();
-        payload.division = division;
-      }
-
-      await run("Invoice draft created", async () => {
-        const res = await createInvoice({ data: payload });
-        onClose();
-        onCreated(res.invoice.id);
-      });
-    } catch (e) {
-      alert(e instanceof Error ? e.message : "Failed to create invoice");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <BottomSheet isOpen={isOpen} onClose={onClose} title="Create New Tax Invoice">
-      <div className="space-y-4 max-h-[80vh] overflow-y-auto pr-1 text-xs">
-        {/* Source Chooser */}
-        <div>
-          <label className="text-xs font-bold text-ink block mb-1.5">Invoice Generation Source:</label>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => setSource("quote")}
-              className={[
-                "flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition-all cursor-pointer",
-                source === "quote"
-                  ? "border-action bg-action/10 text-ink shadow-2xs ring-1 ring-action"
-                  : "border-line bg-card text-muted hover:border-action/40 hover:text-ink",
-              ].join(" ")}
-            >
-              <span className="font-extrabold text-xs flex items-center gap-1.5">
-                <span>📄</span> From Approved Quote
-              </span>
-              <span className="text-2xs text-muted">Billable lines from client-approved quote</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSource("job")}
-              className={[
-                "flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition-all cursor-pointer",
-                source === "job"
-                  ? "border-action bg-action/10 text-ink shadow-2xs ring-1 ring-action"
-                  : "border-line bg-card text-muted hover:border-action/40 hover:text-ink",
-              ].join(" ")}
-            >
-              <span className="font-extrabold text-xs flex items-center gap-1.5">
-                <span>🛠️</span> From Production Job
-              </span>
-              <span className="text-2xs text-muted">Invoice deliverables from an active job</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSource("direct")}
-              className={[
-                "flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition-all cursor-pointer",
-                source === "direct"
-                  ? "border-action bg-action/10 text-ink shadow-2xs ring-1 ring-action"
-                  : "border-line bg-card text-muted hover:border-action/40 hover:text-ink",
-              ].join(" ")}
-            >
-              <span className="font-extrabold text-xs flex items-center gap-1.5">
-                <span>✨</span> Direct / Standalone
-              </span>
-              <span className="text-2xs text-muted">Direct invoice from scratch for any client</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Section based on Source */}
-        {source === "quote" && (
-          <div className="space-y-3 rounded-xl border border-line bg-card p-4">
-            <Field label="Choose Quotation to Invoice *">
-              <Select
-                value={selectedQuoteId}
-                onChange={(e) => setSelectedQuoteId(e.target.value)}
-              >
-                <option value="">— Select quotation to invoice —</option>
-                {billableQuotes.map((q) => (
-                  <option key={q.id} value={q.id}>
-                    {q.number || "Draft"} · {q.clientName} — {q.projectTitle || "Quotation"} ({formatKes(q.grandCents)})
-                  </option>
-                ))}
-              </Select>
-            </Field>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label="Invoice Type *">
-                <Select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
-                  <option value="full">Full Tax Invoice (100% of Billable Items)</option>
-                  <option value="deposit">Deposit Invoice (Advance Payment)</option>
-                  <option value="progress">Progress / Interim Invoice</option>
-                  <option value="proforma">Proforma Invoice</option>
-                </Select>
-              </Field>
-
-              {(kind === "deposit" || kind === "progress") && (
-                <Field label="Deposit / Milestone Percentage (%) *">
-                  <TextInput
-                    type="number"
-                    min="1"
-                    max="100"
-                    value={percent}
-                    onChange={(e) => setPercent(Math.max(1, Math.min(100, Number(e.target.value) || 50)))}
-                    placeholder="50"
-                  />
-                </Field>
-              )}
-            </div>
-          </div>
-        )}
-
-        {source === "job" && (
-          <div className="space-y-3 rounded-xl border border-line bg-card p-4">
-            <Field label="Choose Production Job *">
-              <Select
-                value={selectedJobId}
-                onChange={(e) => {
-                  setSelectedJobId(e.target.value);
-                  const j = jobs.find((x) => x.id === e.target.value);
-                  if (j?.lpoNumber) setLpoNumber(j.lpoNumber);
-                }}
-              >
-                <option value="">— Select a job to invoice —</option>
-                {jobs.map((j) => (
-                  <option key={j.id} value={j.id}>
-                    {j.number} · {j.clientName || "Client"} — {j.title} ({j.stage})
-                  </option>
-                ))}
-              </Select>
-            </Field>
-
-            <Field label="Invoice Type *">
-              <Select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
-                <option value="full">Full Tax Invoice (100%)</option>
-                <option value="deposit">Deposit Invoice</option>
-                <option value="progress">Progress / Interim Invoice</option>
-              </Select>
-            </Field>
-          </div>
-        )}
-
-        {source === "direct" && (
-          <div className="space-y-3 rounded-xl border border-line bg-card p-4">
-            <Field label="Client *">
-              <Select value={selectedClientId} onChange={(e) => setSelectedClientId(e.target.value)}>
-                <option value="">— Choose client —</option>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-
-            <Field label="Project / Invoice Title *">
-              <TextInput
-                value={projectTitle}
-                onChange={(e) => setProjectTitle(e.target.value)}
-                placeholder="e.g. Fascia Signage & Branding Rollout"
-              />
-            </Field>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label="Division *">
-                <Select value={division} onChange={(e) => setDivision(e.target.value as typeof division)}>
-                  <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
-                  <option value="signage">Touchline Signage (3D, Perspex, Steel)</option>
-                </Select>
-              </Field>
-              <Field label="Invoice Type *">
-                <Select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
-                  <option value="full">Full Tax Invoice</option>
-                  <option value="proforma">Proforma Invoice</option>
-                </Select>
-              </Field>
-            </div>
-          </div>
-        )}
-
-        {/* Shared fields: Due Date & LPO */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="Client Reference / LPO # (optional)">
-            <TextInput
-              value={lpoNumber}
-              onChange={(e) => setLpoNumber(e.target.value)}
-              placeholder="e.g. LPO-8842 / Tender #12"
-            />
-          </Field>
-
-          <Field label="Agreed Due Date *">
-            <TextInput
-              type="date"
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-            />
-          </Field>
-        </div>
-
-        {/* Quick Due Date Presets */}
-        <div className="flex flex-wrap items-center gap-1.5 text-2xs text-muted">
-          <span className="font-semibold">Quick due date:</span>
-          <button
-            type="button"
-            onClick={() => setDueDate(todayNairobi())}
-            className="rounded border border-line px-2 py-0.5 hover:border-action/50 hover:text-ink cursor-pointer"
-          >
-            Cash on Delivery
-          </button>
-          <button
-            type="button"
-            onClick={() => setDueDate(addDays(todayNairobi(), 15))}
-            className="rounded border border-line px-2 py-0.5 hover:border-action/50 hover:text-ink cursor-pointer"
-          >
-            Net 15
-          </button>
-          <button
-            type="button"
-            onClick={() => setDueDate(addDays(todayNairobi(), 30))}
-            className="rounded border border-line px-2 py-0.5 hover:border-action/50 hover:text-ink cursor-pointer"
-          >
-            Net 30
-          </button>
-          <button
-            type="button"
-            onClick={() => setDueDate(addDays(todayNairobi(), 60))}
-            className="rounded border border-line px-2 py-0.5 hover:border-action/50 hover:text-ink cursor-pointer"
-          >
-            Net 60
-          </button>
-        </div>
-
-        {/* Footer buttons */}
-        <div className="flex items-center justify-end gap-2 pt-3 border-t border-line">
-          <Button variant="ghost" onClick={onClose} disabled={submitting}>
-            Cancel
-          </Button>
-          <Button
-            variant="gold"
-            onClick={() => void handleCreate()}
-            disabled={
-              submitting ||
-              (source === "quote" && !selectedQuoteId) ||
-              (source === "job" && !selectedJobId) ||
-              (source === "direct" && (!selectedClientId || !projectTitle.trim()))
-            }
-            className="font-bold shadow-xs flex items-center gap-1.5"
-          >
-            {submitting ? "Generating…" : "Generate Invoice →"}
-          </Button>
-        </div>
-      </div>
-    </BottomSheet>
-  );
-}
-
 export function InvoicesPage() {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listInvoices>> | null>(null);
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState("unpaid");
   const [viewMode, setViewMode] = useViewMode("invoices", "linear");
-  const [showCreateModal, setShowCreateModal] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -5698,7 +5370,7 @@ export function InvoicesPage() {
           )}
           <Button
             variant="gold"
-            onClick={() => setShowCreateModal(true)}
+            onClick={() => navigate({ to: "/invoices/$invoiceId", params: { invoiceId: "new" } })}
             className="flex items-center gap-1.5 shadow-xs font-bold text-xs"
           >
             <Plus className="size-4" />
@@ -5706,12 +5378,6 @@ export function InvoicesPage() {
           </Button>
         </div>
       </div>
-
-      <CreateInvoiceModal
-        isOpen={showCreateModal}
-        onClose={() => setShowCreateModal(false)}
-        onCreated={(invId) => navigate({ to: "/invoices/$invoiceId", params: { invoiceId: invId } })}
-      />
 
       <div className="flex gap-1.5 flex-wrap items-center">
         {[
@@ -5839,8 +5505,20 @@ export function InvoicesPage() {
 
 // ─── Invoice detail page ───────────────────────────────────────────────────────
 
+type EditableInvoiceLine = {
+  id: string;
+  description: string;
+  spec: string;
+  qty: string;
+  unit: string;
+  unitPrice: string;
+  sectionId?: string;
+  sectionTitle?: string;
+};
+
 export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   const { ws, error } = useWs();
+  const isNew = invoiceId === "new";
   const [data, setData] = useState<Awaited<ReturnType<typeof getInvoice>> | null>(null);
   const [err, setErr] = useState("");
   const [amount, setAmount] = useState("");
@@ -5857,7 +5535,31 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   const [printOptions, setPrintOptions] = useState<Required<DocumentPrintOptions>>({ ...DEFAULT_DOC_PRINT_OPTIONS });
   const navigate = useNavigate();
 
+  // New Invoice (/invoices/new) state
+  const [clients, setClients] = useState<Awaited<ReturnType<typeof listClients>>>([]);
+  const [quotes, setQuotes] = useState<Awaited<ReturnType<typeof listQuotes>>>([]);
+  const [jobs, setJobs] = useState<Awaited<ReturnType<typeof listJobs>>>([]);
+  const [selectedQuoteId, setSelectedQuoteId] = useState("");
+  const [selectedJobId, setSelectedJobId] = useState("");
+  const [newClientId, setNewClientId] = useState("");
+  const [newDivision, setNewDivision] = useState<"branding" | "signage">("branding");
+  const [newVatMode, setNewVatMode] = useState<"exclusive" | "inclusive" | "exempt">("exempt");
+  const [newKind, setNewKind] = useState<"full" | "deposit" | "balance" | "proforma">("full");
+  const [newPercent, setNewPercent] = useState<number>(100);
+  const [newProjectTitle, setNewProjectTitle] = useState("");
+  const [newLpo, setNewLpo] = useState("");
+  const [newDueDate, setNewDueDate] = useState(() => addDays(todayNairobi(), 30));
+  const [newTerms, setNewTerms] = useState("");
+  const [newLines, setNewLines] = useState<EditableInvoiceLine[]>([]);
+  const [creating, setCreating] = useState(false);
+
   useEffect(() => {
+    if (isNew) {
+      listClients({ data: "" }).then(setClients).catch(() => undefined);
+      listQuotes().then(setQuotes).catch(() => undefined);
+      listJobs().then(setJobs).catch(() => undefined);
+      return;
+    }
     getInvoice({ data: invoiceId })
       .then((invData) => {
         setData(invData);
@@ -5867,9 +5569,669 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
         setDraftTerms(invData.invoice.terms || "");
       })
       .catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found"));
-  }, [invoiceId]);
+  }, [invoiceId, isNew]);
 
-  if (!ws || !data) return <Wait error={error || err} text="Opening the invoice…" />;
+  const handleImportQuote = async (qId: string) => {
+    setSelectedQuoteId(qId);
+    setSelectedJobId("");
+    if (!qId) return;
+    try {
+      const res = await getQuote({ data: qId });
+      const q = res.quote;
+      setNewClientId(q.clientId);
+      setNewDivision(q.division);
+      setNewVatMode(q.vatMode);
+      if (q.projectTitle) setNewProjectTitle(q.projectTitle);
+      if (q.clientRef) setNewLpo(q.clientRef);
+      if (q.terms) setNewTerms(q.terms);
+      const qLines: EditableInvoiceLine[] = q.lines
+        .filter((l) => {
+          const sl = q.totals.lines.find((t) => t.id === l.id);
+          return sl ? sl.included : true;
+        })
+        .map((l) => ({
+          id: crypto.randomUUID(),
+          description: l.description,
+          spec: l.spec || "",
+          qty: String(Math.max(1, l.qtyMilli / 1000)),
+          unit: l.unit || "pcs",
+          unitPrice: String((l.unitPriceCents || 0) / 100),
+          sectionId: l.sectionTitle ? `sec-${l.sectionTitle}` : undefined,
+          sectionTitle: l.sectionTitle || undefined,
+        }));
+      if (qLines.length > 0) setNewLines(qLines);
+    } catch {
+      // Fallback
+    }
+  };
+
+  const handleImportJob = async (jId: string) => {
+    setSelectedJobId(jId);
+    setSelectedQuoteId("");
+    if (!jId) return;
+    try {
+      const res = await getJob({ data: jId });
+      const j = res.job;
+      setNewClientId(j.clientId);
+      setNewDivision(j.division);
+      setNewProjectTitle(j.title);
+      if (j.lpoNumber) setNewLpo(j.lpoNumber);
+      if (j.quoteId) {
+        const qRes = await getQuote({ data: j.quoteId });
+        const q = qRes.quote;
+        setNewVatMode(q.vatMode);
+        if (q.terms) setNewTerms(q.terms);
+        const qLines: EditableInvoiceLine[] = q.lines
+          .filter((l) => {
+            const sl = q.totals.lines.find((t) => t.id === l.id);
+            return sl ? sl.included : true;
+          })
+          .map((l) => ({
+            id: crypto.randomUUID(),
+            description: l.description,
+            spec: l.spec || "",
+            qty: String(Math.max(1, l.qtyMilli / 1000)),
+            unit: l.unit || "pcs",
+            unitPrice: String((l.unitPriceCents || 0) / 100),
+            sectionId: l.sectionTitle ? `sec-${l.sectionTitle}` : undefined,
+            sectionTitle: l.sectionTitle || undefined,
+          }));
+        if (qLines.length > 0) {
+          setNewLines(qLines);
+          return;
+        }
+      }
+      setNewLines([{ id: crypto.randomUUID(), description: j.title, spec: "", qty: "1", unit: "job", unitPrice: "0" }]);
+    } catch {
+      // Fallback
+    }
+  };
+
+  const handleCreateNewInvoice = async () => {
+    if ((selectedQuoteId || selectedJobId) && newKind !== "full") {
+      setCreating(true);
+      try {
+        await run("Invoice created", async () => {
+          const res = await createInvoice({
+            data: {
+              quoteId: selectedQuoteId || undefined,
+              jobId: selectedJobId || undefined,
+              kind: newKind,
+              percent: newKind === "deposit" ? newPercent : undefined,
+              dueDate: newDueDate,
+              lpoNumber: newLpo.trim() || undefined,
+              terms: newTerms.trim() || undefined,
+            },
+          });
+          navigate({ to: "/invoices/$invoiceId", params: { invoiceId: res.invoice.id } });
+        });
+      } finally {
+        setCreating(false);
+      }
+      return;
+    }
+
+    if (!newClientId) {
+      alert("Please select a client.");
+      return;
+    }
+    const validLines = newLines
+      .filter((l) => l.description.trim())
+      .map((l) => ({
+        description: l.description.trim(),
+        spec: l.spec.trim() || undefined,
+        qtyMilli: Math.max(1, Math.round((Number(l.qty) || 1) * 1000)),
+        unitPriceCents: Math.max(0, Math.round((Number(l.unitPrice) || 0) * 100)),
+        unit: l.unit.trim() || "pcs",
+        sectionTitle: l.sectionTitle?.trim() || undefined,
+      }));
+    if (validLines.length === 0) {
+      alert("Please add at least one line item.");
+      return;
+    }
+    setCreating(true);
+    try {
+      await run("Invoice created", async () => {
+        const res = await createInvoice({
+          data: {
+            clientId: newClientId,
+            division: newDivision,
+            kind: newKind === "proforma" ? "proforma" : "full",
+            vatMode: newVatMode,
+            projectTitle: newProjectTitle.trim() || undefined,
+            lpoNumber: newLpo.trim() || undefined,
+            dueDate: newDueDate,
+            terms: newTerms.trim() || undefined,
+            lines: validLines,
+          },
+        });
+        navigate({ to: "/invoices/$invoiceId", params: { invoiceId: res.invoice.id } });
+      });
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  if (!ws) return <Wait error={error || err} text="Loading workspace…" />;
+
+  if (isNew) {
+    const selectedClient = clients.find((c) => c.id === newClientId);
+    const addGroup = () => {
+      const sid = `sec-${crypto.randomUUID()}`;
+      setNewLines((prev) => [
+        ...prev,
+        { id: crypto.randomUUID(), description: "", spec: "", qty: "1", unit: "pcs", unitPrice: "0", sectionId: sid, sectionTitle: "" },
+      ]);
+    };
+    const addSolo = () => {
+      setNewLines((prev) => [
+        ...prev,
+        { id: crypto.randomUUID(), description: "", spec: "", qty: "1", unit: "pcs", unitPrice: "0" },
+      ]);
+    };
+    const updateLine = (id: string, patch: Partial<EditableInvoiceLine>) => {
+      setNewLines((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+    };
+    const removeLine = (id: string) => {
+      setNewLines((prev) => prev.filter((l) => l.id !== id));
+    };
+
+    type INVGroup = { sectionId: string | null; sectionTitle: string; items: EditableInvoiceLine[] };
+    const groups: INVGroup[] = [];
+    let curr: INVGroup | null = null;
+    for (const line of newLines) {
+      const isSection = Boolean(line.sectionId || line.sectionTitle?.trim());
+      const key = isSection ? (line.sectionId || `sec-${line.sectionTitle!.trim()}`) : null;
+      if (!curr || curr.sectionId !== key) {
+        curr = { sectionId: key, sectionTitle: line.sectionTitle || "", items: [] };
+        groups.push(curr);
+      }
+      curr.items.push(line);
+    }
+
+    const rawSubtotalCents = newLines.reduce(
+      (sum, l) => sum + Math.max(1, Number(l.qty) || 1) * Math.round((Number(l.unitPrice) || 0) * 100),
+      0,
+    );
+    const vatRate = (ws.company.vatRateBps || 1600) / 10000;
+    const subtotalCents =
+      newVatMode === "inclusive" ? Math.round(rawSubtotalCents / (1 + vatRate)) : rawSubtotalCents;
+    const vatCents =
+      newVatMode === "exempt"
+        ? 0
+        : newVatMode === "inclusive"
+          ? rawSubtotalCents - subtotalCents
+          : Math.round(subtotalCents * vatRate);
+    const grandTotalCents = subtotalCents + vatCents;
+
+    return (
+      <div className="grid gap-4 pb-16">
+        {/* Layer 0: Sticky Top Header */}
+        <StickyDetailBar
+          backTo="/invoices"
+          backLabel="Invoices"
+          title="New Invoice"
+          subtitle={`${newDivision === "signage" ? "Touchline Signage" : "Touchline Branding"}${selectedClient ? ` · ${selectedClient.name}` : ""}`}
+        >
+          <Button
+            variant="gold"
+            disabled={creating}
+            onClick={() => void handleCreateNewInvoice()}
+            className="h-9 text-xs px-3.5 font-bold"
+          >
+            💾 {creating ? "Creating…" : "Create Invoice"}
+          </Button>
+        </StickyDetailBar>
+
+        {/* Layer 1: Speed-up Pickers */}
+        {(quotes.length > 0 || jobs.length > 0) && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {quotes.length > 0 && (
+              <div className="rounded-2xl border border-action/30 bg-action/5 p-4 flex flex-col justify-between gap-2.5">
+                <div>
+                  <p className="text-xs font-bold text-action">📄 Speed up — import from a Quotation</p>
+                  <p className="text-[11px] text-muted">
+                    Auto-fills client, VAT mode, LPO ref &amp; sectioned line items
+                  </p>
+                </div>
+                <Select
+                  className="w-full text-xs"
+                  value={selectedQuoteId}
+                  onChange={(e) => void handleImportQuote(e.target.value)}
+                >
+                  <option value="">Choose a quotation…</option>
+                  {quotes.filter((q) => !q.isTemplate).map((q) => (
+                    <option key={q.id} value={q.id}>
+                      {q.number || "Draft"} · {q.clientName || "Client"} · {q.projectTitle || "Quotation"}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+
+            {jobs.length > 0 && (
+              <div className="rounded-2xl border border-action/30 bg-action/5 p-4 flex flex-col justify-between gap-2.5">
+                <div>
+                  <p className="text-xs font-bold text-action">📋 Speed up — import from a Production Job</p>
+                  <p className="text-[11px] text-muted">
+                    Pull client, LPO ref &amp; billable items from an active job
+                  </p>
+                </div>
+                <Select
+                  className="w-full text-xs"
+                  value={selectedJobId}
+                  onChange={(e) => void handleImportJob(e.target.value)}
+                >
+                  <option value="">Choose a production job…</option>
+                  {jobs.map((j) => (
+                    <option key={j.id} value={j.id}>
+                      {j.number} · {j.clientName || "Client"} · {j.title}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Layer 2: Invoice Header Details */}
+        <Panel>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Division / Brand">
+              <div className="flex items-center gap-2.5">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
+                  <img
+                    src={newDivision === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
+                    alt={newDivision}
+                    className="theme-light-only max-h-full max-w-full object-contain"
+                  />
+                  <img
+                    src={newDivision === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
+                    alt={newDivision}
+                    className="theme-dark-only max-h-full max-w-full object-contain"
+                  />
+                </div>
+                <Select
+                  className="flex-1"
+                  value={newDivision}
+                  onChange={(e) => setNewDivision(e.target.value as "branding" | "signage")}
+                >
+                  <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
+                  <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
+                </Select>
+              </div>
+            </Field>
+
+            <Field label="Client *">
+              <Select
+                value={newClientId}
+                onChange={(e) => {
+                  const cid = e.target.value;
+                  setNewClientId(cid);
+                  const cl = clients.find((c) => c.id === cid);
+                  if (cl) {
+                    setNewDueDate(addDays(todayNairobi(), cl.paymentTermsDays || 30));
+                  }
+                }}
+              >
+                <option value="">— Choose client —</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} {c.primaryPhone ? `(${c.primaryPhone})` : ""}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            <Field label="Invoice Style / Tax Mode">
+              <Select
+                value={newVatMode}
+                onChange={(e) => setNewVatMode(e.target.value as "exclusive" | "inclusive" | "exempt")}
+              >
+                <option value="exempt">📄 Plain Invoice (No VAT — Standard Invoice)</option>
+                <option value="exclusive">🧾 Tax Invoice (16% VAT Exclusive)</option>
+                <option value="inclusive">🧾 Tax Invoice (16% VAT Inclusive)</option>
+              </Select>
+            </Field>
+
+            <Field label="Invoice Type">
+              <Select
+                value={newKind}
+                onChange={(e) => {
+                  const k = e.target.value as typeof newKind;
+                  setNewKind(k);
+                  if (k === "deposit") setNewPercent(50);
+                }}
+              >
+                <option value="full">Full Invoice (100%)</option>
+                <option value="proforma">Proforma Invoice</option>
+                {(selectedQuoteId || selectedJobId) && (
+                  <>
+                    <option value="deposit">Deposit Invoice (50%)</option>
+                    <option value="balance">Final Balance Invoice</option>
+                  </>
+                )}
+              </Select>
+            </Field>
+
+            <Field label="Project / Job Title">
+              <TextInput
+                value={newProjectTitle}
+                onChange={(e) => setNewProjectTitle(e.target.value)}
+                placeholder="e.g. Branded Hoodies / Branch Signage"
+              />
+            </Field>
+
+            <Field label="Client Reference / LPO #">
+              <TextInput
+                value={newLpo}
+                onChange={(e) => setNewLpo(e.target.value)}
+                placeholder="e.g. LPO-8842 / WHRD HUB"
+              />
+            </Field>
+
+            <Field label="Agreed Due Date *">
+              <TextInput
+                type="date"
+                value={newDueDate}
+                onChange={(e) => setNewDueDate(e.target.value)}
+              />
+            </Field>
+
+            <Field label="Quick Due Date">
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                {[
+                  { label: "Cash on Delivery", days: 0 },
+                  { label: "Net 15", days: 15 },
+                  { label: "Net 30", days: 30 },
+                  { label: "Net 60", days: 60 },
+                ].map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => setNewDueDate(addDays(todayNairobi(), p.days))}
+                    className="rounded-lg border border-line bg-background/60 px-2.5 py-1.5 text-xs font-semibold text-muted hover:border-action/50 hover:text-ink transition-colors cursor-pointer"
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </Field>
+
+            <div className="sm:col-span-2">
+              <Field label="Payment Terms (optional — defaults to company terms if blank)">
+                <TextInput
+                  value={newTerms}
+                  onChange={(e) => setNewTerms(e.target.value)}
+                  placeholder="e.g. Payment due upon delivery via M-Pesa Paybill or Bank Transfer"
+                />
+              </Field>
+            </div>
+          </div>
+        </Panel>
+
+        {/* Layer 3: Line Items (Section Groups & Solo Items) */}
+        <Panel title={`Invoice Line Items (${newLines.length})`}>
+          {newLines.length === 0 ? (
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border-2 border-action/40 bg-action/[0.04] p-4 shadow-xs">
+              <div className="flex items-center gap-3">
+                <span className="flex size-9 items-center justify-center rounded-xl bg-action text-black text-base font-black shrink-0 shadow-2xs">
+                  ⚡
+                </span>
+                <div>
+                  <p className="text-sm font-extrabold text-ink">Add Items or Deliverable Package:</p>
+                  <p className="text-xs text-muted">
+                    Choose Deliverable Section Group to bundle components, or Solo Item for individual products.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={addGroup}
+                  className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl bg-action text-black font-black px-3.5 py-2 text-xs hover:bg-action/90 shadow-2xs transition-all cursor-pointer"
+                >
+                  <span>📑</span>
+                  <span>+ Deliverable Section Group</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={addSolo}
+                  className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl border border-line bg-card text-ink font-bold px-3.5 py-2 text-xs hover:border-action/50 transition-all cursor-pointer shadow-2xs"
+                >
+                  <span>📦</span>
+                  <span>+ Solo / Standalone Item</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid gap-3">
+              {groups.map((group, groupIdx) => {
+                const renderItemRow = (line: EditableInvoiceLine, placeholder: string) => {
+                  const qtyNum = Math.max(1, Number(line.qty) || 1);
+                  const rateNum = Number(line.unitPrice) || 0;
+                  const lineTotalCents = Math.round(qtyNum * rateNum * 100);
+                  return (
+                    <div key={line.id} className="rounded-xl border border-line bg-card p-3.5 sm:p-4 shadow-2xs grid gap-3">
+                      <div className="grid gap-3 sm:grid-cols-12 items-end">
+                        <div className="sm:col-span-5">
+                          <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                            Description
+                          </label>
+                          <TextInput
+                            value={line.description}
+                            onChange={(e) => updateLine(line.id, { description: e.target.value })}
+                            placeholder={placeholder}
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                            Qty
+                          </label>
+                          <TextInput
+                            type="number"
+                            min="1"
+                            value={line.qty}
+                            onChange={(e) => updateLine(line.id, { qty: e.target.value })}
+                            placeholder="1"
+                          />
+                        </div>
+                        <div className="sm:col-span-1">
+                          <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                            Unit
+                          </label>
+                          <TextInput
+                            value={line.unit}
+                            onChange={(e) => updateLine(line.id, { unit: e.target.value })}
+                            placeholder="pcs"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                            Unit Cost (KES)
+                          </label>
+                          <TextInput
+                            type="number"
+                            min="0"
+                            value={line.unitPrice}
+                            onChange={(e) => updateLine(line.id, { unitPrice: e.target.value })}
+                            placeholder="0.00"
+                          />
+                        </div>
+                        <div className="sm:col-span-2 flex items-center justify-between sm:flex-col sm:items-end sm:justify-end">
+                          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Total</p>
+                          <div className="flex items-center gap-2">
+                            <p className={["font-display text-base font-black tabular-nums", lineTotalCents > 0 ? "text-ink" : "text-muted/40"].join(" ")}>
+                              {lineTotalCents > 0 ? <Money cents={lineTotalCents} /> : <span>—</span>}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => removeLine(line.id)}
+                              className="text-muted hover:text-danger p-1 cursor-pointer"
+                              title="Remove item"
+                            >
+                              <X className="size-4" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                          Spec / Variant (optional)
+                        </label>
+                        <TextInput
+                          value={line.spec}
+                          onChange={(e) => updateLine(line.id, { spec: e.target.value })}
+                          placeholder="e.g. Black / L & XL / Front chest embroidery"
+                        />
+                      </div>
+                    </div>
+                  );
+                };
+
+                if (!group.sectionId) {
+                  return (
+                    <div key={`inv-solo-${groupIdx}`} className="grid gap-2">
+                      {group.items.map((line) => renderItemRow(line, "e.g. Branded Hoodies"))}
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={`inv-group-${group.sectionId}`}
+                    className="rounded-2xl border-2 border-action/40 bg-action/[0.04] p-4 space-y-3 shadow-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-action/20">
+                      <div className="flex items-center gap-2">
+                        <span className="flex size-6 items-center justify-center rounded-lg bg-action text-black font-black text-xs shrink-0 shadow-2xs">
+                          §
+                        </span>
+                        <span className="text-xs font-black uppercase tracking-wider text-action">
+                          Section Group {groupIdx + 1}
+                        </span>
+                        <span className="rounded-full bg-action/15 px-2 py-0.5 text-[10px] font-bold text-action">
+                          {group.items.length} {group.items.length === 1 ? "item" : "items"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNewLines((prev) =>
+                              prev.map((l) =>
+                                (l.sectionId || (l.sectionTitle?.trim() ? `sec-${l.sectionTitle.trim()}` : null)) === group.sectionId
+                                  ? { ...l, sectionId: undefined, sectionTitle: undefined }
+                                  : l,
+                              ),
+                            )
+                          }
+                          className="text-xs text-muted hover:text-ink px-2 py-0.5 rounded-lg border border-line bg-card transition-colors cursor-pointer"
+                        >
+                          Ungroup
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNewLines((prev) =>
+                              prev.filter(
+                                (l) => (l.sectionId || (l.sectionTitle?.trim() ? `sec-${l.sectionTitle.trim()}` : null)) !== group.sectionId,
+                              ),
+                            )
+                          }
+                          className="text-xs text-red-600 hover:text-red-700 hover:bg-red-500/10 px-2 py-0.5 rounded-lg border border-red-500/30 bg-card transition-colors cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted">
+                        Package / Section Name
+                      </label>
+                      <TextInput
+                        value={group.sectionTitle}
+                        placeholder="e.g. Staff Uniform Kit or Main Branch Signage"
+                        onChange={(e) => {
+                          const nextTitle = e.target.value;
+                          setNewLines((prev) =>
+                            prev.map((r) =>
+                              (r.sectionId || (r.sectionTitle?.trim() ? `sec-${r.sectionTitle.trim()}` : null)) === group.sectionId
+                                ? { ...r, sectionId: group.sectionId!, sectionTitle: nextTitle }
+                                : r,
+                            ),
+                          );
+                        }}
+                        className="w-full text-sm font-bold bg-background/90"
+                      />
+                    </div>
+
+                    <div className="grid gap-2 pl-0 sm:pl-2">
+                      {group.items.map((line) => renderItemRow(line, "Component description…"))}
+                      <div className="pt-1.5 flex items-center justify-center border-t border-action/20">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNewLines((prev) => [
+                              ...prev,
+                              { id: crypto.randomUUID(), description: "", spec: "", qty: "1", unit: "pcs", unitPrice: "0", sectionId: group.sectionId!, sectionTitle: group.sectionTitle },
+                            ])
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold text-muted hover:text-action hover:bg-action/10 transition-all cursor-pointer"
+                        >
+                          <span>+ Add item to this package</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+
+              <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={addGroup}
+                  className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-action/60 bg-action/5 hover:bg-action/15 py-2.5 px-4 text-xs font-extrabold text-action transition-all cursor-pointer shadow-2xs"
+                >
+                  <span>📑</span>
+                  <span>+ Add Deliverable Section Group</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={addSolo}
+                  className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card hover:border-action/40 hover:text-ink py-2.5 px-4 text-xs font-bold text-muted transition-all cursor-pointer shadow-2xs"
+                >
+                  <span>📦</span>
+                  <span>+ Add Solo / Standalone Item</span>
+                </button>
+              </div>
+
+              {/* Totals Footer */}
+              <div className="mt-2 flex flex-col items-end gap-1 border-t border-line/60 pt-3 text-sm">
+                <div className="flex items-center gap-6">
+                  <span className="text-muted">Subtotal:</span>
+                  <span className="font-mono font-bold text-ink"><Money cents={subtotalCents} /></span>
+                </div>
+                {newVatMode !== "exempt" && (
+                  <div className="flex items-center gap-6">
+                    <span className="text-muted">VAT ({(vatRate * 100).toFixed(0)}%):</span>
+                    <span className="font-mono font-bold text-ink"><Money cents={vatCents} /></span>
+                  </div>
+                )}
+                <div className="flex items-center gap-6 text-base">
+                  <span className="font-bold text-ink">Grand Total:</span>
+                  <span className="font-display font-extrabold text-ink"><Money cents={grandTotalCents} /></span>
+                </div>
+              </div>
+            </div>
+          )}
+        </Panel>
+      </div>
+    );
+  }
+
+  if (!data) return <Wait error={error || err} text="Opening the invoice…" />;
   const invoice = data.invoice;
   const isSettled = invoice.balanceCents != null && invoice.balanceCents <= 0 && invoice.status !== "draft";
   const hasBalance = (invoice.balanceCents ?? 0) > 0;
@@ -5902,7 +6264,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
       <div className="no-print sticky top-[52px] z-20 -mx-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 bg-card/95 px-4 py-2 backdrop-blur-md shadow-xs sm:-mx-6 sm:px-6">
         <div className="flex items-center gap-2 text-xs text-muted">
           <span className="font-semibold text-ink">
-            🧾 {invoice.status === "draft" ? "Draft Invoice" : "Tax Invoice"}
+            🧾 {invoice.status === "draft" ? "Draft Invoice" : invoice.vatMode === "exempt" ? "Invoice" : invoice.kind === "proforma" ? "Proforma Invoice" : "Tax Invoice"}
           </span>
           <span className="rounded-full border border-line bg-background px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted">
             {invoice.breakdownDisplayMode === "detailed" ? "📑 Detailed" : "📦 Summary"}

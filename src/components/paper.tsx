@@ -216,11 +216,11 @@ export function InvoicePaper({
     showCustomerStamp: printOptions?.showCustomerStamp ?? true,
     showItemSpecs: printOptions?.showItemSpecs ?? true,
   };
-  const title = invoice.kind === "proforma" ? "PROFORMA INVOICE" : "TAX INVOICE";
+  const title = invoice.kind === "proforma" ? "PROFORMA INVOICE" : invoice.vatMode === "exempt" ? "INVOICE" : "TAX INVOICE";
   return (
     <article className="document-sheet mx-auto max-w-4xl rounded-2xl border border-line bg-card p-6 shadow-sm sm:p-8">
       <Letterhead company={company} division={invoice.division} title={title} number={invoice.number || "DRAFT"} />
-      {!company.kraPin && invoice.kind !== "proforma" ? (
+      {!company.kraPin && invoice.kind !== "proforma" && invoice.vatMode !== "exempt" ? (
         <p className="mt-3 rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-700 dark:text-amber-400">
           ⚠️ KRA PIN is not on file yet. Add it in Settings before this is used as an official tax invoice.
         </p>

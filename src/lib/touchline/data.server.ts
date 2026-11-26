@@ -2612,6 +2612,15 @@ export async function createInvoice(
     dueDate?: string;
     terms?: string;
     lpoNumber?: string;
+    vatMode?: "exclusive" | "inclusive" | "exempt";
+    lines?: Array<{
+      description: string;
+      spec?: string;
+      qtyMilli: number;
+      unitPriceCents: number;
+      unit?: string;
+      sectionTitle?: string;
+    }>;
   }
 ) {
   const c = await contextFor(userId);
@@ -2622,42 +2631,69 @@ export async function createInvoice(
     const clientRow = (await c.sql<Row>`select * from clients where id = ${input.clientId} and company_id = ${c.companyId}`)[0];
     if (!clientRow) throw new Error("Client not found.");
     const client = mapClient(clientRow);
-    const title = clip(input.projectTitle, 200) || "Direct Tax Invoice";
-    const lines: DocLine[] = [
-      {
-        id: id(),
-        description: title,
-        spec: "",
-        siteId: "",
-        siteName: "",
-        pricingType: "lump",
-        qtyMilli: 1000,
-        unitPriceCents: 0,
-        unitCostCents: 0,
-        vatCategory: "standard",
-        unit: "job",
-        optional: false,
-        optionGroup: "",
-        setupFeeCents: 0,
-        lineDiscountKind: "none",
-        lineDiscountValue: 0,
-        widthMm: 0,
-        heightMm: 0,
-        apparel: [],
-      },
-    ];
-    const totals = invoiceCalc(c.company, client, lines, "exclusive", "none", 0);
+    const vatMode: "exclusive" | "inclusive" | "exempt" =
+      input.vatMode === "inclusive" || input.vatMode === "exempt" ? input.vatMode : "exclusive";
+    const title = clip(input.projectTitle, 200) || (vatMode === "exempt" ? "Invoice" : "Direct Tax Invoice");
+    const inputLines = input.lines && input.lines.length > 0 ? input.lines : null;
+    const lines: DocLine[] = inputLines
+      ? inputLines.map((l) => ({
+          id: id(),
+          description: clip(l.description, 400) || "Item",
+          spec: clip(l.spec, 300),
+          siteId: "",
+          siteName: "",
+          pricingType: "piece",
+          qtyMilli: Math.max(1, Math.round(l.qtyMilli || 1000)),
+          unitPriceCents: Math.max(0, Math.round(l.unitPriceCents || 0)),
+          unitCostCents: 0,
+          vatCategory: vatMode === "exempt" ? "exempt" : "standard",
+          unit: clip(l.unit, 20) || "pcs",
+          sectionTitle: clip(l.sectionTitle, 160) || undefined,
+          optional: false,
+          optionGroup: "",
+          setupFeeCents: 0,
+          lineDiscountKind: "none",
+          lineDiscountValue: 0,
+          widthMm: 0,
+          heightMm: 0,
+          apparel: [],
+        }))
+      : [
+          {
+            id: id(),
+            description: title,
+            spec: "",
+            siteId: "",
+            siteName: "",
+            pricingType: "lump",
+            qtyMilli: 1000,
+            unitPriceCents: 0,
+            unitCostCents: 0,
+            vatCategory: vatMode === "exempt" ? "exempt" : "standard",
+            unit: "job",
+            optional: false,
+            optionGroup: "",
+            setupFeeCents: 0,
+            lineDiscountKind: "none",
+            lineDiscountValue: 0,
+            widthMm: 0,
+            heightMm: 0,
+            apparel: [],
+          },
+        ];
+    const totals = invoiceCalc(c.company, client, lines, vatMode, "none", 0);
     const invoiceId = id();
     const today = todayNairobi();
     const calculatedDueDate = dateOrNull(clip(input.dueDate, 10)) ?? addDays(today, client.paymentTermsDays);
+    const termsText = clip(input.terms, 1000) || c.company.defaultTerms;
     await c.sql`insert into invoices (
       id, company_id, number, kind, status, division, client_id, contact_id, quote_id, job_id, project_title, lpo_number,
       doc_date, due_date, vat_mode, discount_kind, discount_value, lines_json, totals_json, terms, created_by
     ) values (
       ${invoiceId}, ${c.companyId}, ${""}, ${input.kind === "proforma" ? "proforma" : "full"}, ${"draft"}, ${divisionOf(input.division)}, ${client.id}, null,
       null, null, ${title}, ${clip(input.lpoNumber, 80)}, ${today}, ${calculatedDueDate},
-      ${"exclusive"}, ${"none"}, 0,
-      ${JSON.stringify(lines)}, ${JSON.stringify(totals)}, ${c.company.defaultTerms}, ${c.userId}
+      ${vatMode}, ${"none"}, 0,
+      ${JSON.stringify(lines)}, ${JSON.stringify(totals)}, ${termsText}, ${c.userId}
     )`;
     await audit(c, "create", "invoice", invoiceId, input.kind === "proforma" ? "proforma" : "full");
     return getInvoice(userId, invoiceId);
