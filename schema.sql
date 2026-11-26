@@ -377,16 +377,18 @@ CREATE TABLE IF NOT EXISTS job_cards (
   id text PRIMARY KEY,
   company_id text NOT NULL,
   number text NOT NULL,
-  job_id text,
-  quote_id text,
+  job_id text NOT NULL DEFAULT '',
+  quote_id text NOT NULL DEFAULT '',
   client_id text NOT NULL,
+  division text NOT NULL DEFAULT 'branding',
   status text NOT NULL DEFAULT 'draft',
   doc_date date NOT NULL,
-  date_work_ready date,
+  date_work_ready text NOT NULL DEFAULT '',
   repairs_works text NOT NULL DEFAULT '',
   company_rep text NOT NULL DEFAULT '',
-  company_rep_date date,
+  company_rep_date text NOT NULL DEFAULT '',
   pricing_mode text NOT NULL DEFAULT 'with_prices',
+  lines_json text NOT NULL,
   subtotal_cents bigint NOT NULL DEFAULT 0,
   vat_cents bigint NOT NULL DEFAULT 0,
   grand_cents bigint NOT NULL DEFAULT 0,
@@ -394,31 +396,14 @@ CREATE TABLE IF NOT EXISTS job_cards (
   client_name text NOT NULL DEFAULT '',
   client_designation text NOT NULL DEFAULT '',
   client_signature text NOT NULL DEFAULT '',
-  client_signed_at timestamptz,
+  client_signed_at text NOT NULL DEFAULT '',
   internal_notes text NOT NULL DEFAULT '',
   stamp_data text NOT NULL DEFAULT '',
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS jc_company_idx ON job_cards (company_id);
 CREATE INDEX IF NOT EXISTS jc_job_idx ON job_cards (company_id, job_id);
-
-CREATE TABLE IF NOT EXISTS job_card_lines (
-  id text PRIMARY KEY,
-  company_id text NOT NULL,
-  job_card_id text NOT NULL,
-  job_number text NOT NULL DEFAULT '',
-  description text NOT NULL,
-  quantity numeric NOT NULL DEFAULT 1,
-  unit text NOT NULL DEFAULT 'pcs',
-  unit_price_cents bigint NOT NULL DEFAULT 0,
-  total_cents bigint NOT NULL DEFAULT 0,
-  sort_order integer NOT NULL DEFAULT 0,
-  created_at timestamptz NOT NULL DEFAULT now()
-);
-
-CREATE INDEX IF NOT EXISTS jcl_card_idx ON job_card_lines (company_id, job_card_id);
 
 
 -- ------------------------------------------------------------------------------
@@ -453,36 +438,6 @@ CREATE TABLE IF NOT EXISTS delivery_notes (
 );
 
 CREATE INDEX IF NOT EXISTS dn_company_idx ON delivery_notes (company_id);
-
-CREATE TABLE IF NOT EXISTS job_cards (
-  id text PRIMARY KEY,
-  company_id text NOT NULL,
-  number text NOT NULL,
-  job_id text NOT NULL DEFAULT '',
-  quote_id text NOT NULL DEFAULT '',
-  client_id text NOT NULL,
-  division text NOT NULL DEFAULT 'branding',
-  status text NOT NULL DEFAULT 'draft',
-  doc_date date NOT NULL,
-  date_work_ready text NOT NULL DEFAULT '',
-  repairs_works text NOT NULL DEFAULT '',
-  company_rep text NOT NULL DEFAULT '',
-  company_rep_date text NOT NULL DEFAULT '',
-  pricing_mode text NOT NULL DEFAULT 'with_prices',
-  lines_json text NOT NULL,
-  subtotal_cents integer NOT NULL DEFAULT 0,
-  vat_cents integer NOT NULL DEFAULT 0,
-  grand_cents integer NOT NULL DEFAULT 0,
-  client_comments text NOT NULL DEFAULT '',
-  client_name text NOT NULL DEFAULT '',
-  client_designation text NOT NULL DEFAULT '',
-  client_signature text NOT NULL DEFAULT '',
-  client_signed_at text NOT NULL DEFAULT '',
-  internal_notes text NOT NULL DEFAULT '',
-  created_at timestamptz NOT NULL DEFAULT now()
-);
-
-CREATE INDEX IF NOT EXISTS jc_company_idx ON job_cards (company_id);
 
 CREATE TABLE IF NOT EXISTS invoices (
   id text PRIMARY KEY,
@@ -665,5 +620,40 @@ CREATE TABLE IF NOT EXISTS _migrations (
   name text PRIMARY KEY,
   applied_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Enable Row Level Security (RLS) on all public tables & revoke PostgREST anon/authenticated access
+DO $$
+DECLARE
+    tbl record;
+BEGIN
+    FOR tbl IN
+        SELECT tablename
+        FROM pg_tables
+        WHERE schemaname = 'public'
+    LOOP
+        EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', tbl.tablename);
+    END LOOP;
+END $$;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon;
+        REVOKE ALL ON ALL ROUTINES IN SCHEMA public FROM anon;
+        REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON ROUTINES FROM anon;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon;
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        REVOKE ALL ON ALL TABLES IN SCHEMA public FROM authenticated;
+        REVOKE ALL ON ALL ROUTINES IN SCHEMA public FROM authenticated;
+        REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM authenticated;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM authenticated;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON ROUTINES FROM authenticated;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM authenticated;
+    END IF;
+END $$;
 
 
