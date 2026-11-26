@@ -217,9 +217,8 @@ export function triggerSavePdf(customSettings?: Partial<PrintSettings>) {
     ...customSettings,
   };
   applyPrintStyles(settings);
-  setTimeout(() => {
-    window.print();
-  }, 100);
+  // Call window.print() synchronously inside the click gesture so mobile browsers (iOS/Android) do not block it
+  window.print();
 }
 
 // Deprecated: Kept as no-op stub for backward compatibility. Direct printing replaces intrusive modals.
@@ -252,16 +251,25 @@ export function SaveDropdown({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [alignLeft, setAlignLeft] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    const handler = (e: MouseEvent) => {
+    const handler = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    document.addEventListener("pointerdown", handler);
+    return () => document.removeEventListener("pointerdown", handler);
   }, [open]);
+
+  const toggleOpen = () => {
+    if (!open && ref.current) {
+      const rect = ref.current.getBoundingClientRect();
+      setAlignLeft(rect.right < 180);
+    }
+    setOpen((v) => !v);
+  };
 
   const handlePdf = () => {
     setOpen(false);
@@ -282,7 +290,7 @@ export function SaveDropdown({
         <button
           type="button"
           onClick={handlePdf}
-          className="inline-flex items-center gap-1.5 bg-[#c4962c] px-3.5 py-2 text-xs font-extrabold text-[#1c1914] hover:bg-[#b08422] transition-colors active:scale-95 cursor-pointer"
+          className="inline-flex items-center gap-1.5 bg-[#c4962c] px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs font-extrabold text-[#1c1914] hover:bg-[#b08422] transition-colors active:scale-95 cursor-pointer"
           title="Save clean 1-page PDF directly to device"
         >
           <span>⬇️</span>
@@ -291,8 +299,9 @@ export function SaveDropdown({
         {/* Chevron to open dropdown */}
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="inline-flex items-center border-l border-[#b08422] bg-[#c4962c] px-2 py-2 text-[#1c1914] hover:bg-[#b08422] transition-colors active:scale-95 cursor-pointer"
+          onClick={toggleOpen}
+          aria-expanded={open}
+          className="inline-flex items-center border-l border-[#b08422] bg-[#c4962c] px-2.5 py-1.5 sm:px-2 sm:py-2 text-[#1c1914] hover:bg-[#b08422] transition-colors active:scale-95 cursor-pointer"
           title="More export options"
           aria-label="Save options"
         >
@@ -303,7 +312,12 @@ export function SaveDropdown({
       </div>
 
       {open && (
-        <div className="absolute right-0 top-full mt-1 z-50 min-w-[160px] rounded-xl border border-line bg-card shadow-xl overflow-hidden animate-in fade-in zoom-in-95">
+        <div
+          className={[
+            "absolute top-full mt-1 z-50 min-w-[170px] max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-card shadow-xl overflow-hidden animate-in fade-in zoom-in-95",
+            alignLeft ? "left-0" : "right-0",
+          ].join(" ")}
+        >
           <button
             type="button"
             onClick={handlePdf}
@@ -362,15 +376,16 @@ export function GenerateDropdown({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [alignLeft, setAlignLeft] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    const handler = (e: MouseEvent) => {
+    const handler = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    document.addEventListener("pointerdown", handler);
+    return () => document.removeEventListener("pointerdown", handler);
   }, [open]);
 
   if (options.length === 0) return null;
@@ -379,7 +394,12 @@ export function GenerateDropdown({
     <div ref={ref} className={`relative inline-block ${className}`}>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!open && ref.current) {
+            setAlignLeft(ref.current.getBoundingClientRect().right < 230);
+          }
+          setOpen((v) => !v);
+        }}
         className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-action/40 bg-action/10 px-3 text-xs font-extrabold text-action hover:bg-action/20 transition-colors active:scale-95 cursor-pointer"
         title="Generate a downstream document from this record"
       >
@@ -391,7 +411,12 @@ export function GenerateDropdown({
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-1 z-50 min-w-[210px] rounded-xl border border-line bg-card shadow-xl overflow-hidden animate-in fade-in zoom-in-95">
+        <div
+          className={[
+            "absolute top-full mt-1 z-50 min-w-[210px] max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-card shadow-xl overflow-hidden animate-in fade-in zoom-in-95",
+            alignLeft ? "left-0" : "right-0",
+          ].join(" ")}
+        >
           <div className="px-3.5 py-2 border-b border-line/60 bg-background/50">
             <p className="text-[10px] font-bold uppercase tracking-wider text-muted">
               Generate from document
@@ -635,15 +660,16 @@ export function PrintOptionsDropdown({
   fields?: Array<keyof DocumentPrintOptions>;
 }) {
   const [open, setOpen] = useState(false);
+  const [alignLeft, setAlignLeft] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    const handler = (e: MouseEvent) => {
+    const handler = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    document.addEventListener("pointerdown", handler);
+    return () => document.removeEventListener("pointerdown", handler);
   }, [open]);
 
   const visibleItems = PRINT_OPTION_LABELS.filter((item) => fields.includes(item.key));
@@ -653,7 +679,12 @@ export function PrintOptionsDropdown({
     <div ref={ref} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!open && ref.current) {
+            setAlignLeft(ref.current.getBoundingClientRect().right < 270);
+          }
+          setOpen((v) => !v);
+        }}
         aria-expanded={open}
         className={[
           "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer",
@@ -673,7 +704,12 @@ export function PrintOptionsDropdown({
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-1.5 w-64 rounded-xl border border-line bg-card p-3 shadow-xl">
+        <div
+          className={[
+            "absolute top-full z-50 mt-1.5 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-card p-3 shadow-xl",
+            alignLeft ? "left-0" : "right-0",
+          ].join(" ")}
+        >
           {onBreakdownChange && (
             <div className="mb-3 border-b border-line/60 pb-3">
               <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted">

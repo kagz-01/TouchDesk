@@ -3778,16 +3778,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
                 ) : null}
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => triggerSavePdf()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#c4962c] px-3.5 py-2 text-xs font-black text-[#1c1914] shadow-xs hover:bg-[#b08422] transition-all"
-              >
-                <Download className="size-3.5 stroke-[2.5]" />
-                <span>Save PDF to Phone</span>
-              </button>
-            </div>
+            {/* Signed-state banner without duplicate Save PDF button */}
           </div>
         </div>
       ) : null}
@@ -5048,14 +5039,6 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
                 ) : null}
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => triggerSavePdf()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#c4962c] px-3.5 py-2 text-xs font-black text-[#1c1914] shadow-xs hover:bg-[#b08422] transition-all"
-            >
-              <Download className="size-3.5 stroke-[2.5]" />
-              <span>Save PDF to Phone</span>
-            </button>
           </div>
         </div>
       )}
@@ -12478,15 +12461,16 @@ function RcPrintOptionsDropdown({
   canViewCosts: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [alignLeft, setAlignLeft] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    const handler = (e: MouseEvent) => {
+    const handler = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    document.addEventListener("pointerdown", handler);
+    return () => document.removeEventListener("pointerdown", handler);
   }, [open]);
 
   const visibleFields = RC_PRINT_FIELDS.filter((f) => !f.internal || canViewCosts);
@@ -12496,7 +12480,12 @@ function RcPrintOptionsDropdown({
     <div ref={ref} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!open && ref.current) {
+            setAlignLeft(ref.current.getBoundingClientRect().right < 270);
+          }
+          setOpen((v) => !v);
+        }}
         aria-expanded={open}
         className={[
           "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer",
@@ -12516,7 +12505,12 @@ function RcPrintOptionsDropdown({
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-1.5 w-64 rounded-xl border border-line bg-card p-3 shadow-xl">
+        <div
+          className={[
+            "absolute top-full z-50 mt-1.5 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-card p-3 shadow-xl",
+            alignLeft ? "left-0" : "right-0",
+          ].join(" ")}
+        >
           {/* Quick presets */}
           <div className="mb-2.5 flex gap-1.5">
             <button
@@ -13227,14 +13221,16 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
             </Button>
           )}
 
-          <Button
-            variant="gold"
-            className="h-9 text-xs px-3.5 font-bold shadow-xs"
-            disabled={savingCard}
-            onClick={() => void handleSaveDetails()}
-          >
-            💾 {savingCard ? "Saving…" : "Save"}
-          </Button>
+          {(activeTab === "details" || rateCardId === "new") && (
+            <Button
+              variant="gold"
+              className="h-9 text-xs px-3.5 font-bold shadow-xs"
+              disabled={savingCard}
+              onClick={() => void handleSaveDetails()}
+            >
+              💾 {savingCard ? "Saving…" : "Save"}
+            </Button>
+          )}
         </div>
       </div>
 
