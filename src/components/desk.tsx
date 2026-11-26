@@ -1018,23 +1018,8 @@ export function ClientsPage() {
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listClients>> | null>(null);
   const [error, setError] = useState("");
-  const [showAdd, setShowAdd] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [viewMode, setViewMode] = useViewMode("clients", "linear");
-
-  // Form draft synchronization
-  const { state: form, updateField, clearDraft, hasDraft } = useFormDraft("new-client", {
-    name: "",
-    clientType: "Corporate",
-    contactName: "",
-    phone: "",
-    email: "",
-    town: "Nairobi",
-    physicalAddress: "",
-    kraPin: "",
-    paymentTermsDays: 30,
-    logoUrl: "",
-  });
+  const navigate = useNavigate();
 
   const load = (query: string) =>
     listClients({ data: query })
@@ -1045,159 +1030,13 @@ export function ClientsPage() {
     void load("");
   }, []);
 
-  const navigate = useNavigate();
-
-  const handleSave = async () => {
-    if (!form.name.trim()) return;
-    setSaving(true);
-    await run("Client saved", async () => {
-      const saved = await saveClient({
-        data: {
-          name: form.name.trim(),
-          clientType: form.clientType,
-          contactName: form.contactName.trim(),
-          phone: form.phone.trim(),
-          email: form.email.trim(),
-          town: form.town.trim() || "Nairobi",
-          physicalAddress: form.physicalAddress.trim(),
-          kraPin: form.kraPin.trim().toUpperCase(),
-          paymentTermsDays: form.paymentTermsDays,
-          flag: "active",
-          logoUrl: form.logoUrl || "",
-        },
-      });
-      clearDraft();
-      navigate({ to: "/clients/$clientId", params: { clientId: saved.client.id } });
-    });
-    setSaving(false);
-  };
-
   return (
     <div className="grid gap-6">
       <PageTitle title="Clients" onRefresh={() => load(q)}>
-        <Button variant="gold" onClick={() => setShowAdd(true)}>
+        <Button variant="gold" onClick={() => navigate({ to: "/clients/$clientId", params: { clientId: "new" } })}>
           <Plus className="size-4" /> Add Client
         </Button>
       </PageTitle>
-
-      {/* New Client — Bottom Sheet */}
-      <BottomSheet
-        isOpen={showAdd}
-        onClose={() => setShowAdd(false)}
-        title="Add New Client"
-      >
-        <div className="grid gap-4 max-h-[70vh] overflow-y-auto pr-1">
-          {hasDraft && (
-            <div className="flex items-center gap-2 rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-400">
-              <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
-              Restored unsaved draft from your device
-            </div>
-          )}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Client / Company Name *">
-              <TextInput
-                value={form.name}
-                onChange={(e) => updateField("name", e.target.value)}
-                placeholder="e.g. Safaricom PLC or Walk-in Customer"
-                required
-                autoFocus
-              />
-            </Field>
-            <Field label="Client Category">
-              <Select value={form.clientType} onChange={(e) => updateField("clientType", e.target.value)}>
-                {CLIENT_TYPES.map((item) => (
-                  <option key={item} value={item}>{item}</option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Payment Terms">
-              <Select value={form.paymentTermsDays} onChange={(e) => updateField("paymentTermsDays", Number(e.target.value))}>
-                <option value={0}>Immediate / Cash on Delivery</option>
-                <option value={14}>14 Days</option>
-                <option value={30}>30 Days (Standard Corporate)</option>
-                <option value={60}>60 Days</option>
-              </Select>
-            </Field>
-          </div>
-
-          <div className="border-t border-line pt-3">
-            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Primary Contact Person</h4>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Contact Person Name">
-                <TextInput
-                  value={form.contactName}
-                  onChange={(e) => updateField("contactName", e.target.value)}
-                  placeholder="e.g. Sarah Mwangi (Procurement)"
-                />
-              </Field>
-              <Field label="Phone / WhatsApp">
-                <TextInput
-                  type="tel"
-                  inputMode="tel"
-                  value={form.phone}
-                  onChange={(e) => updateField("phone", e.target.value)}
-                  placeholder="e.g. 0722 000 111"
-                />
-              </Field>
-              <Field label="Email Address">
-                <TextInput
-                  type="email"
-                  inputMode="email"
-                  value={form.email}
-                  onChange={(e) => updateField("email", e.target.value)}
-                  placeholder="e.g. sarah@example.co.ke"
-                />
-              </Field>
-            </div>
-          </div>
-
-          <div className="border-t border-line pt-3">
-            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Location &amp; Tax (KRA)</h4>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Town / City">
-                <TextInput value={form.town} onChange={(e) => updateField("town", e.target.value)} placeholder="Nairobi" />
-              </Field>
-              <Field label="Physical / Delivery Address">
-                <TextInput
-                  value={form.physicalAddress}
-                  onChange={(e) => updateField("physicalAddress", e.target.value)}
-                  placeholder="Building, Street, Floor"
-                />
-              </Field>
-              <Field label="KRA PIN (Optional)">
-                <TextInput
-                  value={form.kraPin}
-                  onChange={(e) => updateField("kraPin", e.target.value)}
-                  placeholder="P05... (Leave blank if none)"
-                />
-              </Field>
-            </div>
-            <p className="mt-1.5 text-xs text-muted">
-              💡 <strong>KRA PIN is optional.</strong> Leave blank for walk-ins or unregistered clients. Fill in if they need an official eTIMS tax invoice.
-            </p>
-          </div>
-
-          {/* Corporate Logo */}
-          <div className="border-t border-line pt-3">
-            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Corporate Logo (Optional)</h4>
-            <StampUploadField
-              value={form.logoUrl}
-              onChange={(url) => updateField("logoUrl", url)}
-              label=""
-              hint="Upload from device or snap a photo of their letterhead. The logo appears on Quotations, Invoices, Delivery Notes and Job Cards."
-            />
-          </div>
-        </div>
-
-        <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end border-t border-line/60 pt-4">
-          <Button variant="ghost" onClick={() => setShowAdd(false)} className="w-full sm:w-auto">
-            Cancel
-          </Button>
-          <Button variant="gold" disabled={saving || !form.name.trim()} onClick={() => void handleSave()} className="w-full sm:w-auto">
-            {saving ? "Saving…" : "Save & View Client"}
-          </Button>
-        </div>
-      </BottomSheet>
 
       {/* Search and Filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -1301,6 +1140,7 @@ export function ClientsPage() {
 export function ClientPage({ clientId }: { clientId: string }) {
   const navigate = useNavigate();
   const { ws } = useWs();
+  const isNew = clientId === "new";
   const [data, setData] = useState<Awaited<ReturnType<typeof getClient>> | null>(null);
   const [error, setError] = useState("");
   const [contact, setContact] = useState({ name: "", phone: "", email: "" });
@@ -1313,7 +1153,22 @@ export function ClientPage({ clientId }: { clientId: string }) {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
+  // New Client (/clients/new) state
+  const [savingNew, setSavingNew] = useState(false);
+  const { state: newForm, updateField, clearDraft, hasDraft } = useFormDraft("new-client", {
+    name: "",
+    clientType: "Corporate",
+    contactName: "",
+    phone: "",
+    email: "",
+    town: "Nairobi",
+    physicalAddress: "",
+    kraPin: "",
+    logoUrl: "",
+  });
+
   const load = () => {
+    if (isNew) return Promise.resolve();
     getClientActiveRateCard({ data: clientId })
       .then(setActiveRateCard)
       .catch(() => setActiveRateCard(null));
@@ -1329,6 +1184,170 @@ export function ClientPage({ clientId }: { clientId: string }) {
   useEffect(() => {
     void load();
   }, [clientId]);
+
+  const handleCreateClient = async () => {
+    if (!newForm.name.trim()) {
+      alert("Please enter the client or company name.");
+      return;
+    }
+    setSavingNew(true);
+    try {
+      await run("Client saved", async () => {
+        const saved = await saveClient({
+          data: {
+            name: newForm.name.trim(),
+            clientType: newForm.clientType,
+            contactName: newForm.contactName.trim(),
+            phone: newForm.phone.trim(),
+            email: newForm.email.trim(),
+            town: newForm.town.trim() || "Nairobi",
+            physicalAddress: newForm.physicalAddress.trim(),
+            kraPin: newForm.kraPin.trim().toUpperCase(),
+            paymentTermsDays: 30,
+            flag: "active",
+            logoUrl: newForm.logoUrl || "",
+          },
+        });
+        clearDraft();
+        navigate({ to: "/clients/$clientId", params: { clientId: saved.client.id } });
+      });
+    } finally {
+      setSavingNew(false);
+    }
+  };
+
+  if (isNew) {
+    return (
+      <div className="grid gap-4 pb-16">
+        {/* Layer 0: Sticky Header */}
+        <StickyDetailBar
+          backTo="/clients"
+          backLabel="Clients"
+          title={newForm.name.trim() || "New Client"}
+          subtitle={`${newForm.clientType} · ${newForm.town.trim() || "Nairobi"}`}
+        >
+          <Button
+            variant="gold"
+            disabled={savingNew || !newForm.name.trim()}
+            onClick={() => void handleCreateClient()}
+            className="h-9 text-xs px-3.5 font-bold"
+          >
+            💾 {savingNew ? "Saving…" : "Save Client"}
+          </Button>
+        </StickyDetailBar>
+
+        {hasDraft && (
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-500/10 border border-amber-500/20 px-3.5 py-2 text-xs text-amber-700 dark:text-amber-400">
+            <span className="flex items-center gap-2">
+              <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
+              Restored unsaved draft from your device
+            </span>
+            <button
+              type="button"
+              onClick={clearDraft}
+              className="font-semibold underline hover:text-ink cursor-pointer"
+            >
+              Discard draft
+            </button>
+          </div>
+        )}
+
+        {/* Layer 1: Client Identity */}
+        <Panel title="1. Client Identity">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Client / Company Name *">
+              <TextInput
+                value={newForm.name}
+                onChange={(e) => updateField("name", e.target.value)}
+                placeholder="e.g. Safaricom PLC or Walk-in Customer"
+                autoFocus
+              />
+            </Field>
+            <Field label="Client Category">
+              <Select value={newForm.clientType} onChange={(e) => updateField("clientType", e.target.value)}>
+                {CLIENT_TYPES.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+        </Panel>
+
+        {/* Layer 2: Primary Contact Person */}
+        <Panel title="2. Primary Contact Person">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Contact Person Name">
+              <TextInput
+                value={newForm.contactName}
+                onChange={(e) => updateField("contactName", e.target.value)}
+                placeholder="e.g. Sarah Mwangi (Procurement)"
+              />
+            </Field>
+            <Field label="Phone / WhatsApp">
+              <TextInput
+                type="tel"
+                inputMode="tel"
+                value={newForm.phone}
+                onChange={(e) => updateField("phone", e.target.value)}
+                placeholder="e.g. 0722 000 111"
+              />
+            </Field>
+            <Field label="Email Address">
+              <TextInput
+                type="email"
+                inputMode="email"
+                value={newForm.email}
+                onChange={(e) => updateField("email", e.target.value)}
+                placeholder="e.g. sarah@example.co.ke"
+              />
+            </Field>
+          </div>
+        </Panel>
+
+        {/* Layer 3: Location & Tax (KRA PIN) */}
+        <Panel title="3. Location &amp; Tax (KRA)">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Town / City">
+              <TextInput
+                value={newForm.town}
+                onChange={(e) => updateField("town", e.target.value)}
+                placeholder="Nairobi"
+              />
+            </Field>
+            <Field label="Physical / Delivery Address">
+              <TextInput
+                value={newForm.physicalAddress}
+                onChange={(e) => updateField("physicalAddress", e.target.value)}
+                placeholder="Building, Street, Floor"
+              />
+            </Field>
+            <Field label="KRA PIN (Optional)">
+              <TextInput
+                value={newForm.kraPin}
+                onChange={(e) => updateField("kraPin", e.target.value.toUpperCase())}
+                placeholder="P05... (Leave blank if none)"
+              />
+            </Field>
+          </div>
+          <p className="mt-2.5 text-xs text-muted">
+            💡 <strong>KRA PIN is optional.</strong> Leave blank for walk-ins or plain invoices. Fill in if they require an official eTIMS tax invoice.
+          </p>
+        </Panel>
+
+        {/* Layer 4: Corporate Logo (Optional) */}
+        <Panel title="4. Corporate Logo (Optional)">
+          <StampUploadField
+            value={newForm.logoUrl}
+            onChange={(url) => updateField("logoUrl", url)}
+            label=""
+            hint="Upload from device or snap a photo of their letterhead. The logo appears on Quotations, Invoices, Delivery Notes and Job Cards."
+          />
+        </Panel>
+      </div>
+    );
+  }
 
   if (!data) return <Wait error={error} text="Opening the client…" />;
   const client = data.client;
