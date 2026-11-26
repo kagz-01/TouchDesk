@@ -12443,10 +12443,36 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   const handleImportSubmit = async () => {
     if (!importParsed || importParsed.length === 0 || !card) return;
     setImportLoading(true);
+    setImportError("");
     try {
+      let targetCardId = card.id;
+      const isNewCard = targetCardId === "new";
+      if (isNewCard) {
+        const derivedTitle =
+          title.trim() && title.trim() !== "New Rate Card"
+            ? title.trim()
+            : importFile?.name.replace(/\.[^/.]+$/, "").trim() || "New Rate Card";
+        const created = await saveRateCard({
+          data: {
+            title: derivedTitle,
+            code: code.trim() || undefined,
+            kind: cardKind,
+            clientId: cardKind === "client" ? clientId : undefined,
+            division,
+            validFrom,
+            validUntil: validUntil || undefined,
+            description: description.trim() || undefined,
+            terms: terms.trim() || undefined,
+          },
+        });
+        targetCardId = created.id;
+        setCard(created);
+        setTitle(created.title);
+      }
+
       await importRateCardItems({
         data: {
-          rateCardId: card.id,
+          rateCardId: targetCardId,
           rows: importParsed.map((r) => ({
             category: r.category,
             name: r.name,
@@ -12465,7 +12491,11 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
       setImportFile(null);
       setImportParsed(null);
       setActiveTab("matrix");
-      await loadData();
+      if (isNewCard) {
+        navigate({ to: "/rate-cards/$rateCardId", params: { rateCardId: targetCardId } });
+      } else {
+        await loadData();
+      }
     } catch (err: unknown) {
       setImportError(err instanceof Error ? err.message : "Import failed.");
     } finally {
@@ -14180,7 +14210,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
           <BottomSheet
             isOpen={importModalOpen}
             onClose={() => setImportModalOpen(false)}
-            title={`Import into ${card.title}`}
+            title={`Import into ${title.trim() || card.title || "New Rate Card"}`}
           >
             <div className="grid gap-4 max-h-[80vh] overflow-y-auto pr-1 text-xs">
               <div className="rounded-xl border border-action/30 bg-action/5 p-3 text-muted space-y-1">
