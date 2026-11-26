@@ -3081,6 +3081,7 @@ type EditableDeliveryLine = {
   id: string;
   description: string;
   qty: string;
+  sectionId?: string;
   sectionTitle?: string;
 };
 
@@ -3142,6 +3143,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
           id: crypto.randomUUID(),
           description: l.spec ? `${l.description} (${l.spec})` : l.description,
           qty: String(l.qtyMilli / 1000),
+          sectionId: l.sectionTitle ? `sec-${l.sectionTitle}` : undefined,
           sectionTitle: l.sectionTitle || undefined,
         }));
       if (quoteLines.length > 0) setNewLines(quoteLines);
@@ -3182,6 +3184,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
             id: crypto.randomUUID(),
             description: l.spec ? `${l.description} (${l.spec})` : l.description,
             qty: String(l.qtyMilli / 1000),
+            sectionId: l.sectionTitle ? `sec-${l.sectionTitle}` : undefined,
             sectionTitle: l.sectionTitle || undefined,
           }));
         if (quoteLines.length > 0) {
@@ -3239,8 +3242,8 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
   if (isNew) {
     const selectedClient = clients.find((c) => c.id === selectedClientId);
     const addGroup = () => {
-      const title = newDivision === "signage" ? "Package 1: Fascia Signage" : "Kit 1: Staff Uniforms";
-      setNewLines((prev) => [...prev, { id: crypto.randomUUID(), description: "", qty: "1", sectionTitle: title }]);
+      const sid = `sec-${crypto.randomUUID()}`;
+      setNewLines((prev) => [...prev, { id: crypto.randomUUID(), description: "", qty: "1", sectionId: sid, sectionTitle: "" }]);
     };
     const addSolo = () => {
       setNewLines((prev) => [...prev, { id: crypto.randomUUID(), description: "", qty: "1" }]);
@@ -3252,13 +3255,14 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
       setNewLines((prev) => prev.filter((l) => l.id !== id));
     };
 
-    type DNGroup = { sectionTitle: string | null; items: EditableDeliveryLine[] };
+    type DNGroup = { sectionId: string | null; sectionTitle: string; items: EditableDeliveryLine[] };
     const groups: DNGroup[] = [];
     let curr: DNGroup | null = null;
     for (const line of newLines) {
-      const key = line.sectionTitle?.trim() ? line.sectionTitle.trim() : null;
-      if (!curr || curr.sectionTitle !== key) {
-        curr = { sectionTitle: key, items: [] };
+      const isSection = Boolean(line.sectionId || line.sectionTitle?.trim());
+      const key = isSection ? (line.sectionId || `sec-${line.sectionTitle!.trim()}`) : null;
+      if (!curr || curr.sectionId !== key) {
+        curr = { sectionId: key, sectionTitle: line.sectionTitle || "", items: [] };
         groups.push(curr);
       }
       curr.items.push(line);
@@ -3519,7 +3523,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
                   </div>
                 );
 
-                if (!group.sectionTitle) {
+                if (!group.sectionId) {
                   return (
                     <div key={`dn-solo-${groupIdx}`} className="grid gap-2">
                       {group.items.map((line) => renderItemRow(line, "Item description, size, colour…"))}
@@ -3529,7 +3533,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
 
                 return (
                   <div
-                    key={`dn-group-${groupIdx}`}
+                    key={`dn-group-${group.sectionId}`}
                     className="rounded-2xl border-2 border-action/40 bg-action/[0.04] p-4 space-y-3 shadow-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-action/20">
@@ -3549,7 +3553,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
                           type="button"
                           onClick={() =>
                             setNewLines((prev) =>
-                              prev.map((l) => (l.sectionTitle === group.sectionTitle ? { ...l, sectionTitle: undefined } : l)),
+                              prev.map((l) => ((l.sectionId || (l.sectionTitle?.trim() ? `sec-${l.sectionTitle.trim()}` : null)) === group.sectionId ? { ...l, sectionId: undefined, sectionTitle: undefined } : l)),
                             )
                           }
                           className="text-xs text-muted hover:text-ink px-2 py-0.5 rounded-lg border border-line bg-card transition-colors cursor-pointer"
@@ -3559,7 +3563,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
                         <button
                           type="button"
                           onClick={() =>
-                            setNewLines((prev) => prev.filter((l) => l.sectionTitle !== group.sectionTitle))
+                            setNewLines((prev) => prev.filter((l) => (l.sectionId || (l.sectionTitle?.trim() ? `sec-${l.sectionTitle.trim()}` : null)) !== group.sectionId))
                           }
                           className="text-xs text-red-600 hover:text-red-700 hover:bg-red-500/10 px-2 py-0.5 rounded-lg border border-red-500/30 bg-card transition-colors cursor-pointer"
                         >
@@ -3574,10 +3578,15 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
                       </label>
                       <TextInput
                         value={group.sectionTitle}
+                        placeholder={
+                          newDivision === "signage"
+                            ? "e.g. Fascia Signage, Pylon Sign, 3D Letter Box"
+                            : "e.g. Staff Uniform Kit, Event Welcome Pack"
+                        }
                         onChange={(e) => {
                           const nextTitle = e.target.value;
                           setNewLines((prev) =>
-                            prev.map((r) => (r.sectionTitle === group.sectionTitle ? { ...r, sectionTitle: nextTitle } : r)),
+                            prev.map((r) => ((r.sectionId || (r.sectionTitle?.trim() ? `sec-${r.sectionTitle.trim()}` : null)) === group.sectionId ? { ...r, sectionId: group.sectionId!, sectionTitle: nextTitle } : r)),
                           );
                         }}
                         className="w-full text-sm font-bold bg-background/90"
@@ -3592,7 +3601,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
                           onClick={() =>
                             setNewLines((prev) => [
                               ...prev,
-                              { id: crypto.randomUUID(), description: "", qty: "1", sectionTitle: group.sectionTitle! },
+                              { id: crypto.randomUUID(), description: "", qty: "1", sectionId: group.sectionId!, sectionTitle: group.sectionTitle },
                             ])
                           }
                           className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold text-muted hover:text-action hover:bg-action/10 transition-all cursor-pointer"
@@ -4106,6 +4115,7 @@ type EditableJobCardLine = {
   description: string;
   qty: string;
   unitPrice: string;
+  sectionId?: string;
   sectionTitle?: string;
   breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
   showBom?: boolean;
@@ -4139,6 +4149,7 @@ function extractJobCardLinesFromQuote(q: Quotation): EditableJobCardLine[] {
       description: desc,
       qty: String(Math.max(1, Math.round(l.qtyMilli / 1000))),
       unitPrice: String((l.unitPriceCents || 0) / 100),
+      sectionId: l.sectionTitle ? `sec-${l.sectionTitle}` : undefined,
       sectionTitle: l.sectionTitle || undefined,
       breakdownItems: l.breakdownItems ? l.breakdownItems.map((b) => ({ ...b })) : undefined,
       showBom: Boolean(l.breakdownItems && l.breakdownItems.length > 0),
@@ -4160,10 +4171,10 @@ function JobCardLinesEditor({
   const isTechnical = pricingMode === "technical_no_prices";
 
   const addGroup = () => {
-    const title = division === "signage" ? "Package 1: Fascia Signage" : "Kit 1: Staff Uniforms";
+    const sid = `sec-${crypto.randomUUID()}`;
     setLines((prev) => [
       ...prev,
-      { id: crypto.randomUUID(), description: "", qty: "1", unitPrice: "0", sectionTitle: title },
+      { id: crypto.randomUUID(), description: "", qty: "1", unitPrice: "0", sectionId: sid, sectionTitle: "" },
     ]);
   };
 
@@ -4171,19 +4182,27 @@ function JobCardLinesEditor({
     setLines((prev) => [...prev, { id: crypto.randomUUID(), description: "", qty: "1", unitPrice: "0" }]);
   };
 
-  const addToGroup = (sectionTitle: string) => {
+  const addToGroup = (sectionId: string, sectionTitle: string) => {
     setLines((prev) => [
       ...prev,
-      { id: crypto.randomUUID(), description: "", qty: "1", unitPrice: "0", sectionTitle },
+      { id: crypto.randomUUID(), description: "", qty: "1", unitPrice: "0", sectionId, sectionTitle },
     ]);
   };
 
-  const ungroup = (sectionTitle: string) => {
-    setLines((prev) => prev.map((l) => (l.sectionTitle === sectionTitle ? { ...l, sectionTitle: undefined } : l)));
+  const ungroup = (sectionId: string) => {
+    setLines((prev) =>
+      prev.map((l) =>
+        (l.sectionId || (l.sectionTitle?.trim() ? `sec-${l.sectionTitle.trim()}` : null)) === sectionId
+          ? { ...l, sectionId: undefined, sectionTitle: undefined }
+          : l,
+      ),
+    );
   };
 
-  const removeGroup = (sectionTitle: string) => {
-    setLines((prev) => prev.filter((l) => l.sectionTitle !== sectionTitle));
+  const removeGroup = (sectionId: string) => {
+    setLines((prev) =>
+      prev.filter((l) => (l.sectionId || (l.sectionTitle?.trim() ? `sec-${l.sectionTitle.trim()}` : null)) !== sectionId),
+    );
   };
 
   const removeLine = (id: string) => {
@@ -4437,15 +4456,17 @@ function JobCardLinesEditor({
   }
 
   type JCGroup = {
-    sectionTitle: string | null;
+    sectionId: string | null;
+    sectionTitle: string;
     items: EditableJobCardLine[];
   };
   const groups: JCGroup[] = [];
   let curr: JCGroup | null = null;
   for (const line of lines) {
-    const key = line.sectionTitle?.trim() ? line.sectionTitle.trim() : null;
-    if (!curr || curr.sectionTitle !== key) {
-      curr = { sectionTitle: key, items: [] };
+    const isSection = Boolean(line.sectionId || line.sectionTitle?.trim());
+    const key = isSection ? (line.sectionId || `sec-${line.sectionTitle!.trim()}`) : null;
+    if (!curr || curr.sectionId !== key) {
+      curr = { sectionId: key, sectionTitle: line.sectionTitle || "", items: [] };
       groups.push(curr);
     }
     curr.items.push(line);
@@ -4459,7 +4480,7 @@ function JobCardLinesEditor({
   return (
     <div className="grid gap-3">
       {groups.map((group, groupIdx) => {
-        if (!group.sectionTitle) {
+        if (!group.sectionId) {
           return (
             <div key={`jc-standalone-${groupIdx}`} className="grid gap-2">
               {group.items.map((line) => renderLineCard(line, "Item description / workshop spec…"))}
@@ -4469,7 +4490,7 @@ function JobCardLinesEditor({
 
         return (
           <div
-            key={`jc-group-${groupIdx}`}
+            key={`jc-group-${group.sectionId}`}
             className="rounded-2xl border-2 border-action/40 bg-action/[0.04] p-4 space-y-3 shadow-xs"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-action/20">
@@ -4487,7 +4508,7 @@ function JobCardLinesEditor({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => ungroup(group.sectionTitle!)}
+                  onClick={() => ungroup(group.sectionId!)}
                   className="text-xs text-muted hover:text-ink px-2 py-0.5 rounded-lg border border-line bg-card transition-colors cursor-pointer"
                   title="Ungroup into solo items"
                 >
@@ -4495,7 +4516,7 @@ function JobCardLinesEditor({
                 </button>
                 <button
                   type="button"
-                  onClick={() => removeGroup(group.sectionTitle!)}
+                  onClick={() => removeGroup(group.sectionId!)}
                   className="text-xs text-red-600 hover:text-red-700 hover:bg-red-500/10 px-2 py-0.5 rounded-lg border border-red-500/30 bg-card transition-colors cursor-pointer"
                   title="Remove package"
                 >
@@ -4513,12 +4534,16 @@ function JobCardLinesEditor({
                 onChange={(e) => {
                   const newTitle = e.target.value;
                   setLines((prev) =>
-                    prev.map((r) => (r.sectionTitle === group.sectionTitle ? { ...r, sectionTitle: newTitle } : r)),
+                    prev.map((r) =>
+                      (r.sectionId || (r.sectionTitle?.trim() ? `sec-${r.sectionTitle.trim()}` : null)) === group.sectionId
+                        ? { ...r, sectionId: group.sectionId!, sectionTitle: newTitle }
+                        : r,
+                    ),
                   );
                 }}
                 placeholder={
                   division === "signage"
-                    ? "e.g. 1. Fascia Signage, Pylon Sign, 3D Letter Box"
+                    ? "e.g. Fascia Signage, Pylon Sign, 3D Letter Box"
                     : "e.g. Staff Uniform Kit, Event Welcome Pack"
                 }
                 className="w-full text-sm font-bold bg-background/90"
@@ -4530,7 +4555,7 @@ function JobCardLinesEditor({
               <div className="pt-1.5 flex items-center justify-center border-t border-action/20">
                 <button
                   type="button"
-                  onClick={() => addToGroup(group.sectionTitle!)}
+                  onClick={() => addToGroup(group.sectionId!, group.sectionTitle)}
                   className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold text-muted hover:text-action hover:bg-action/10 transition-all cursor-pointer"
                 >
                   <span>+ Add item to this package</span>
