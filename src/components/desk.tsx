@@ -13234,8 +13234,8 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
         </div>
       </div>
 
-      {/* ── PANEL 1: Header Details & SLA Scope (Dedicated Details Tab) ── */}
-      {activeTab === "details" && (
+      {/* ── PANEL 1: Header Details & SLA Scope (Shown on Details tab or New Rate Card setup) ── */}
+      {(activeTab === "details" || rateCardId === "new") && (
       <Panel>
         <div className="grid gap-4 sm:grid-cols-2">
           {/* Division / Brand */}
