@@ -11988,6 +11988,12 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   const [newItemBreakdown, setNewItemBreakdown] = useState<
     Array<{ id: string; name: string; qty: number; unit: string; unitPriceCents: number }>
   >([]);
+  const [rcDimW, setRcDimW] = useState("");
+  const [rcDimH, setRcDimH] = useState("");
+  const [rcDimWUnit, setRcDimWUnit] = useState<"mm" | "m" | "cm" | "ft" | "in">("mm");
+  const [rcDimHUnit, setRcDimHUnit] = useState<"mm" | "m" | "cm" | "ft" | "in">("mm");
+  const [rcDimLen, setRcDimLen] = useState("");
+  const [rcDimLenUnit, setRcDimLenUnit] = useState<"m" | "mm" | "cm" | "ft" | "in">("m");
   const [showItemBom, setShowItemBom] = useState(false);
   const [savingItem, setSavingItem] = useState(false);
   const itemFormRef = useRef<HTMLDivElement>(null);
@@ -12192,6 +12198,12 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
     setNewItemLeadTime("");
     setNewItemTiers([]);
     setNewItemBreakdown([]);
+    setRcDimW("");
+    setRcDimH("");
+    setRcDimWUnit("mm");
+    setRcDimHUnit("mm");
+    setRcDimLen("");
+    setRcDimLenUnit("m");
     setShowItemBom(false);
     setShowInlineItemForm(true);
     setTimeout(() => itemFormRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
@@ -12212,6 +12224,12 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
     setNewItemLeadTime(item.leadTimeDays ? String(item.leadTimeDays) : "");
     setNewItemTiers((item.tiers || []).map((t) => ({ minQty: t.minQty, rate: (t.rateCents / 100).toString() })));
     setNewItemBreakdown(item.breakdownItems ? item.breakdownItems.map((b) => ({ ...b })) : []);
+    setRcDimW("");
+    setRcDimH("");
+    setRcDimWUnit("mm");
+    setRcDimHUnit("mm");
+    setRcDimLen("");
+    setRcDimLenUnit("m");
     setShowItemBom(Boolean(item.breakdownItems && item.breakdownItems.length > 0));
     setShowInlineItemForm(true);
     setTimeout(() => itemFormRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
@@ -13129,7 +13147,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 )}
               </div>
 
-              {/* Pricing Type Selector (Chips) */}
+              {/* Pricing Type Selector (Chips) — mirrors Quotation */}
               <div>
                 <p className="mb-1.5 text-2xs font-semibold uppercase tracking-wider text-muted">
                   Pricing Type &amp; Calculation Model
@@ -13141,13 +13159,14 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                       type="button"
                       onClick={() => {
                         setNewItemPricingType(pt.value);
-                        if (pt.value === "sqm") setNewItemUnit("sqm");
-                        else if (pt.value === "linear") setNewItemUnit("metre");
-                        else if (pt.value === "letter") setNewItemUnit("character");
-                        else if (pt.value === "apparel") setNewItemUnit("pcs");
+                        if (pt.value === "sqm") setNewItemUnit("m²");
+                        else if (pt.value === "linear") setNewItemUnit("m");
+                        else if (pt.value === "letter") setNewItemUnit("letters");
+                        else if (pt.value === "lump") setNewItemUnit("lump");
+                        else setNewItemUnit("pcs");
                       }}
                       className={[
-                        "flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all",
+                        "flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer",
                         newItemPricingType === pt.value
                           ? "border-action/60 bg-action/10 text-action"
                           : "border-line/60 bg-background/50 text-muted hover:border-action/30 hover:text-ink",
@@ -13158,7 +13177,220 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                     </button>
                   ))}
                 </div>
+                <p className="mt-1 text-[11px] text-muted/70">
+                  {newItemPricingType === "sqm"
+                    ? "Width × Height × Qty × rate per m²"
+                    : newItemPricingType === "linear"
+                      ? "Running length × Qty × rate per metre"
+                      : newItemPricingType === "letter"
+                        ? "Letters / characters × rate per character"
+                        : newItemPricingType === "lump"
+                          ? "Fixed package / lump sum rate"
+                          : newItemPricingType === "apparel"
+                            ? "Garments / uniforms × rate per piece"
+                            : "Quantity × unit selling rate"}
+                </p>
               </div>
+
+              {/* Context-sensitive Dimensions / Specs — mirrors Quotation */}
+              {newItemPricingType === "sqm" && (() => {
+                const toMm = (v: string, u: "mm" | "m" | "cm" | "ft" | "in") => {
+                  const n = parseFloat(v);
+                  if (!Number.isFinite(n) || n <= 0) return 0;
+                  if (u === "m") return n * 1000;
+                  if (u === "cm") return n * 10;
+                  if (u === "ft") return n * 304.8;
+                  if (u === "in") return n * 25.4;
+                  return n;
+                };
+                const wMm = toMm(rcDimW, rcDimWUnit);
+                const hMm = toMm(rcDimH, rcDimHUnit);
+                const areaM2 = wMm > 0 && hMm > 0 ? (wMm * hMm) / 1_000_000 : null;
+                const syncAreaSpec = (w: string, h: string, wu: typeof rcDimWUnit, hu: typeof rcDimHUnit) => {
+                  if (w && h) setNewItemSizeSpec(`${w}${wu} × ${h}${hu}`);
+                };
+                const RC_SQM_PRESETS = [
+                  { label: "8×4 ft Sheet (2440×1220 mm)", w: "2440", h: "1220", wu: "mm" as const, hu: "mm" as const },
+                  { label: "10×6.7 ft (3050×2050 mm)", w: "3050", h: "2050", wu: "mm" as const, hu: "mm" as const },
+                  { label: "Fascia 3000×600 mm", w: "3000", h: "600", wu: "mm" as const, hu: "mm" as const },
+                  { label: "Fascia 6000×1000 mm", w: "6000", h: "1000", wu: "mm" as const, hu: "mm" as const },
+                  { label: "Standard Board 1200×600 mm", w: "1200", h: "600", wu: "mm" as const, hu: "mm" as const },
+                  { label: "Roll-up 850×2000 mm", w: "850", h: "2000", wu: "mm" as const, hu: "mm" as const },
+                  { label: "Teardrop 1×3 m", w: "1", h: "3", wu: "m" as const, hu: "m" as const },
+                  { label: "1×1 m (1 m²)", w: "1", h: "1", wu: "m" as const, hu: "m" as const },
+                ];
+                return (
+                  <div className="rounded-xl border border-line/60 bg-background/50 p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
+                        <span className="text-action">📐</span> Standard Dimensions (Width × Height)
+                      </p>
+                      {areaM2 != null && (
+                        <span className="rounded-lg bg-action/10 px-2.5 py-0.5 text-xs font-bold text-action border border-action/20 font-mono">
+                          = {areaM2.toFixed(2)} m²
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-end gap-2.5">
+                      <div>
+                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-muted">Width</label>
+                        <div className="flex items-center gap-1">
+                          <TextInput
+                            value={rcDimW}
+                            inputMode="decimal"
+                            placeholder="e.g. 2440"
+                            onChange={(e) => {
+                              setRcDimW(e.target.value);
+                              syncAreaSpec(e.target.value, rcDimH, rcDimWUnit, rcDimHUnit);
+                            }}
+                            className="w-24"
+                          />
+                          <Select
+                            value={rcDimWUnit}
+                            onChange={(e) => {
+                              const u = e.target.value as typeof rcDimWUnit;
+                              setRcDimWUnit(u);
+                              syncAreaSpec(rcDimW, rcDimH, u, rcDimHUnit);
+                            }}
+                            className="w-16 text-xs"
+                          >
+                            {["mm", "m", "cm", "ft", "in"].map((u) => <option key={u} value={u}>{u}</option>)}
+                          </Select>
+                        </div>
+                      </div>
+                      <span className="pb-2 text-muted font-black text-sm">×</span>
+                      <div>
+                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-muted">Height</label>
+                        <div className="flex items-center gap-1">
+                          <TextInput
+                            value={rcDimH}
+                            inputMode="decimal"
+                            placeholder="e.g. 1220"
+                            onChange={(e) => {
+                              setRcDimH(e.target.value);
+                              syncAreaSpec(rcDimW, e.target.value, rcDimWUnit, rcDimHUnit);
+                            }}
+                            className="w-24"
+                          />
+                          <Select
+                            value={rcDimHUnit}
+                            onChange={(e) => {
+                              const u = e.target.value as typeof rcDimHUnit;
+                              setRcDimHUnit(u);
+                              syncAreaSpec(rcDimW, rcDimH, rcDimWUnit, u);
+                            }}
+                            className="w-16 text-xs"
+                          >
+                            {["mm", "m", "cm", "ft", "in"].map((u) => <option key={u} value={u}>{u}</option>)}
+                          </Select>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="pt-1.5 border-t border-line/40 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted/80 mr-0.5">Quick Sizes:</span>
+                      {RC_SQM_PRESETS.map((p) => (
+                        <button
+                          key={p.label}
+                          type="button"
+                          onClick={() => {
+                            setRcDimW(p.w);
+                            setRcDimH(p.h);
+                            setRcDimWUnit(p.wu);
+                            setRcDimHUnit(p.hu);
+                            setNewItemSizeSpec(`${p.w}${p.wu} × ${p.h}${p.hu}`);
+                          }}
+                          className="rounded-lg border border-line/60 bg-card px-2 py-0.5 text-[11px] font-medium text-muted hover:border-action/40 hover:text-action transition-all cursor-pointer"
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {newItemPricingType === "linear" && (() => {
+                const RC_LINEAR_PRESETS = [
+                  { label: "1 m Run", len: "1", unit: "m" as const },
+                  { label: "3 m (10 ft)", len: "3", unit: "m" as const },
+                  { label: "6 m RHS Steel Pipe", len: "6", unit: "m" as const },
+                  { label: "12 m Full LED Roll", len: "12", unit: "m" as const },
+                  { label: "25 m Cable / Flex Reel", len: "25", unit: "m" as const },
+                ];
+                return (
+                  <div className="rounded-xl border border-line/60 bg-background/50 p-3 space-y-2.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
+                      <span className="text-action">📏</span> Standard Running Length
+                    </p>
+                    <div className="flex flex-wrap items-end gap-2.5">
+                      <div>
+                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-muted">Length</label>
+                        <div className="flex items-center gap-1">
+                          <TextInput
+                            value={rcDimLen}
+                            inputMode="decimal"
+                            placeholder="e.g. 6"
+                            onChange={(e) => {
+                              setRcDimLen(e.target.value);
+                              if (e.target.value) setNewItemSizeSpec(`${e.target.value}${rcDimLenUnit} run`);
+                            }}
+                            className="w-24"
+                          />
+                          <Select
+                            value={rcDimLenUnit}
+                            onChange={(e) => {
+                              const u = e.target.value as typeof rcDimLenUnit;
+                              setRcDimLenUnit(u);
+                              if (rcDimLen) setNewItemSizeSpec(`${rcDimLen}${u} run`);
+                            }}
+                            className="w-16 text-xs"
+                          >
+                            {["m", "mm", "cm", "ft", "in"].map((u) => <option key={u} value={u}>{u}</option>)}
+                          </Select>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="pt-1.5 border-t border-line/40 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted/80 mr-0.5">Quick Runs:</span>
+                      {RC_LINEAR_PRESETS.map((p) => (
+                        <button
+                          key={p.label}
+                          type="button"
+                          onClick={() => {
+                            setRcDimLen(p.len);
+                            setRcDimLenUnit(p.unit);
+                            setNewItemSizeSpec(`${p.len}${p.unit} run`);
+                          }}
+                          className="rounded-lg border border-line/60 bg-card px-2 py-0.5 text-[11px] font-medium text-muted hover:border-action/40 hover:text-action transition-all cursor-pointer"
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {newItemPricingType === "letter" && (
+                <div className="rounded-xl border border-line/60 bg-background/50 p-3 flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Standard Letter Height:</span>
+                  {["150mm height", "200mm height", "300mm height", "450mm height", "600mm height"].map((hSpec) => (
+                    <button
+                      key={hSpec}
+                      type="button"
+                      onClick={() => setNewItemSizeSpec(hSpec)}
+                      className={[
+                        "rounded-lg border px-2 py-0.5 text-[11px] font-medium transition-all cursor-pointer",
+                        newItemSizeSpec === hSpec
+                          ? "border-action bg-action/15 text-action font-bold"
+                          : "border-line/60 bg-card text-muted hover:border-action/40 hover:text-action",
+                      ].join(" ")}
+                    >
+                      {hSpec}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <div className={itemFormMode === "edit" ? "grid gap-3 sm:grid-cols-2" : "grid gap-3"}>
                 <Field label="Item Name *">
@@ -13200,42 +13432,74 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
 
               <div className="grid gap-3 sm:grid-cols-4">
                 <Field label="Pricing Unit *">
-                  <div className="space-y-1">
-                    <TextInput
-                      value={newItemUnit}
-                      onChange={(e) => setNewItemUnit(e.target.value)}
-                      placeholder="e.g. pcs, sqm, metre"
-                    />
-                    <div className="flex flex-wrap gap-1">
-                      {(newItemPricingType === "sqm"
-                        ? ["m²", "sheets", "panels", "sqft"]
-                        : newItemPricingType === "linear"
-                        ? ["m", "lm", "ft", "rods"]
+                  <Select
+                    value={newItemUnit}
+                    onChange={(e) => setNewItemUnit(e.target.value)}
+                  >
+                    {(newItemPricingType === "sqm"
+                      ? [
+                          { unit: "m²", label: "Square Metres (m²)" },
+                          { unit: "sheets", label: "Sheets (8×4 ft / Full)" },
+                          { unit: "panels", label: "Panels" },
+                          { unit: "sqft", label: "Square Feet (sqft)" },
+                        ]
+                      : newItemPricingType === "linear"
+                        ? [
+                            { unit: "m", label: "Metres (m)" },
+                            { unit: "lm", label: "Linear Metres (lm)" },
+                            { unit: "ft", label: "Feet (ft)" },
+                            { unit: "rods", label: "Lengths / Rods" },
+                          ]
                         : newItemPricingType === "letter"
-                        ? ["letters", "characters", "words"]
-                        : newItemPricingType === "lump"
-                        ? ["job", "lot", "service", "hrs"]
-                        : ["pcs", "sets", "pairs", "boxes", "rolls", "kg"]
-                      ).map((u) => (
-                        <button
-                          key={u}
-                          type="button"
-                          onClick={() => setNewItemUnit(u)}
-                          className={[
-                            "rounded px-1.5 py-0.5 text-3xs font-mono transition-colors cursor-pointer",
-                            newItemUnit === u
-                              ? "bg-action text-on-action font-bold"
-                              : "bg-paper border border-line text-muted hover:text-ink",
-                          ].join(" ")}
-                        >
-                          {u}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                          ? [
+                              { unit: "letters", label: "Letters" },
+                              { unit: "characters", label: "Characters" },
+                              { unit: "words", label: "Words" },
+                            ]
+                          : newItemPricingType === "lump"
+                            ? [
+                                { unit: "lump", label: "Lump Sum" },
+                                { unit: "job", label: "Job / Package" },
+                                { unit: "lots", label: "Lots" },
+                                { unit: "hrs", label: "Hours (hrs)" },
+                              ]
+                            : newItemPricingType === "apparel"
+                              ? [
+                                  { unit: "pcs", label: "Pieces (pcs)" },
+                                  { unit: "sets", label: "Sets" },
+                                  { unit: "doz", label: "Dozens (doz)" },
+                                  { unit: "pairs", label: "Pairs" },
+                                ]
+                              : [
+                                  { unit: "pcs", label: "Pieces (pcs)" },
+                                  { unit: "sets", label: "Sets" },
+                                  { unit: "units", label: "Units" },
+                                  { unit: "pairs", label: "Pairs" },
+                                  { unit: "boxes", label: "Boxes" },
+                                  { unit: "rolls", label: "Rolls" },
+                                  { unit: "kg", label: "Kilograms (kg)" },
+                                ]
+                    ).map((opt) => (
+                      <option key={opt.unit} value={opt.unit}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </Select>
                 </Field>
 
-                <Field label="Selling Rate (KES) *">
+                <Field
+                  label={
+                    newItemPricingType === "sqm"
+                      ? `Rate per ${newItemUnit} (KES) *`
+                      : newItemPricingType === "linear"
+                        ? `Rate per ${newItemUnit} (KES) *`
+                        : newItemPricingType === "letter"
+                          ? "Rate per Letter (KES) *"
+                          : newItemPricingType === "lump"
+                            ? "Lump Sum Rate (KES) *"
+                            : `Selling Rate / ${newItemUnit} (KES) *`
+                  }
+                >
                   <TextInput
                     value={newItemRate}
                     onChange={(e) => setNewItemRate(e.target.value)}
@@ -13255,11 +13519,27 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                   </Field>
                 )}
 
-                <Field label="Dimensions / Spec (optional)">
+                <Field
+                  label={
+                    newItemPricingType === "sqm"
+                      ? "Dimension Spec (auto-filled)"
+                      : newItemPricingType === "apparel"
+                        ? "Fabric / GSM / Sizes (optional)"
+                        : "Size / Material Spec (optional)"
+                  }
+                >
                   <TextInput
                     value={newItemSizeSpec}
                     onChange={(e) => setNewItemSizeSpec(e.target.value)}
-                    placeholder="e.g. 2400x1200mm or 180gsm"
+                    placeholder={
+                      newItemPricingType === "sqm"
+                        ? "e.g. 2440×1220mm"
+                        : newItemPricingType === "linear"
+                          ? "e.g. 6m run"
+                          : newItemPricingType === "apparel"
+                            ? "e.g. 220gsm Pique Cotton, S–XXL"
+                            : "e.g. 3mm Acrylic, A4, 300gsm"
+                    }
                   />
                 </Field>
               </div>
