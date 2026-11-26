@@ -8630,6 +8630,9 @@ export function SuppliersPage() {
 
   const [showAddSupplier, setShowAddSupplier] = useState(false);
   const [showAddPurchase, setShowAddPurchase] = useState(false);
+  const [jobs, setJobs] = useState<Awaited<ReturnType<typeof listJobs>>>([]);
+  const [purchaseJobId, setPurchaseJobId] = useState("");
+  const [purchaseLines, setPurchaseLines] = useState<Array<{ id: string; description: string; qty: string; unit: string; unitPrice: string }>>([]);
 
   // Deletion modal state
   const [deletingSupplier, setDeletingSupplier] = useState<Awaited<ReturnType<typeof listSuppliers>>["suppliers"][number] | null>(null);
@@ -8641,6 +8644,7 @@ export function SuppliersPage() {
 
   useEffect(() => {
     refresh();
+    listJobs().then(setJobs).catch(() => undefined);
   }, []);
 
   const totalPurchases = useMemo(() => {
@@ -8681,6 +8685,462 @@ export function SuppliersPage() {
   }, [data, search]);
 
   if (!data) return <Wait text="Opening suppliers &amp; procurement…" />;
+
+  // ── Full-page Layered View: Add / Edit Vendor ──
+  if (showAddSupplier) {
+    const closeVendorForm = () => {
+      setShowAddSupplier(false);
+      setEditingSupplier(null);
+      clearSupplierDraft();
+      setSupplierMaterials([]);
+    };
+
+    return (
+      <div className="grid gap-4 pb-16">
+        {/* Layer 0: Sticky Top Header */}
+        <div className="no-print sticky top-0 z-30 -mx-4 -mt-4 mb-2 flex flex-wrap items-center justify-between gap-2.5 border-b border-line/70 bg-card/95 px-4 py-2.5 backdrop-blur-md shadow-2xs sm:-mx-6 sm:px-6 sm:-mt-6">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={closeVendorForm}
+              className="flex h-9 items-center gap-1.5 rounded-xl border border-line bg-background/60 px-3 text-xs font-bold text-ink hover:border-action/40 hover:text-action transition-all shrink-0 active:scale-95 cursor-pointer"
+            >
+              <span>←</span>
+              <span className="hidden sm:inline">Suppliers</span>
+              <span className="sm:hidden">Back</span>
+            </button>
+            <div className="min-w-0">
+              <h1 className="truncate font-display text-sm font-extrabold sm:text-base text-ink">
+                {editingSupplier ? `Edit Vendor: ${editingSupplier.name}` : "New Vendor"}
+              </h1>
+              <p className="truncate text-[11px] text-muted">
+                {supplierDraft.category || "Materials & Acrylics"}
+                {supplierDraft.phone ? ` · ${supplierDraft.phone}` : ""}
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="gold"
+            disabled={!supplierDraft.name.trim()}
+            onClick={() =>
+              void run(editingSupplier ? "Supplier updated" : "Supplier saved", () =>
+                saveSupplier({
+                  data: {
+                    id: editingSupplier?.id,
+                    name: supplierDraft.name.trim(),
+                    phone: supplierDraft.phone.trim(),
+                    email: supplierDraft.email.trim(),
+                    category: supplierDraft.category || "Materials & Acrylics",
+                    kraPin: supplierDraft.kraPin.trim(),
+                    address: supplierDraft.address.trim(),
+                    materials: supplierMaterials,
+                    notes: supplierDraft.notes.trim(),
+                    active: true,
+                  },
+                }).then((next) => {
+                  setData(next);
+                  clearSupplierDraft();
+                  setEditingSupplier(null);
+                  setSupplierMaterials([]);
+                  setShowAddSupplier(false);
+                }),
+              )
+            }
+            className="h-9 text-xs px-3.5 font-bold"
+          >
+            💾 {editingSupplier ? "Update Vendor" : "Save Vendor"}
+          </Button>
+        </div>
+
+        {hasSupplierDraft && !editingSupplier && (
+          <div className="flex items-center gap-2 rounded-xl bg-amber-500/10 border border-amber-500/20 px-3.5 py-2 text-xs text-amber-700 dark:text-amber-400">
+            <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
+            Restored unsaved draft from your device
+          </div>
+        )}
+
+        {/* Layer 1: Vendor Identity & Compliance */}
+        <Panel title="1. Vendor Identity &amp; Compliance">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="sm:col-span-3">
+              <Field label="Supplier / Company Name *">
+                <TextInput
+                  value={supplierDraft.name}
+                  onChange={(e) => updateSupplierField("name", e.target.value)}
+                  placeholder="e.g. Nairobi Acrylics & Plastics Ltd"
+                  autoFocus
+                />
+              </Field>
+            </div>
+            <Field label="Vendor Category">
+              <Select
+                value={supplierDraft.category}
+                onChange={(e) => updateSupplierField("category", e.target.value)}
+              >
+                <option value="Materials & Acrylics">Materials &amp; Acrylics</option>
+                <option value="Printing & Vinyl">Printing &amp; Vinyl</option>
+                <option value="Metal & Fabrication">Metal &amp; Fabrication</option>
+                <option value="Electrical & LEDs">Electrical &amp; LEDs</option>
+                <option value="Hardware & Fasteners">Hardware &amp; Fasteners</option>
+                <option value="Installation & Rigging">Installation &amp; Rigging</option>
+                <option value="General & Consumables">General &amp; Consumables</option>
+              </Select>
+            </Field>
+            <Field label="KRA PIN (Compliance / ETR)">
+              <TextInput
+                value={supplierDraft.kraPin}
+                onChange={(e) => updateSupplierField("kraPin", e.target.value.toUpperCase())}
+                placeholder="e.g. P051234567X"
+              />
+            </Field>
+          </div>
+        </Panel>
+
+        {/* Layer 2: Contact & Workshop Location */}
+        <Panel title="2. Contact &amp; Workshop Location">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Contact Phone / WhatsApp">
+              <TextInput
+                value={supplierDraft.phone}
+                onChange={(e) => updateSupplierField("phone", e.target.value)}
+                placeholder="e.g. 0712 345 678"
+              />
+            </Field>
+            <Field label="Email Address">
+              <TextInput
+                value={supplierDraft.email}
+                onChange={(e) => updateSupplierField("email", e.target.value)}
+                placeholder="e.g. orders@vendor.co.ke"
+              />
+            </Field>
+            <Field label="Workshop / Shop Physical Address">
+              <TextInput
+                value={supplierDraft.address}
+                onChange={(e) => updateSupplierField("address", e.target.value)}
+                placeholder="e.g. Kirinyaga Road, Industrial Area, Nairobi"
+              />
+            </Field>
+          </div>
+        </Panel>
+
+        {/* Layer 3: Raw Materials & Components Supplied */}
+        <Panel title="3. Raw Materials &amp; Components Supplied">
+          <div className="flex flex-wrap gap-2">
+            {[
+              "Perspex / Acrylic",
+              "Celluka / Foam Board",
+              "Vinyl Rolls",
+              "LED Modules",
+              "Power Supplies / Transformers",
+              "ACM / Alucobond",
+              "Steel Tubes & RHS",
+              "Aluminium Extrusions",
+              "Contact Adhesive / F2",
+              "Laser / CNC Cutting",
+              "Banners & Mesh",
+              "Rigging Screws & Bolts",
+            ].map((mat) => {
+              const active = supplierMaterials.includes(mat);
+              return (
+                <button
+                  key={mat}
+                  type="button"
+                  onClick={() => {
+                    if (active) {
+                      setSupplierMaterials((prev) => prev.filter((m) => m !== mat));
+                    } else {
+                      setSupplierMaterials((prev) => [...prev, mat]);
+                    }
+                  }}
+                  className={[
+                    "rounded-full px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer border",
+                    active
+                      ? "bg-action text-on-action border-action font-bold shadow-2xs"
+                      : "border-line bg-card text-muted hover:border-action/40 hover:text-ink",
+                  ].join(" ")}
+                >
+                  {active ? `✓ ${mat}` : `+ ${mat}`}
+                </button>
+              );
+            })}
+          </div>
+          {supplierMaterials.length > 0 && (
+            <p className="mt-2.5 text-xs text-muted">
+              Selected {supplierMaterials.length} material(s) linked to this vendor for BOM procurement.
+            </p>
+          )}
+        </Panel>
+
+        {/* Layer 4: Notes & Credit Terms */}
+        <Panel title="4. Notes &amp; Credit Agreements">
+          <TextArea
+            value={supplierDraft.notes}
+            onChange={(e) => updateSupplierField("notes", e.target.value)}
+            placeholder="Credit terms, delivery lead times, discount agreements…"
+            rows={2}
+          />
+        </Panel>
+      </div>
+    );
+  }
+
+  // ── Full-page Layered View: Record Purchase Order ──
+  if (showAddPurchase) {
+    const selectedVendor = data.suppliers.find((s) => s.id === purchaseDraft.supplierId);
+    const itemsTotalCents = purchaseLines.reduce(
+      (sum, l) => sum + Math.max(1, Number(l.qty) || 1) * Math.round((Number(l.unitPrice) || 0) * 100),
+      0,
+    );
+    const effectiveAmountCents =
+      purchaseLines.length > 0 ? itemsTotalCents : (parseKes(purchaseDraft.purchaseAmount) ?? 0);
+    const effectiveDesc =
+      purchaseLines.length > 0
+        ? purchaseLines
+            .filter((l) => l.description.trim())
+            .map((l) => `${l.qty || 1}${l.unit ? ` ${l.unit}` : ""} ${l.description.trim()}`)
+            .join("; ")
+        : purchaseDraft.purchaseDesc.trim();
+
+    const addPresetLine = (desc: string, qty: string, unit: string, unitPrice: string) => {
+      setPurchaseLines((prev) => [
+        ...prev,
+        { id: crypto.randomUUID(), description: desc, qty, unit, unitPrice },
+      ]);
+    };
+
+    return (
+      <div className="grid gap-4 pb-16">
+        {/* Layer 0: Sticky Top Header */}
+        <div className="no-print sticky top-0 z-30 -mx-4 -mt-4 mb-2 flex flex-wrap items-center justify-between gap-2.5 border-b border-line/70 bg-card/95 px-4 py-2.5 backdrop-blur-md shadow-2xs sm:-mx-6 sm:px-6 sm:-mt-6">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setShowAddPurchase(false)}
+              className="flex h-9 items-center gap-1.5 rounded-xl border border-line bg-background/60 px-3 text-xs font-bold text-ink hover:border-action/40 hover:text-action transition-all shrink-0 active:scale-95 cursor-pointer"
+            >
+              <span>←</span>
+              <span className="hidden sm:inline">Suppliers</span>
+              <span className="sm:hidden">Back</span>
+            </button>
+            <div className="min-w-0">
+              <h1 className="truncate font-display text-sm font-extrabold sm:text-base text-ink">
+                Record Purchase Order
+              </h1>
+              <p className="truncate text-[11px] text-muted">
+                {selectedVendor ? selectedVendor.name : "Select vendor & materials"}
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="gold"
+            disabled={!purchaseDraft.supplierId || !effectiveDesc || effectiveAmountCents <= 0}
+            onClick={() =>
+              void run("Purchase recorded", () =>
+                savePurchase({
+                  data: {
+                    supplierId: purchaseDraft.supplierId,
+                    jobId: purchaseJobId || undefined,
+                    description: effectiveDesc,
+                    amountCents: effectiveAmountCents,
+                  },
+                }).then((next) => {
+                  setData(next);
+                  clearPurchaseDraft();
+                  setPurchaseLines([]);
+                  setPurchaseJobId("");
+                  setActiveTab("purchases");
+                  setShowAddPurchase(false);
+                }),
+              )
+            }
+            className="h-9 text-xs px-3.5 font-bold"
+          >
+            💾 Save Purchase Order
+          </Button>
+        </div>
+
+        {/* Layer 1: Vendor & Job Allocation */}
+        <Panel title="1. Vendor &amp; Production Job Allocation">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Supplier / Vendor *">
+              <Select
+                value={purchaseDraft.supplierId}
+                onChange={(e) => updatePurchaseField("supplierId", e.target.value)}
+              >
+                <option value="">— Select Supplier —</option>
+                {data.suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.category || "Materials"})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Link to Production Job (Optional)">
+              <Select value={purchaseJobId} onChange={(e) => setPurchaseJobId(e.target.value)}>
+                <option value="">General Workshop Stock / Overhead</option>
+                {jobs.map((j) => (
+                  <option key={j.id} value={j.id}>
+                    {j.number} · {j.clientName || "Client"} · {j.title}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+        </Panel>
+
+        {/* Layer 2: Purchased Materials / Line Items */}
+        <Panel title={`2. Materials &amp; Services Purchased (${purchaseLines.length})`}>
+          <div className="grid gap-3">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-muted block mb-1.5">
+                Quick Item Presets
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { label: "Perspex Sheets", desc: "3mm White & Clear Perspex Acrylic", qty: "10", unit: "sheets", unitPrice: "3600" },
+                  { label: "LEDs & PSU", desc: "LED Modules 12V + 400W Power Supply", qty: "1", unit: "set", unitPrice: "28000" },
+                  { label: "Cast Vinyl", desc: "Cast Vinyl Roll + Transfer Tape", qty: "2", unit: "rolls", unitPrice: "9250" },
+                  { label: "CNC Cutting", desc: "CNC Router & Laser Cutting Service", qty: "1", unit: "job", unitPrice: "12000" },
+                  { label: "Steel Tubes", desc: "Steel RHS 1x1 inch & Angle Iron", qty: "10", unit: "pcs", unitPrice: "1500" },
+                  { label: "F2 Adhesive", desc: "F2 Contact Adhesive & Cleaners", qty: "6", unit: "tins", unitPrice: "500" },
+                ].map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => addPresetLine(p.desc, p.qty, p.unit, p.unitPrice)}
+                    className="rounded-full border border-line bg-card px-2.5 py-1 text-xs font-semibold text-muted hover:border-action/40 hover:text-action transition-colors cursor-pointer"
+                  >
+                    + {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {purchaseLines.map((line) => {
+              const lineTotal = Math.round(Math.max(1, Number(line.qty) || 1) * (Number(line.unitPrice) || 0) * 100);
+              return (
+                <div key={line.id} className="rounded-xl border border-line bg-card p-3.5 shadow-2xs">
+                  <div className="grid gap-3 sm:grid-cols-12 items-end">
+                    <div className="sm:col-span-5">
+                      <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Material / Item Description
+                      </label>
+                      <TextInput
+                        value={line.description}
+                        onChange={(e) =>
+                          setPurchaseLines((prev) =>
+                            prev.map((r) => (r.id === line.id ? { ...r, description: e.target.value } : r)),
+                          )
+                        }
+                        placeholder="e.g. 3mm Clear Perspex Sheet"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Qty
+                      </label>
+                      <TextInput
+                        type="number"
+                        min="1"
+                        value={line.qty}
+                        onChange={(e) =>
+                          setPurchaseLines((prev) =>
+                            prev.map((r) => (r.id === line.id ? { ...r, qty: e.target.value } : r)),
+                          )
+                        }
+                      />
+                    </div>
+                    <div className="sm:col-span-1">
+                      <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Unit
+                      </label>
+                      <TextInput
+                        value={line.unit}
+                        onChange={(e) =>
+                          setPurchaseLines((prev) =>
+                            prev.map((r) => (r.id === line.id ? { ...r, unit: e.target.value } : r)),
+                          )
+                        }
+                        placeholder="pcs"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Unit Cost (KES)
+                      </label>
+                      <TextInput
+                        type="number"
+                        min="0"
+                        value={line.unitPrice}
+                        onChange={(e) =>
+                          setPurchaseLines((prev) =>
+                            prev.map((r) => (r.id === line.id ? { ...r, unitPrice: e.target.value } : r)),
+                          )
+                        }
+                      />
+                    </div>
+                    <div className="sm:col-span-2 flex items-center justify-between sm:flex-col sm:items-end">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Total</p>
+                      <div className="flex items-center gap-2">
+                        <p className="font-display text-sm font-black tabular-nums text-ink">
+                          <Money cents={lineTotal} />
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setPurchaseLines((prev) => prev.filter((r) => r.id !== line.id))}
+                          className="text-muted hover:text-danger p-1 cursor-pointer"
+                        >
+                          <X className="size-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => addPresetLine("", "1", "pcs", "0")}
+              className="rounded-xl border border-dashed border-action/60 bg-action/5 hover:bg-action/15 py-2.5 px-4 text-xs font-extrabold text-action transition-all cursor-pointer"
+            >
+              + Add Material / Service Line
+            </button>
+
+            {purchaseLines.length === 0 && (
+              <div className="grid gap-3 sm:grid-cols-2 border-t border-line/50 pt-3">
+                <Field label="Or Quick Single Description">
+                  <TextInput
+                    value={purchaseDraft.purchaseDesc}
+                    onChange={(e) => updatePurchaseField("purchaseDesc", e.target.value)}
+                    placeholder="e.g. 10 sheets 3mm ACM, 2 rolls vinyl"
+                  />
+                </Field>
+                <Field label="Total Amount (KES)">
+                  <TextInput
+                    value={purchaseDraft.purchaseAmount}
+                    inputMode="decimal"
+                    onChange={(e) => updatePurchaseField("purchaseAmount", e.target.value)}
+                    placeholder="0.00"
+                  />
+                </Field>
+              </div>
+            )}
+          </div>
+        </Panel>
+
+        {/* Layer 3: Purchase Total Summary */}
+        <Panel title="3. Purchase Order Summary">
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-muted">Total Procurement Spend</span>
+            <span className="font-display text-xl font-extrabold text-ink">
+              <Money cents={effectiveAmountCents} />
+            </span>
+          </div>
+        </Panel>
+      </div>
+    );
+  }
 
   return (
     <div className="grid gap-4 pb-8">
@@ -9110,292 +9570,6 @@ export function SuppliersPage() {
           )}
         </div>
       )}
-
-      {/* ── Add / Edit Supplier ── */}
-      <BottomSheet
-        isOpen={showAddSupplier}
-        onClose={() => {
-          setShowAddSupplier(false);
-          setEditingSupplier(null);
-          clearSupplierDraft();
-          setSupplierMaterials([]);
-        }}
-        title={editingSupplier ? `Edit Supplier: ${editingSupplier.name}` : "Add New Supplier"}
-      >
-        <div className="grid gap-3 sm:grid-cols-2 max-h-[70vh] overflow-y-auto pr-1">
-          {hasSupplierDraft && !editingSupplier && (
-            <div className="sm:col-span-2 flex items-center gap-2 rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-400">
-              <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
-              Restored unsaved draft from your device
-            </div>
-          )}
-          <div className="sm:col-span-2">
-            <Field label="Supplier / Company Name">
-              <TextInput
-                value={supplierDraft.name}
-                onChange={(e) => updateSupplierField("name", e.target.value)}
-                placeholder="e.g. Nairobi Acrylics &amp; Plastics Ltd"
-                autoFocus
-              />
-            </Field>
-          </div>
-
-          <Field label="Vendor Category">
-            <Select
-              value={supplierDraft.category}
-              onChange={(e) => updateSupplierField("category", e.target.value)}
-            >
-              <option value="Materials & Acrylics">Materials &amp; Acrylics</option>
-              <option value="Printing & Vinyl">Printing &amp; Vinyl</option>
-              <option value="Metal & Fabrication">Metal &amp; Fabrication</option>
-              <option value="Electrical & LEDs">Electrical &amp; LEDs</option>
-              <option value="Hardware & Fasteners">Hardware &amp; Fasteners</option>
-              <option value="Installation & Rigging">Installation &amp; Rigging</option>
-              <option value="General & Consumables">General &amp; Consumables</option>
-            </Select>
-          </Field>
-
-          <Field label="KRA PIN (Compliance / ETR)">
-            <TextInput
-              value={supplierDraft.kraPin}
-              onChange={(e) => updateSupplierField("kraPin", e.target.value)}
-              placeholder="e.g. P051234567X"
-            />
-          </Field>
-
-          <Field label="Contact Phone / WhatsApp">
-            <TextInput
-              value={supplierDraft.phone}
-              onChange={(e) => updateSupplierField("phone", e.target.value)}
-              placeholder="e.g. 0712 345 678"
-              inputMode="tel"
-            />
-          </Field>
-
-          <Field label="Email Address">
-            <TextInput
-              value={supplierDraft.email}
-              onChange={(e) => updateSupplierField("email", e.target.value)}
-              placeholder="orders@vendor.co.ke"
-              inputMode="email"
-            />
-          </Field>
-
-          <div className="sm:col-span-2">
-            <Field label="Workshop / Shop Physical Address">
-              <TextInput
-                value={supplierDraft.address}
-                onChange={(e) => updateSupplierField("address", e.target.value)}
-                placeholder="e.g. Kirinyaga Road, Industrial Area, Nairobi"
-              />
-            </Field>
-          </div>
-
-          {/* Raw Materials Supplied (BOM Linkage) */}
-          <div className="sm:col-span-2 rounded-xl border border-line bg-background/50 p-3">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-muted block mb-1.5">
-              Raw Materials &amp; Components Supplied
-            </span>
-            <div className="flex flex-wrap gap-1.5 mb-2">
-              {[
-                "Perspex / Acrylic",
-                "Celluka / Foam Board",
-                "Vinyl Rolls",
-                "LED Modules",
-                "Power Supplies / Transformers",
-                "ACM / Alucobond",
-                "Steel Tubes & RHS",
-                "Aluminium Extrusions",
-                "Contact Adhesive / F2",
-                "Laser / CNC Cutting",
-                "Banners & Mesh",
-                "Rigging Screws & Bolts",
-              ].map((mat) => {
-                const active = supplierMaterials.includes(mat);
-                return (
-                  <button
-                    key={mat}
-                    type="button"
-                    onClick={() => {
-                      if (active) {
-                        setSupplierMaterials((prev) => prev.filter((m) => m !== mat));
-                      } else {
-                        setSupplierMaterials((prev) => [...prev, mat]);
-                      }
-                    }}
-                    className={[
-                      "rounded-full px-2.5 py-1 text-2xs font-semibold transition-all cursor-pointer border",
-                      active
-                        ? "bg-action text-on-action border-action font-bold shadow-2xs"
-                        : "border-line bg-card text-muted hover:border-action/40 hover:text-ink",
-                    ].join(" ")}
-                  >
-                    {active ? `✓ ${mat}` : `+ ${mat}`}
-                  </button>
-                );
-              })}
-            </div>
-            {supplierMaterials.length > 0 && (
-              <p className="text-2xs text-muted">
-                Selected {supplierMaterials.length} material(s) linked to this vendor for BOM procurement.
-              </p>
-            )}
-          </div>
-
-          <div className="sm:col-span-2">
-            <Field label="Notes / Payment Terms">
-              <TextArea
-                value={supplierDraft.notes}
-                onChange={(e) => updateSupplierField("notes", e.target.value)}
-                placeholder="Credit terms, delivery lead times, discount agreements…"
-                rows={2}
-              />
-            </Field>
-          </div>
-        </div>
-
-        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end border-t border-line/60 pt-4">
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setShowAddSupplier(false);
-              setEditingSupplier(null);
-              clearSupplierDraft();
-              setSupplierMaterials([]);
-            }}
-            className="w-full sm:w-auto"
-          >
-            Cancel
-          </Button>
-          <Button
-            disabled={!supplierDraft.name.trim()}
-            className="w-full sm:w-auto"
-            onClick={() =>
-              void run(editingSupplier ? "Supplier updated" : "Supplier saved", () =>
-                saveSupplier({
-                  data: {
-                    id: editingSupplier?.id,
-                    name: supplierDraft.name.trim(),
-                    phone: supplierDraft.phone.trim(),
-                    email: supplierDraft.email.trim(),
-                    category: supplierDraft.category || "Materials & Acrylics",
-                    kraPin: supplierDraft.kraPin.trim(),
-                    address: supplierDraft.address.trim(),
-                    materials: supplierMaterials,
-                    notes: supplierDraft.notes.trim(),
-                    active: true,
-                  },
-                }).then((next) => {
-                  setData(next);
-                  clearSupplierDraft();
-                  setEditingSupplier(null);
-                  setSupplierMaterials([]);
-                  setShowAddSupplier(false);
-                })
-              )
-            }
-          >
-            {editingSupplier ? "Update Supplier" : "Save Supplier"}
-          </Button>
-        </div>
-      </BottomSheet>
-
-      {/* ── Add Purchase Order ── */}
-      <BottomSheet
-        isOpen={showAddPurchase}
-        onClose={() => setShowAddPurchase(false)}
-        title="Record Purchase Order"
-      >
-        <div className="grid gap-3">
-          {hasPurchaseDraft && (
-            <div className="flex items-center gap-2 rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-400">
-              <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" />
-              Restored unsaved draft from your device
-            </div>
-          )}
-          <Field label="Supplier / Vendor">
-            <Select value={purchaseDraft.supplierId} onChange={(e) => updatePurchaseField("supplierId", e.target.value)}>
-              <option value="">— Select Supplier —</option>
-              {data.suppliers.map((s) => (
-                <option key={s.id} value={s.id}>{s.name} ({s.category || "Materials"})</option>
-              ))}
-            </Select>
-          </Field>
-
-          {/* Quick Item Presets */}
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-muted block mb-1">
-              Quick Item Presets
-            </span>
-            <div className="flex flex-wrap gap-1">
-              {[
-                { label: "Perspex Sheets", desc: "10 Sheets 3mm White & Clear Perspex Acrylic", est: "36000" },
-                { label: "LEDs & PSU", desc: "100 LED Modules 12V + 2x 400W Power Supplies", est: "28000" },
-                { label: "Cast Vinyl", desc: "2 Rolls Cast Vinyl (White & Red) + Transfer Tape", est: "18500" },
-                { label: "CNC Cutting", desc: "CNC Router & Laser Cutting Service for Letters", est: "12000" },
-                { label: "Steel Tubes", desc: "Steel RHS 1x1 inch & Angle Iron Frames", est: "15000" },
-                { label: "F2 Adhesive", desc: "6 Tins F2 Contact Adhesive & Cleaners", est: "3000" },
-              ].map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() => {
-                    updatePurchaseField("purchaseDesc", p.desc);
-                    if (!purchaseDraft.purchaseAmount) {
-                      updatePurchaseField("purchaseAmount", p.est);
-                    }
-                  }}
-                  className="rounded-full border border-line bg-card px-2 py-0.5 text-2xs font-semibold text-muted hover:border-action/40 hover:text-action transition-colors cursor-pointer"
-                >
-                  + {p.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <Field label="Items / Materials Description">
-            <TextInput
-              value={purchaseDraft.purchaseDesc}
-              onChange={(e) => updatePurchaseField("purchaseDesc", e.target.value)}
-              placeholder="e.g. 10 sheets 3mm ACM, 2 rolls vinyl"
-            />
-          </Field>
-          <Field label="Total Amount (KES)">
-            <TextInput
-              value={purchaseDraft.purchaseAmount}
-              inputMode="decimal"
-              onChange={(e) => updatePurchaseField("purchaseAmount", e.target.value)}
-              placeholder="0.00"
-            />
-          </Field>
-        </div>
-        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end border-t border-line/60 pt-4">
-          <Button variant="ghost" onClick={() => setShowAddPurchase(false)} className="w-full sm:w-auto">
-            Cancel
-          </Button>
-          <Button
-            disabled={!purchaseDraft.supplierId || !purchaseDraft.purchaseAmount}
-            className="w-full sm:w-auto"
-            onClick={() =>
-              void run("Purchase recorded", () =>
-                savePurchase({
-                  data: {
-                    supplierId: purchaseDraft.supplierId,
-                    description: purchaseDraft.purchaseDesc.trim(),
-                    amountCents: parseKes(purchaseDraft.purchaseAmount) ?? 0,
-                  },
-                }).then((next) => {
-                  setData(next);
-                  clearPurchaseDraft();
-                  setShowAddPurchase(false);
-                })
-              )
-            }
-          >
-            Save Purchase
-          </Button>
-        </div>
-      </BottomSheet>
 
       {/* ── Confirm Delete Supplier Modal ── */}
       {deletingSupplier && (
