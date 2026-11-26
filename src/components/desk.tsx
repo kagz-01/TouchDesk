@@ -6737,287 +6737,13 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
 
 // ─── Direct Record Payment & Receipt Modal ──────────────────────────────────────
 
-function RecordPaymentModal({
-  isOpen,
-  onClose,
-  onSuccess,
-}: {
-  isOpen: boolean;
-  onClose: () => void;
-  onSuccess: () => void;
-}) {
-  const [clients, setClients] = useState<Awaited<ReturnType<typeof listClients>>>([]);
-  const [clientId, setClientId] = useState("");
-  const [unpaidInvoices, setUnpaidInvoices] = useState<Awaited<ReturnType<typeof listClientUnpaidInvoices>>>([]);
-  const [selectedInvoiceId, setSelectedInvoiceId] = useState("");
-  const [amountShillings, setAmountShillings] = useState("");
-  const [method, setMethod] = useState<"mpesa" | "bank" | "cheque" | "cash">("mpesa");
-  const [reference, setReference] = useState("");
-  const [paidOn, setPaidOn] = useState(todayNairobi());
-  const [loadingInvoices, setLoadingInvoices] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState<{ receiptId: string; receiptNumber: string; clientName: string; amountCents: number } | null>(null);
-
-  useEffect(() => {
-    if (isOpen) {
-      listClients({ data: "" }).then(setClients).catch(() => undefined);
-      setResult(null);
-      setClientId("");
-      setUnpaidInvoices([]);
-      setSelectedInvoiceId("");
-      setAmountShillings("");
-      setReference("");
-      setPaidOn(todayNairobi());
-    }
-  }, [isOpen]);
-
-  const handleClientChange = async (newClientId: string) => {
-    setClientId(newClientId);
-    setSelectedInvoiceId("");
-    if (!newClientId) {
-      setUnpaidInvoices([]);
-      return;
-    }
-    setLoadingInvoices(true);
-    try {
-      const invs = await listClientUnpaidInvoices({ data: newClientId });
-      setUnpaidInvoices(invs);
-      if (invs.length > 0) {
-        setSelectedInvoiceId(invs[0].id);
-        setAmountShillings(String(invs[0].balanceCents / 100));
-      } else {
-        setSelectedInvoiceId("");
-        setAmountShillings("");
-      }
-    } catch {
-      setUnpaidInvoices([]);
-    } finally {
-      setLoadingInvoices(false);
-    }
-  };
-
-  const handleInvoiceSelect = (invId: string) => {
-    setSelectedInvoiceId(invId);
-    const chosen = unpaidInvoices.find((i) => i.id === invId);
-    if (chosen) {
-      setAmountShillings(String(chosen.balanceCents / 100));
-    }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!clientId) {
-      alert("Please select a client.");
-      return;
-    }
-    const cents = parseKes(amountShillings) ?? 0;
-    if (cents <= 0) {
-      alert("Please enter a valid payment amount.");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const res = await recordDirectPayment({
-        data: {
-          clientId,
-          invoiceId: selectedInvoiceId || undefined,
-          amountCents: cents,
-          method,
-          reference: reference.trim().toUpperCase(),
-          paidOn,
-        },
-      });
-      setResult({
-        receiptId: res.receiptId,
-        receiptNumber: res.receiptNumber,
-        clientName: res.clientName,
-        amountCents: res.amountCents,
-      });
-      onSuccess();
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Failed to record payment.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <BottomSheet isOpen={isOpen} onClose={onClose} title="Record Payment & Issue Receipt">
-      <div className="grid gap-4 max-h-[75vh] overflow-y-auto pr-1">
-        {result ? (
-          <div className="grid gap-4 py-4 text-center">
-            <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-emerald-500/10 text-2xl text-emerald-600">
-              🧾
-            </div>
-            <div>
-              <h3 className="font-display text-xl font-extrabold text-ink">
-                Receipt {result.receiptNumber} Issued
-              </h3>
-              <p className="text-sm text-muted mt-1">
-                Payment of <strong className="text-emerald-700 dark:text-emerald-400">{formatKes(result.amountCents)}</strong> recorded for {result.clientName}.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-              <CopyLinkButton
-                kind="receipt"
-                docId={result.receiptId}
-                title={`Receipt ${result.receiptNumber}`}
-              />
-              <Link
-                to="/payments/$receiptId"
-                params={{ receiptId: result.receiptId }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-action/40 bg-action/10 px-4 py-2 text-sm font-bold text-action hover:bg-action/20 transition-all"
-                onClick={onClose}
-              >
-                View Full Receipt →
-              </Link>
-              <Button variant="ghost" onClick={onClose}>
-                Done
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="grid gap-4">
-            <Field label="Client *">
-              <Select value={clientId} onChange={(e) => void handleClientChange(e.target.value)} required>
-                <option value="">— Select Client —</option>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} {c.town ? `(${c.town})` : ""}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-
-            {clientId && (
-              <div className="rounded-xl border border-line bg-background/40 p-3">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted">
-                    Allocation Target
-                  </span>
-                  {loadingInvoices && <span className="text-xs text-muted">Checking invoices…</span>}
-                </div>
-
-                <div className="grid gap-2">
-                  <label className="flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer">
-                    <input
-                      type="radio"
-                      name="allocation"
-                      checked={!selectedInvoiceId}
-                      onChange={() => setSelectedInvoiceId("")}
-                      className="accent-action"
-                    />
-                    <span>On-Account Deposit / Advance Credit (No specific invoice)</span>
-                  </label>
-
-                  {unpaidInvoices.map((inv) => (
-                    <label
-                      key={inv.id}
-                      className={[
-                        "flex items-center justify-between gap-2 rounded-lg border p-2 text-xs cursor-pointer transition-all",
-                        selectedInvoiceId === inv.id
-                          ? "border-action/60 bg-action/10 font-bold"
-                          : "border-line/60 bg-card hover:bg-background/80",
-                      ].join(" ")}
-                    >
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="radio"
-                          name="allocation"
-                          checked={selectedInvoiceId === inv.id}
-                          onChange={() => handleInvoiceSelect(inv.id)}
-                          className="accent-action"
-                        />
-                        <span>{inv.number} · {inv.projectTitle}</span>
-                      </div>
-                      <span className="tabular-nums text-action font-semibold">
-                        Due: {formatKes(inv.balanceCents)}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Amount (KES) *">
-                <TextInput
-                  value={amountShillings}
-                  onChange={(e) => setAmountShillings(e.target.value)}
-                  placeholder="e.g. 50,000"
-                  required
-                />
-              </Field>
-
-              <Field label="Payment Date *">
-                <TextInput
-                  type="date"
-                  value={paidOn}
-                  onChange={(e) => setPaidOn(e.target.value)}
-                  required
-                />
-              </Field>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-muted mb-1.5">
-                Payment Method *
-              </label>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {[
-                  { key: "mpesa", label: "📱 M-Pesa" },
-                  { key: "bank", label: "🏛️ Bank Wire" },
-                  { key: "cash", label: "💵 Cash" },
-                  { key: "cheque", label: "📝 Cheque" },
-                ].map((m) => (
-                  <button
-                    key={m.key}
-                    type="button"
-                    onClick={() => setMethod(m.key as never)}
-                    className={[
-                      "rounded-xl border p-2.5 text-xs font-bold text-center transition-all",
-                      method === m.key
-                        ? "border-action bg-action/15 text-action shadow-xs"
-                        : "border-line bg-background/50 text-muted hover:border-action/40 hover:text-ink",
-                    ].join(" ")}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <Field label={method === "mpesa" ? "M-Pesa Confirmation Code (e.g. SBA123XYZ0)" : "Transaction / Cheque Reference"}>
-              <TextInput
-                value={reference}
-                onChange={(e) => setReference(e.target.value.toUpperCase())}
-                placeholder={method === "mpesa" ? "e.g. TCH987ABCD" : "e.g. Cheque #004521 or Ref ID"}
-              />
-            </Field>
-
-            <div className="pt-2 flex justify-end gap-2">
-              <Button variant="ghost" type="button" onClick={onClose}>
-                Cancel
-              </Button>
-              <Button variant="gold" type="submit" disabled={submitting || !clientId || !amountShillings}>
-                {submitting ? "Issuing Receipt…" : "✓ Record Payment & Issue Receipt"}
-              </Button>
-            </div>
-          </form>
-        )}
-      </div>
-    </BottomSheet>
-  );
-}
-
 // ─── Payments / Receipts list page ─────────────────────────────────────────────
 
 export function PaymentsPage() {
+  const navigate = useNavigate();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listPayments>> | null>(null);
   const [error, setError] = useState("");
   const [methodFilter, setMethodFilter] = useState("all");
-  const [showRecordModal, setShowRecordModal] = useState(false);
 
   const load = () => {
     listPayments()
@@ -7041,7 +6767,7 @@ export function PaymentsPage() {
   return (
     <div className="grid gap-4">
       <PageTitle title="Payments & Receipts" onRefresh={load}>
-        <Button variant="gold" onClick={() => setShowRecordModal(true)}>
+        <Button variant="gold" onClick={() => navigate({ to: "/payments/$receiptId", params: { receiptId: "new" } })}>
           <Plus className="size-4" /> Record Payment
         </Button>
       </PageTitle>
@@ -7179,14 +6905,6 @@ export function PaymentsPage() {
           })}
         </div>
       )}
-
-      <RecordPaymentModal
-        isOpen={showRecordModal}
-        onClose={() => setShowRecordModal(false)}
-        onSuccess={() => {
-          load();
-        }}
-      />
     </div>
   );
 }
@@ -7195,17 +6913,328 @@ export function PaymentsPage() {
 
 export function ReceiptPage({ receiptId }: { receiptId: string }) {
   const { ws, error } = useWs();
+  const navigate = useNavigate();
+  const isNew = receiptId === "new";
   const [receipt, setReceipt] = useState<Awaited<ReturnType<typeof getReceipt>> | null>(null);
   const [err, setErr] = useState("");
   const [printOptions, setPrintOptions] = useState<Required<DocumentPrintOptions>>({ ...DEFAULT_DOC_PRINT_OPTIONS });
 
+  // New Payment (/payments/new) state
+  const [clients, setClients] = useState<Awaited<ReturnType<typeof listClients>>>([]);
+  const [clientId, setClientId] = useState("");
+  const [unpaidInvoices, setUnpaidInvoices] = useState<Awaited<ReturnType<typeof listClientUnpaidInvoices>>>([]);
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState("");
+  const [amountShillings, setAmountShillings] = useState("");
+  const [method, setMethod] = useState<"mpesa" | "bank" | "cheque" | "cash">("mpesa");
+  const [reference, setReference] = useState("");
+  const [paidOn, setPaidOn] = useState(todayNairobi());
+  const [loadingInvoices, setLoadingInvoices] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
   useEffect(() => {
+    if (isNew) {
+      listClients({ data: "" }).then(setClients).catch(() => undefined);
+      return;
+    }
     getReceipt({ data: receiptId })
       .then(setReceipt)
       .catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found"));
-  }, [receiptId]);
+  }, [receiptId, isNew]);
 
-  if (!ws || !receipt) return <Wait error={error || err} text="Opening the receipt…" />;
+  const handleClientChange = async (newClientId: string) => {
+    setClientId(newClientId);
+    setSelectedInvoiceId("");
+    if (!newClientId) {
+      setUnpaidInvoices([]);
+      setAmountShillings("");
+      return;
+    }
+    setLoadingInvoices(true);
+    try {
+      const invs = await listClientUnpaidInvoices({ data: newClientId });
+      setUnpaidInvoices(invs);
+      if (invs.length > 0) {
+        setSelectedInvoiceId(invs[0].id);
+        setAmountShillings(String(invs[0].balanceCents / 100));
+      } else {
+        setSelectedInvoiceId("");
+        setAmountShillings("");
+      }
+    } catch {
+      setUnpaidInvoices([]);
+    } finally {
+      setLoadingInvoices(false);
+    }
+  };
+
+  const handleInvoiceSelect = (invId: string) => {
+    setSelectedInvoiceId(invId);
+    const chosen = unpaidInvoices.find((i) => i.id === invId);
+    if (chosen) {
+      setAmountShillings(String(chosen.balanceCents / 100));
+    }
+  };
+
+  const handleRecordNewPayment = async () => {
+    if (!clientId) {
+      alert("Please select a client.");
+      return;
+    }
+    const cents = parseKes(amountShillings) ?? 0;
+    if (cents <= 0) {
+      alert("Please enter a valid payment amount.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await recordDirectPayment({
+        data: {
+          clientId,
+          invoiceId: selectedInvoiceId || undefined,
+          amountCents: cents,
+          method,
+          reference: reference.trim().toUpperCase(),
+          paidOn,
+        },
+      });
+      navigate({ to: "/payments/$receiptId", params: { receiptId: res.receiptId } });
+    } catch (e: unknown) {
+      alert(e instanceof Error ? e.message : "Failed to record payment.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!ws) return <Wait error={error || err} text="Loading workspace…" />;
+
+  if (isNew) {
+    const selectedClient = clients.find((c) => c.id === clientId);
+    const chosenInvoice = unpaidInvoices.find((i) => i.id === selectedInvoiceId);
+    const enteredCents = parseKes(amountShillings) ?? 0;
+    const remainingAfterCents = chosenInvoice ? Math.max(0, chosenInvoice.balanceCents - enteredCents) : null;
+
+    return (
+      <div className="grid gap-4 pb-16">
+        {/* Layer 0: Sticky Top Header */}
+        <StickyDetailBar
+          backTo="/payments"
+          backLabel="Payments"
+          title="Record Payment & Issue Receipt"
+          subtitle={selectedClient ? selectedClient.name : "Select client & allocate payment"}
+        >
+          <Button
+            variant="gold"
+            disabled={submitting || !clientId || enteredCents <= 0}
+            onClick={() => void handleRecordNewPayment()}
+            className="h-9 text-xs px-3.5 font-bold"
+          >
+            💾 {submitting ? "Issuing Receipt…" : "Record & Issue Receipt"}
+          </Button>
+        </StickyDetailBar>
+
+        {/* Layer 1: Client & Invoice Allocation */}
+        <Panel title="1. Client &amp; Invoice Allocation">
+          <div className="grid gap-4">
+            <Field label="Client *">
+              <Select value={clientId} onChange={(e) => void handleClientChange(e.target.value)}>
+                <option value="">— Select Client —</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} {c.town ? `(${c.town})` : ""}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            {clientId && (
+              <div className="rounded-2xl border border-line bg-background/40 p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted">
+                    Allocation Target
+                  </span>
+                  {loadingInvoices && <span className="text-xs text-muted">Checking unpaid invoices…</span>}
+                </div>
+
+                <div className="grid gap-2">
+                  <label
+                    className={[
+                      "flex items-center justify-between gap-2 rounded-xl border p-3 text-xs cursor-pointer transition-all",
+                      !selectedInvoiceId
+                        ? "border-action/60 bg-action/10 font-bold text-ink"
+                        : "border-line/70 bg-card text-muted hover:border-action/30 hover:text-ink",
+                    ].join(" ")}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="radio"
+                        name="allocation"
+                        checked={!selectedInvoiceId}
+                        onChange={() => setSelectedInvoiceId("")}
+                        className="accent-action"
+                      />
+                      <span>On-Account Deposit / Advance Credit (No specific invoice)</span>
+                    </div>
+                  </label>
+
+                  {unpaidInvoices.map((inv) => (
+                    <label
+                      key={inv.id}
+                      className={[
+                        "flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-xs cursor-pointer transition-all",
+                        selectedInvoiceId === inv.id
+                          ? "border-action/60 bg-action/10 font-bold text-ink"
+                          : "border-line/70 bg-card hover:border-action/30",
+                      ].join(" ")}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          type="radio"
+                          name="allocation"
+                          checked={selectedInvoiceId === inv.id}
+                          onChange={() => handleInvoiceSelect(inv.id)}
+                          className="accent-action"
+                        />
+                        <span>{inv.number} · {inv.projectTitle || "Invoice"}</span>
+                      </div>
+                      <span className="tabular-nums text-action font-bold">
+                        Balance Due: {formatKes(inv.balanceCents)}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </Panel>
+
+        {/* Layer 2: Payment Method, Amount & Reference */}
+        <Panel title="2. Payment Details &amp; Method">
+          <div className="grid gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <Field label="Amount Received (KES) *">
+                  <TextInput
+                    value={amountShillings}
+                    onChange={(e) => setAmountShillings(e.target.value)}
+                    placeholder="e.g. 50,000"
+                  />
+                </Field>
+                {chosenInvoice && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-2xs">
+                    <span className="text-muted font-semibold">Quick split:</span>
+                    <button
+                      type="button"
+                      onClick={() => setAmountShillings(String(chosenInvoice.balanceCents / 100))}
+                      className="rounded-lg border border-line bg-background/60 px-2 py-0.5 font-semibold text-muted hover:border-action/50 hover:text-ink cursor-pointer"
+                    >
+                      100% ({formatKes(chosenInvoice.balanceCents)})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAmountShillings(String(Math.round(chosenInvoice.balanceCents / 2) / 100))}
+                      className="rounded-lg border border-line bg-background/60 px-2 py-0.5 font-semibold text-muted hover:border-action/50 hover:text-ink cursor-pointer"
+                    >
+                      50% Deposit
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <Field label="Payment Date *">
+                <TextInput
+                  type="date"
+                  value={paidOn}
+                  onChange={(e) => setPaidOn(e.target.value)}
+                />
+              </Field>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-muted mb-2">
+                Payment Method *
+              </label>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                {[
+                  { key: "mpesa", label: "📱 M-Pesa" },
+                  { key: "bank", label: "🏛️ Bank Wire" },
+                  { key: "cash", label: "💵 Cash" },
+                  { key: "cheque", label: "📝 Cheque" },
+                ].map((m) => (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => setMethod(m.key as never)}
+                    className={[
+                      "rounded-xl border p-3 text-xs font-bold text-center transition-all cursor-pointer",
+                      method === m.key
+                        ? "border-action bg-action/15 text-action shadow-xs"
+                        : "border-line bg-background/50 text-muted hover:border-action/40 hover:text-ink",
+                    ].join(" ")}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <Field
+              label={
+                method === "mpesa"
+                  ? "M-Pesa Confirmation Code (e.g. SBA123XYZ0)"
+                  : method === "bank"
+                    ? "Bank Transfer / EFT Reference"
+                    : method === "cheque"
+                      ? "Cheque Number"
+                      : "Cash Receipt / Voucher Ref (optional)"
+              }
+            >
+              <TextInput
+                value={reference}
+                onChange={(e) => setReference(e.target.value.toUpperCase())}
+                placeholder={
+                  method === "mpesa"
+                    ? "e.g. TCH987ABCD"
+                    : method === "cheque"
+                      ? "e.g. CHQ-004521"
+                      : "e.g. EFT-99201"
+                }
+              />
+            </Field>
+          </div>
+        </Panel>
+
+        {/* Layer 3: Live Receipt Summary */}
+        <Panel title="3. Receipt Summary">
+          <div className="grid gap-2 text-sm sm:grid-cols-2">
+            <div className="flex justify-between sm:block">
+              <span className="text-xs text-muted block">Client</span>
+              <span className="font-bold text-ink">{selectedClient?.name || "—"}</span>
+            </div>
+            <div className="flex justify-between sm:block">
+              <span className="text-xs text-muted block">Allocation</span>
+              <span className="font-bold text-ink">
+                {chosenInvoice ? `${chosenInvoice.number} (${chosenInvoice.projectTitle || "Invoice"})` : "On-Account Deposit"}
+              </span>
+            </div>
+            <div className="flex justify-between sm:block">
+              <span className="text-xs text-muted block">Amount Receiving</span>
+              <span className="font-display text-lg font-extrabold text-emerald-700 dark:text-emerald-400">
+                {enteredCents > 0 ? formatKes(enteredCents) : "—"}
+              </span>
+            </div>
+            {remainingAfterCents !== null && (
+              <div className="flex justify-between sm:block">
+                <span className="text-xs text-muted block">Remaining Invoice Balance</span>
+                <span className="font-mono font-bold text-ink">{formatKes(remainingAfterCents)}</span>
+              </div>
+            )}
+          </div>
+        </Panel>
+      </div>
+    );
+  }
+
+  if (!receipt) return <Wait error={error || err} text="Opening the receipt…" />;
 
   return (
     <div className="grid gap-4 pb-4">
