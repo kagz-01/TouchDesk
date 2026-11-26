@@ -2855,24 +2855,8 @@ export function JobPage({ jobId }: { jobId: string }) {
 export function DeliveriesPage() {
   const navigate = useNavigate();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listDeliveries>> | null>(null);
-  const [clients, setClients] = useState<Awaited<ReturnType<typeof listClients>>>([]);
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState("open");
-
-  // New Direct Delivery modal state
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [savedQuotes, setSavedQuotes] = useState<Awaited<ReturnType<typeof listQuotes>>>([]);
-  const [selectedQuoteId, setSelectedQuoteId] = useState("");
-  const [selectedClientId, setSelectedClientId] = useState("");
-  const [division, setDivision] = useState<"branding" | "signage">("branding");
-  const [recipientName, setRecipientName] = useState("");
-  const [deliveryAddress, setDeliveryAddress] = useState("");
-  const [lpoNumber, setLpoNumber] = useState("");
-  const [driverName, setDriverName] = useState("");
-  const [driverPhone, setDriverPhone] = useState("");
-  const [vehicleReg, setVehicleReg] = useState("");
-  const [lines, setLines] = useState<{ description: string; qty: string; sectionTitle?: string }[]>([]);
   const [viewMode, setViewMode] = useViewMode("deliveries", "linear");
 
   const load = () => {
@@ -2881,129 +2865,7 @@ export function DeliveriesPage() {
 
   useEffect(() => {
     load();
-    listClients({ data: "" }).then(setClients).catch(() => undefined);
-    listQuotes().then(setSavedQuotes).catch(() => undefined);
   }, []);
-
-  const handleExtractFromQuote = async (quoteId: string) => {
-    setSelectedQuoteId(quoteId);
-    if (!quoteId) return;
-    try {
-      const res = await getQuote({ data: quoteId });
-      const q = res.quote;
-      setSelectedClientId(q.clientId);
-      setDivision(q.division);
-      if (q.clientRef) setLpoNumber(q.clientRef);
-      const quoteLines = q.lines
-        .filter((l) => {
-          const summaryLine = q.totals.lines.find((t) => t.id === l.id);
-          return summaryLine ? summaryLine.included : true;
-        })
-        .map((l) => ({
-          description: l.spec ? `${l.description} (${l.spec})` : l.description,
-          qty: String(l.qtyMilli / 1000),
-          sectionTitle: l.sectionTitle || undefined,
-        }));
-      if (quoteLines.length > 0) {
-        setLines(quoteLines);
-      }
-      const cl = clients.find((c) => c.id === q.clientId);
-      if (cl) {
-        setRecipientName(cl.primaryContactName || cl.name);
-        setDeliveryAddress(cl.physicalAddress || cl.town || "");
-      }
-    } catch {
-      // Fallback
-    }
-  };
-
-  const handleAddDeliveryGroup = (defaultTitle?: string) => {
-    const title = defaultTitle || (division === "signage" ? "Package 1: Fascia Signage" : "Kit 1: Staff Uniforms");
-    setLines((prev) => [
-      ...prev,
-      { description: "", qty: "1", sectionTitle: title },
-    ]);
-  };
-
-  const handleAddDeliverySolo = () => {
-    setLines((prev) => [
-      ...prev,
-      { description: "", qty: "1" },
-    ]);
-  };
-
-  const handleAddDeliveryComponent = (sectionTitle: string) => {
-    setLines((prev) => [
-      ...prev,
-      { description: "", qty: "1", sectionTitle },
-    ]);
-  };
-
-  const handleUngroupDelivery = (sectionTitle: string) => {
-    setLines((prev) =>
-      prev.map((l) => (l.sectionTitle === sectionTitle ? { ...l, sectionTitle: undefined } : l))
-    );
-  };
-
-  const handleRemoveDeliveryGroup = (sectionTitle: string) => {
-    setLines((prev) => prev.filter((l) => l.sectionTitle !== sectionTitle));
-  };
-
-  const handleRemoveLine = (idx: number) => {
-    setLines((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  const handleLineChange = (idx: number, patch: Partial<{ description: string; qty: string; sectionTitle?: string }>) => {
-    setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
-  };
-
-  const handleCreateDirect = async () => {
-    if (!selectedClientId) {
-      alert("Please choose a client.");
-      return;
-    }
-    const validLines = lines
-      .filter((l) => l.description.trim())
-      .map((l) => ({
-        description: l.description.trim(),
-        qtyMilli: Math.round((Number(l.qty) || 1) * 1000),
-        sectionTitle: l.sectionTitle?.trim() || undefined,
-      }));
-
-    if (validLines.length === 0) {
-      alert("Please add at least one line item description.");
-      return;
-    }
-
-    setCreating(true);
-    await run("Delivery note created", async () => {
-      const created = await createDirectDelivery({
-        data: {
-          clientId: selectedClientId,
-          division,
-          recipientName: recipientName.trim(),
-          deliveryAddress: deliveryAddress.trim(),
-          lpoNumber: lpoNumber.trim(),
-          driverName: driverName.trim(),
-          driverPhone: driverPhone.trim(),
-          vehicleReg: vehicleReg.trim().toUpperCase(),
-          lines: validLines,
-        },
-      });
-      setShowCreateModal(false);
-      setSelectedQuoteId("");
-      setSelectedClientId("");
-      setRecipientName("");
-      setDeliveryAddress("");
-      setLpoNumber("");
-      setDriverName("");
-      setDriverPhone("");
-      setVehicleReg("");
-      setLines([]);
-      navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: created.id } });
-    });
-    setCreating(false);
-  };
 
   const filtered = rows?.filter((n) => {
     if (statusFilter === "open") return !["signed", "void"].includes(n.status);
@@ -3015,7 +2877,7 @@ export function DeliveriesPage() {
   return (
     <div className="grid gap-4">
       <PageTitle title="Delivery Notes" onRefresh={load}>
-        <Button variant="gold" onClick={() => setShowCreateModal(true)}>
+        <Button variant="gold" onClick={() => navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: "new" } })}>
           <Plus className="size-4" /> New Delivery Note
         </Button>
       </PageTitle>
@@ -3108,371 +2970,6 @@ export function DeliveriesPage() {
         </div>
       )}
 
-      {/* ── Create New Direct Delivery Modal ── */}
-      <BottomSheet
-        isOpen={showCreateModal}
-        onClose={() => setShowCreateModal(false)}
-        title="Create New Delivery Note"
-      >
-        <div className="grid gap-4 max-h-[72vh] overflow-y-auto pr-1">
-          {/* ── Auto-Fill from Saved Quotation ── */}
-          {savedQuotes.length > 0 && (
-            <div className="rounded-xl border border-action/30 bg-action/5 p-3">
-              <label className="block text-xs font-bold text-ink mb-1 flex items-center justify-between flex-wrap gap-1">
-                <span>⚡ Extract from Saved Quotation</span>
-                <span className="text-[11px] font-normal text-muted">Auto-populates client, items &amp; specs</span>
-              </label>
-              <Select
-                value={selectedQuoteId}
-                onChange={(e) => void handleExtractFromQuote(e.target.value)}
-              >
-                <option value="">— Choose a quotation to extract info —</option>
-                {savedQuotes.filter((q) => !q.isTemplate).map((q) => (
-                  <option key={q.id} value={q.id}>
-                    {q.number || "Draft"} · {q.clientName} — {q.projectTitle || "Project"} ({q.division})
-                  </option>
-                ))}
-              </Select>
-              {selectedQuoteId && (
-                <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
-                  ✓ Line items, client, and specifications extracted from quotation.
-                </p>
-              )}
-            </div>
-          )}
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <Field label="Client *">
-                <Select
-                  value={selectedClientId}
-                  onChange={(e) => setSelectedClientId(e.target.value)}
-                  required
-                >
-                  <option value="">— Select Client —</option>
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} {c.town ? `(${c.town})` : ""}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            </div>
-
-            <Field label="Division">
-              <Select
-                value={division}
-                onChange={(e) => setDivision(e.target.value as "branding" | "signage")}
-              >
-                <option value="branding">Touchline Branding</option>
-                <option value="signage">Touchline Signage</option>
-              </Select>
-            </Field>
-
-            <Field label="LPO No. (Client's Purchase Order Ref)">
-              <TextInput
-                value={lpoNumber}
-                onChange={(e) => setLpoNumber(e.target.value)}
-                placeholder="e.g. LPO-8924 / RFQ ref"
-              />
-              <p className="text-[11px] text-muted mt-0.5">The client's internal Purchase Order number authorizing this delivery. Leave blank if not provided.</p>
-            </Field>
-
-            <Field label="Recipient / Attention Person">
-              <TextInput
-                value={recipientName}
-                onChange={(e) => setRecipientName(e.target.value)}
-                placeholder="e.g. Faith Mwangi (Site Supervisor)"
-              />
-            </Field>
-
-            <Field label="Delivery Site / Physical Address">
-              <TextInput
-                value={deliveryAddress}
-                onChange={(e) => setDeliveryAddress(e.target.value)}
-                placeholder="e.g. Westlands Office, 4th Floor"
-              />
-            </Field>
-
-            {/* Optional Dispatch Driver Section */}
-            <div className="sm:col-span-2 rounded-xl border border-line/60 bg-background/40 p-3">
-              <h5 className="text-xs font-bold uppercase tracking-wider text-muted mb-2">
-                🚚 Dispatch &amp; Driver Details (Optional)
-              </h5>
-              <div className="grid gap-2.5 sm:grid-cols-3">
-                <Field label="Driver / Rider Name">
-                  <TextInput
-                    value={driverName}
-                    onChange={(e) => setDriverName(e.target.value)}
-                    placeholder="e.g. Samuel Karanja"
-                  />
-                </Field>
-                <Field label="Driver Phone">
-                  <TextInput
-                    value={driverPhone}
-                    onChange={(e) => setDriverPhone(e.target.value)}
-                    placeholder="e.g. 0722 000 000"
-                  />
-                </Field>
-                <Field label="Vehicle / Plate #">
-                  <TextInput
-                    value={vehicleReg}
-                    onChange={(e) => setVehicleReg(e.target.value.toUpperCase())}
-                    placeholder="e.g. KDA 123A"
-                  />
-                </Field>
-              </div>
-            </div>
-          </div>
-
-          {/* Delivery Line Items */}
-          <div className="border-t border-line/60 pt-3">
-            <div className="flex items-center justify-between mb-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-muted">
-                Items to Deliver ({lines.length})
-              </h4>
-            </div>
-
-            {lines.length === 0 ? (
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border-2 border-action/40 bg-action/[0.04] p-4 shadow-xs">
-                <div className="flex items-center gap-3">
-                  <span className="flex size-9 items-center justify-center rounded-xl bg-action text-black text-base font-black shrink-0 shadow-2xs">
-                    ⚡
-                  </span>
-                  <div>
-                    <p className="text-sm font-extrabold text-ink">
-                      {division === "signage" ? "Add Deliverable Package or Solo Item:" : "Add Merchandise / Uniform Kit or Solo Item:"}
-                    </p>
-                    <p className="text-xs text-muted">
-                      {division === "signage"
-                        ? "Choose Deliverable Group to bundle signage components, or Solo Item for individual items."
-                        : "Choose Package Group to bundle uniforms or event kits, or Solo Item for individual items."}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleAddDeliveryGroup()}
-                    className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl bg-action text-black font-black px-3.5 py-2 text-xs hover:bg-action/90 shadow-2xs transition-all cursor-pointer"
-                  >
-                    <span>📑</span>
-                    <span>{division === "signage" ? "+ Deliverable Group" : "+ Package Group (Kit)"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleAddDeliverySolo}
-                    className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl border border-line bg-card text-ink font-bold px-3.5 py-2 text-xs hover:border-action/50 transition-all cursor-pointer shadow-2xs"
-                  >
-                    <span>📦</span>
-                    <span>+ Solo Item</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="grid gap-3">
-                {(() => {
-                  type DeliveryGroup = {
-                    sectionTitle: string | null;
-                    items: { line: typeof lines[0]; originalIndex: number }[];
-                  };
-                  const groups: DeliveryGroup[] = [];
-                  let curr: DeliveryGroup | null = null;
-                  lines.forEach((line, originalIndex) => {
-                    const isSection = Boolean(line.sectionTitle?.trim());
-                    const key = isSection ? line.sectionTitle!.trim() : null;
-                    if (!curr || curr.sectionTitle !== key) {
-                      curr = { sectionTitle: key, items: [] };
-                      groups.push(curr);
-                    }
-                    curr.items.push({ line, originalIndex });
-                  });
-
-                  return groups.map((group, groupIdx) => {
-                    if (!group.sectionTitle) {
-                      return (
-                        <div key={`dn-standalone-${groupIdx}`} className="grid gap-2">
-                          {group.items.map(({ line, originalIndex }) => (
-                            <div
-                              key={originalIndex}
-                              className="flex items-center gap-2 rounded-xl border border-line bg-card p-2.5 shadow-2xs"
-                            >
-                              <div className="flex-1">
-                                <TextInput
-                                  value={line.description}
-                                  onChange={(e) => handleLineChange(originalIndex, { description: e.target.value })}
-                                  placeholder="Item description / details…"
-                                  className="text-xs"
-                                />
-                              </div>
-                              <div className="w-20">
-                                <TextInput
-                                  type="number"
-                                  min="1"
-                                  value={line.qty}
-                                  onChange={(e) => handleLineChange(originalIndex, { qty: e.target.value })}
-                                  placeholder="Qty"
-                                  className="text-xs text-center"
-                                />
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveLine(originalIndex)}
-                                className="text-danger hover:text-danger/70 text-xs px-1 cursor-pointer"
-                                title="Remove item"
-                              >
-                                ✕
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      );
-                    }
-
-                    return (
-                      <div
-                        key={`dn-group-${groupIdx}`}
-                        className="rounded-2xl border-2 border-action/40 bg-action/[0.04] p-3.5 space-y-3 shadow-xs"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-action/20">
-                          <div className="flex items-center gap-2">
-                            <span className="flex size-6 items-center justify-center rounded-lg bg-action text-black font-black text-xs shrink-0 shadow-2xs">
-                              §
-                            </span>
-                            <span className="text-xs font-black uppercase tracking-wider text-action">
-                              {division === "signage" ? "Deliverable Package" : "Kit Group"} {groupIdx + 1}
-                            </span>
-                            <span className="rounded-full bg-action/15 px-2 py-0.5 text-[10px] font-bold text-action">
-                              {group.items.length} {group.items.length === 1 ? "component" : "components"}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleUngroupDelivery(group.sectionTitle!)}
-                              className="text-xs text-muted hover:text-ink px-2 py-0.5 rounded-lg border border-line bg-card transition-colors cursor-pointer"
-                              title="Ungroup into solo items"
-                            >
-                              Ungroup
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveDeliveryGroup(group.sectionTitle!)}
-                              className="text-xs text-red-600 hover:text-red-700 hover:bg-red-500/10 px-2 py-0.5 rounded-lg border border-red-500/30 bg-card transition-colors cursor-pointer"
-                              title="Remove package"
-                            >
-                              Remove
-                            </button>
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted">
-                            Package / Section Name
-                          </label>
-                          <TextInput
-                            value={group.sectionTitle}
-                            onChange={(e) => {
-                              const newTitle = e.target.value;
-                              setLines((rows) =>
-                                rows.map((r) =>
-                                  r.sectionTitle === group.sectionTitle ? { ...r, sectionTitle: newTitle } : r
-                                )
-                              );
-                            }}
-                            placeholder="e.g. 1. Main Fascia Signage, Staff Uniform Kit"
-                            className="w-full text-xs font-bold bg-background/90"
-                          />
-                        </div>
-
-                        <div className="grid gap-2 pl-0 sm:pl-2">
-                          {group.items.map(({ line, originalIndex }) => (
-                            <div
-                              key={originalIndex}
-                              className="flex items-center gap-2 rounded-xl border border-line bg-card p-2 shadow-2xs"
-                            >
-                              <div className="flex-1">
-                                <TextInput
-                                  value={line.description}
-                                  onChange={(e) => handleLineChange(originalIndex, { description: e.target.value })}
-                                  placeholder="Component description…"
-                                  className="text-xs"
-                                />
-                              </div>
-                              <div className="w-20">
-                                <TextInput
-                                  type="number"
-                                  min="1"
-                                  value={line.qty}
-                                  onChange={(e) => handleLineChange(originalIndex, { qty: e.target.value })}
-                                  placeholder="Qty"
-                                  className="text-xs text-center"
-                                />
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveLine(originalIndex)}
-                                className="text-danger hover:text-danger/70 text-xs px-1 cursor-pointer"
-                                title="Remove component"
-                              >
-                                ✕
-                              </button>
-                            </div>
-                          ))}
-
-                          <div className="pt-1.5 flex items-center justify-center border-t border-action/20">
-                            <button
-                              type="button"
-                              onClick={() => handleAddDeliveryComponent(group.sectionTitle!)}
-                              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold text-muted hover:text-action hover:bg-action/10 transition-all cursor-pointer"
-                            >
-                              <span>+ Add item to this package</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  });
-                })()}
-
-                {/* Bottom continuation bar */}
-                <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => handleAddDeliveryGroup()}
-                    className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-action/60 bg-action/5 hover:bg-action/15 py-2 px-3 text-xs font-extrabold text-action transition-all cursor-pointer shadow-2xs"
-                  >
-                    <span>📑</span>
-                    <span>+ Add Deliverable Section Group</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleAddDeliverySolo}
-                    className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card hover:border-action/40 hover:text-ink py-2 px-3 text-xs font-bold text-muted transition-all cursor-pointer shadow-2xs"
-                  >
-                    <span>📦</span>
-                    <span>+ Add Solo / Standalone Item</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end border-t border-line/60 pt-4">
-          <Button variant="ghost" onClick={() => setShowCreateModal(false)} className="w-full sm:w-auto">
-            Cancel
-          </Button>
-          <Button
-            variant="gold"
-            disabled={creating || !selectedClientId || !lines.some((l) => l.description.trim())}
-            onClick={() => void handleCreateDirect()}
-            className="w-full sm:w-auto"
-          >
-            {creating ? "Creating…" : "Create Delivery Note"}
-          </Button>
-        </div>
-      </BottomSheet>
     </div>
   );
 }
@@ -3580,9 +3077,17 @@ function DispatchModal({
   );
 }
 
+type EditableDeliveryLine = {
+  id: string;
+  description: string;
+  qty: string;
+  sectionTitle?: string;
+};
+
 export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
   const { ws, error } = useWs();
   const navigate = useNavigate();
+  const isNew = deliveryId === "new";
   const [note, setNote] = useState<Awaited<ReturnType<typeof getDelivery>> | null>(null);
   const [name, setName] = useState("");
   const [sig, setSig] = useState("");
@@ -3591,11 +3096,541 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
   const [showDispatchModal, setShowDispatchModal] = useState(false);
   const [printOptions, setPrintOptions] = useState<Required<DocumentPrintOptions>>({ ...DEFAULT_DOC_PRINT_OPTIONS });
 
-  useEffect(() => {
-    getDelivery({ data: deliveryId }).then(setNote).catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found"));
-  }, [deliveryId]);
+  // New Delivery Note state
+  const [clients, setClients] = useState<Awaited<ReturnType<typeof listClients>>>([]);
+  const [savedQuotes, setSavedQuotes] = useState<Awaited<ReturnType<typeof listQuotes>>>([]);
+  const [jobs, setJobs] = useState<Awaited<ReturnType<typeof listJobs>>>([]);
+  const [selectedQuoteId, setSelectedQuoteId] = useState("");
+  const [selectedJobId, setSelectedJobId] = useState("");
+  const [selectedClientId, setSelectedClientId] = useState("");
+  const [newDivision, setNewDivision] = useState<"branding" | "signage">("branding");
+  const [recipientName, setRecipientName] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [lpoNumber, setLpoNumber] = useState("");
+  const [driverName, setDriverName] = useState("");
+  const [driverPhone, setDriverPhone] = useState("");
+  const [vehicleReg, setVehicleReg] = useState("");
+  const [newLines, setNewLines] = useState<EditableDeliveryLine[]>([]);
+  const [creating, setCreating] = useState(false);
 
-  if (!ws || !note) return <Wait error={error || err} text="Opening the delivery note…" />;
+  useEffect(() => {
+    if (isNew) {
+      listClients({ data: "" }).then(setClients).catch(() => undefined);
+      listQuotes().then(setSavedQuotes).catch(() => undefined);
+      listJobs().then(setJobs).catch(() => undefined);
+      return;
+    }
+    getDelivery({ data: deliveryId }).then(setNote).catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found"));
+  }, [deliveryId, isNew]);
+
+  const handleExtractFromQuote = async (quoteId: string) => {
+    setSelectedQuoteId(quoteId);
+    setSelectedJobId("");
+    if (!quoteId) return;
+    try {
+      const res = await getQuote({ data: quoteId });
+      const q = res.quote;
+      setSelectedClientId(q.clientId);
+      setNewDivision(q.division);
+      if (q.clientRef) setLpoNumber(q.clientRef);
+      const quoteLines = q.lines
+        .filter((l) => {
+          const summaryLine = q.totals.lines.find((t) => t.id === l.id);
+          return summaryLine ? summaryLine.included : true;
+        })
+        .map((l) => ({
+          id: crypto.randomUUID(),
+          description: l.spec ? `${l.description} (${l.spec})` : l.description,
+          qty: String(l.qtyMilli / 1000),
+          sectionTitle: l.sectionTitle || undefined,
+        }));
+      if (quoteLines.length > 0) setNewLines(quoteLines);
+      const cl = clients.find((c) => c.id === q.clientId);
+      if (cl) {
+        setRecipientName(cl.primaryContactName || cl.name);
+        setDeliveryAddress(cl.physicalAddress || cl.town || "");
+      }
+    } catch {
+      // Fallback
+    }
+  };
+
+  const handleExtractFromJob = async (jobId: string) => {
+    setSelectedJobId(jobId);
+    setSelectedQuoteId("");
+    if (!jobId) return;
+    try {
+      const res = await getJob({ data: jobId });
+      const j = res.job;
+      setSelectedClientId(j.clientId);
+      setNewDivision(j.division);
+      if (j.lpoNumber) setLpoNumber(j.lpoNumber);
+      const cl = clients.find((c) => c.id === j.clientId);
+      if (cl) {
+        setRecipientName(cl.primaryContactName || cl.name);
+        setDeliveryAddress(cl.physicalAddress || cl.town || "");
+      }
+      if (j.quoteId) {
+        const qRes = await getQuote({ data: j.quoteId });
+        const q = qRes.quote;
+        const quoteLines = q.lines
+          .filter((l) => {
+            const summaryLine = q.totals.lines.find((t) => t.id === l.id);
+            return summaryLine ? summaryLine.included : true;
+          })
+          .map((l) => ({
+            id: crypto.randomUUID(),
+            description: l.spec ? `${l.description} (${l.spec})` : l.description,
+            qty: String(l.qtyMilli / 1000),
+            sectionTitle: l.sectionTitle || undefined,
+          }));
+        if (quoteLines.length > 0) {
+          setNewLines(quoteLines);
+          return;
+        }
+      }
+      setNewLines([{ id: crypto.randomUUID(), description: j.title, qty: "1" }]);
+    } catch {
+      // Fallback
+    }
+  };
+
+  const handleCreateDirect = async () => {
+    if (!selectedClientId) {
+      alert("Please choose a client.");
+      return;
+    }
+    const validLines = newLines
+      .filter((l) => l.description.trim())
+      .map((l) => ({
+        description: l.description.trim(),
+        qtyMilli: Math.round((Number(l.qty) || 1) * 1000),
+        sectionTitle: l.sectionTitle?.trim() || undefined,
+      }));
+    if (validLines.length === 0) {
+      alert("Please add at least one item to deliver.");
+      return;
+    }
+    setCreating(true);
+    try {
+      await run("Delivery note created", async () => {
+        const created = await createDirectDelivery({
+          data: {
+            clientId: selectedClientId,
+            division: newDivision,
+            recipientName: recipientName.trim(),
+            deliveryAddress: deliveryAddress.trim(),
+            lpoNumber: lpoNumber.trim(),
+            driverName: driverName.trim(),
+            driverPhone: driverPhone.trim(),
+            vehicleReg: vehicleReg.trim().toUpperCase(),
+            lines: validLines,
+          },
+        });
+        navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: created.id } });
+      });
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  if (!ws) return <Wait error={error || err} text="Loading workspace…" />;
+
+  if (isNew) {
+    const selectedClient = clients.find((c) => c.id === selectedClientId);
+    const addGroup = () => {
+      const title = newDivision === "signage" ? "Package 1: Fascia Signage" : "Kit 1: Staff Uniforms";
+      setNewLines((prev) => [...prev, { id: crypto.randomUUID(), description: "", qty: "1", sectionTitle: title }]);
+    };
+    const addSolo = () => {
+      setNewLines((prev) => [...prev, { id: crypto.randomUUID(), description: "", qty: "1" }]);
+    };
+    const updateLine = (id: string, patch: Partial<EditableDeliveryLine>) => {
+      setNewLines((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+    };
+    const removeLine = (id: string) => {
+      setNewLines((prev) => prev.filter((l) => l.id !== id));
+    };
+
+    type DNGroup = { sectionTitle: string | null; items: EditableDeliveryLine[] };
+    const groups: DNGroup[] = [];
+    let curr: DNGroup | null = null;
+    for (const line of newLines) {
+      const key = line.sectionTitle?.trim() ? line.sectionTitle.trim() : null;
+      if (!curr || curr.sectionTitle !== key) {
+        curr = { sectionTitle: key, items: [] };
+        groups.push(curr);
+      }
+      curr.items.push(line);
+    }
+
+    return (
+      <div className="grid gap-4 pb-16">
+        {/* Layer 0: Sticky Navigation & Create Action */}
+        <StickyDetailBar
+          backTo="/deliveries"
+          backLabel="Deliveries"
+          title="New Delivery Note"
+          subtitle={`${newDivision === "signage" ? "Touchline Signage" : "Touchline Branding"}${selectedClient ? ` · ${selectedClient.name}` : ""}`}
+        >
+          <Button
+            variant="gold"
+            disabled={creating}
+            onClick={() => void handleCreateDirect()}
+            className="h-9 text-xs px-3.5 font-bold"
+          >
+            💾 {creating ? "Creating…" : "Create Delivery Note"}
+          </Button>
+        </StickyDetailBar>
+
+        {/* Layer 1: Speed-up Pickers */}
+        {(savedQuotes.length > 0 || jobs.length > 0) && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {savedQuotes.length > 0 && (
+              <div className="rounded-2xl border border-action/30 bg-action/5 p-4 flex flex-col justify-between gap-2.5">
+                <div>
+                  <p className="text-xs font-bold text-action">📄 Speed up — import from a Quotation</p>
+                  <p className="text-[11px] text-muted">
+                    Auto-fills client, LPO ref, delivery site, and sectioned items
+                  </p>
+                </div>
+                <Select
+                  className="w-full text-xs"
+                  value={selectedQuoteId}
+                  onChange={(e) => void handleExtractFromQuote(e.target.value)}
+                >
+                  <option value="">Choose a quotation…</option>
+                  {savedQuotes.filter((q) => !q.isTemplate).map((q) => (
+                    <option key={q.id} value={q.id}>
+                      {q.number || "Draft"} · {q.clientName || "Client"} · {q.projectTitle || "Quotation"}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+
+            {jobs.length > 0 && (
+              <div className="rounded-2xl border border-action/30 bg-action/5 p-4 flex flex-col justify-between gap-2.5">
+                <div>
+                  <p className="text-xs font-bold text-action">📋 Speed up — import from a Production Job</p>
+                  <p className="text-[11px] text-muted">
+                    Pull client, LPO ref, site address &amp; deliverables from an active job
+                  </p>
+                </div>
+                <Select
+                  className="w-full text-xs"
+                  value={selectedJobId}
+                  onChange={(e) => void handleExtractFromJob(e.target.value)}
+                >
+                  <option value="">Choose a production job…</option>
+                  {jobs.map((j) => (
+                    <option key={j.id} value={j.id}>
+                      {j.number} · {j.clientName || "Client"} · {j.title}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Layer 2: Delivery Header & Dispatch Details */}
+        <Panel>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Division / Brand">
+              <div className="flex items-center gap-2.5">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
+                  <img
+                    src={newDivision === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
+                    alt={newDivision}
+                    className="theme-light-only max-h-full max-w-full object-contain"
+                  />
+                  <img
+                    src={newDivision === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
+                    alt={newDivision}
+                    className="theme-dark-only max-h-full max-w-full object-contain"
+                  />
+                </div>
+                <Select
+                  className="flex-1"
+                  value={newDivision}
+                  onChange={(e) => setNewDivision(e.target.value as "branding" | "signage")}
+                >
+                  <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
+                  <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
+                </Select>
+              </div>
+            </Field>
+
+            <Field label="Client *">
+              <Select
+                value={selectedClientId}
+                onChange={(e) => {
+                  const cid = e.target.value;
+                  setSelectedClientId(cid);
+                  const cl = clients.find((c) => c.id === cid);
+                  if (cl) {
+                    if (!recipientName) setRecipientName(cl.primaryContactName || cl.name);
+                    if (!deliveryAddress) setDeliveryAddress(cl.physicalAddress || cl.town || "");
+                  }
+                }}
+              >
+                <option value="">— Choose client —</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} {c.primaryPhone ? `(${c.primaryPhone})` : ""}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            <Field label="Recipient / Attention Person">
+              <TextInput
+                value={recipientName}
+                onChange={(e) => setRecipientName(e.target.value)}
+                placeholder="e.g. Faith Mwangi (Site Supervisor)"
+              />
+            </Field>
+
+            <Field label="Delivery Site / Physical Address">
+              <TextInput
+                value={deliveryAddress}
+                onChange={(e) => setDeliveryAddress(e.target.value)}
+                placeholder="e.g. Westlands Office, 4th Floor"
+              />
+            </Field>
+
+            <Field label="LPO No. (Client's Purchase Order Ref)">
+              <TextInput
+                value={lpoNumber}
+                onChange={(e) => setLpoNumber(e.target.value)}
+                placeholder="e.g. LPO-8924 / RFQ ref"
+              />
+            </Field>
+
+            <div className="sm:col-span-2 rounded-xl border border-line/70 bg-background/40 p-3.5 space-y-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-muted">
+                🚚 Dispatch &amp; Driver Details (Optional)
+              </p>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Driver / Rider Name">
+                  <TextInput
+                    value={driverName}
+                    onChange={(e) => setDriverName(e.target.value)}
+                    placeholder="e.g. Samuel Karanji"
+                  />
+                </Field>
+                <Field label="Driver Phone">
+                  <TextInput
+                    value={driverPhone}
+                    onChange={(e) => setDriverPhone(e.target.value)}
+                    placeholder="e.g. 0722 000 000"
+                  />
+                </Field>
+                <Field label="Vehicle / Plate #">
+                  <TextInput
+                    value={vehicleReg}
+                    onChange={(e) => setVehicleReg(e.target.value)}
+                    placeholder="e.g. KDA 123A"
+                  />
+                </Field>
+              </div>
+            </div>
+          </div>
+        </Panel>
+
+        {/* Layer 3: Items to Deliver (Full-width Section Groups & Solo Items) */}
+        <Panel title={`Items to Deliver (${newLines.length})`}>
+          {newLines.length === 0 ? (
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border-2 border-action/40 bg-action/[0.04] p-4 shadow-xs">
+              <div className="flex items-center gap-3">
+                <span className="flex size-9 items-center justify-center rounded-xl bg-action text-black text-base font-black shrink-0 shadow-2xs">
+                  ⚡
+                </span>
+                <div>
+                  <p className="text-sm font-extrabold text-ink">
+                    {newDivision === "signage" ? "Add Deliverable Package or Solo Item:" : "Add Merchandise / Uniform Kit or Solo Item:"}
+                  </p>
+                  <p className="text-xs text-muted">
+                    {newDivision === "signage"
+                      ? "Choose Deliverable Package to group signage pieces, or Solo Item for single deliveries."
+                      : "Choose Package Group to bundle uniform sets or event kits, or Solo Item for standalone items."}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={addGroup}
+                  className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl bg-action text-black font-black px-3.5 py-2 text-xs hover:bg-action/90 shadow-2xs transition-all cursor-pointer"
+                >
+                  <span>📑</span>
+                  <span>{newDivision === "signage" ? "+ Deliverable Package" : "+ Package Group (Kit)"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={addSolo}
+                  className="flex-1 sm:flex-initial flex items-center justify-center gap-2 rounded-xl border border-line bg-card text-ink font-bold px-3.5 py-2 text-xs hover:border-action/50 transition-all cursor-pointer shadow-2xs"
+                >
+                  <span>📦</span>
+                  <span>+ Solo / Standalone Item</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid gap-3">
+              {groups.map((group, groupIdx) => {
+                const renderItemRow = (line: EditableDeliveryLine, placeholder: string) => (
+                  <div key={line.id} className="rounded-xl border border-line bg-card p-3.5 shadow-2xs">
+                    <div className="grid gap-3 sm:grid-cols-12 items-end">
+                      <div className="sm:col-span-9">
+                        <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                          Item Description &amp; Spec
+                        </label>
+                        <TextInput
+                          value={line.description}
+                          onChange={(e) => updateLine(line.id, { description: e.target.value })}
+                          placeholder={placeholder}
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+                          Qty
+                        </label>
+                        <TextInput
+                          type="number"
+                          min="1"
+                          value={line.qty}
+                          onChange={(e) => updateLine(line.id, { qty: e.target.value })}
+                          placeholder="1"
+                        />
+                      </div>
+                      <div className="sm:col-span-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => removeLine(line.id)}
+                          className="text-muted hover:text-danger p-2 rounded-lg hover:bg-danger/10 cursor-pointer"
+                          title="Remove item"
+                        >
+                          <X className="size-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+
+                if (!group.sectionTitle) {
+                  return (
+                    <div key={`dn-solo-${groupIdx}`} className="grid gap-2">
+                      {group.items.map((line) => renderItemRow(line, "Item description, size, colour…"))}
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={`dn-group-${groupIdx}`}
+                    className="rounded-2xl border-2 border-action/40 bg-action/[0.04] p-4 space-y-3 shadow-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-action/20">
+                      <div className="flex items-center gap-2">
+                        <span className="flex size-6 items-center justify-center rounded-lg bg-action text-black font-black text-xs shrink-0 shadow-2xs">
+                          §
+                        </span>
+                        <span className="text-xs font-black uppercase tracking-wider text-action">
+                          {newDivision === "signage" ? "Deliverable Package" : "Kit Group"} {groupIdx + 1}
+                        </span>
+                        <span className="rounded-full bg-action/15 px-2 py-0.5 text-[10px] font-bold text-action">
+                          {group.items.length} {group.items.length === 1 ? "item" : "items"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNewLines((prev) =>
+                              prev.map((l) => (l.sectionTitle === group.sectionTitle ? { ...l, sectionTitle: undefined } : l)),
+                            )
+                          }
+                          className="text-xs text-muted hover:text-ink px-2 py-0.5 rounded-lg border border-line bg-card transition-colors cursor-pointer"
+                        >
+                          Ungroup
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNewLines((prev) => prev.filter((l) => l.sectionTitle !== group.sectionTitle))
+                          }
+                          className="text-xs text-red-600 hover:text-red-700 hover:bg-red-500/10 px-2 py-0.5 rounded-lg border border-red-500/30 bg-card transition-colors cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted">
+                        Package / Section Name
+                      </label>
+                      <TextInput
+                        value={group.sectionTitle}
+                        onChange={(e) => {
+                          const nextTitle = e.target.value;
+                          setNewLines((prev) =>
+                            prev.map((r) => (r.sectionTitle === group.sectionTitle ? { ...r, sectionTitle: nextTitle } : r)),
+                          );
+                        }}
+                        className="w-full text-sm font-bold bg-background/90"
+                      />
+                    </div>
+
+                    <div className="grid gap-2 pl-0 sm:pl-2">
+                      {group.items.map((line) => renderItemRow(line, "Component description…"))}
+                      <div className="pt-1.5 flex items-center justify-center border-t border-action/20">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNewLines((prev) => [
+                              ...prev,
+                              { id: crypto.randomUUID(), description: "", qty: "1", sectionTitle: group.sectionTitle! },
+                            ])
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold text-muted hover:text-action hover:bg-action/10 transition-all cursor-pointer"
+                        >
+                          <span>+ Add item to this package</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+
+              <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={addGroup}
+                  className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-action/60 bg-action/5 hover:bg-action/15 py-2.5 px-4 text-xs font-extrabold text-action transition-all cursor-pointer shadow-2xs"
+                >
+                  <span>📑</span>
+                  <span>+ Add Deliverable Section Group</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={addSolo}
+                  className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card hover:border-action/40 hover:text-ink py-2.5 px-4 text-xs font-bold text-muted transition-all cursor-pointer shadow-2xs"
+                >
+                  <span>📦</span>
+                  <span>+ Add Solo / Standalone Item</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </Panel>
+      </div>
+    );
+  }
+
+  if (!note) return <Wait error={error || err} text="Opening the delivery note…" />;
 
   const isSigned = note.status === "signed";
   const driverPhoneClean = (note.driverPhone || "").replace(/[^0-9]/g, "");
