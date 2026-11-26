@@ -7165,7 +7165,7 @@ export function CatalogPage() {
               <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                    <span>🧩</span> Bill of Materials (BOM Breakdown)
+                    <span>🧩</span> Material Costing
                   </span>
                   <span className="text-xs font-mono font-bold text-ink">
                     Total: KES {(selectedItem.breakdownItems.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
@@ -7376,7 +7376,7 @@ export function CatalogPage() {
                       ].join(" ")}
                     >
                       <span>🧩</span>
-                      <span>{showCatalogBom ? "− Component Breakdown (BOM)" : "+ Build Downwards: BOM"}</span>
+                      <span>{showCatalogBom ? "Hide Material Costing" : "+ Add Material Costing"}</span>
                       {newCatalogBreakdown.length > 0 && (
                         <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.2 text-2xs font-extrabold text-emerald-700 dark:text-emerald-400">
                           {newCatalogBreakdown.length}
@@ -13442,7 +13442,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 )}
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-4">
+              <div className={newItemPricingType === "sqm" || newItemPricingType === "linear" ? (isBossOrAdmin ? "grid gap-3 sm:grid-cols-3" : "grid gap-3 sm:grid-cols-2") : (isBossOrAdmin ? "grid gap-3 sm:grid-cols-4" : "grid gap-3 sm:grid-cols-3")}>
                 <Field label="Pricing Unit *">
                   <Select
                     value={newItemUnit}
@@ -13531,61 +13531,36 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                   </Field>
                 )}
 
-                <Field
-                  label={
-                    newItemPricingType === "sqm"
-                      ? "Dimension Spec (auto-filled)"
-                      : newItemPricingType === "apparel"
+                {newItemPricingType !== "sqm" && newItemPricingType !== "linear" && (
+                  <Field
+                    label={
+                      newItemPricingType === "apparel"
                         ? "Fabric / GSM / Sizes (optional)"
                         : "Size / Material Spec (optional)"
-                  }
-                >
-                  <TextInput
-                    value={newItemSizeSpec}
-                    onChange={(e) => setNewItemSizeSpec(e.target.value)}
-                    placeholder={
-                      newItemPricingType === "sqm"
-                        ? "e.g. 2440×1220mm"
-                        : newItemPricingType === "linear"
-                          ? "e.g. 6m run"
-                          : newItemPricingType === "apparel"
-                            ? "e.g. 220gsm Pique Cotton, S–XXL"
-                            : "e.g. 3mm Acrylic, A4, 300gsm"
                     }
-                  />
-                </Field>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="grid grid-cols-2 gap-2">
-                  <Field label="Min Order Qty (MOQ)">
+                  >
                     <TextInput
-                      type="number"
-                      value={newItemMoq}
-                      onChange={(e) => setNewItemMoq(e.target.value)}
-                      placeholder="1"
+                      value={newItemSizeSpec}
+                      onChange={(e) => setNewItemSizeSpec(e.target.value)}
+                      placeholder={
+                        newItemPricingType === "apparel"
+                          ? "e.g. 220gsm Pique Cotton, S–XXL"
+                          : "e.g. 3mm Acrylic, A4, 300gsm"
+                      }
                     />
                   </Field>
-                  <Field label="Lead Time (days)">
-                    <TextInput
-                      type="number"
-                      value={newItemLeadTime}
-                      onChange={(e) => setNewItemLeadTime(e.target.value)}
-                      placeholder="e.g. 3"
-                    />
-                  </Field>
-                </div>
-
-                <Field label="Description & Technical Notes">
-                  <TextInput
-                    value={newItemDescription}
-                    onChange={(e) => setNewItemDescription(e.target.value)}
-                    placeholder="e.g. Includes 1-position chest embroidery up to 8,000 stitches"
-                  />
-                </Field>
+                )}
               </div>
 
-              {/* Downward Component Breakdown (BOM) */}
+              <Field label="Description / Variant (printed on quote)">
+                <TextInput
+                  value={newItemDescription}
+                  onChange={(e) => setNewItemDescription(e.target.value)}
+                  placeholder="e.g. Red / XL / Includes 1-position chest embroidery"
+                />
+              </Field>
+
+              {/* Material Costing */}
               <div className="rounded-xl border border-line bg-paper/60 p-3 space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2">
@@ -13600,7 +13575,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                       ].join(" ")}
                     >
                       <span>🧩</span>
-                      <span>{showItemBom ? "− Component Breakdown (BOM)" : "+ Build Downwards: BOM"}</span>
+                      <span>{showItemBom ? "Hide Material Costing" : "+ Add Material Costing"}</span>
                       {newItemBreakdown.length > 0 && (
                         <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.2 text-2xs font-extrabold text-emerald-700 dark:text-emerald-400">
                           {newItemBreakdown.length}
@@ -13609,7 +13584,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                     </button>
                     <span className="text-2xs text-muted">
                       {newItemBreakdown.length > 0
-                        ? `BOM Subtotal: KES ${(newItemBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`
+                        ? `Costing Subtotal: KES ${(newItemBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`
                         : "Perspex, Cutting, LEDs, F2, Celluka, Wire, Labor…"}
                     </span>
                   </div>
@@ -13786,78 +13761,107 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 )}
               </div>
 
-              {/* Volume Tier Breaks Editor */}
-              <div className="rounded-xl border border-line bg-paper/60 p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-bold text-ink">Volume Discount Tier Breaks</p>
-                    <p className="text-2xs text-muted">
-                      Set tiered rates when clients order higher volume batches (e.g. 50+ pcs, 200+ pcs).
-                    </p>
+              {/* Optional Advanced Tariff Options (MOQ, Lead Time, Volume Tiers) */}
+              <details className="rounded-xl border border-line bg-paper/40 p-3" open={newItemTiers.length > 0 || Number(newItemMoq) > 1 || Boolean(newItemLeadTime)}>
+                <summary className="flex items-center justify-between text-xs font-semibold text-muted cursor-pointer hover:text-ink select-none">
+                  <span>⚙️ Advanced Tariff Options (MOQ, Lead Time &amp; Volume Tiers)</span>
+                  <span className="text-[11px] text-muted">
+                    {newItemTiers.length > 0 ? `${newItemTiers.length} tier${newItemTiers.length > 1 ? "s" : ""}` : "Optional"}
+                  </span>
+                </summary>
+                <div className="mt-3 space-y-3 border-t border-line/50 pt-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Min Order Qty (MOQ)">
+                      <TextInput
+                        type="number"
+                        value={newItemMoq}
+                        onChange={(e) => setNewItemMoq(e.target.value)}
+                        placeholder="1"
+                      />
+                    </Field>
+                    <Field label="Lead Time (days)">
+                      <TextInput
+                        type="number"
+                        value={newItemLeadTime}
+                        onChange={(e) => setNewItemLeadTime(e.target.value)}
+                        placeholder="e.g. 3"
+                      />
+                    </Field>
                   </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => setNewItemTiers((prev) => [...prev, { minQty: 50, rate: "" }])}
-                    className="text-2xs font-bold flex items-center gap-1"
-                  >
-                    <Plus className="size-3" />
-                    <span>Add Tier Break</span>
-                  </Button>
-                </div>
 
-                {newItemTiers.length === 0 ? (
-                  <p className="text-2xs text-muted italic">No volume breaks configured (flat pricing).</p>
-                ) : (
                   <div className="space-y-2">
-                    {newItemTiers.map((tier, idx) => (
-                      <div key={idx} className="flex items-center gap-2 text-xs">
-                        <span className="text-muted w-14 text-2xs font-semibold">Tier #{idx + 1}:</span>
-                        <div className="flex items-center gap-1">
-                          <input
-                            type="number"
-                            value={tier.minQty}
-                            min={2}
-                            onChange={(e) => {
-                              const val = parseInt(e.target.value) || 2;
-                              setNewItemTiers((prev) =>
-                                prev.map((t, i) => (i === idx ? { ...t, minQty: val } : t))
-                              );
-                            }}
-                            className="w-20 rounded-lg border border-line bg-card px-2 py-1 text-xs font-mono text-ink text-center"
-                          />
-                          <span className="text-muted text-2xs font-mono">+ {newItemUnit || "pcs"}</span>
-                        </div>
-                        <span className="text-muted">→</span>
-                        <div className="flex items-center gap-1">
-                          <span className="text-muted text-2xs">KES</span>
-                          <input
-                            type="text"
-                            value={tier.rate}
-                            placeholder="Discount rate"
-                            inputMode="decimal"
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setNewItemTiers((prev) =>
-                                prev.map((t, i) => (i === idx ? { ...t, rate: val } : t))
-                              );
-                            }}
-                            className="w-28 rounded-lg border border-line bg-card px-2 py-1 text-xs font-mono font-bold text-ink"
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setNewItemTiers((prev) => prev.filter((_, i) => i !== idx))}
-                          className="text-muted hover:text-danger text-xs p-1"
-                          title="Remove tier"
-                        >
-                          ✕
-                        </button>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs font-bold text-ink">Volume Discount Tier Breaks</p>
+                        <p className="text-2xs text-muted">
+                          Tiered rates for larger batches (e.g. 50+ pcs, 200+ pcs).
+                        </p>
                       </div>
-                    ))}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => setNewItemTiers((prev) => [...prev, { minQty: 50, rate: "" }])}
+                        className="text-2xs font-bold flex items-center gap-1"
+                      >
+                        <Plus className="size-3" />
+                        <span>Add Tier Break</span>
+                      </Button>
+                    </div>
+
+                    {newItemTiers.length === 0 ? (
+                      <p className="text-2xs text-muted italic">No volume breaks configured (flat pricing).</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {newItemTiers.map((tier, idx) => (
+                          <div key={idx} className="flex items-center gap-2 text-xs">
+                            <span className="text-muted w-14 text-2xs font-semibold">Tier #{idx + 1}:</span>
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="number"
+                                value={tier.minQty}
+                                min={2}
+                                onChange={(e) => {
+                                  const val = parseInt(e.target.value) || 2;
+                                  setNewItemTiers((prev) =>
+                                    prev.map((t, i) => (i === idx ? { ...t, minQty: val } : t))
+                                  );
+                                }}
+                                className="w-20 rounded-lg border border-line bg-card px-2 py-1 text-xs font-mono text-ink text-center"
+                              />
+                              <span className="text-muted text-2xs font-mono">+ {newItemUnit || "pcs"}</span>
+                            </div>
+                            <span className="text-muted">→</span>
+                            <div className="flex items-center gap-1">
+                              <span className="text-muted text-2xs">KES</span>
+                              <input
+                                type="text"
+                                value={tier.rate}
+                                placeholder="Discount rate"
+                                inputMode="decimal"
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setNewItemTiers((prev) =>
+                                    prev.map((t, i) => (i === idx ? { ...t, rate: val } : t))
+                                  );
+                                }}
+                                className="w-28 rounded-lg border border-line bg-card px-2 py-1 text-xs font-mono font-bold text-ink"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setNewItemTiers((prev) => prev.filter((_, i) => i !== idx))}
+                              className="text-muted hover:text-danger text-xs p-1 cursor-pointer"
+                              title="Remove tier"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                </div>
+              </details>
 
               <div className="pt-2 flex justify-end gap-2 border-t border-line">
                 <Button variant="ghost" onClick={cancelItemForm}>
@@ -13880,6 +13884,28 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 </Button>
               </div>
               </div>
+            </div>
+          )}
+
+          {/* Always show bottom Section Group vs Solo continuation bar below active form when no items exist yet */}
+          {cardItems.length === 0 && showInlineItemForm && (
+            <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => startAddItem("", "group")}
+                className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-action/60 bg-action/5 hover:bg-action/15 py-2.5 px-4 text-xs font-extrabold text-action transition-all cursor-pointer shadow-2xs"
+              >
+                <span>📑</span>
+                <span>+ Add Deliverable Section Group</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => startAddItem("General", "solo")}
+                className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-card hover:border-action/40 hover:text-ink py-2.5 px-4 text-xs font-bold text-muted transition-all cursor-pointer shadow-2xs"
+              >
+                <span>📦</span>
+                <span>+ Add Solo / Standalone Item</span>
+              </button>
             </div>
           )}
 
@@ -13934,18 +13960,24 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
               {categories.map((cat, catIdx) => {
                 const catItems = cardItems.filter((i) => (i.category || "General") === cat);
                 const catSubtotal = catItems.reduce((acc, i) => acc + i.baseRateCents, 0);
+                const isSoloBucket = cat === "General";
                 return (
                   <div
                     key={cat || `solo-${catIdx}`}
-                    className="rounded-2xl border-2 border-action/30 bg-action/[0.03] p-3.5 sm:p-5 space-y-3 shadow-xs"
+                    className={
+                      isSoloBucket
+                        ? "space-y-2.5"
+                        : "rounded-2xl border-2 border-action/30 bg-action/[0.03] p-3.5 sm:p-5 space-y-3 shadow-xs"
+                    }
                   >
-                    {/* Category Group Header */}
+                    {/* Category Group Header (hidden for Solo / General items) */}
+                    {!isSoloBucket && (
                     <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-action/20">
                       <span className="flex size-6 items-center justify-center rounded-lg bg-action text-black font-black text-xs shrink-0 shadow-2xs">
                         §
                       </span>
                       <span className="text-xs font-black uppercase tracking-wider text-action">
-                        {cat || "Solo Items"}
+                        {cat}
                       </span>
                       <span className="rounded-full bg-action/15 px-2 py-0.5 text-[10px] font-bold text-action">
                         {catItems.length} {catItems.length === 1 ? "item" : "items"}
@@ -13958,12 +13990,12 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                       <button
                         type="button"
                         onClick={() => startAddItem(cat, "group-add")}
-                        className="ml-auto inline-flex items-center gap-1 rounded-xl bg-action text-black font-extrabold px-3.5 py-2 text-xs hover:bg-action/90 transition-all cursor-pointer shadow-2xs active:scale-[0.98]"
+                        className="ml-auto inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-muted hover:text-action hover:bg-action/10 transition-all cursor-pointer"
                       >
-                        <Plus className="size-3" />
-                        <span>Add Item</span>
+                        <span>+ Add item to this group</span>
                       </button>
                     </div>
+                    )}
 
                     {/* Item Cards inside category */}
                     <div className="grid gap-2.5">
@@ -14074,7 +14106,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                   className="w-full sm:flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-action/60 bg-action/5 hover:bg-action/15 py-3 px-4 text-xs font-extrabold text-action transition-all cursor-pointer shadow-2xs active:scale-[0.99]"
                 >
                   <span>📑</span>
-                  <span>+ Add Category Group</span>
+                  <span>+ Add Deliverable Section Group</span>
                 </button>
                 <button
                   type="button"
