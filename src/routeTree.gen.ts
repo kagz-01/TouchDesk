@@ -40,6 +40,7 @@ import { Route as QuotesNewRouteImport } from './routes/quotes/new'
 import { Route as RateCardsIndexRouteImport } from './routes/rate-cards/index'
 import { Route as RateCardsRateCardIdRouteImport } from './routes/rate-cards/$rateCardId'
 import { Route as RateCardsNewRouteImport } from './routes/rate-cards/new'
+import { Route as ApiAdminReseedRouteImport } from './routes/api/admin/reseed'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiPublicRequestRouteImport } from './routes/api/public/request'
 
@@ -198,6 +199,11 @@ const RateCardsNewRoute = RateCardsNewRouteImport.update({
   path: '/rate-cards/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminReseedRoute = ApiAdminReseedRouteImport.update({
+  id: '/api/admin/reseed',
+  path: '/api/admin/reseed',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -241,6 +247,7 @@ export interface FileRoutesByFullPath {
   '/payments/': typeof PaymentsIndexRoute
   '/quotes/': typeof QuotesIndexRoute
   '/rate-cards/': typeof RateCardsIndexRoute
+  '/api/admin/reseed': typeof ApiAdminReseedRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
@@ -276,6 +283,7 @@ export interface FileRoutesByTo {
   '/payments': typeof PaymentsIndexRoute
   '/quotes': typeof QuotesIndexRoute
   '/rate-cards': typeof RateCardsIndexRoute
+  '/api/admin/reseed': typeof ApiAdminReseedRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
@@ -312,6 +320,7 @@ export interface FileRoutesById {
   '/payments/': typeof PaymentsIndexRoute
   '/quotes/': typeof QuotesIndexRoute
   '/rate-cards/': typeof RateCardsIndexRoute
+  '/api/admin/reseed': typeof ApiAdminReseedRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
@@ -349,6 +358,7 @@ export interface FileRouteTypes {
     | '/payments/'
     | '/quotes/'
     | '/rate-cards/'
+    | '/api/admin/reseed'
     | '/api/auth/$'
     | '/api/public/request'
   fileRoutesByTo: FileRoutesByTo
@@ -384,6 +394,7 @@ export interface FileRouteTypes {
     | '/payments'
     | '/quotes'
     | '/rate-cards'
+    | '/api/admin/reseed'
     | '/api/auth/$'
     | '/api/public/request'
   id:
@@ -419,6 +430,7 @@ export interface FileRouteTypes {
     | '/payments/'
     | '/quotes/'
     | '/rate-cards/'
+    | '/api/admin/reseed'
     | '/api/auth/$'
     | '/api/public/request'
   fileRoutesById: FileRoutesById
@@ -455,6 +467,7 @@ export interface RootRouteChildren {
   PaymentsIndexRoute: typeof PaymentsIndexRoute
   QuotesIndexRoute: typeof QuotesIndexRoute
   RateCardsIndexRoute: typeof RateCardsIndexRoute
+  ApiAdminReseedRoute: typeof ApiAdminReseedRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiPublicRequestRoute: typeof ApiPublicRequestRoute
 }
@@ -678,6 +691,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RateCardsNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/reseed': {
+      id: '/api/admin/reseed'
+      path: '/api/admin/reseed'
+      fullPath: '/api/admin/reseed'
+      preLoaderRoute: typeof ApiAdminReseedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -727,6 +747,7 @@ const rootRouteChildren: RootRouteChildren = {
   PaymentsIndexRoute: PaymentsIndexRoute,
   QuotesIndexRoute: QuotesIndexRoute,
   RateCardsIndexRoute: RateCardsIndexRoute,
+  ApiAdminReseedRoute: ApiAdminReseedRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiPublicRequestRoute: ApiPublicRequestRoute,
 }
