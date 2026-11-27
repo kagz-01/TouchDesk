@@ -2057,7 +2057,12 @@ function mapJobCard(row: Row): JobCard {
 
 export async function listJobCards(userId: string) {
   const c = await contextFor(userId);
-  const rows = await c.sql<Row>`select jc.*, cl.name as client_title, cl.logo_url as client_logo_url, cl.town,
+  const rows = await c.sql<Row>`select jc.id, jc.company_id, jc.number, jc.job_id, jc.quote_id, jc.client_id,
+    jc.division, jc.status, jc.doc_date, jc.date_work_ready, jc.repairs_works, jc.company_rep, jc.company_rep_date,
+    jc.pricing_mode, jc.lines_json, jc.subtotal_cents, jc.vat_cents, jc.grand_cents, jc.client_comments,
+    jc.client_name, jc.client_designation, jc.client_signature, jc.client_signed_at, jc.internal_notes,
+    jc.stamp_data, jc.created_at,
+    cl.name as client_title, cl.logo_url as client_logo_url, cl.town,
     (select phone from contacts where client_id = cl.id order by primary_quotes desc, id asc limit 1) as client_phone,
     j.number as job_number, q.number as quote_number
     from job_cards jc
@@ -2072,7 +2077,12 @@ export async function listJobCards(userId: string) {
 export async function getJobCard(userId: string, jobCardId: string) {
   const c = await contextFor(userId);
   const row = (
-    await c.sql<Row>`select jc.*, cl.name as client_title, cl.logo_url as client_logo_url, cl.town,
+    await c.sql<Row>`select jc.id, jc.company_id, jc.number, jc.job_id, jc.quote_id, jc.client_id,
+      jc.division, jc.status, jc.doc_date, jc.date_work_ready, jc.repairs_works, jc.company_rep, jc.company_rep_date,
+      jc.pricing_mode, jc.lines_json, jc.subtotal_cents, jc.vat_cents, jc.grand_cents, jc.client_comments,
+      jc.client_name, jc.client_designation, jc.client_signature, jc.client_signed_at, jc.internal_notes,
+      jc.stamp_data, jc.created_at,
+      cl.name as client_title, cl.logo_url as client_logo_url, cl.town,
       (select phone from contacts where client_id = cl.id order by primary_quotes desc, id asc limit 1) as client_phone,
       j.number as job_number, q.number as quote_number
       from job_cards jc
@@ -2617,7 +2627,12 @@ export async function listInvoices(userId: string) {
 async function invoiceById(c: Ctx, invoiceId: string) {
   const { paid, credited } = await paidMaps(c);
   const row = (
-    await c.sql<Row>`select i.*, cl.name as client_name, cl.logo_url as client_logo_url, q.number as quote_number from invoices i
+    await c.sql<Row>`select i.id, i.company_id, i.number, i.kind, i.status, i.division, i.client_id, i.contact_id,
+      i.quote_id, i.job_id, i.project_title, i.lpo_number, i.delivery_note_number, i.doc_date, i.due_date,
+      i.vat_mode, i.discount_kind, i.discount_value, i.lines_json, i.totals_json, i.terms,
+      i.etims_control, i.etims_qr, i.etims_provider, i.void_reason, i.breakdown_display_mode,
+      i.created_by, i.created_at, i.updated_at,
+      cl.name as client_name, cl.logo_url as client_logo_url, q.number as quote_number from invoices i
       left join clients cl on cl.id = i.client_id left join quotations q on q.id = i.quote_id
       where i.company_id = ${c.companyId} and i.id = ${invoiceId}`
   )[0];
@@ -3659,7 +3674,12 @@ export async function loadPublic(shareToken: string) {
     return { kind, company, quote, words: amountInWords(quote.totals.grandCents) };
   }
   if (kind === "invoice") {
-    const row = (await sql<Row>`select i.*, cl.name as client_name, cl.logo_url as client_logo_url, q.number as quote_number from invoices i
+    const row = (await sql<Row>`select i.id, i.company_id, i.number, i.kind, i.status, i.division, i.client_id, i.contact_id,
+      i.quote_id, i.job_id, i.project_title, i.lpo_number, i.delivery_note_number, i.doc_date, i.due_date,
+      i.vat_mode, i.discount_kind, i.discount_value, i.lines_json, i.totals_json, i.terms,
+      i.etims_control, i.etims_qr, i.etims_provider, i.void_reason, i.breakdown_display_mode,
+      i.created_by, i.created_at, i.updated_at,
+      cl.name as client_name, cl.logo_url as client_logo_url, q.number as quote_number from invoices i
       left join clients cl on cl.id = i.client_id left join quotations q on q.id = i.quote_id where i.id = ${docId}`)[0];
     if (!row) throw new Error("Invoice not found.");
     const payments = await sql<Row>`select coalesce(sum(amount_cents),0) as paid from payments where invoice_id = ${docId} and status = 'posted'`;
@@ -3689,7 +3709,12 @@ export async function loadPublic(shareToken: string) {
     return { kind, company, delivery: mapDelivery(row) };
   }
   if (kind === "jobcard") {
-    const row = (await sql<Row>`select jc.*, cl.name as client_title, cl.logo_url as client_logo_url, cl.physical_address, cl.town,
+    const row = (await sql<Row>`select jc.id, jc.company_id, jc.number, jc.job_id, jc.quote_id, jc.client_id,
+      jc.division, jc.status, jc.doc_date, jc.date_work_ready, jc.repairs_works, jc.company_rep, jc.company_rep_date,
+      jc.pricing_mode, jc.lines_json, jc.subtotal_cents, jc.vat_cents, jc.grand_cents, jc.client_comments,
+      jc.client_name, jc.client_designation, jc.client_signature, jc.client_signed_at, jc.internal_notes,
+      jc.stamp_data, jc.created_at,
+      cl.name as client_title, cl.logo_url as client_logo_url, cl.physical_address, cl.town,
       (select phone from contacts where client_id = cl.id order by primary_quotes desc, id asc limit 1) as client_phone,
       j.number as job_number, q.number as quote_number
       from job_cards jc

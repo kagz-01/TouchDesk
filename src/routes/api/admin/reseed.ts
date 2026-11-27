@@ -11,8 +11,6 @@ import { createFileRoute } from "@tanstack/react-router";
 
 const RESEED_TOKEN = "touchline-reseed-2026";
 
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-expect-error – route path added to FileRoutesByPath by tsr codegen on build
 export const Route = createFileRoute("/api/admin/reseed")({
   server: {
     handlers: {
