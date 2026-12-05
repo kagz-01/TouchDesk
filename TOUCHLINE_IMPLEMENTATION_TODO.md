@@ -458,8 +458,12 @@ onboarding any unrelated company.
   back to temporary in-memory storage.
 - [ ] Set up scheduled backups, retention, access controls, and a restore
   rehearsal. Record who verifies recovery and how often.
-- [ ] Verify that migration and release procedures preserve existing
-  quotations, jobs, documents, payments, and attachments.
+- [x] Add regression checks that recent schema and session migrations are
+  repeatable and preserve existing delivery/session records.
+- [x] Make hosted releases fail when the migration database is unreachable;
+  keep offline migration skips local-only.
+- [ ] Complete a production release and restore rehearsal proving that
+  quotations, jobs, documents, payments, and attachments remain intact.
 - [x] Review the authentication implementation for available sign-in methods,
   recovery, session expiry, and staff offboarding.
 - [x] Confirm intended sign-in methods, account-recovery route, session expiry,
@@ -481,8 +485,10 @@ onboarding any unrelated company.
 - [ ] Configure the designated owner email in production and verify that the
   existing owner retains access while an unapproved account is denied.
 - [ ] Verify password-reset delivery and staff-session revocation in production.
-- [ ] Keep sample/demo records out of Touchline's live data. Confirm an
-  administrator cannot accidentally reseed or reset real company records.
+- [x] Remove the public destructive reseed endpoint and require explicit
+  company confirmation plus a non-production opt-in for the local reseed tool.
+- [ ] Verify production records are sample-free and no other reset path can
+  affect live company data.
 - [ ] Test company data export and document retention/deletion expectations.
 - [ ] Review public document links: expiry, revocation, least information
   exposed, access logging, and what happens when a link is forwarded.

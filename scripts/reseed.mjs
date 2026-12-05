@@ -2,11 +2,11 @@
 /**
  * scripts/reseed.mjs
  *
- * Purge all operational data for the active Touchline company and re-seed
+ * Purge all operational data for the confirmed Touchline company and re-seed
  * one realistic "1-of-each" record per module.
  *
  * Usage:
- *   node scripts/reseed.mjs
+ *   TOUCHDESK_ALLOW_RESEED=YES node scripts/reseed.mjs --confirm-company <company-id>
  *
  * Requires DATABASE_URL or DIRECT_DATABASE_URL in .env / environment.
  * Uses the same pg pool pattern as scripts/migrate.mjs.
@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import pg from "pg";
 import crypto from "node:crypto";
+import { canRunReseed, parseReseedCompanyId } from "./reseed-guard.mjs";
 
 // ── load .env ──────────────────────────────────────────────────────────────
 const envPath = join(dirname(fileURLToPath(import.meta.url)), "..", ".env");
@@ -27,11 +28,21 @@ try {
     if (trimmed.startsWith("#") || !trimmed.includes("=")) continue;
     const eqIdx = trimmed.indexOf("=");
     const key = trimmed.slice(0, eqIdx).trim();
-    const val = trimmed.slice(eqIdx + 1).trim().replace(/^[\"']|[\"']$/g, "");
+    const val = trimmed.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, "");
     if (!process.env[key]) process.env[key] = val;
   }
 } catch {
   // .env not present
+}
+
+const confirmedCompanyId = parseReseedCompanyId(process.argv.slice(2));
+if (!confirmedCompanyId) {
+  console.error("[reseed] Pass --confirm-company <company-id> to identify the company being replaced.");
+  process.exit(1);
+}
+if (!canRunReseed(process.env)) {
+  console.error("[reseed] Refusing to run without TOUCHDESK_ALLOW_RESEED=YES in a non-production environment.");
+  process.exit(1);
 }
 
 const databaseUrl = process.env.DIRECT_DATABASE_URL || process.env.DATABASE_URL;
@@ -80,10 +91,13 @@ try {
   await client.query("BEGIN");
 
   // ── 1. Identify company ──────────────────────────────────────────────────
-  const { rows: companies } = await q(`SELECT id, default_terms, quote_prefix_signage, job_prefix, dn_prefix, inv_prefix, rct_prefix FROM companies`);
+  const { rows: companies } = await q(
+    `SELECT id, default_terms, quote_prefix_signage, job_prefix, dn_prefix, inv_prefix, rct_prefix
+     FROM companies WHERE id = $1`,
+    [confirmedCompanyId],
+  );
   if (!companies.length) {
-    console.error("[reseed] No companies found — has the app been started at least once?");
-    process.exit(1);
+    throw new Error(`Company ${confirmedCompanyId} was not found; no records were changed.`);
   }
   const company = companies[0];
   const companyId = company.id;

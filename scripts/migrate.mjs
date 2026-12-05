@@ -16,7 +16,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import pg from "pg";
-import { pendingMigrations } from "./migration-plan.mjs";
+import { pendingMigrations, shouldSkipRemoteMigration } from "./migration-plan.mjs";
 
 let databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
@@ -103,8 +103,8 @@ async function main() {
 }
 
 main().catch((err) => {
-  if (err?.code === "ENOTFOUND" || err?.code === "EAI_AGAIN" || err?.code === "ETIMEDOUT" || err?.code === "ECONNREFUSED") {
-    console.warn("[migrate] Remote database unreachable (offline or isolated build sandbox) — skipping remote migration.");
+  if (shouldSkipRemoteMigration(err?.code, Boolean(process.env.VERCEL))) {
+    console.warn("[migrate] Remote database unreachable in a local/offline build — skipping remote migration.");
     process.exit(0);
   }
   console.error("[migrate] failed:", err?.message || err);

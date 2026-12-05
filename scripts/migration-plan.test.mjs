@@ -10,7 +10,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { isMigrationFile, migrationName, pendingMigrations } from "./migration-plan.mjs";
+import {
+  isMigrationFile,
+  migrationName,
+  pendingMigrations,
+  shouldSkipRemoteMigration,
+} from "./migration-plan.mjs";
 import { projectRoot } from "./with-app-env.mjs";
 
 const AUTH_MIGRATION = "0001_auth.sql";
@@ -54,6 +59,14 @@ test("pending migrations are returned in name order", () => {
 test("non-.sql entries are dropped (readdir also yields the auth/ directory)", () => {
   assert.equal(isMigrationFile("auth"), false);
   assert.deepEqual(pendingMigrations(["auth", "README.md"], []), []);
+});
+
+test("offline migration skips are limited to non-hosted builds", () => {
+  for (const code of ["ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "ECONNREFUSED"]) {
+    assert.equal(shouldSkipRemoteMigration(code, false), true);
+    assert.equal(shouldSkipRemoteMigration(code, true), false);
+  }
+  assert.equal(shouldSkipRemoteMigration("23505", false), false);
 });
 
 test("the auth schema source ships outside the globbed directory", () => {

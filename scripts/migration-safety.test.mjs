@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { PGlite } from "@electric-sql/pglite";
+import { test } from "node:test";
+
+const migrationPath = (name) =>
+  fileURLToPath(new URL(`../migrations/${name}`, import.meta.url));
+
+test("delivery source quote migration preserves existing records and is repeatable", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      CREATE TABLE delivery_notes (id text PRIMARY KEY, number text NOT NULL);
+      INSERT INTO delivery_notes VALUES ('delivery-1', 'DN-1');
+    `);
+
+    const migration = await readFile(
+      migrationPath("zz_20261205_delivery_source_quote.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+
+    assert.deepEqual(
+      (await db.query("SELECT id, number, source_quote_id FROM delivery_notes")).rows,
+      [{ id: "delivery-1", number: "DN-1", source_quote_id: null }],
+    );
+  } finally {
+    await db.close();
+  }
+});
+
+test("session age migration clamps long sessions without changing other session data", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      CREATE TABLE "session" (
+        id text PRIMARY KEY,
+        token text NOT NULL,
+        "createdAt" timestamptz NOT NULL,
+        "expiresAt" timestamptz NOT NULL
+      );
+      INSERT INTO "session" VALUES
+        ('long', 'token-long', '2026-12-05T00:00:00Z', '2026-12-06T00:00:00Z'),
+        ('short', 'token-short', '2026-12-05T00:00:00Z', '2026-12-05T06:00:00Z'),
+        ('expired', 'token-expired', '2026-12-05T00:00:00Z', '2026-12-04T23:00:00Z');
+    `);
+
+    const migration = await readFile(
+      migrationPath("zz_20261206_auth_session_max_age.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+
+    const sessions = (await db.query(`
+        SELECT id, token, "createdAt", "expiresAt"
+        FROM "session"
+        ORDER BY id
+      `)).rows.map((session) => ({
+      ...session,
+      createdAt: session.createdAt.toISOString(),
+      expiresAt: session.expiresAt.toISOString(),
+    }));
+
+    assert.deepEqual(
+      sessions,
+      [
+        {
+          id: "expired",
+          token: "token-expired",
+          createdAt: "2026-12-05T00:00:00.000Z",
+          expiresAt: "2026-12-04T23:00:00.000Z",
+        },
+        {
+          id: "long",
+          token: "token-long",
+          createdAt: "2026-12-05T00:00:00.000Z",
+          expiresAt: "2026-12-05T12:00:00.000Z",
+        },
+        {
+          id: "short",
+          token: "token-short",
+          createdAt: "2026-12-05T00:00:00.000Z",
+          expiresAt: "2026-12-05T06:00:00.000Z",
+        },
+      ],
+    );
+  } finally {
+    await db.close();
+  }
+});

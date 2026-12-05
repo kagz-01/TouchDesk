@@ -30,6 +30,17 @@ export function isMigrationFile(path) {
 }
 
 /**
+ * Allow isolated local builds to proceed offline, but fail hosted builds so a
+ * release cannot succeed while its required database migrations are unapplied.
+ * @param {string | undefined} errorCode
+ * @param {boolean} isHostedBuild
+ * @returns {boolean}
+ */
+export function shouldSkipRemoteMigration(errorCode, isHostedBuild) {
+  return !isHostedBuild && ["ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "ECONNREFUSED"].includes(errorCode ?? "");
+}
+
+/**
  * Migrations in `paths` that are not yet in `applied`, in apply order.
  * Non-`.sql` entries (a `readdir` also yields `migrations/auth/`) are dropped.
  * @param {Iterable<string>} paths
