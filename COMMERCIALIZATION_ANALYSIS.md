@@ -1,0 +1,661 @@
+# TouchDesk Ops
+## Product, Value Proposition, and National SaaS Plan
+
+**Assessment date:** 5 December 2026<br>
+**Product name:** TouchDesk Ops (working commercial name)<br>
+**Prepared for:** [Company Name]<br>
+**Purpose:** Explain the product opportunity, value to customers, current
+capabilities, national growth strategy, and the improvements required to build
+a dependable SaaS business.
+
+---
+
+## 1. Executive opportunity
+
+TouchDesk Ops is an operations platform for companies that quote work,
+coordinate its completion, deliver goods or services, and collect payment. It
+connects customer records, quotations, jobs, delivery documents, invoices, and
+payment history in one workspace.
+
+Many companies already use a website, accounting package, spreadsheets, and
+messaging tools. TouchDesk is intended to complement those systems by helping
+the team manage the work between an agreed customer requirement and payment.
+It is not a website builder or a replacement for a company's existing
+accounting system.
+
+The product has a substantial working foundation. It began as a
+single-company application, however, and **is not yet ready to host independent
+companies as a commercial multi-tenant SaaS service**. The first priorities
+are safe company separation, reliable production data, reusable company
+configuration, and verified integrations.
+
+### The value proposition
+
+> **TouchDesk Ops helps your team manage customers, quotations, active work,
+> delivery, invoices, and payments in one connected workspace—configured for
+> the way your company operates.**
+
+### Short company pitch
+
+> TouchDesk Ops connects the key records behind your work: customer details,
+> agreed quotations, job progress, delivery documents, invoices, and payments.
+> Instead of reconstructing a job's history from several separate tools, staff
+> can work from one shared operational record. We propose starting with a
+> focused pilot, configuring the supported workflows for your team, and
+> measuring whether it improves visibility and reduces administration.
+
+## 2. The business problem
+
+As a company grows, customer details, prices, instructions, delivery evidence,
+and payment status often become spread across files, messages, paper forms, or
+separate applications. Teams then spend time:
+
+- re-entering the same information;
+- searching for the current version of a quote or work instruction;
+- checking who owns the next action;
+- following up approvals and delivery confirmations;
+- reconciling invoice balances and partial payments; and
+- preparing management updates from disconnected records.
+
+This makes handovers harder and limits managers' ability to see what is
+happening. TouchDesk aims to give the business one connected operational
+workflow while allowing specialist systems, such as accounting software, to
+remain in place where appropriate.
+
+## 3. What the platform does today
+
+TouchDesk already contains working features across the core operational
+lifecycle.
+
+### Customer and commercial records
+
+- Client profiles with contacts, delivery locations, terms, credit limits,
+  tax details, and account flags.
+- Related view of a client's quotations, jobs, invoices, payments, balances,
+  and transaction statement.
+- Supplier profiles and purchase records, including selected job-linked costs.
+
+### Quotations and pricing
+
+- Detailed, multi-line quotations with quantities, measurements, unit pricing,
+  discounts, tax categories, setup fees, and optional items.
+- Pricing calculations for supported piece, area, letter, linear, lump-sum,
+  and apparel methods.
+- Quote revisions, duplication, reusable templates, status tracking, and
+  customer acceptance through a shared document link.
+- Catalog entries, price breaks, client-specific rate cards, negotiated rates,
+  and volume tiers.
+
+### Job and work coordination
+
+- Jobs created from accepted quotations or directly.
+- Work stage, deadline, priority, assignee, internal notes, approval tracking,
+  and selected job costs.
+- Job cards linked to jobs or created as standalone work documents.
+- Attachments and a related-record view for job cards, deliveries, invoices,
+  receipts, and costs.
+
+### Delivery and sign-off
+
+- Delivery notes created from jobs or independently.
+- Partial delivery, dispatch details, recipient information, goods condition,
+  and signature capture.
+- Shareable document links so customers can review or sign selected documents
+  from a mobile device.
+
+### Invoicing and payments
+
+- Invoices created from quotations, jobs, or directly; deposit and progress
+  invoice options are present.
+- Supported VAT modes, discounts, payment terms, and due-date handling.
+- Full or partial payment records, receipts, outstanding balances, and
+  overpayment detection.
+- Credit notes and reasoned voiding of supported financial documents.
+
+### Reporting and administration
+
+- Revenue, collection, invoice-aging, client, supplier-spend, job-profitability,
+  and audit reporting.
+- CSV report output and supported document print, PDF, or DOCX output.
+- Compliance document storage and expiry information.
+- Company details, selected tax/payment settings, default terms, document
+  prefixes, logos, and team roles (`boss`, `admin`, and `viewer`).
+
+### How the workflow connects
+
+1. Maintain the customer record and relevant commercial terms.
+2. Prepare and share a quotation.
+3. Record acceptance and open a job, or create a direct job where appropriate.
+4. Coordinate work using its stage, deadline, priority, owner, notes, and job
+   documents.
+5. Record delivery and customer sign-off where needed.
+6. Issue an invoice, record payments, and follow the balance.
+7. Review reports, costs, receivables, and activity history.
+
+Selected quotations, job cards, delivery notes, invoices, receipts, rate cards,
+and statements can be shared through tokenized public links. Depending on the
+document, the recipient can view, download, accept, sign, or confirm delivery
+without a TouchDesk account. Staff can also copy links, open pre-filled
+WhatsApp messages, or send supported documents by email.
+
+## 4. Who can benefit
+
+The best fit is not defined by a particular industry name. It is defined by a
+company workflow:
+
+- work is quoted or estimated before it is completed;
+- multiple people coordinate the work or its delivery;
+- staff need to retain customer instructions, approvals, or proof of
+  completion; and
+- the company invoices and follows up payment for completed or staged work.
+
+Potential users include companies coordinating custom orders, projects,
+installations, repairs, field work, production, or other job-based services.
+These are candidate customer groups, not a claim that every workflow is
+supported today. Start with companies whose processes closely match the current
+quote-to-job-to-delivery-to-payment flow, then expand based on evidence.
+
+## 5. Business value and how to prove it
+
+| Customer need | How TouchDesk may help | Pilot measure |
+|---|---|---|
+| Reduce repeated administration | Connect customer, quote, job, delivery, invoice, and payment records | Time spent re-entering or searching for information |
+| Improve work visibility | Show work stage, owner, priority, and deadline | Share of active work with a current status and responsible person |
+| Improve handovers | Keep instructions and related documents with the work record | Handover delays, missing details, and avoidable rework |
+| Speed up document preparation | Reuse quote, invoice, and delivery information | Time to prepare and send each document |
+| Strengthen payment follow-up | Show balances, partial payments, receipts, and aging | Value and age of overdue invoices; time spent preparing follow-ups |
+| Improve cost and pricing decisions | Record selected job costs and view profitability | Availability and timeliness of job cost information |
+| Improve customer experience | Share documents and collect supported sign-offs online | Time to receive approval or delivery confirmation; customer feedback |
+
+These are value hypotheses, not guaranteed savings. Establish the company's
+baseline before the pilot and compare results after use.
+
+**Estimated monthly value**
+
+= administrative hours saved × loaded staff cost per hour<br>
++ verified reduction in avoidable rework or missed steps<br>
++ measurable improvement in payment follow-up or operational decisions
+
+Compare this estimate with the proposed subscription and implementation fees.
+Avoid counting the same benefit twice.
+
+## 6. Market reality and competition
+
+The general business-software category is established. TouchDesk should not
+claim to have invented CRM, job management, invoicing, or ERP software.
+Businesses can choose specialist tools, broad business suites, local
+implementations, or combinations of spreadsheets and separate applications.
+
+Examples of products with overlapping published features include:
+
+| Product | Published product scope | What TouchDesk must prove |
+|---|---|---|
+| [Jobber](https://www.getjobber.com/features/) | Customer management, quoting, scheduling, job tracking, invoicing, payments, and a client hub for service businesses | A better fit for the selected customer workflow, implementation, or market |
+| [Odoo](https://www.odoo.com/) | A broad modular suite including CRM, sales, projects, accounting, inventory, purchasing, and manufacturing | Faster setup and simpler day-to-day use for a clearly selected operational workflow |
+| [ERPNext](https://erpnext.com/projects/open-source-project-collaboration-software) | Project, timesheet, sales, accounting, purchasing, inventory, and production capabilities | Lower total effort to configure, operate, and support the solution |
+| [Zoho One](https://www.zoho.com/one/) | Multiple connected business applications for customer management, operations, finance, projects, and inventory | A strong reason to prefer a connected operational workspace over assembling separate apps |
+
+These examples are not a complete market study or direct one-for-one
+comparisons. Verify each vendor's current features, local availability,
+implementation costs, and support before making a sales comparison.
+
+For Kenya-first operations, local tax and payment workflows may affect buying
+decisions. The [Kenya Revenue Authority's published list of approved eTIMS
+third-party integrators](https://www.kra.go.ke/images/publications/List-of-Approved-eTIMS-3rd-party-integrators-as-at-26th-January-2026.pdf)
+is dated 26 January 2026; check current requirements and approved providers
+before choosing an integration. Safaricom publishes the
+[Daraja developer portal](https://developer.safaricom.co.ke/) for M-Pesa APIs.
+These are opportunities to evaluate—not live TouchDesk integrations.
+
+## 7. How TouchDesk can become meaningfully different
+
+Innovation should be measured by the customer problem solved, not the number of
+features or the use of a fashionable technology. The following are
+differentiation hypotheses to test.
+
+### A. One operational record from quote to payment
+
+Connect the customer, agreed terms, active work, documents, delivery evidence,
+invoice, payment, and selected job costs. Make it easy for a staff member to
+understand a job's history without reconstructing it from several tools.
+
+**Prove it by measuring:** duplicate entry, time to find the current record,
+handover errors, and time from approval to invoice.
+
+### B. Fit each company without forking the software
+
+Let each company configure supported terminology, documents, pricing, roles,
+and work stages through reusable settings and templates. Keep customer-specific
+settings in data rather than maintaining a separate application version for
+every customer.
+
+**Prove it by measuring:** onboarding time, number of code changes needed for
+each pilot, and the percentage of requested settings that can be handled by
+reusable configuration.
+
+### C. Local integrations that are genuinely reliable
+
+Prioritize integrations that remove repeated work, such as verified tax
+submission, payment confirmation/reconciliation, and accounting exports.
+Build only after confirming providers, requirements, support responsibilities,
+and customer demand.
+
+**Prove it by measuring:** successful reconciliation, integration failure and
+retry rates, time saved, and support effort. Never label an integration “live”
+until tested with its provider and in the intended environment.
+
+### D. Mobile work that remains dependable
+
+Make common field tasks quick on phones: find assigned work, view instructions,
+record progress, collect signatures, and confirm delivery. Improve offline
+behavior for specific tasks only when customers need it, with safe retries and
+conflict handling.
+
+**Prove it by observing:** task completion time on real devices, connectivity
+conditions, and whether actions are lost or duplicated.
+
+### E. Helpful automation, then carefully governed AI
+
+First deliver dependable rules: status alerts, approval follow-up, due-date
+reminders, and exceptions such as jobs at risk or overdue invoices. Later,
+explore optional AI assistance to extract structured details from uploaded
+documents, draft quotations from approved catalog items, summarize job history,
+or flag cost/margin anomalies.
+
+Any AI feature should explain its suggestions, protect customer data, log
+changes, and require human approval for prices, tax, quotations, and invoices.
+AI is a future idea, not a current TouchDesk feature or a substitute for
+reliable company isolation and data storage.
+
+## 8. Configuration and product boundaries
+
+### Supported company settings today
+
+The current application includes settings for company details, contact and
+payment information, selected tax details, default terms, deposit and quote
+validity settings, document prefixes, logos, user roles, catalog items, and
+client pricing.
+
+### What still needs product work
+
+The app does not yet provide a general no-code workflow builder. Work stages,
+document fields, some labels, currency assumptions, and local rules are
+predefined. Arbitrary custom fields, customer-designed modules, and all
+possible integrations should not be promised as self-service features.
+
+A sustainable customization model is:
+
+1. **Standard configuration:** supported company profile, terms, document
+   sequences, catalog, pricing, roles, and templates.
+2. **Reusable workflow setups:** tested templates for common customer
+   processes.
+3. **Separately scoped implementation:** integrations or process changes
+   specific to one company.
+
+Promote a one-off improvement into the shared product when multiple customers
+need it and the ongoing support cost is understood.
+
+### Current boundaries to communicate clearly
+
+- TouchDesk is an operations and job-management platform with invoicing and
+  payment tracking, not a full accounting system. A general ledger, bank
+  reconciliation, payroll, and full accounting close are not established.
+- A complete inventory-control system is not established.
+- eTIMS live submission is not connected; the current adapter is mock-only.
+- M-Pesa reference matching is mock-only and does not verify a payment with
+  Safaricom.
+- Offline support currently replays selected queued actions; it is not full
+  offline use.
+- KES, Kenyan tax fields, and Nairobi date handling exist; multi-currency and
+  multi-jurisdiction support are not complete.
+- Website/marketing-site functionality is outside this product proposition.
+
+## 9. Startup SaaS business model
+
+### Revenue streams to test
+
+1. **Recurring company subscription** for ongoing platform access and an
+   agreed support level.
+2. **One-time onboarding fee** for discovery, configuration, migration,
+   document setup, and training.
+3. **Reusable workflow setup packages** once common setups are validated.
+4. **Separately scoped integrations or custom implementation** where the
+   customer needs work beyond the standard product.
+5. **Higher support or reporting tiers** only when a repeatable service and
+   ongoing customer demand exist.
+
+Start with simple packages whose limits are easy to understand. Test whether
+users, workload, or advanced reporting is the clearest pricing basis. Do not
+set national pricing until hosting, support, onboarding, integration, and
+customer-acquisition costs are understood. The codebase does not establish a
+proven price or market demand.
+
+### SaaS metrics
+
+Track customer outcomes and the economics of serving customers:
+
+- time from signup to first completed quote-to-payment workflow;
+- active companies and completed workflows per company;
+- quotation turnaround, on-time completion, and overdue-invoice trends;
+- pilot-to-paid conversion and monthly/annual customer retention;
+- onboarding time and support requests per company;
+- hosting and integration cost per company;
+- customer acquisition cost, recurring revenue, and gross margin.
+
+The north star is sustained customer use and business improvement—not the
+number of screens shipped or accounts registered.
+
+## 10. National go-to-market plan
+
+### Stage 1 — Prove the first customer workflow
+
+- Interview prospective companies with similar quote-to-work-to-payment
+  processes.
+- Recruit design partners and secure paid pilots where possible.
+- Choose a shared workflow that causes measurable pain.
+- Record each customer's baseline before training or configuration.
+
+**Exit check:** Several independent companies can complete the same core
+workflow and identify measurable value they are willing to pay to keep.
+
+### Stage 2 — Build a safe, repeatable SaaS foundation
+
+- Complete company isolation, explicit onboarding, least-privilege access,
+  persistent storage, backups, restore testing, and customer data export.
+- Create reusable tenant configuration and onboarding tools.
+- Establish monitoring, incident response, support, and release procedures.
+- Separate standard subscription features from implementation work.
+
+**Exit check:** A company can be onboarded and operated without sharing data,
+using temporary storage, or requiring a one-off software fork.
+
+### Stage 3 — Earn trust through local fit
+
+- Implement and support verified integrations customers need.
+- Provide clear migration, setup, training, and customer support.
+- Publish evidence-based customer stories with permission.
+- Keep pricing, data handling, service expectations, and feature boundaries
+  transparent.
+
+**Exit check:** Customers can verify product and integration benefits from
+their own results, and support effort is sustainable.
+
+### Stage 4 — Scale across the country
+
+- Turn proven setups into reusable workflow templates.
+- Develop referral and implementation partnerships with trusted business
+  advisers, software/accounting providers, and relevant associations.
+- Build regional onboarding and support capacity before increasing sales.
+- Expand into additional customer groups only when their shared needs fit the
+  core product.
+
+**Exit check:** New customers can be acquired and onboarded at a predictable
+cost, remain active, and receive consistent support across locations.
+
+## 11. Feature-by-feature improvement roadmap
+
+The roadmap follows dependencies. Complete, test, and accept one feature before
+starting the next. Optional features must be reprioritized using customer
+evidence.
+
+### Phase 0 — Select the first commercial use case
+
+**Work:** Interview prospective customers, compare their workflows, select a
+first workflow already close to the product, and record must-have,
+optional, and out-of-scope needs.
+
+**Done when:** There is a documented customer profile, workflow map, pilot
+goal, baseline, and agreed scope. No code change is required for this phase.
+
+### Feature 1 — Company isolation and membership model (release blocker)
+
+**Current gap:** The schema enforces one company, and a user can belong to
+only one company.
+
+**Work:** Support independent company workspaces and company-scoped
+memberships. Decide whether users may join more than one company. Check every
+record, file, report, export, public link, background action, and mutation.
+
+**Done when:** Automated tests create two companies and prove users can only
+read or change their own data, including shared documents and files.
+
+### Feature 2 — Safe account onboarding and role permissions (release blocker)
+
+**Current gap:** First-time account assignment is designed for an internal
+team, not commercial company enrollment.
+
+**Work:** Add explicit company creation and invitations, invitation
+acceptance, deactivation, and least-privilege defaults. Define a role
+capability matrix and enforce it on server operations as well as screens.
+
+**Done when:** Users cannot join a company without an approved flow, and tests
+cover sensitive reads/writes for every role.
+
+### Feature 3 — Durable production data and recovery (release blocker)
+
+**Current gap:** The current database layer may fall back to in-memory PGLite
+if its external PostgreSQL connection fails; production provider guidance is
+also inconsistent.
+
+**Work:** Choose and document one production database setup. Make production
+database failure visible rather than switching to temporary storage. Configure
+backups, retention, alerting, and restore drills. Define data export and
+deletion.
+
+**Done when:** A simulated database outage cannot produce a new or empty
+customer workspace, and a tested backup can restore known data.
+
+### Feature 4 — Tenant setup and reusable company configuration
+
+**Current gap:** Some company settings exist, but internal assumptions remain
+in the data model and interface.
+
+**Work:** Make supported company details, document sequences, terms,
+tax/currency settings, and workflow labels tenant-specific. Add a guided setup
+flow and reusable templates.
+
+**Done when:** Two test companies can use different supported settings,
+catalogs, terms, and workflows without affecting one another or requiring a
+separate code version.
+
+### Feature 5 — Workflow stages, roles, and document templates
+
+**Current gap:** Job stages, some fields, and document layouts are predefined.
+
+**Work:** Configure common work stages, terminology, required fields, approval
+steps, and supported document templates within safe product limits.
+
+**Done when:** A pilot company can use its agreed process while transitions,
+permissions, reports, and printed documents remain correct.
+
+### Feature 6 — Quote-to-work lifecycle reliability
+
+**Work:** Validate quote revisions, customer acceptance, conversion to work,
+status changes, audit history, and invoice creation. Add notifications for
+important changes where users need them.
+
+**Done when:** The chosen workflow completes without duplicate records,
+ambiguous statuses, or untracked approval hand-offs, with automated tests for
+each transition.
+
+### Feature 7 — Delivery, mobile, and offline reliability
+
+**Current gap:** The offline queue covers selected actions only.
+
+**Work:** Test signing and delivery on supported devices. Improve visible
+failure handling, safe retries, duplicate prevention, identity changes, and
+conflict resolution. Add offline read/write only for validated needs.
+
+**Done when:** The supported online and offline workflows complete without
+losing or duplicating data.
+
+### Feature 8 — Invoicing, payments, and accounting boundaries
+
+**Work:** Review tax/invoice/payment rules with qualified professionals in
+target markets. Clearly distinguish manual records from verified payment
+integrations. Define hand-off to accounting software.
+
+**Done when:** Calculations are validated, records are auditable, the
+accounting hand-off is documented, and no integration is claimed without
+evidence.
+
+### Feature 9 — Verified tax and payment integrations
+
+**Work:** Select providers based on customer demand. Implement tested
+integrations with configuration, retries, error visibility, audit records, and
+operator guidance. Test duplicates, delays, rejection, and credential changes.
+
+**Done when:** Provider-approved tests pass and production behavior is
+verified; otherwise the feature stays clearly marked manual or unavailable.
+
+### Feature 10 — Suppliers, purchasing, and inventory (customer-dependent)
+
+**Work:** Validate whether customers need purchasing records or complete
+inventory control. If inventory is needed, design receiving, stock movements,
+reservations, adjustments, reorder levels, and costing before building screens.
+
+**Done when:** A pilot company can accurately trace the agreed purchase and
+stock workflows. Do not describe the product as inventory software until this
+is implemented and tested.
+
+### Feature 11 — Reporting, exports, and management controls
+
+**Work:** Agree on useful metrics with pilot companies; reconcile reports to
+source records; add company-level exports and scheduled reports where needed.
+
+**Done when:** Report figures reconcile in automated tests and authorized
+users can export their company's data in a documented format.
+
+### Feature 12 — SaaS onboarding, subscriptions, and customer operations
+
+**Work:** Add plan and usage management after packaging is tested. Define
+onboarding, migration, training, support, maintenance, incident communication,
+and account lifecycle processes.
+
+**Done when:** A company can be onboarded, supported, billed, upgraded,
+exported, and offboarded through a repeatable documented process.
+
+### Feature 13 — Commercial quality and launch gate
+
+**Work:** Add end-to-end regression tests for agreed workflows. Complete
+accessibility, performance, privacy, and security reviews. Test deployment,
+rollback, backups, and recovery. Run paid pilots and measure support cost.
+
+**Done when:** Launch criteria are met, unresolved risks have owners and
+mitigations, and pilot customers confirm willingness to continue.
+
+## 12. Pilot proposal
+
+Run a limited pilot with one team and selected workflows. Agree on the
+implementation scope, dates, fees, success measures, data handling, and
+responsibilities before setup.
+
+1. **Discover:** map the current workflow and capture baseline measures.
+2. **Configure:** set supported company preferences and prepare agreed
+   documents/data.
+3. **Guide:** train a small team and monitor real use.
+4. **Evaluate:** compare results and document gaps and support effort.
+5. **Decide:** expand only if the product is useful and both sides agree on
+   rollout terms.
+
+Useful pilot measures include quote preparation time, active-work status
+completeness, on-time completion, administrative hours per job, overdue
+invoice age/value, weekly active users, customer satisfaction, and onboarding
+time.
+
+Pilot duration, subscription price, onboarding fee, support terms, and custom
+work must be agreed before the pilot. This document does not promise a
+specific return or set a market price.
+
+Before live use, both parties should confirm the included workflows and
+documents; what is available now versus planned; user roles; data separation,
+storage, backup, and recovery arrangements; data import, retention, export,
+and deletion; integrations and how they will be tested; training and support;
+and the success measures and review process. Tax, accounting, and payment
+services are separate integration requirements and must be verified before
+being relied on for business processing.
+
+**Suggested next steps**
+
+1. Nominate a business contact and staff representatives for discovery.
+2. Select one or two workflows to evaluate.
+3. Review current tools, sample documents, data, and required integrations.
+4. Agree on pilot scope, measures, fees, responsibilities, and dates.
+5. Begin setup after the proposal and data-handling arrangements are approved.
+
+The pilot is a discussion proposal, not a binding service agreement. Final
+scope, pricing, implementation dates, integrations, data-handling terms, and
+service commitments must be agreed in writing.
+
+## 13. How we will work through improvements
+
+For each feature:
+
+1. Confirm the customer problem and existing behavior.
+2. Agree on the smallest useful scope and acceptance criteria.
+3. Identify affected company data, roles, workflows, and documents.
+4. Implement the feature without unrelated changes.
+5. Add focused tests that fail before the fix and prove the expected result.
+6. Run type checks, lint, tests, build, and the relevant browser smoke check.
+7. Review and accept the result before starting the next feature.
+
+Do not build every possible feature. Prioritize a proposed feature when it
+solves a verified customer problem, fits the shared product, and can be
+supported sustainably.
+
+## 14. Definition of commercial readiness
+
+“Done” means TouchDesk can safely and sustainably serve the initial paying
+customers; it does not mean every conceivable feature is built.
+
+The initial SaaS release is ready when:
+
+- independent companies have proven data separation;
+- onboarding, roles, and company configuration are safe and repeatable;
+- production data is persistent, backed up, and recoverable;
+- the agreed customer workflow works end to end and is covered by tests;
+- tax/payment behavior is verified or clearly manual/unavailable;
+- customer support, privacy, export, and service expectations are documented;
+- a paid pilot demonstrates customer value and willingness to pay; and
+- support, hosting, and acquisition costs can sustain the business.
+
+## 15. Closing proposition
+
+TouchDesk's opportunity is to become the practical operations workspace that
+helps companies keep work moving and understand its status from commercial
+agreement through completion and payment. The market already contains business
+software alternatives; TouchDesk must earn a place through fit, setup
+experience, local reliability, customer outcomes, and dependable service.
+
+The national vision is achievable through focused steps: prove a first
+workflow, make the SaaS foundation safe, build reusable company setups,
+deliver verified integrations, and scale only when customer results and
+support economics justify it.
+
+## Sources and evidence
+
+### Product and implementation assessment
+
+- [README.md](./README.md) — current product overview, technology, setup, and
+  limitations.
+- [migrations/schema.sql](./migrations/schema.sql) — current company and
+  membership constraints.
+- [src/lib/touchline/data.server.ts](./src/lib/touchline/data.server.ts) —
+  company context and account assignment.
+- [src/lib/touchline/etims.ts](./src/lib/touchline/etims.ts) — current mock
+  tax/payment adapter behavior.
+- [src/lib/db.ts](./src/lib/db.ts) — database selection and fallback behavior.
+- [src/lib/offline-outbox.ts](./src/lib/offline-outbox.ts) — actions currently
+  replayed by the offline queue.
+
+### Market and integration research
+
+- [Jobber feature overview](https://www.getjobber.com/features/).
+- [Odoo business application suite](https://www.odoo.com/).
+- [ERPNext project and operations features](https://erpnext.com/projects/open-source-project-collaboration-software).
+- [Zoho One business suite](https://www.zoho.com/one/).
+- [KRA approved eTIMS third-party integrators list, dated 26 January 2026](https://www.kra.go.ke/images/publications/List-of-Approved-eTIMS-3rd-party-integrators-as-at-26th-January-2026.pdf).
+- [Safaricom Daraja developer portal](https://developer.safaricom.co.ke/).
+
+This is an initial product and market assessment, not a complete competitor
+study, legal opinion, security audit, or guarantee of commercial outcomes.

@@ -17,6 +17,7 @@ import { Route as GuideRouteImport } from './routes/guide'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as RequestsRouteImport } from './routes/requests'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as StampsRouteImport } from './routes/stamps'
 import { Route as SuppliersRouteImport } from './routes/suppliers'
@@ -82,6 +83,11 @@ const ReportsRoute = ReportsRouteImport.update({
 const RequestsRoute = RequestsRouteImport.update({
   id: '/requests',
   path: '/requests',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
@@ -224,6 +230,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/reports': typeof ReportsRoute
   '/requests': typeof RequestsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/settings': typeof SettingsRoute
   '/stamps': typeof StampsRoute
   '/suppliers': typeof SuppliersRoute
@@ -260,6 +267,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/reports': typeof ReportsRoute
   '/requests': typeof RequestsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/settings': typeof SettingsRoute
   '/stamps': typeof StampsRoute
   '/suppliers': typeof SuppliersRoute
@@ -297,6 +305,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/reports': typeof ReportsRoute
   '/requests': typeof RequestsRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/settings': typeof SettingsRoute
   '/stamps': typeof StampsRoute
   '/suppliers': typeof SuppliersRoute
@@ -335,6 +344,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/reports'
     | '/requests'
+    | '/reset-password'
     | '/settings'
     | '/stamps'
     | '/suppliers'
@@ -371,6 +381,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/reports'
     | '/requests'
+    | '/reset-password'
     | '/settings'
     | '/stamps'
     | '/suppliers'
@@ -407,6 +418,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/reports'
     | '/requests'
+    | '/reset-password'
     | '/settings'
     | '/stamps'
     | '/suppliers'
@@ -444,6 +456,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   ReportsRoute: typeof ReportsRoute
   RequestsRoute: typeof RequestsRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   SettingsRoute: typeof SettingsRoute
   StampsRoute: typeof StampsRoute
   SuppliersRoute: typeof SuppliersRoute
@@ -528,6 +541,13 @@ declare module '@tanstack/react-router' {
       path: '/requests'
       fullPath: '/requests'
       preLoaderRoute: typeof RequestsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -724,6 +744,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   ReportsRoute: ReportsRoute,
   RequestsRoute: RequestsRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   SettingsRoute: SettingsRoute,
   StampsRoute: StampsRoute,
   SuppliersRoute: SuppliersRoute,

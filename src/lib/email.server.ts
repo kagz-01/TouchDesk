@@ -17,6 +17,15 @@ export type SendEmailResult = {
   error?: string;
 };
 
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
 export async function sendEmail({
   to,
   subject,
@@ -77,6 +86,20 @@ export async function sendEmail({
       error: err instanceof Error ? err.message : "Failed to connect to Resend",
     };
   }
+}
+
+export function buildPasswordResetEmailHtml({ url, email }: { url: string; email: string }): string {
+  const safeUrl = escapeHtml(url);
+  const safeEmail = escapeHtml(email);
+  return `<!doctype html>
+<html lang="en">
+  <body style="font-family: Arial, sans-serif; color: #1c1914; line-height: 1.5;">
+    <h1>Reset your TouchDesk password</h1>
+    <p>A password reset was requested for ${safeEmail}.</p>
+    <p><a href="${safeUrl}">Reset your password</a></p>
+    <p>This link expires in one hour. If you did not request it, you can ignore this email.</p>
+  </body>
+</html>`;
 }
 
 export function buildMagicLinkEmailHtml({

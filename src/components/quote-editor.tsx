@@ -35,7 +35,8 @@ import {
   saveQuote,
   setQuoteStatus,
 } from "@/lib/touchline/api";
-import type { CatalogItem, Client, Company, DocLine, Quotation, RateCard } from "@/lib/touchline/types";
+import type { CatalogItem, Client, Company, DocLine, Quotation, RateCard, Role } from "@/lib/touchline/types";
+import { hasPermission } from "@/lib/touchline/permissions";
 import { QuotePaper, type DocumentPrintOptions } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { DEFAULT_DOC_PRINT_OPTIONS, GenerateDropdown, PrintOptionsDropdown, SaveDropdown, triggerSavePdf } from "./print-dialog";
@@ -358,12 +359,14 @@ function LineCard({
   indexLabel?: string;
   isPackageComponent?: boolean;
   packageTitle?: string;
-  role: string;
+  role: Role;
   onChange: (patch: Partial<Draft>) => void;
   onRemove: () => void;
 }) {
 
   const [showBreakdown, setShowBreakdown] = useState(Boolean(line.breakdownItems && line.breakdownItems.length > 0));
+  const canViewCosts = hasPermission(role, "viewCosts");
+  const canEditCosts = hasPermission(role, "editCosts");
 
   const pricingConfig = PRICING_TYPES.find((p) => p.value === line.pricingType) ?? PRICING_TYPES[0]!;
   const lineTotal = lineTotalCents(line);
@@ -415,7 +418,7 @@ function LineCard({
                   </button>
                 </span>
               ) : null}
-              {line.breakdownItems && line.breakdownItems.length > 0 && (
+              {canViewCosts && line.breakdownItems && line.breakdownItems.length > 0 && (
                 <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 tracking-wide font-mono">
                   🧩 {line.breakdownItems.length} Materials · KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
                 </span>
@@ -701,7 +704,7 @@ function LineCard({
         </div>
 
         {/* Card Actions Toolbar */}
-        {!line.sectionTitle && (
+        {!line.sectionTitle && (canEditCosts || Boolean(canViewCosts && line.breakdownItems?.length)) && (
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line/40">
             <button
               type="button"
@@ -718,7 +721,7 @@ function LineCard({
                 {showBreakdown || (line.breakdownItems && line.breakdownItems.length > 0)
                   ? (showBreakdown
                     ? `Hide Material Costing${line.breakdownItems?.length ? ` (${line.breakdownItems.length})` : ""}`
-                    : `Material Costing (${line.breakdownItems!.length} items — click to expand)`)
+                    : `Material Costing (${line.breakdownItems!.length} items — click to view)`)
                   : `+ Add Material Costing`}
               </span>
             </button>
@@ -726,7 +729,7 @@ function LineCard({
         )}
 
         {/* Component / Material Breakdown (BOM) — Solo items only */}
-        {!line.sectionTitle && (showBreakdown || (line.breakdownItems && line.breakdownItems.length > 0)) && (
+        {!line.sectionTitle && canViewCosts && (showBreakdown || (line.breakdownItems && line.breakdownItems.length > 0)) && (
           <div className="rounded-xl border border-action/25 bg-background/60 p-3.5 grid gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-line/40">
               <div>
@@ -766,7 +769,7 @@ function LineCard({
 
             <div className="space-y-2">
               {/* Quick material preset chips — above the rows */}
-              <div className="flex flex-wrap gap-1.5 pb-1">
+              {canEditCosts && <div className="flex flex-wrap gap-1.5 pb-1">
                 {[
                   "Perspex", "Printing", "Cutting / CNC", "LED Lights", "F2 Adhesive",
                   "Insulation", "Celluka", "Wire & Cabling", "Steel / RHS", "Vinyl", "Labour & Install"
@@ -783,7 +786,7 @@ function LineCard({
                     + {chipName}
                   </button>
                 ))}
-              </div>
+              </div>}
 
               {(line.breakdownItems || []).map((item, bIdx) => (
                 <div key={item.id || bIdx} className="flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-lg border border-line/60 bg-card p-2 text-xs">
@@ -796,6 +799,7 @@ function LineCard({
                       next[bIdx] = { ...item, name: e.target.value };
                       onChange({ breakdownItems: next });
                     }}
+                    disabled={!canEditCosts}
                     className="flex-1 min-w-32 text-xs py-1"
                   />
                   <div className="w-16">
@@ -813,6 +817,7 @@ function LineCard({
                         }
                         onChange(patch);
                       }}
+                      disabled={!canEditCosts}
                       className="text-xs py-1"
                     />
                   </div>
@@ -825,6 +830,7 @@ function LineCard({
                         next[bIdx] = { ...item, unit: e.target.value };
                         onChange({ breakdownItems: next });
                       }}
+                      disabled={!canEditCosts}
                       className="text-xs py-1"
                     />
                   </div>
@@ -844,28 +850,31 @@ function LineCard({
                         }
                         onChange(patch);
                       }}
+                      disabled={!canEditCosts}
                       className="text-xs py-1 font-mono text-right"
                     />
                   </div>
                   <div className="w-24 text-right font-mono font-bold text-ink">
                     KES {((item.qty * item.unitPriceCents) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = (line.breakdownItems || []).filter((_, i) => i !== bIdx);
-                      onChange({ breakdownItems: next });
-                    }}
-                    className="text-danger hover:text-danger/80 px-1 font-bold cursor-pointer"
-                    aria-label="Remove material"
-                  >
-                    ✕
-                  </button>
+                  {canEditCosts && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = (line.breakdownItems || []).filter((_, i) => i !== bIdx);
+                        onChange({ breakdownItems: next });
+                      }}
+                      className="text-danger hover:text-danger/80 px-1 font-bold cursor-pointer"
+                      aria-label="Remove material"
+                    >
+                      ✕
+                    </button>
+                  )}
                 </div>
               ))}
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <button
+                {canEditCosts && <button
                   type="button"
                   onClick={() => {
                     const newItem = {
@@ -880,7 +889,7 @@ function LineCard({
                   className="rounded-lg border border-line bg-background/80 px-2.5 py-1 text-xs font-semibold text-action hover:bg-action/10 hover:border-action/30 cursor-pointer"
                 >
                   + Add Material / Step
-                </button>
+                </button>}
 
                 {line.breakdownItems && line.breakdownItems.length > 0 && (
                   <span className="text-xs font-semibold text-muted">
@@ -907,7 +916,7 @@ export function QuoteEditor({
   initialClientId?: string;
   initialCatalogItemId?: string;
   company: Company;
-  role: string;
+  role: Role;
 }) {
   const navigate = useNavigate();
   const fresh = quoteId === "new";
@@ -1055,8 +1064,8 @@ export function QuoteEditor({
     const client = clients.find((item) => item.id === clientId);
     const contact =
       client?.contacts?.find((item) => item.primaryQuotes) ?? client?.contacts?.[0];
-    setContactPhone(contact?.whatsapp || contact?.phone || "");
-    setContactEmail(contact?.email || "");
+    setContactPhone(contact?.whatsapp || contact?.phone || client?.primaryPhone || "");
+    setContactEmail(contact?.email || client?.primaryEmail || "");
   }, [clients, clientId]);
 
   // Mark form as "loaded" one tick after data settles, then track dirty state
@@ -1398,19 +1407,21 @@ export function QuoteEditor({
           showClientLogo,
         },
       });
+      savedRef.current = true;
+      setDirty(false);
+      clearLocalDraft();
       if (saved && fresh)
         navigate({ to: "/quotes/$quoteId", params: { quoteId: saved.quote.id } });
-      savedRef.current = true;
-      clearLocalDraft();
       return saved;
     });
 
   // Auto-save silently when navigating away with unsaved changes
   useBlocker({
-    condition: dirty && !savedRef.current && !locked,
-    blockerFn: async () => {
+    shouldBlockFn: async () => {
+      if (!dirty || savedRef.current || locked) return false;
+
       try {
-        const saved = await saveQuote({
+        await saveQuote({
           data: {
             id: fresh ? undefined : quoteId,
             division,
@@ -1429,11 +1440,9 @@ export function QuoteEditor({
             lines: docs,
           },
         });
-        // If it was a new quote, update the URL so back-nav lands on the saved quote
-        if (saved && fresh) {
-          navigate({ to: "/quotes/$quoteId", params: { quoteId: saved.quote.id } });
-        }
         savedRef.current = true;
+        setDirty(false);
+        clearLocalDraft();
         return false; // allow navigation
       } catch {
         // Auto-save failed — ask the user
@@ -1442,6 +1451,7 @@ export function QuoteEditor({
         );
       }
     },
+    enableBeforeUnload: () => dirty && !savedRef.current && !locked,
   });
 
   const selectedClient = clients.find((c) => c.id === clientId);
@@ -2332,11 +2342,11 @@ export function QuoteEditor({
               </div>
             </div>
 
-            {/* Boss margin row */}
-            {role === "boss" && (
+            {/* Internal profitability */}
+            {hasPermission(role, "viewCosts") && (
               <div className="mt-3 flex flex-wrap items-center gap-4 rounded-xl border border-amber-400/30 bg-amber-50/50 px-4 py-3 dark:bg-amber-900/10">
                 <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                  🔒 Profitability
+                  🔒 Internal profitability
                 </p>
                 <p className="text-xs text-muted">
                   Margin{" "}
@@ -2469,14 +2479,15 @@ export function QuoteEditor({
                   placeholder="Notes for the team — not visible to the client"
                 />
               </div>
-              {role === "boss" && (
+              {hasPermission(role, "viewCosts") && (
                 <div className="rounded-xl border border-amber-400/30 bg-amber-50/50 p-3 dark:bg-amber-900/10">
                   <label className="mb-1.5 block text-[11px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
-                    🔒 Cost build-up (boss only)
+                    🔒 Internal cost build-up{hasPermission(role, "editCosts") ? "" : " (read only)"}
                   </label>
                   <TextArea
                     value={costNotes}
                     onChange={(e) => setCostNotes(e.target.value)}
+                    disabled={!hasPermission(role, "editCosts")}
                     placeholder="Supplier costs, production notes, margins…"
                   />
                 </div>

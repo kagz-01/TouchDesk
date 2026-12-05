@@ -3,6 +3,7 @@ import { Navigate } from "@tanstack/react-router";
 import { LogOut } from "lucide-react";
 import { authEnabled, signOut } from "./client";
 import { useCurrentUser, useCurrentUserState } from "./use-current-user";
+import { toast } from "sonner";
 
 /**
  * Auth state components — plain wrappers around `useCurrentUserState()`.
@@ -89,7 +90,14 @@ export function UserButton() {
           onClick={() => {
             setSigningOut(true);
             // Success navigates away; on failure re-enable so it can be retried.
-            void signOut().catch(() => setSigningOut(false));
+            void signOut().catch((err: unknown) => {
+              toast.error(
+                err instanceof Error
+                  ? err.message
+                  : "Sign-out failed. Please try again.",
+              );
+              setSigningOut(false);
+            });
           }}
           title={signingOut ? "Signing out…" : `Sign out (${label})`}
           aria-label="Sign out"

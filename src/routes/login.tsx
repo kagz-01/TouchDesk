@@ -46,6 +46,8 @@ function Login() {
 
   // Mode: "in" for Sign In, "up" for Create Account
   const [mode, setMode] = useState<"in" | "up">("in");
+  const [resetMode, setResetMode] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
 
   // Form Fields
   const [name, setName] = useState("");
@@ -86,6 +88,8 @@ function Login() {
   // Switch modes cleanly
   const switchMode = (nextMode: "in" | "up") => {
     setMode(nextMode);
+    setResetMode(false);
+    setResetSent(false);
     setError("");
     setSuggestion(null);
     setMagicSent(false);
@@ -195,6 +199,30 @@ function Login() {
     }
   };
 
+  const handleRequestPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setError("Enter your work email address first.");
+      return;
+    }
+
+    setLoading("email");
+    setError("");
+    try {
+      const result = await authClient.requestPasswordReset({
+        email: cleanEmail,
+        redirectTo: new URL("/reset-password", window.location.origin).toString(),
+      });
+      if (result.error) throw new Error(result.error.message || "Could not request a password reset.");
+      setResetSent(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not request a password reset.");
+    } finally {
+      setLoading("none");
+    }
+  };
+
   const handleMagicLink = async () => {
     if (!email.trim()) {
       setError("Please enter your email address first.");
@@ -237,16 +265,33 @@ function Login() {
             className="theme-dark-only mx-auto h-12 w-auto sm:h-14"
           />
           <h1 className="mt-3 font-display text-2xl font-black text-ink">
-            {mode === "in" ? "Sign in to TouchDesk" : "Create TouchDesk Account"}
+            {resetMode
+              ? "Reset your password"
+              : mode === "in" ? "Sign in to TouchDesk" : "Create TouchDesk Account"}
           </h1>
           <p className="mt-1 text-xs text-muted">
-            {mode === "in"
+            {resetMode
+              ? "We will email a secure reset link if the account can be recovered."
+              : mode === "in"
               ? "Access quotations, jobs, invoices, and production"
-              : "Set up your team profile for TouchDesk"}
+              : "Ask the Touchline boss to add this email in Settings before creating your account"}
           </p>
         </div>
 
         {/* ── Mode Toggle Switch (Sign In / Register) ── */}
+        {resetMode ? (
+          <button
+            type="button"
+            onClick={() => {
+              setResetMode(false);
+              setResetSent(false);
+              setError("");
+            }}
+            className="mt-5 w-full rounded-xl border border-line py-2 text-xs font-bold text-muted hover:text-ink"
+          >
+            Back to sign in
+          </button>
+        ) : (
         <div className="mt-5 grid grid-cols-2 rounded-2xl border border-line bg-background/50 p-1">
           <button
             type="button"
@@ -273,9 +318,10 @@ function Login() {
             Create Account
           </button>
         </div>
+        )}
 
         {/* ── Fast 1-Tap Auth Row (Google & Biometrics) ── */}
-        <div className="mt-4 grid gap-2.5">
+        {!resetMode && <div className="mt-4 grid gap-2.5">
           <button
             type="button"
             onClick={() => void handleGoogle()}
@@ -299,10 +345,10 @@ function Login() {
               </span>
             </button>
           )}
-        </div>
+        </div>}
 
         {/* ── Biometrics Help Guide (shown if user clicks passkey before registering on this device) ── */}
-        {showBiometricsGuide && (
+        {!resetMode && showBiometricsGuide && (
           <div className="mt-3 rounded-2xl border border-action/30 bg-action/5 p-4 text-xs leading-relaxed animate-in fade-in">
             <div className="flex items-start gap-2.5">
               <ShieldCheck className="size-5 text-action shrink-0 mt-0.5" />
@@ -325,16 +371,16 @@ function Login() {
         )}
 
         {/* Divider */}
-        <div className="my-5 flex items-center gap-3">
+        {!resetMode && <div className="my-5 flex items-center gap-3">
           <div className="h-px flex-1 bg-line" />
           <span className="text-[10px] uppercase tracking-wider text-muted font-bold">
             Or with email
           </span>
           <div className="h-px flex-1 bg-line" />
-        </div>
+        </div>}
 
         {/* ── Smart Contextual Suggestion (1-Click Switch) ── */}
-        {suggestion?.type === "not_found" && (
+        {!resetMode && suggestion?.type === "not_found" && (
           <div className="mb-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-950 dark:text-amber-200">
             <div className="flex items-start gap-2">
               <AlertCircle className="size-4 shrink-0 text-amber-600 mt-0.5" />
@@ -359,7 +405,7 @@ function Login() {
           </div>
         )}
 
-        {suggestion?.type === "already_exists" && (
+        {!resetMode && suggestion?.type === "already_exists" && (
           <div className="mb-4 rounded-2xl border border-blue-500/30 bg-blue-500/10 p-4 text-xs text-blue-950 dark:text-blue-200">
             <div className="flex items-start gap-2">
               <Info className="size-4 shrink-0 text-blue-600 mt-0.5" />
@@ -404,9 +450,21 @@ function Login() {
           </div>
         )}
 
+        {resetSent && (
+          <div className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-center">
+            <CheckCircle2 className="mx-auto size-6 text-emerald-600 dark:text-emerald-400" />
+            <p className="mt-2 text-sm font-bold text-emerald-700 dark:text-emerald-400">
+              Check your email
+            </p>
+            <p className="mt-1 text-xs text-muted">
+              If an account exists for <strong>{email}</strong>, we sent a password reset link.
+            </p>
+          </div>
+        )}
+
         {/* ── Email / Password Form ── */}
-        <form onSubmit={handleSubmitEmail} className="grid gap-3">
-          {mode === "up" && (
+        <form onSubmit={resetMode ? handleRequestPasswordReset : handleSubmitEmail} className="grid gap-3">
+          {!resetMode && mode === "up" && (
             <Field label="Full Name">
               <TextInput
                 ref={nameInputRef}
@@ -430,7 +488,7 @@ function Login() {
             />
           </Field>
 
-          <Field label="Password">
+          {!resetMode && <Field label="Password">
             <div className="relative">
               <TextInput
                 ref={passwordInputRef}
@@ -456,15 +514,15 @@ function Login() {
             {mode === "up" && (
               <p className="mt-1 text-[11px] text-muted">Minimum 8 characters</p>
             )}
-          </Field>
+          </Field>}
 
           <Button type="submit" disabled={isBusy} className="mt-1 py-3 text-sm font-bold">
             {loading === "email"
-              ? mode === "in" ? "Signing in…" : "Creating your profile…"
-              : mode === "in" ? "Sign In" : "Create Account"}
+              ? resetMode ? "Sending reset link…" : mode === "in" ? "Signing in…" : "Creating your profile…"
+              : resetMode ? "Send password reset link" : mode === "in" ? "Sign In" : "Create Account"}
           </Button>
 
-          {mode === "up" && (
+          {!resetMode && mode === "up" && (
             <div className="mt-1 flex items-center justify-center gap-1.5 text-[11px] text-muted">
               <Sparkles className="size-3.5 text-action shrink-0" />
               <span>You will be prompted to enable 1-tap Fingerprint / Face ID next</span>
@@ -473,9 +531,21 @@ function Login() {
         </form>
 
         {/* ── Helpful Secondary Alternatives ── */}
-        <div className="mt-5 pt-4 border-t border-line/60 flex flex-col items-center gap-2 text-center text-xs">
+        {!resetMode && <div className="mt-5 pt-4 border-t border-line/60 flex flex-col items-center gap-2 text-center text-xs">
           {mode === "in" ? (
             <>
+              <button
+                type="button"
+                onClick={() => {
+                  setResetMode(true);
+                  setResetSent(false);
+                  setError("");
+                  setSuggestion(null);
+                }}
+                className="text-muted hover:text-ink font-medium"
+              >
+                Reset password by email
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -484,7 +554,7 @@ function Login() {
                 }}
                 className="text-muted hover:text-ink font-medium"
               >
-                {showMagicOption ? "Hide passwordless option" : "Forgot your password? Send an email login link"}
+                {showMagicOption ? "Hide passwordless option" : "Use an email login link instead"}
               </button>
 
               {showMagicOption && (
@@ -527,7 +597,7 @@ function Login() {
               </button>
             </p>
           )}
-        </div>
+        </div>}
 
       </div>
     </main>

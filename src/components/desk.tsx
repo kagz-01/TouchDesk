@@ -114,6 +114,7 @@ import {
   listRequests,
   listSuppliers,
   listTeam,
+  removeTeammate,
   loadPublic,
   publicAcceptQuote,
   publicSignDelivery,
@@ -146,6 +147,7 @@ import {
 import { addDays, dimensionToMm, formatKes, parseKes, todayNairobi, type DimUnit } from "@/lib/touchline/money";
 import type { Workspace, Invoice, Quotation, RateCard, RateCardItem, StatementLedgerEntry, StatementSummary, AlarmItem } from "@/lib/touchline/types";
 import { CLIENT_TYPES } from "@/lib/touchline/types";
+import { hasPermission } from "@/lib/touchline/permissions";
 import type { PricingType } from "@/lib/touchline/calc";
 import { parseRateFile, type ParsedRateRow } from "@/lib/touchline/import-parser";
 
@@ -443,6 +445,8 @@ function OperationsAlarmCenter({
 
 export function DashboardPage() {
   const navigate = useNavigate();
+  const { ws } = useWs();
+  const canViewFinancials = hasPermission(ws?.role, "viewFinancials");
   const [data, setData] = useState<Awaited<ReturnType<typeof dashboard>> | null>(null);
   const [error, setError] = useState("");
   const [divisionFilter, setDivisionFilter] = useState<"all" | "branding" | "signage">("all");
@@ -492,7 +496,9 @@ export function DashboardPage() {
   }, [data, dismissedAlarms]);
 
   // ⌘/Ctrl+N → New Quotation
-  useKeyboardShortcut("n", true, useCallback(() => { void navigate({ to: "/quotes/new" }); }, [navigate]));
+  useKeyboardShortcut("n", true, useCallback(() => {
+    if (canViewFinancials) void navigate({ to: "/quotes/new" });
+  }, [navigate, canViewFinancials]));
   // "/" → Focus search
   useKeyboardShortcut("/", false, useCallback(() => { searchRef.current?.focus(); }, []));
 
@@ -550,16 +556,20 @@ export function DashboardPage() {
     <div className="grid gap-5">
       {/* Focused Header: 1 Primary CTA + 1 Utility Action (Sidebar already holds navigation) */}
       <PageTitle title="Operations Hub">
-        <Link to="/rate-cards" title="Rate Cards & Estimator">
-          <Button variant="ghost" className="font-semibold">
-            <Tag className="size-4 text-muted" /> Estimator
-          </Button>
-        </Link>
-        <Link to="/quotes/new" title="New Quotation (⌘N)">
-          <Button variant="gold" className="shadow-xs font-bold">
-            <Plus className="size-4" /> New Quotation
-          </Button>
-        </Link>
+        {canViewFinancials && (
+          <>
+            <Link to="/rate-cards" title="Rate Cards & Estimator">
+              <Button variant="ghost" className="font-semibold">
+                <Tag className="size-4 text-muted" /> Estimator
+              </Button>
+            </Link>
+            <Link to="/quotes/new" title="New Quotation (⌘N)">
+              <Button variant="gold" className="shadow-xs font-bold">
+                <Plus className="size-4" /> New Quotation
+              </Button>
+            </Link>
+          </>
+        )}
       </PageTitle>
 
       {/* Unified Division Segmented Control + Quick Search */}
@@ -624,7 +634,9 @@ export function DashboardPage() {
       </div>
 
       {/* 4 Executive KPI Cards — Monochrome Chrome, Tabular Numbers, Restrained Status Signals */}
-      <div role="region" aria-label="Key performance indicators" className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+      <div role="region" aria-label="Key performance indicators" className={`grid grid-cols-1 gap-3.5 sm:grid-cols-2 ${canViewFinancials ? "xl:grid-cols-4" : "xl:grid-cols-1"}`}>
+        {canViewFinancials && (
+          <>
         {/* 1. Collected MTD (Primary Financial Anchor) */}
         <Link
           to="/payments"
@@ -698,6 +710,8 @@ export function DashboardPage() {
             </div>
           </div>
         </Link>
+          </>
+        )}
 
         {/* 4. Production Due This Week */}
         <Link
@@ -735,6 +749,7 @@ export function DashboardPage() {
       {/* 3-Column Scannable Operational Queues */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* 1. Recent Quotations */}
+        {canViewFinancials && (
         <section role="region" aria-label="Recent quotations" className="flex flex-col rounded-2xl border border-line bg-card overflow-hidden">
           <div className="flex items-center justify-between border-b border-line/70 px-4 py-3">
             <div className="flex items-center gap-2">
@@ -787,6 +802,7 @@ export function DashboardPage() {
             )}
           </div>
         </section>
+        )}
 
         {/* 2. Active Production Jobs */}
         <section role="region" aria-label="Active production jobs" className="flex flex-col rounded-2xl border border-line bg-card overflow-hidden">
@@ -843,6 +859,7 @@ export function DashboardPage() {
         </section>
 
         {/* 3. Pending Invoices / Collections */}
+        {canViewFinancials && (
         <section role="region" aria-label="Pending invoices" className="flex flex-col rounded-2xl border border-line bg-card overflow-hidden">
           <div className="flex items-center justify-between border-b border-line/70 px-4 py-3">
             <div className="flex items-center gap-2">
@@ -888,6 +905,7 @@ export function DashboardPage() {
             )}
           </div>
         </section>
+        )}
       </div>
 
       {/* Quiet Sign-Offs Feed (Deliveries & Job Cards) */}
@@ -1015,6 +1033,9 @@ export function RequestsPage() {
 }
 
 export function ClientsPage() {
+  const { ws } = useWs();
+  const canViewFinancials = hasPermission(ws?.role, "viewFinancials");
+  const canWrite = hasPermission(ws?.role, "write");
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listClients>> | null>(null);
   const [error, setError] = useState("");
@@ -1033,9 +1054,11 @@ export function ClientsPage() {
   return (
     <div className="grid gap-6">
       <PageTitle title="Clients" onRefresh={() => load(q)}>
-        <Button variant="gold" onClick={() => navigate({ to: "/clients/$clientId", params: { clientId: "new" } })}>
-          <Plus className="size-4" /> Add Client
-        </Button>
+        {canWrite && (
+          <Button variant="gold" onClick={() => navigate({ to: "/clients/$clientId", params: { clientId: "new" } })}>
+            <Plus className="size-4" /> Add Client
+          </Button>
+        )}
       </PageTitle>
 
       {/* Search and Filters */}
@@ -1084,7 +1107,7 @@ export function ClientsPage() {
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                {(client.outstandingCents ?? 0) > 0 && (
+                {canViewFinancials && (client.outstandingCents ?? 0) > 0 && (
                   <span className="text-xs font-bold text-danger"><Money cents={client.outstandingCents ?? 0} /></span>
                 )}
                 {client.flag !== "active" && (
@@ -1119,15 +1142,17 @@ export function ClientsPage() {
               <div className="mt-3 flex items-center justify-between border-t border-line/40 pt-2.5">
                 <div>
                   <p className="text-xs text-muted">{client.town || "Nairobi"}</p>
-                  {(client.outstandingCents ?? 0) > 0 && (
+                  {canViewFinancials && (client.outstandingCents ?? 0) > 0 && (
                     <p className="text-xs font-bold text-danger"><Money cents={client.outstandingCents ?? 0} /></p>
                   )}
                 </div>
-                <Link to="/quotes/new" search={{ clientId: client.id }}>
-                  <Button variant="gold" className="min-h-7 px-2.5 py-1 text-xs shadow-2xs">
-                    <Plus className="size-3" /> Quote
-                  </Button>
-                </Link>
+                {canViewFinancials && canWrite && (
+                  <Link to="/quotes/new" search={{ clientId: client.id }}>
+                    <Button variant="gold" className="min-h-7 px-2.5 py-1 text-xs shadow-2xs">
+                      <Plus className="size-3" /> Quote
+                    </Button>
+                  </Link>
+                )}
               </div>
             </div>
           ))}
@@ -1140,6 +1165,8 @@ export function ClientsPage() {
 export function ClientPage({ clientId }: { clientId: string }) {
   const navigate = useNavigate();
   const { ws } = useWs();
+  const canViewFinancials = hasPermission(ws?.role, "viewFinancials");
+  const canWrite = hasPermission(ws?.role, "write");
   const isNew = clientId === "new";
   const [data, setData] = useState<Awaited<ReturnType<typeof getClient>> | null>(null);
   const [error, setError] = useState("");
@@ -1226,14 +1253,14 @@ export function ClientPage({ clientId }: { clientId: string }) {
           title={newForm.name.trim() || "New Client"}
           subtitle={`${newForm.clientType} · ${newForm.town.trim() || "Nairobi"}`}
         >
-          <Button
+          {canWrite && <Button
             variant="gold"
             disabled={savingNew || !newForm.name.trim()}
             onClick={() => void handleCreateClient()}
             className="h-9 text-xs px-3.5 font-bold"
           >
             💾 {savingNew ? "Saving…" : "Save Client"}
-          </Button>
+          </Button>}
         </StickyDetailBar>
 
         {hasDraft && (
@@ -1384,12 +1411,14 @@ export function ClientPage({ clientId }: { clientId: string }) {
   return (
     <div className="grid gap-6">
       <PageTitle title={client.name}>
-        <Link to="/quotes/new" search={{ clientId }}>
-          <Button variant="gold" className="shadow-xs">
-            <Plus className="size-4" /> New Quotation
-          </Button>
-        </Link>
-        <StatementButton clientId={clientId} />
+        {canViewFinancials && canWrite && (
+          <Link to="/quotes/new" search={{ clientId }}>
+            <Button variant="gold" className="shadow-xs">
+              <Plus className="size-4" /> New Quotation
+            </Button>
+          </Link>
+        )}
+        {canViewFinancials && <StatementButton clientId={clientId} />}
         {ws?.role !== "viewer" && (
           <Button
             variant="ghost"
@@ -1419,12 +1448,14 @@ export function ClientPage({ clientId }: { clientId: string }) {
                 {client.paymentTermsDays === 0 ? "Immediate / Cash" : `${client.paymentTermsDays} Days`}
               </p>
             </div>
+            {canViewFinancials && (
             <div>
               <p className="text-xs text-muted">Current Balance</p>
               <p className={`font-display text-sm font-bold ${(client.outstandingCents ?? 0) > 0 ? "text-danger" : "text-ok"}`}>
                 <Money cents={client.outstandingCents ?? 0} />
               </p>
             </div>
+            )}
           </div>
 
           {client.physicalAddress ? (
@@ -1598,7 +1629,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
       </Panel>
 
       {/* Contract Rate Card & Framework SLA */}
-      <Panel
+      {canViewFinancials && <Panel
         title="Contracted Rate Card &amp; Volume SLA"
         action={
           activeRateCard ? (
@@ -1649,10 +1680,10 @@ export function ClientPage({ clientId }: { clientId: string }) {
             </Link>
           </div>
         )}
-      </Panel>
+      </Panel>}
 
       {/* History */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      {canViewFinancials && <div className="grid gap-5 lg:grid-cols-2">
         <Panel
           title="Quotations"
           action={
@@ -1719,7 +1750,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
             </div>
           )}
         </Panel>
-      </div>
+      </div>}
 
       {/* Confirmation modal for client deletion */}
       <ConfirmDeleteDialog
@@ -2356,6 +2387,11 @@ export function JobsPage() {
 
 export function JobPage({ jobId }: { jobId: string }) {
   const { ws } = useWs();
+  const canWrite = hasPermission(ws?.role, "write");
+  const canViewFinancials = hasPermission(ws?.role, "viewFinancials");
+  const canManageFinance = hasPermission(ws?.role, "manageFinance");
+  const canViewCosts = hasPermission(ws?.role, "viewCosts");
+  const canEditCosts = hasPermission(ws?.role, "editCosts");
   const [data, setData] = useState<Awaited<ReturnType<typeof getJob>> | null>(null);
   const [error, setError] = useState("");
   const [cost, setCost] = useState("");
@@ -2380,7 +2416,7 @@ export function JobPage({ jobId }: { jobId: string }) {
   const currentStep = pipelineStages.indexOf(job.stage);
 
   // Recommended next step based on current stage & existing documents
-  const recommendedNext = !isCompleted
+  const recommendedNext = canWrite && !isCompleted
     ? (data.jobCards?.length ?? 0) === 0
       ? {
           label: "Raise Workshop Job Card",
@@ -2403,7 +2439,7 @@ export function JobPage({ jobId }: { jobId: string }) {
                 ),
               ),
           }
-        : (data.invoices?.length ?? 0) === 0
+        : canManageFinance && (data.invoices?.length ?? 0) === 0
           ? {
               label: "Issue Invoice",
               hint: "Bill client for this production job",
@@ -2427,7 +2463,7 @@ export function JobPage({ jobId }: { jobId: string }) {
         subtitle={`${job.clientName || "Client"} · ${job.title}`}
         badge={<StagePill stage={job.stage} />}
       >
-        <GenerateDropdown
+        {canWrite && <GenerateDropdown
           options={[
             ...(!isCompleted
               ? [
@@ -2457,7 +2493,7 @@ export function JobPage({ jobId }: { jobId: string }) {
                   },
                 ]
               : []),
-            {
+            ...(canManageFinance ? [{
               id: "invoice",
               icon: "🧾",
               label: "Invoice",
@@ -2468,9 +2504,9 @@ export function JobPage({ jobId }: { jobId: string }) {
                     navigate({ to: "/invoices/$invoiceId", params: { invoiceId: inv.invoice.id } }),
                   ),
                 ),
-            },
+            }] : []),
           ]}
-        />
+        />}
       </StickyDetailBar>
 
       {/* Interactive Production Pipeline Stepper (single source of truth for stage changes) */}
@@ -2478,30 +2514,33 @@ export function JobPage({ jobId }: { jobId: string }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Production Pipeline</p>
-            <p className="text-xs text-muted">Click any step to update the job stage</p>
+            <p className="text-xs text-muted">{canWrite ? "Click any step to update the job stage" : "Production stage"}</p>
           </div>
           <div className="flex items-center gap-1.5">
-            {job.stage !== "On Hold" && job.stage !== "Cancelled" && (
+            {canWrite && job.stage !== "On Hold" && job.stage !== "Cancelled" && (
               <button
                 type="button"
+                disabled={!canWrite}
                 onClick={() => void run("Job placed on hold", () => updateJob({ data: { ...job, stage: "On Hold" } }).then(setData))}
                 className="rounded-lg border border-line bg-background px-2.5 py-1 text-xs font-semibold text-muted hover:text-ink transition-colors cursor-pointer"
               >
                 Pause / On Hold
               </button>
             )}
-            {job.stage === "On Hold" && (
+            {canWrite && job.stage === "On Hold" && (
               <button
                 type="button"
+                disabled={!canWrite}
                 onClick={() => void run("Job resumed", () => updateJob({ data: { ...job, stage: "Production / Sourcing" } }).then(setData))}
                 className="rounded-lg border border-gold/50 bg-gold/10 px-2.5 py-1 text-xs font-semibold text-ink hover:bg-gold/20 transition-colors cursor-pointer"
               >
                 Resume Production
               </button>
             )}
-            {job.stage !== "Cancelled" && job.stage !== "Completed" && (
+            {canWrite && job.stage !== "Cancelled" && job.stage !== "Completed" && (
               <button
                 type="button"
+                disabled={!canWrite}
                 onClick={() => void run("Job cancelled", () => updateJob({ data: { ...job, stage: "Cancelled" } }).then(setData))}
                 className="rounded-lg border border-line bg-background px-2.5 py-1 text-xs font-semibold text-muted hover:text-rose-600 transition-colors cursor-pointer"
               >
@@ -2517,7 +2556,7 @@ export function JobPage({ jobId }: { jobId: string }) {
             const active = currentStep === i;
             return (
               <div key={s} className="flex shrink-0 items-center">
-                <button
+                {canWrite ? <button
                   type="button"
                   onClick={() => void run(`Stage set to ${s}`, () => updateJob({ data: { ...job, stage: s } }).then(setData))}
                   className={[
@@ -2542,7 +2581,21 @@ export function JobPage({ jobId }: { jobId: string }) {
                   <span className={["text-center text-[11px] font-semibold leading-tight max-w-20", active ? "text-ink font-bold" : "text-muted"].join(" ")}>
                     {s.split(" / ")[0]}
                   </span>
-                </button>
+                </button> : <div className={[
+                  "flex flex-col items-center gap-1.5 px-2.5 py-1 rounded-xl",
+                  active ? "bg-gold/10" : "",
+                  active || done ? "opacity-100" : "opacity-55",
+                ].join(" ")}>
+                  <span className={[
+                    "flex size-7 items-center justify-center rounded-full text-xs font-bold",
+                    active ? "bg-gold text-[#1c1914] shadow-xs" : done ? "bg-emerald-600 text-white" : "border border-line bg-card text-muted",
+                  ].join(" ")}>
+                    {done ? "✓" : i + 1}
+                  </span>
+                  <span className={["text-center text-[11px] font-semibold leading-tight max-w-20", active ? "text-ink font-bold" : "text-muted"].join(" ")}>
+                    {s.split(" / ")[0]}
+                  </span>
+                </div>}
                 {i < pipelineStages.length - 1 && (
                   <div className={["h-0.5 w-6 shrink-0", done ? "bg-emerald-500" : "bg-line"].join(" ")} />
                 )}
@@ -2579,13 +2632,13 @@ export function JobPage({ jobId }: { jobId: string }) {
       <Panel>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Deadline">
-            <TextInput type="date" defaultValue={job.deadline} onBlur={(e) => void run("", () => updateJob({ data: { ...job, deadline: e.target.value } }).then(setData))} />
+            <TextInput type="date" defaultValue={job.deadline} disabled={!canWrite} onBlur={(e) => void run("", () => updateJob({ data: { ...job, deadline: e.target.value } }).then(setData))} />
           </Field>
           <Field label="LPO / Order #">
-            <TextInput defaultValue={job.lpoNumber} placeholder="Client LPO number" onBlur={(e) => void run("", () => updateJob({ data: { ...job, lpoNumber: e.target.value } }).then(setData))} />
+            <TextInput defaultValue={job.lpoNumber} placeholder="Client LPO number" disabled={!canWrite} onBlur={(e) => void run("", () => updateJob({ data: { ...job, lpoNumber: e.target.value } }).then(setData))} />
           </Field>
           <Field label="Assigned to">
-            <TextInput defaultValue={job.assignee} placeholder="e.g. James, Workshop team" onBlur={(e) => void run("", () => updateJob({ data: { ...job, assignee: e.target.value } }).then(setData))} />
+            <TextInput defaultValue={job.assignee} placeholder="e.g. James, Workshop team" disabled={!canWrite} onBlur={(e) => void run("", () => updateJob({ data: { ...job, assignee: e.target.value } }).then(setData))} />
           </Field>
         </div>
 
@@ -2594,6 +2647,7 @@ export function JobPage({ jobId }: { jobId: string }) {
             <input
               type="checkbox"
               defaultChecked={job.isTender}
+              disabled={!canWrite}
               className="accent-gold-deep h-4 w-4 rounded"
               onChange={(e) => void run("", () => updateJob({ data: { ...job, isTender: e.target.checked } }).then(setData))}
             />
@@ -2605,6 +2659,7 @@ export function JobPage({ jobId }: { jobId: string }) {
               <TextInput
                 type="date"
                 defaultValue={job.paymentDueDate}
+                disabled={!canWrite}
                 onBlur={(e) => void run("Payment date saved", () => updateJob({ data: { ...job, paymentDueDate: e.target.value } }).then(setData))}
               />
             </Field>
@@ -2615,7 +2670,7 @@ export function JobPage({ jobId }: { jobId: string }) {
           <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted">
             Job notes <span className="normal-case font-normal opacity-60">(internal)</span>
           </label>
-          <TextArea defaultValue={job.notes} placeholder="Production instructions, materials needed, client requests…"
+          <TextArea defaultValue={job.notes} placeholder="Production instructions, materials needed, client requests…" disabled={!canWrite}
             onBlur={(e) => void run("", () => updateJob({ data: { ...job, notes: e.target.value } }).then(setData))} />
         </div>
         <div className="mt-4 flex items-center gap-3 border-t border-line pt-3">
@@ -2636,7 +2691,7 @@ export function JobPage({ jobId }: { jobId: string }) {
       <Panel
         title={`Workshop Job Cards (${data.jobCards?.length ?? 0})`}
         action={
-          !isCompleted ? (
+          canWrite && !isCompleted ? (
             <Button
               className="text-xs py-1 h-auto"
               variant="ghost"
@@ -2699,7 +2754,7 @@ export function JobPage({ jobId }: { jobId: string }) {
       <Panel
         title={`Delivery Notes (${data.deliveries?.length ?? 0})`}
         action={
-          !isCompleted ? (
+          canWrite && !isCompleted ? (
             <Button
               className="text-xs py-1 h-auto"
               variant="ghost"
@@ -2752,9 +2807,9 @@ export function JobPage({ jobId }: { jobId: string }) {
       </Panel>
 
       {/* 3. Invoices & Billing */}
-      <Panel
+      {canViewFinancials && <Panel
         title={`Invoices & Billing (${data.invoices?.length ?? 0})`}
-        action={
+        action={canManageFinance ? (
           <Button
             className="text-xs py-1 h-auto"
             variant="ghost"
@@ -2768,7 +2823,7 @@ export function JobPage({ jobId }: { jobId: string }) {
           >
             + Issue Invoice
           </Button>
-        }
+        ) : undefined}
       >
         {!data.invoices || data.invoices.length === 0 ? (
           <div className="rounded-xl border border-dashed border-line py-5 text-center">
@@ -2811,11 +2866,11 @@ export function JobPage({ jobId }: { jobId: string }) {
             ))}
           </div>
         )}
-      </Panel>
+      </Panel>}
 
-      {/* 4. Financials (Boss only) */}
-      {data.profit && ws?.role === "boss" ? (
-        <Panel title="Financials (boss only)">
+      {/* 4. Job financials and internal costs */}
+      {data.profit && canViewCosts ? (
+        <Panel title="Job Financials &amp; Margin">
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-xl border border-line bg-background/50 p-3 text-center">
               <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Billed</p>
@@ -2833,8 +2888,8 @@ export function JobPage({ jobId }: { jobId: string }) {
         </Panel>
       ) : null}
 
-      {ws?.role === "boss" ? (
-        <Panel title="Costs & Expenses (boss only)">
+      {canViewCosts ? (
+        <Panel title="Costs &amp; Expenses">
           {data.expenses.length > 0 && (
             <div className="mb-4 divide-y divide-line/50 rounded-xl border border-line overflow-hidden">
               {data.expenses.map((item) => (
@@ -2849,18 +2904,20 @@ export function JobPage({ jobId }: { jobId: string }) {
               ))}
             </div>
           )}
-          <div className="rounded-xl border border-dashed border-line p-3 grid gap-2">
-            <p className="text-xs font-semibold text-muted">Log an expense</p>
-            <div className="flex flex-wrap gap-2">
-              <TextInput className="min-w-32 flex-1" placeholder="Category (e.g. Materials, Labour)" value={category} onChange={(e) => setCategory(e.target.value)} />
-              <TextInput className="min-w-32 flex-1" placeholder="Description (optional)" value={costDesc} onChange={(e) => setCostDesc(e.target.value)} />
-              <TextInput className="max-w-36" placeholder="Amount KES" value={cost} onChange={(e) => setCost(e.target.value)} inputMode="decimal" />
-              <Button variant="ghost"
-                onClick={() => void run("Cost saved", () => addExpense({ data: { jobId, category, description: costDesc.trim() || undefined, amountCents: parseKes(cost) ?? 0, spentOn: todayNairobi() } }).then((next) => { setData(next); setCost(""); setCostDesc(""); }))}>
-                Add cost
-              </Button>
+          {canEditCosts ? (
+            <div className="rounded-xl border border-dashed border-line p-3 grid gap-2">
+              <p className="text-xs font-semibold text-muted">Log an expense</p>
+              <div className="flex flex-wrap gap-2">
+                <TextInput className="min-w-32 flex-1" placeholder="Category (e.g. Materials, Labour)" value={category} onChange={(e) => setCategory(e.target.value)} />
+                <TextInput className="min-w-32 flex-1" placeholder="Description (optional)" value={costDesc} onChange={(e) => setCostDesc(e.target.value)} />
+                <TextInput className="max-w-36" placeholder="Amount KES" value={cost} onChange={(e) => setCost(e.target.value)} inputMode="decimal" />
+                <Button variant="ghost"
+                  onClick={() => void run("Cost saved", () => addExpense({ data: { jobId, category, description: costDesc.trim() || undefined, amountCents: parseKes(cost) ?? 0, spentOn: todayNairobi() } }).then((next) => { setData(next); setCost(""); setCostDesc(""); }))}>
+                  Add cost
+                </Button>
+              </div>
             </div>
-          </div>
+          ) : <p className="text-xs text-muted">Only the Boss can add or change internal costs.</p>}
         </Panel>
       ) : null}
 
@@ -3240,6 +3297,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
           data: {
             clientId: selectedClientId,
             division: newDivision,
+            sourceQuoteId: selectedQuoteId || undefined,
             recipientName: recipientName.trim(),
             deliveryAddress: deliveryAddress.trim(),
             lpoNumber: lpoNumber.trim(),
@@ -3674,6 +3732,15 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
         subtitle={note.clientName}
         badge={<Pill tone={statusTone(note.status)}>{note.status}</Pill>}
       >
+        {note.sourceQuoteId ? (
+          <Link
+            to="/quotes/$quoteId"
+            params={{ quoteId: note.sourceQuoteId }}
+            className="inline-flex items-center gap-1 rounded-xl border border-line bg-card px-3 py-1.5 text-xs font-bold text-ink hover:border-action hover:text-action transition-all shadow-2xs"
+          >
+            Quote {note.sourceQuoteNumber || "source"}
+          </Link>
+        ) : null}
         {note.status === "draft" && (
           <Button onClick={() => void run("Issued", () => saveDelivery({ data: { ...note, issue: true } }).then(setNote))}>
             Issue
@@ -7546,6 +7613,10 @@ function ItemPhotos({ itemId, canEdit }: { itemId: string; canEdit: boolean }) {
 
 export function CatalogPage() {
   const { ws } = useWs();
+  const canViewFinancials = hasPermission(ws?.role, "viewFinancials");
+  const canViewCosts = hasPermission(ws?.role, "viewCosts");
+  const canEditPricing = hasPermission(ws?.role, "editPricing");
+  const canEditCosts = hasPermission(ws?.role, "editCosts");
   const navigate = useNavigate();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listCatalog>> | null>(null);
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
@@ -7735,7 +7806,7 @@ export function CatalogPage() {
             </button>
           </div>
 
-          {ws?.role !== "viewer" && (
+          {ws?.role === "boss" && (
             <Button onClick={() => setShowAddModal(true)}>
               <Plus className="size-4" /> New Item
             </Button>
@@ -7863,7 +7934,7 @@ export function CatalogPage() {
                       {item.category && (
                         <span className="text-xs font-semibold text-muted/80">{item.category}</span>
                       )}
-                      {item.breakdownItems && item.breakdownItems.length > 0 && (
+                      {canViewCosts && item.breakdownItems && item.breakdownItems.length > 0 && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-1.5 py-0.2 text-[10px] font-bold text-emerald-600 border border-emerald-500/20">
                           🧩 {item.breakdownItems.length} BOM
                         </span>
@@ -7878,10 +7949,16 @@ export function CatalogPage() {
 
                   <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between">
                     <div>
-                      <span className="text-[10px] uppercase font-bold tracking-wider text-muted">Price / {item.unit}</span>
-                      <p className="font-display text-lg font-black text-ink">
-                        <Money cents={item.defaultPriceCents} />
-                      </p>
+                      {canViewFinancials ? (
+                        <>
+                          <span className="text-[10px] uppercase font-bold tracking-wider text-muted">Price / {item.unit}</span>
+                          <p className="font-display text-lg font-black text-ink">
+                            <Money cents={item.defaultPriceCents} />
+                          </p>
+                        </>
+                      ) : (
+                        <span className="text-xs font-semibold text-muted">Pricing restricted</span>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-semibold text-action opacity-0 group-hover:opacity-100 transition-opacity">
@@ -7903,7 +7980,7 @@ export function CatalogPage() {
               <Th>Division</Th>
               <Th>Category</Th>
               <Th>Pricing Unit</Th>
-              <Th className="text-right">Price</Th>
+              <Th className="text-right">{canViewFinancials ? "Price" : "Access"}</Th>
               <Th className="text-right">Action</Th>
             </tr>
           </thead>
@@ -7932,7 +8009,7 @@ export function CatalogPage() {
                       <div>
                         <div className="flex items-center gap-2">
                           <span>{item.name}</span>
-                          {item.breakdownItems && item.breakdownItems.length > 0 && (
+                          {canViewCosts && item.breakdownItems && item.breakdownItems.length > 0 && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-1.5 py-0.2 text-[10px] font-bold text-emerald-600 border border-emerald-500/20">
                               🧩 {item.breakdownItems.length} BOM
                             </span>
@@ -7950,7 +8027,7 @@ export function CatalogPage() {
                     <span className="text-xs text-muted capitalize">{item.pricingType} · {item.unit}</span>
                   </Td>
                   <Td className="text-right font-bold text-ink">
-                    <Money cents={item.defaultPriceCents} />
+                    {canViewFinancials ? <Money cents={item.defaultPriceCents} /> : "Restricted"}
                   </Td>
                   <Td className="text-right">
                     <span className="text-xs font-semibold text-action">Inspect →</span>
@@ -7997,22 +8074,24 @@ export function CatalogPage() {
               </div>
 
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Default Unit Price</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted">
+                  {canViewFinancials ? "Default Unit Price" : "Pricing"}
+                </span>
                 <p className="font-display text-xl font-black text-ink">
-                  <Money cents={selectedItem.defaultPriceCents} />
+                  {canViewFinancials ? <Money cents={selectedItem.defaultPriceCents} /> : "Restricted"}
                 </p>
               </div>
 
-              {ws?.role === "boss" && selectedItem.defaultCostCents > 0 && (
+              {canViewCosts && selectedItem.defaultCostCents > 0 && (
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600">Internal Base Cost (Boss)</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600">Internal Base Cost</span>
                   <p className="font-display text-base font-bold text-amber-700 dark:text-amber-400">
                     <Money cents={selectedItem.defaultCostCents} />
                   </p>
                 </div>
               )}
 
-              {selectedItem.setupFeeCents > 0 && (
+              {canViewFinancials && selectedItem.setupFeeCents > 0 && (
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Setup Fee</span>
                   <p className="font-semibold text-ink">
@@ -8032,7 +8111,7 @@ export function CatalogPage() {
             )}
 
             {/* BOM Components breakdown if present */}
-            {selectedItem.breakdownItems && selectedItem.breakdownItems.length > 0 && (
+            {canViewCosts && selectedItem.breakdownItems && selectedItem.breakdownItems.length > 0 && (
               <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
@@ -8065,52 +8144,54 @@ export function CatalogPage() {
                 <Button variant="ghost" type="button" onClick={() => setSelectedItem(null)} className="flex-1 sm:flex-none">
                   Close
                 </Button>
-                {ws?.role !== "viewer" && (
-                  <>
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      className="border border-line/80 flex-1 sm:flex-none"
-                      onClick={() => {
-                        const item = selectedItem;
-                        setEditingItem(item);
-                        updateCatalogField("name", item.name);
-                        updateCatalogField("description", item.description || "");
-                        updateCatalogField("category", item.category || "");
-                        updateCatalogField("price", (item.defaultPriceCents / 100).toString());
-                        updateCatalogField("cost", item.defaultCostCents ? (item.defaultCostCents / 100).toString() : "");
-                        updateCatalogField("unit", item.unit || "pcs");
-                        updateCatalogField("division", item.division);
-                        updateCatalogField("pricingType", item.pricingType);
-                        setNewCatalogBreakdown(item.breakdownItems ? [...item.breakdownItems] : []);
-                        setShowCatalogBom(!!(item.breakdownItems && item.breakdownItems.length > 0));
-                        setSelectedItem(null);
-                        setShowAddModal(true);
-                      }}
-                    >
-                      ✏️ Edit Item &amp; BOM
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      className="text-red-600 hover:text-red-700 hover:bg-red-500/10 flex-1 sm:flex-none"
-                      onClick={() => setDeletingItem(selectedItem)}
-                    >
-                      <Trash2 className="size-4" /> Delete
-                    </Button>
-                  </>
+                {hasPermission(ws?.role, "write") && (
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    className="border border-line/80 flex-1 sm:flex-none"
+                    onClick={() => {
+                      const item = selectedItem;
+                      setEditingItem(item);
+                      updateCatalogField("name", item.name);
+                      updateCatalogField("description", item.description || "");
+                      updateCatalogField("category", item.category || "");
+                      updateCatalogField("price", (item.defaultPriceCents / 100).toString());
+                      updateCatalogField("cost", item.defaultCostCents ? (item.defaultCostCents / 100).toString() : "");
+                      updateCatalogField("unit", item.unit || "pcs");
+                      updateCatalogField("division", item.division);
+                      updateCatalogField("pricingType", item.pricingType);
+                      setNewCatalogBreakdown(item.breakdownItems ? [...item.breakdownItems] : []);
+                      setShowCatalogBom(!!(item.breakdownItems && item.breakdownItems.length > 0));
+                      setSelectedItem(null);
+                      setShowAddModal(true);
+                    }}
+                  >
+                    ✏️ Edit Item
+                  </Button>
+                )}
+                {canEditPricing && (
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    className="text-red-600 hover:text-red-700 hover:bg-red-500/10 flex-1 sm:flex-none"
+                    onClick={() => setDeletingItem(selectedItem)}
+                  >
+                    <Trash2 className="size-4" /> Delete
+                  </Button>
                 )}
               </div>
-              <Button
-                className="w-full sm:w-auto"
-                onClick={() => {
-                  const itemId = selectedItem.id;
-                  setSelectedItem(null);
-                  navigate({ to: "/quotes/new", search: { catalogItemId: itemId } });
-                }}
-              >
-                + Start Quotation with this item
-              </Button>
+              {canViewFinancials && (
+                <Button
+                  className="w-full sm:w-auto"
+                  onClick={() => {
+                    const itemId = selectedItem.id;
+                    setSelectedItem(null);
+                    navigate({ to: "/quotes/new", search: { catalogItemId: itemId } });
+                  }}
+                >
+                  + Start Quotation with this item
+                </Button>
+              )}
             </div>
           </div>
         )}
@@ -8217,22 +8298,25 @@ export function CatalogPage() {
                   value={catalogDraft.price}
                   inputMode="decimal"
                   onChange={(e) => updateCatalogField("price", e.target.value)}
+                  disabled={!canEditPricing}
                   placeholder="0.00"
                 />
               </Field>
 
-              {ws?.role === "boss" ? (
-                <Field label="Base Cost KES (Boss only)">
+              {canViewCosts ? (
+                <Field label="Base Cost KES (internal)">
                   <TextInput
                     value={catalogDraft.cost}
                     inputMode="decimal"
                     onChange={(e) => updateCatalogField("cost", e.target.value)}
+                    disabled={!canEditCosts}
                     placeholder="0.00"
                   />
                 </Field>
               ) : null}
 
               {/* BOM Downward Breakdown Drawer */}
+              {canEditCosts && (
               <div className="sm:col-span-2 rounded-2xl border border-line bg-background/40 p-3 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -8260,7 +8344,6 @@ export function CatalogPage() {
                         : "Raw materials: Perspex, LEDs, Vinyl, Foam, Wire…"}
                     </span>
                   </div>
-
                   {newCatalogBreakdown.length > 0 && (
                     <div className="flex items-center gap-1.5">
                       <button
@@ -8438,6 +8521,7 @@ export function CatalogPage() {
                   </div>
                 )}
               </div>
+              )}
 
               <div className="sm:col-span-2">
                 <Field label="Description / Specification Notes">
@@ -8580,6 +8664,8 @@ export function CatalogPage() {
 
 export function SuppliersPage() {
   const { ws } = useWs();
+  const canViewCosts = hasPermission(ws?.role, "viewCosts");
+  const canWrite = hasPermission(ws?.role, "write");
   const [data, setData] = useState<Awaited<ReturnType<typeof listSuppliers>> | null>(null);
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<"suppliers" | "purchases">("suppliers");
@@ -9140,7 +9226,7 @@ export function SuppliersPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {ws?.role !== "viewer" && (
+          {canWrite && (
             <Button onClick={() => setShowAddSupplier(true)}>
               <Plus className="size-4" /> Add Vendor
             </Button>
@@ -9162,14 +9248,14 @@ export function SuppliersPage() {
           </p>
           <p className="text-xs text-muted">Approved vendor contacts</p>
         </div>
-        <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
+        {canViewCosts && <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
           <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Total Purchases Logged</span>
           <p className="font-display text-2xl font-black text-ink mt-0.5">
             {data.purchases?.length ?? 0}
           </p>
           <p className="text-xs text-muted">Procurement transactions</p>
-        </div>
-        {ws?.role === "boss" && (
+        </div>}
+        {canViewCosts && (
           <div className="rounded-2xl border border-amber-400/30 bg-amber-50/50 p-4 shadow-2xs dark:bg-amber-900/10">
             <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Total Procurement Spend</span>
             <p className="font-display text-2xl font-black text-ink mt-0.5">
@@ -9183,7 +9269,7 @@ export function SuppliersPage() {
       {/* ── Navigation Tabs & Search ── */}
       <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-3 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
         <div className="flex gap-1.5">
-          <button
+          {canViewCosts && <button
             type="button"
             onClick={() => setActiveTab("suppliers")}
             className={[
@@ -9194,7 +9280,7 @@ export function SuppliersPage() {
             ].join(" ")}
           >
             🏢 Suppliers ({data.suppliers.length})
-          </button>
+          </button>}
           <button
             type="button"
             onClick={() => setActiveTab("purchases")}
@@ -9298,8 +9384,7 @@ export function SuppliersPage() {
                     </div>
 
                     <div className="flex items-center gap-2 self-end sm:self-center shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-line/40 w-full sm:w-auto justify-between sm:justify-end">
-                      {/* Spend metric */}
-                      <div className="text-left sm:text-right mr-2">
+                      {canViewCosts && <div className="text-left sm:text-right mr-2">
                         <span className="text-[10px] uppercase font-bold tracking-wider text-muted block">Procurement</span>
                         <span className="text-xs font-mono font-bold text-ink">
                           {sPurchases.length > 0 ? (
@@ -9308,7 +9393,7 @@ export function SuppliersPage() {
                             <span className="text-muted text-[11px] font-normal">No POs yet</span>
                           )}
                         </span>
-                      </div>
+                      </div>}
 
                       {s.phone && (
                         <div className="flex items-center gap-1">
@@ -9450,12 +9535,12 @@ export function SuppliersPage() {
                     </div>
 
                     <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between gap-2">
-                      <div>
+                      {canViewCosts && <div>
                         <span className="text-[10px] uppercase font-bold tracking-wider text-muted block">Spend</span>
                         <span className="text-xs font-mono font-bold text-ink">
                           {sPurchases.length > 0 ? `KES ${(sSpend / 100).toLocaleString("en-KE", { minimumFractionDigits: 0 })}` : "KES 0"}
                         </span>
-                      </div>
+                      </div>}
 
                       <div className="flex items-center gap-1.5">
                         {ws?.role !== "viewer" && (
@@ -9512,7 +9597,7 @@ export function SuppliersPage() {
       )}
 
       {/* ── Purchases Tab ── */}
-      {activeTab === "purchases" && (
+      {canViewCosts && activeTab === "purchases" && (
         <div className="grid gap-3">
           {filteredPurchases.length === 0 ? (
             <Empty text="No purchases logged yet. Click '+ Record Purchase' to add one." />
@@ -10852,10 +10937,15 @@ type AuditCategory = "all" | "login" | "quotation" | "job" | "invoice" | "paymen
 
 export function SettingsPage() {
   const { ws, error } = useWs();
+  const canManageCompany = hasPermission(ws?.role, "manageCompany");
+  const canManageTeam = hasPermission(ws?.role, "manageTeam");
+  const canViewAudit = hasPermission(ws?.role, "viewAudit");
   const [activeTab, setActiveTab] = useState<SettingsTab>("company");
   const [team, setTeam] = useState<Awaited<ReturnType<typeof listTeam>> | null>(null);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"admin" | "viewer">("admin");
+  const [teamMemberToRemove, setTeamMemberToRemove] = useState<{ email: string; name: string } | null>(null);
+  const [removingTeamMember, setRemovingTeamMember] = useState(false);
   const [form, setForm] = useState<Workspace["company"] | null>(null);
   const [audit, setAudit] = useState<Awaited<ReturnType<typeof listAudit>> | null>(null);
   const [auditCategory, setAuditCategory] = useState<AuditCategory>("all");
@@ -10866,9 +10956,12 @@ export function SettingsPage() {
   useEffect(() => {
     if (!ws) return;
     setForm(ws.company);
-    listTeam().then(setTeam).catch(() => undefined);
-    if (ws.role !== "viewer") listAudit().then(setAudit).catch(() => undefined);
-  }, [ws]);
+    if (canManageTeam) listTeam().then(setTeam).catch(() => undefined);
+    if (canViewAudit) listAudit().then(setAudit).catch(() => undefined);
+    if (!canManageCompany) {
+      setActiveTab(canViewAudit ? "audit" : "security");
+    }
+  }, [ws, canManageCompany, canManageTeam, canViewAudit]);
 
   if (!ws || !form) return <Wait error={error} text="Opening settings…" />;
 
@@ -10892,6 +10985,8 @@ export function SettingsPage() {
     }
     return true;
   });
+  const activeTeamEmails = new Set((team?.members ?? []).map((member) => member.email.toLowerCase()));
+  const pendingTeamEmails = (team?.allowed ?? []).filter((member) => !activeTeamEmails.has(member.email.toLowerCase()));
 
   const handleRegisterPasskey = async () => {
     setPasskeyLoading(true);
@@ -10916,7 +11011,7 @@ export function SettingsPage() {
 
       {/* Settings Navigation Tabs */}
       <div className="no-print flex flex-wrap gap-2 border-b border-line pb-3">
-        <button
+        {canManageCompany && <button
           type="button"
           onClick={() => setActiveTab("company")}
           className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
@@ -10925,8 +11020,8 @@ export function SettingsPage() {
         >
           <Building className="size-4" />
           <span>Company Profile</span>
-        </button>
-        <button
+        </button>}
+        {canManageTeam && <button
           type="button"
           onClick={() => setActiveTab("team")}
           className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
@@ -10935,8 +11030,8 @@ export function SettingsPage() {
         >
           <Users className="size-4" />
           <span>Team &amp; Access</span>
-        </button>
-        {ws.role !== "viewer" ? (
+        </button>}
+        {canViewAudit ? (
           <button
             type="button"
             onClick={() => setActiveTab("audit")}
@@ -10961,7 +11056,7 @@ export function SettingsPage() {
       </div>
 
       {/* ── 1. Company Profile ────────────────────────────────────────────── */}
-      {activeTab === "company" && (
+      {canManageCompany && activeTab === "company" && (
         <div className="grid gap-4">
           {ws.role === "boss" ? (
             <Panel title="Company Information">
@@ -11066,7 +11161,7 @@ export function SettingsPage() {
       )}
 
       {/* ── 2. Team & Staff Management ───────────────────────────────────── */}
-      {activeTab === "team" && (
+      {canManageTeam && activeTab === "team" && (
         <div className="grid gap-4">
           <Panel title="Team Members">
             <div className="grid gap-2">
@@ -11087,15 +11182,48 @@ export function SettingsPage() {
                   <Pill tone={m.role === "boss" ? "gold" : m.role === "admin" ? "ok" : "muted"}>
                     {m.role === "boss" ? "Boss" : m.role === "admin" ? "Admin" : "Viewer"}
                   </Pill>
+                  {ws.role === "boss" && m.email && m.email.toLowerCase() !== ws.email.toLowerCase() ? (
+                    <Button
+                      variant="danger"
+                      className="min-h-10 px-3 text-xs"
+                      onClick={() => setTeamMemberToRemove({ email: m.email, name: m.name || m.email })}
+                    >
+                      Remove
+                    </Button>
+                  ) : null}
                 </div>
               ))}
             </div>
+
+            {ws.role === "boss" && pendingTeamEmails.length > 0 ? (
+              <div className="mt-5 grid gap-2">
+                <h4 className="font-display text-sm font-bold text-ink">Allowed, not yet signed in</h4>
+                {pendingTeamEmails.map((member) => (
+                  <div
+                    key={member.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-background/50 p-3 sm:px-4"
+                  >
+                    <div>
+                      <p className="font-semibold text-sm text-ink">{member.email}</p>
+                      <p className="text-xs text-muted">{member.role === "admin" ? "Admin" : member.role === "boss" ? "Boss" : "Viewer"} access</p>
+                    </div>
+                    <Button
+                      variant="danger"
+                      className="min-h-10 px-3 text-xs"
+                      onClick={() => setTeamMemberToRemove({ email: member.email, name: member.email })}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
 
             {ws.role === "boss" ? (
               <div className="mt-6 rounded-2xl border border-line bg-background/50 p-4">
                 <h4 className="font-display text-sm font-bold text-ink">Add Staff Member</h4>
                 <p className="mt-0.5 text-xs text-muted">
-                  Allowed emails can sign in with Google or Email and are granted their role automatically.
+                  Add the work email before staff sign in. The selected role is applied when they join.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <TextInput
@@ -11106,8 +11234,8 @@ export function SettingsPage() {
                     onChange={(e) => setEmail(e.target.value)}
                   />
                   <Select value={role} onChange={(e) => setRole(e.target.value as "admin" | "viewer")}>
-                    <option value="admin">Admin (Quotes, Invoices, Jobs)</option>
-                    <option value="viewer">Viewer (Read-only)</option>
+                    <option value="admin">Admin (Operations, finance &amp; view costs)</option>
+                    <option value="viewer">Viewer (Read-only, no prices or financial amounts)</option>
                   </Select>
                   <Button
                     onClick={() =>
@@ -11125,6 +11253,31 @@ export function SettingsPage() {
               </div>
             ) : null}
           </Panel>
+          <ConfirmDeleteDialog
+            isOpen={Boolean(teamMemberToRemove)}
+            title="Remove staff access?"
+            message={`${teamMemberToRemove?.name ?? "This account"} will lose company access and all active sessions will be revoked. The boss must add their email again before they can return.`}
+            confirmWord="REMOVE"
+            loading={removingTeamMember}
+            onCancel={() => {
+              if (!removingTeamMember) setTeamMemberToRemove(null);
+            }}
+            onConfirm={async () => {
+              if (!teamMemberToRemove) return;
+              setRemovingTeamMember(true);
+              try {
+                const next = await run("Staff access removed", () =>
+                  removeTeammate({ data: { email: teamMemberToRemove.email } }),
+                );
+                if (next) {
+                  setTeam(next);
+                  setTeamMemberToRemove(null);
+                }
+              } finally {
+                setRemovingTeamMember(false);
+              }
+            }}
+          />
         </div>
       )}
 
@@ -11605,7 +11758,7 @@ export function GuidePage() {
                   <strong className="text-ink">Mobile Site Photo Attachments:</strong> In the job's Attachments panel, tap <em>📷 Take Photo</em>. Opens the rear phone camera directly to capture site measurements, hoarding conditions, or artwork proofs.
                 </li>
                 <li>
-                  <strong className="text-ink">Financials &amp; Cost Logger (Boss Only):</strong> Log material procurement, transport, and subcontracting costs against the job to calculate live net profit margins.
+                  <strong className="text-ink">Job Costs (Boss entry; Boss/Admin visibility):</strong> The Boss records material procurement, transport, and subcontracting costs; Boss and Admin can review job costs and margins.
                 </li>
               </ul>
             </Panel>
@@ -11732,21 +11885,21 @@ export function GuidePage() {
                 <div className="rounded-xl border border-action/40 bg-action/5 p-3">
                   <span className="font-bold text-action block">👑 Boss (Executive Access)</span>
                   <p className="mt-1 text-muted text-2xs leading-relaxed">
-                    Full visibility into profit margins, cost build-ups, supplier purchases, audit logs, team invites, bank settings, and receipt voiding.
+                    Full access, including company settings and team management. The Boss alone can change base pricing and internal costs.
                   </p>
                 </div>
 
                 <div className="rounded-xl border border-line bg-card p-3">
                   <span className="font-bold text-ink block">🛠️ Admin / Office Staff</span>
                   <p className="mt-1 text-muted text-2xs leading-relaxed">
-                    Creates and manages quotations, rate cards, job cards, deliveries, invoices, and records payments. Private profit margins and cost pricing remain masked.
+                    Manages operational and financial records and can view internal costs and margins. Cannot change base pricing or internal costs, manage teammates, or change company settings.
                   </p>
                 </div>
 
                 <div className="rounded-xl border border-line bg-card p-3">
                   <span className="font-bold text-muted block">👁️ Viewer / Field Installation Crew</span>
                   <p className="mt-1 text-muted text-2xs leading-relaxed">
-                    Read-only access for technicians, welders, and installers on-site to inspect drawings, measurements, site photos, and delivery addresses without pricing.
+                    Read-only operational access for technicians and field teams. No quotation, rate, cost, invoice, payment, balance, or other financial amounts are shown.
                   </p>
                 </div>
               </div>
@@ -12788,6 +12941,8 @@ function PublicRateCardEstimator({ card, company, currentHref }: { card: RateCar
 
 export function RateCardsPage() {
   const navigate = useNavigate();
+  const { ws } = useWs();
+  const canEditPricing = hasPermission(ws?.role, "editPricing");
   const [cards, setCards] = useState<RateCard[] | null>(null);
   const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState("");
@@ -12998,18 +13153,20 @@ export function RateCardsPage() {
   return (
     <div className="grid gap-4">
       <PageTitle title="Rate Cards & Framework Agreements" onRefresh={refresh}>
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" onClick={() => setImportModalOpen(true)}>
-            <FileSpreadsheet className="size-4" />
-            <span>Import Spreadsheet</span>
-          </Button>
-          <Link to="/rate-cards/new">
-            <Button variant="gold" className="shadow-xs font-bold">
-              <Plus className="size-4" />
-              <span>New Rate Card</span>
+        {canEditPricing && (
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" onClick={() => setImportModalOpen(true)}>
+              <FileSpreadsheet className="size-4" />
+              <span>Import Spreadsheet</span>
             </Button>
-          </Link>
-        </div>
+            <Link to="/rate-cards/new">
+              <Button variant="gold" className="shadow-xs font-bold">
+                <Plus className="size-4" />
+                <span>New Rate Card</span>
+              </Button>
+            </Link>
+          </div>
+        )}
       </PageTitle>
 
       {/* Overview callout banner */}
@@ -13174,22 +13331,22 @@ export function RateCardsPage() {
                     <span>⚡ Open</span>
                   </Link>
                   <CopyLinkButton kind="ratecard" docId={card.id} title={card.title} />
-                  <button
+                  {canEditPricing && <button
                     type="button"
                     onClick={() => void handleDuplicate(card)}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-action px-1"
                   >
                     <Copy className="size-3.5" />
                     <span>Clone</span>
-                  </button>
-                  <button
+                  </button>}
+                  {canEditPricing && <button
                     type="button"
                     onClick={() => setDeletingCard(card)}
                     className="ml-auto p-1 text-muted hover:text-danger transition-colors"
                     title="Delete rate card"
                   >
                     <Trash2 className="size-3.5" />
-                  </button>
+                  </button>}
                 </div>
               </div>
             );
@@ -13594,6 +13751,10 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   );
   const [savingCard, setSavingCard] = useState(false);
   const { ws } = useWs();
+  const canViewFinancials = hasPermission(ws?.role, "viewFinancials");
+  const canViewCosts = hasPermission(ws?.role, "viewCosts");
+  const canEditPricing = hasPermission(ws?.role, "editPricing");
+  const canEditCosts = hasPermission(ws?.role, "editCosts");
 
   // Estimator state
   const [estimatorQuantities, setEstimatorQuantities] = useState<Record<string, number>>({});
@@ -13741,10 +13902,16 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   if (loading || !card) {
     return <Wait error={error} text="Loading rate card..." />;
   }
+  if (!canViewFinancials) {
+    return <Wait error="Rate cards are not available for this role." text="Access restricted" />;
+  }
+  if (rateCardId === "new" && !canEditPricing) {
+    return <Wait error="Only the Boss can create or change rate cards." text="Access restricted" />;
+  }
 
   const cardItems = card.items || [];
 
-  const isBossOrAdmin = ws?.role === "boss" || ws?.role === "admin";
+  const isBossOrAdmin = canViewCosts;
 
   const estimatorItems = cardItems
     .filter((item) => (estimatorQuantities[item.id] || 0) > 0)
@@ -14174,7 +14341,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
               { key: "matrix", label: `📋 Items (${cardItems.length})` },
               { key: "estimator", label: "⚡ Estimator" },
               { key: "details", label: "⚙️ Details" },
-            ].map((tab) => (
+            ].filter((tab) => canEditPricing || tab.key !== "details").map((tab) => (
               <button
                 key={tab.key}
                 type="button"
@@ -14191,7 +14358,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
             ))}
           </div>
 
-          <Button
+          {canEditPricing && <Button
             variant="ghost"
             onClick={() => setImportModalOpen(true)}
             className="h-9 text-xs font-semibold text-action hover:border-action inline-flex items-center gap-1.5"
@@ -14199,9 +14366,9 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
           >
             <FileSpreadsheet className="size-3.5" />
             <span className="hidden sm:inline">Import (.xlsx)</span>
-          </Button>
+          </Button>}
 
-          {rateCardId !== "new" && (
+          {canEditPricing && rateCardId !== "new" && (
             <Button
               variant="ghost"
               onClick={() =>
@@ -14218,7 +14385,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
             </Button>
           )}
 
-          {(activeTab === "details" || rateCardId === "new") && (
+          {canEditPricing && (activeTab === "details" || rateCardId === "new") && (
             <Button
               variant="gold"
               className="h-9 text-xs px-3.5 font-bold shadow-xs"
@@ -14232,7 +14399,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
       </div>
 
       {/* ── PANEL 1: Header Details & SLA Scope (Shown on Details tab or New Rate Card setup) ── */}
-      {(activeTab === "details" || rateCardId === "new") && (
+      {canEditPricing && (activeTab === "details" || rateCardId === "new") && (
       <Panel>
         <div className="grid gap-4 sm:grid-cols-2">
           {/* Division / Brand */}
@@ -14371,7 +14538,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 This rate card doesn&apos;t have any pricing items or volume tiers. Add items or import your Excel spreadsheet to enable the live price simulator and 1-click quote drafting.
               </p>
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+            {canEditPricing && <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
               <Button
                 variant="gold"
                 onClick={() => setImportModalOpen(true)}
@@ -14391,7 +14558,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 <Plus className="size-4 text-action" />
                 <span>Add Item Manually</span>
               </Button>
-            </div>
+            </div>}
           </div>
         ) : (
           <div className="grid gap-5 lg:grid-cols-3">
@@ -14740,7 +14907,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 {cardItems.length} active{categories.length > 0 && cardItems.length > 0 ? ` · ${categories.length} ${categories.length === 1 ? "category" : "categories"}` : ""}
               </p>
             </div>
-            {cardItems.length > 0 && (
+            {canEditPricing && cardItems.length > 0 && (
               <div className="flex items-center gap-2">
                 <Button variant="gold" onClick={() => startAddItem()} className="text-xs font-bold shadow-xs flex items-center gap-1.5">
                   <Plus className="size-4" />
@@ -14751,7 +14918,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
           </div>
 
           {/* Inline Add / Edit Tariff Item Form — Distinct UX for Category Group vs Solo Item */}
-          {showInlineItemForm && (
+          {canEditPricing && showInlineItemForm && (
             <div
               ref={itemFormRef}
               className={[
@@ -15215,11 +15382,12 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                   />
                 </Field>
 
-                {isBossOrAdmin && (
+                {canViewCosts && (
                   <Field label="Floor Cost (KES) (internal)">
                     <TextInput
                       value={newItemFloorCost}
                       onChange={(e) => setNewItemFloorCost(e.target.value)}
+                      disabled={!canEditCosts}
                       placeholder="e.g. 550"
                       inputMode="decimal"
                     />
@@ -15297,7 +15465,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                       >
                         ✨ Set Selling Rate
                       </button>
-                      {isBossOrAdmin && (
+                      {canEditCosts && (
                         <button
                           type="button"
                           onClick={() => {
@@ -15734,7 +15902,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                                   <span className="font-mono font-black text-action text-sm">{formatKes(item.baseRateCents)}</span>
                                 </div>
                               </div>
-                              <div className="flex items-center gap-1 shrink-0 mt-0.5">
+                              {canEditPricing && <div className="flex items-center gap-1 shrink-0 mt-0.5">
                                 <button
                                   type="button"
                                   onClick={() => startEditItem(item)}
@@ -15751,7 +15919,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                                 >
                                   <Trash2 className="size-3.5" />
                                 </button>
-                              </div>
+                              </div>}
                             </div>
 
                             {/* Item details row: tiers, BOM, margin, MOQ */}

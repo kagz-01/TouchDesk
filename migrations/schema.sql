@@ -415,6 +415,7 @@ CREATE TABLE IF NOT EXISTS delivery_notes (
   company_id text NOT NULL,
   number text NOT NULL,
   job_id text NOT NULL,
+  source_quote_id text,
   client_id text NOT NULL,
   division text NOT NULL,
   status text NOT NULL,

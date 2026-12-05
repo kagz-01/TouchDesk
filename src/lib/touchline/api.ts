@@ -33,6 +33,11 @@ export const addTeammate = createServerFn({ method: "POST" })
   .validator((input: { email: string; role: Role }) => input)
   .handler(async ({ context, data: input }) => (await data()).addTeammate(context.userId, input.email, input.role));
 
+export const removeTeammate = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { email: string }) => input)
+  .handler(async ({ context, data: input }) => (await data()).removeTeammate(context.userId, input.email));
+
 export const listClients = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((q: string) => (typeof q === "string" ? q : ""))
@@ -184,6 +189,7 @@ export const createDirectDelivery = createServerFn({ method: "POST" })
       clientId: string;
       division?: "branding" | "signage";
       jobId?: string;
+      sourceQuoteId?: string;
       lpoNumber?: string;
       recipientName?: string;
       deliveryAddress?: string;

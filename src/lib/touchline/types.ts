@@ -212,6 +212,8 @@ export type DeliveryNote = {
   id: string;
   number: string;
   jobId: string;
+  sourceQuoteId?: string;
+  sourceQuoteNumber?: string;
   clientId: string;
   division: Division;
   status: string;

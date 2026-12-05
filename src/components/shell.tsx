@@ -32,6 +32,8 @@ import { getWorkspace, noteLogin, dashboard } from "@/lib/touchline/api";
 import { usePasskeyPrompt, PasskeySetupBanner } from "@/components/passkey-prompt";
 import { NetworkBanner } from "@/components/ui";
 import type { Workspace } from "@/lib/touchline/types";
+import { hasPermission } from "@/lib/touchline/permissions";
+import { toast } from "sonner";
 
 /** Classified navigation structure with collapsible dropdown groups */
 type NavItem = {
@@ -153,6 +155,17 @@ export function Shell({ children }: { children: ReactNode }) {
     return localStorage.getItem("tl-sidebar-collapsed") === "1";
   });
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const canViewFinancials = hasPermission(ws?.role, "viewFinancials");
+  const visibleNavGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: canViewFinancials
+      ? group.items
+      : group.items.filter(
+          (item) =>
+            !["/quotes", "/rate-cards", "/invoices", "/payments", "/reports"].includes(item.href) &&
+            (item.href !== "/settings" || ws?.role !== "viewer"),
+        ),
+  })).filter((group) => group.items.length > 0);
   const { showPasskeyPrompt, dismissPasskeyPrompt } = usePasskeyPrompt();
   const drawerRef = useRef<HTMLDivElement>(null);
 
@@ -273,7 +286,13 @@ export function Shell({ children }: { children: ReactNode }) {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         resetWorkspaceCache();
-        signOut().catch(() => undefined);
+        signOut().catch((err: unknown) => {
+          toast.error(
+            err instanceof Error
+              ? err.message
+              : "Automatic sign-out failed. Please sign out manually.",
+          );
+        });
       }, ws.company.sessionIdleMinutes * 60 * 1000);
     };
     reset();
@@ -377,7 +396,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
               {/* Classified Navigation Groups with Dropdown Accordions */}
               <div className="space-y-1 pt-1 border-t border-line/40">
-                {NAV_GROUPS.map((group) => {
+                {visibleNavGroups.map((group) => {
                   const isGroupOpen = !!openGroups[group.id];
                   const hasActiveChild = group.items.some(
                     (item) => path === item.href || (item.href !== "/" && path.startsWith(`${item.href}/`))

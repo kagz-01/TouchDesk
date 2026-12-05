@@ -1,7 +1,14 @@
 import { getSql, type Sql } from "@/lib/db";
+import {
+  assertCanRemoveTeammate,
+  isConfiguredInitialOwner,
+  resolveWorkspaceRole,
+} from "./enrollment.ts";
+import { revokeTeamAccess } from "./team-access.ts";
 import { calculate, type CalcResult, type DiscountKind, type PricingType, type VatCategory, type VatMode } from "./calc.ts";
 import { submitToEtims, matchMpesaReference } from "./etims.ts";
 import { addDays, amountInWords, mulDivRound, nairobiYear, todayNairobi } from "./money.ts";
+import { assertPermission, hasPermission, protectQuoteLineCosts } from "./permissions.ts";
 import type {
   CatalogItem,
   Client,
@@ -302,11 +309,15 @@ function mapQuote(row: Row): Quotation {
 }
 
 function hideCosts<T extends { lines?: DocLine[]; totals?: CalcResult; costNotes?: string }>(role: Role, doc: T): T {
-  if (role === "boss") return doc;
+  if (hasPermission(role, "viewCosts")) return doc;
   return {
     ...doc,
     costNotes: "",
-    lines: doc.lines?.map((line) => ({ ...line, unitCostCents: 0 })),
+    lines: doc.lines?.map((line) => ({
+      ...line,
+      unitCostCents: 0,
+      breakdownItems: line.breakdownItems?.map((item) => ({ ...item, unitPriceCents: 0 })),
+    })),
     totals: doc.totals
       ? { ...doc.totals, costCents: 0, profitCents: 0, marginBps: 0, lines: doc.totals.lines.map((l) => ({ ...l, costCents: 0 })) }
       : doc.totals,
@@ -319,7 +330,7 @@ async function audit(c: Ctx, action: string, entity: string, entityId: string, d
 }
 
 function assertWrite(role: Role) {
-  if (role === "viewer") throw new Error("You have read-only access.");
+  assertPermission(role, "write");
 }
 
 async function nextNumber(sql: Sql, companyId: string, prefix: string): Promise<string> {
@@ -424,6 +435,12 @@ async function insertCompany(sql: Sql, companyId: string) {
 export async function seed(sql: Sql, companyId: string, userName: string) {
   const companyRows = await sql<Row>`select * from companies where id = ${companyId}`;
   const company = mapCompany(companyRows[0]!);
+  const existingSeedClient = await sql<Row>`select id from clients
+    where company_id = ${companyId} and lower(name) = ${"family bank kenya"}
+    order by created_at asc, id asc limit 1`;
+  if (existingSeedClient[0]) {
+    return;
+  }
   const clientId = id();
   await sql`insert into clients (
     id, company_id, name, kra_pin, vat_status, client_type, physical_address, postal_address, town, industry,
@@ -682,28 +699,23 @@ export async function contextFor(userId: string): Promise<Ctx> {
   const people = await sql<Row>`select name, email from "user" where id = ${userId}`;
   const userName = s(people[0] ?? {}, "name");
   const email = s(people[0] ?? {}, "email").toLowerCase();
+  const isBootstrapOwner = isConfiguredInitialOwner(email, process.env.TOUCHLINE_OWNER_EMAIL);
 
   let member = (await sql<Row>`select company_id, role from memberships where user_id = ${userId}`)[0];
   if (!member) {
     let existing = (await sql<Row>`select id from companies limit 1`)[0];
     if (!existing) {
-      const companyId = id();
-      try {
-        await insertCompany(sql, companyId);
-      } catch {
-        // Singleton constraint — another request already created the company
+      if (!isBootstrapOwner) {
+        throw new Error("Touchline is not initialized. Configure the designated owner's sign-in email before the first sign-in.");
       }
+      const companyId = id();
+      await insertCompany(sql, companyId);
       existing = (await sql<Row>`select id from companies limit 1`)[0];
-      if (existing) {
-        try {
-          // Seed only if we actually created the company (check if seed data exists)
-          const hasClients = (await sql<Row>`select id from clients where company_id = ${s(existing, "id")} limit 1`)[0];
-          if (!hasClients) {
-            await seed(sql, s(existing, "id"), userName);
-          }
-        } catch {
-          // Seed may fail on race — safe to skip, data will exist from the winner
-        }
+      if (!existing) {
+        throw new Error("Touchline company initialization failed.");
+      }
+      if (process.env.NODE_ENV !== "production") {
+        await seed(sql, s(existing, "id"), userName);
       }
     }
     if (!existing) {
@@ -712,14 +724,18 @@ export async function contextFor(userId: string): Promise<Ctx> {
 
     const companyId = s(existing, "id");
     const allowed = (
-      await sql<Row>`select company_id, role from allowed_emails where email = ${email} limit 1`
+      await sql<Row>`select company_id, role from allowed_emails
+        where company_id = ${companyId} and lower(email) = ${email} limit 1`
     )[0];
-    // Auto-admit sign-ups to the company as boss so they see the entire dashboard
-    const role = allowed ? (s(allowed, "role") || "boss") : "boss";
-
+    if (isBootstrapOwner) {
+      await sql`insert into allowed_emails (id, company_id, email, role)
+        values (${id()}, ${companyId}, ${email}, ${"boss"})
+        on conflict (company_id, email) do update set role = ${"boss"}`;
+    }
+    const role = resolveWorkspaceRole(allowed ? s(allowed, "role") : undefined, isBootstrapOwner);
     await sql`insert into memberships (user_id, company_id, role)
       values (${userId}, ${companyId}, ${role})
-      on conflict (user_id) do update set company_id = excluded.company_id, role = excluded.role`;
+      on conflict (user_id) do nothing`;
 
     member = (await sql<Row>`select company_id, role from memberships where user_id = ${userId}`)[0];
   }
@@ -759,7 +775,7 @@ function publicCompany(company: Company): Company {
 
 export async function saveCompany(userId: string, patch: Partial<Company>) {
   const c = await contextFor(userId);
-  if (c.role !== "boss") throw new Error("Only the boss can change company settings.");
+  assertPermission(c.role, "manageCompany");
   const cur = c.company;
   const next = {
     legalName: must(patch.legalName ?? cur.legalName, "Legal name"),
@@ -812,7 +828,7 @@ export async function saveCompany(userId: string, patch: Partial<Company>) {
 
 export async function saveLogo(userId: string, slot: "company" | "branding" | "signage", dataUrl: string) {
   const c = await contextFor(userId);
-  if (c.role !== "boss") throw new Error("Only the boss can change logos.");
+  assertPermission(c.role, "manageCompany");
   if (dataUrl && !dataUrl.startsWith("data:image/")) throw new Error("Upload a PNG or JPG logo.");
   if (dataUrl.length > 2_500_000) throw new Error("Logo is too large.");
   const value = dataUrl || null;
@@ -825,6 +841,7 @@ export async function saveLogo(userId: string, slot: "company" | "branding" | "s
 
 export async function listTeam(userId: string) {
   const c = await contextFor(userId);
+  assertPermission(c.role, "manageTeam");
   const allowed = await c.sql<Row>`select id, email, role from allowed_emails where company_id = ${c.companyId} order by email`;
   const members = await c.sql<Row>`select m.user_id, m.role, u.name, u.email from memberships m
     left join "user" u on u.id = m.user_id where m.company_id = ${c.companyId}`;
@@ -836,13 +853,42 @@ export async function listTeam(userId: string) {
 
 export async function addTeammate(userId: string, email: string, role: Role) {
   const c = await contextFor(userId);
-  if (c.role !== "boss") throw new Error("Only the boss can add people.");
+  assertPermission(c.role, "manageTeam");
   const clean = must(email, "Email", 160).toLowerCase();
   if (!clean.includes("@")) throw new Error("Enter a valid email.");
   const safeRole: Role = role === "boss" || role === "admin" || role === "viewer" ? role : "viewer";
   await c.sql`insert into allowed_emails (id, company_id, email, role) values (${id()}, ${c.companyId}, ${clean}, ${safeRole})
     on conflict (company_id, email) do update set role = ${safeRole}`;
+  await c.sql`update memberships set role = ${safeRole}
+    where company_id = ${c.companyId}
+      and user_id in (select id from "user" where lower(email) = ${clean})`;
   await audit(c, "update", "team", clean, safeRole);
+  return listTeam(userId);
+}
+
+export async function removeTeammate(userId: string, email: string) {
+  const c = await contextFor(userId);
+  assertPermission(c.role, "manageTeam");
+  const clean = must(email, "Email", 160).toLowerCase();
+  const target = (
+    await c.sql<Row>`select m.role from memberships m
+      join "user" u on u.id = m.user_id
+      where m.company_id = ${c.companyId} and lower(u.email) = ${clean}
+      limit 1`
+  )[0];
+  const bossCount = target && s(target, "role") === "boss"
+    ? n((await c.sql<Row>`select count(*)::int as count from memberships
+        where company_id = ${c.companyId} and role = ${"boss"}`)[0] ?? {}, "count")
+    : 0;
+  assertCanRemoveTeammate({
+    email: clean,
+    currentEmail: c.email,
+    configuredOwnerEmail: process.env.TOUCHLINE_OWNER_EMAIL,
+    role: target ? s(target, "role") : undefined,
+    bossCount,
+  });
+
+  await revokeTeamAccess(c.sql, { companyId: c.companyId, userId: c.userId, email: clean });
   return listTeam(userId);
 }
 
@@ -866,6 +912,7 @@ async function outstandingMap(c: Ctx): Promise<Map<string, number>> {
 
 export async function listClients(userId: string, query: string) {
   const c = await contextFor(userId);
+  const canViewFinancials = hasPermission(c.role, "viewFinancials");
   const q = clip(query, 80).toLowerCase();
   const rows = await c.sql<Row>`select cl.*,
       (select name from contacts where client_id = cl.id order by primary_quotes desc, id asc limit 1) as contact_name,
@@ -874,33 +921,53 @@ export async function listClients(userId: string, query: string) {
     from clients cl
     where cl.company_id = ${c.companyId}
     order by cl.name`;
-  const owing = await outstandingMap(c);
-  return rows
-    .map((row) => ({
-      ...mapClient(row),
-      primaryContactName: s(row, "contact_name") || undefined,
-      primaryPhone: s(row, "contact_phone") || undefined,
-      primaryEmail: s(row, "contact_email") || undefined,
-      outstandingCents: owing.get(s(row, "id")) ?? 0,
-    }))
+  const owing = canViewFinancials ? await outstandingMap(c) : new Map<string, number>();
+  const uniqueRows = [];
+  const namesSeen = new Set<string>();
+  for (const row of rows) {
+    const normalizedName = s(row, "name").trim().toLowerCase();
+    if (!normalizedName || namesSeen.has(normalizedName)) continue;
+    namesSeen.add(normalizedName);
+    uniqueRows.push(row);
+  }
+  return uniqueRows
+    .map((row) => {
+      const client = mapClient(row);
+      return {
+        ...client,
+        creditLimitCents: canViewFinancials ? client.creditLimitCents : null,
+        primaryContactName: s(row, "contact_name") || undefined,
+        primaryPhone: s(row, "contact_phone") || undefined,
+        primaryEmail: s(row, "contact_email") || undefined,
+        outstandingCents: owing.get(s(row, "id")) ?? 0,
+      };
+    })
     .filter((client) => !q || `${client.name} ${client.town} ${client.kraPin} ${client.clientType} ${client.primaryContactName || ""} ${client.primaryPhone || ""}`.toLowerCase().includes(q));
 }
 
 export async function getClient(userId: string, clientId: string) {
   const c = await contextFor(userId);
+  const canViewFinancials = hasPermission(c.role, "viewFinancials");
   const row = (await c.sql<Row>`select * from clients where company_id = ${c.companyId} and id = ${clientId}`)[0];
   if (!row) throw new Error("Client not found.");
   const contacts = (await c.sql<Row>`select * from contacts where company_id = ${c.companyId} and client_id = ${clientId} order by name`).map(mapContact);
   const sites = (await c.sql<Row>`select * from sites where company_id = ${c.companyId} and client_id = ${clientId} order by name`).map(mapSite);
-  const owing = await outstandingMap(c);
-  const quotes = await c.sql<Row>`select id, number, revision, status, project_title, totals_json, division from quotations
-    where company_id = ${c.companyId} and client_id = ${clientId} and is_template = false order by created_at desc`;
-  const invoices = await c.sql<Row>`select id, number, status, kind, totals_json, doc_date from invoices
-    where company_id = ${c.companyId} and client_id = ${clientId} order by created_at desc`;
-  const payments = await c.sql<Row>`select id, amount_cents, method, reference, paid_on, status, invoice_id from payments
-    where company_id = ${c.companyId} and client_id = ${clientId} order by paid_on desc`;
+  const owing = canViewFinancials ? await outstandingMap(c) : new Map<string, number>();
+  const quotes = canViewFinancials ? await c.sql<Row>`select id, number, revision, status, project_title, totals_json, division from quotations
+    where company_id = ${c.companyId} and client_id = ${clientId} and is_template = false order by created_at desc` : [];
+  const invoices = canViewFinancials ? await c.sql<Row>`select id, number, status, kind, totals_json, doc_date from invoices
+    where company_id = ${c.companyId} and client_id = ${clientId} order by created_at desc` : [];
+  const payments = canViewFinancials ? await c.sql<Row>`select id, amount_cents, method, reference, paid_on, status, invoice_id from payments
+    where company_id = ${c.companyId} and client_id = ${clientId} order by paid_on desc` : [];
+  const client = mapClient(row);
   return {
-    client: { ...mapClient(row), outstandingCents: owing.get(clientId) ?? 0, contacts, sites },
+    client: {
+      ...client,
+      creditLimitCents: canViewFinancials ? client.creditLimitCents : null,
+      outstandingCents: owing.get(clientId) ?? 0,
+      contacts,
+      sites,
+    },
     quotes: quotes.map((q) => ({
       id: s(q, "id"),
       number: s(q, "number"),
@@ -942,6 +1009,15 @@ export async function saveClient(
   const c = await contextFor(userId);
   assertWrite(c.role);
   const name = must(input.name, "Company name");
+  const clientIdInput = clip(input.id, 80);
+  if (!clientIdInput) {
+    const duplicate = await c.sql<Row>`select id from clients
+      where company_id = ${c.companyId} and lower(trim(name)) = ${name.trim().toLowerCase()}
+      limit 1`;
+    if (duplicate[0]) {
+      throw new Error("A client with this company name already exists.");
+    }
+  }
   const flag = input.flag === "slow" || input.flag === "hold" ? input.flag : "active";
   const payload = {
     tradingName: clip(input.tradingName, 200),
@@ -1091,6 +1167,8 @@ export async function deleteSite(userId: string, siteId: string) {
 }
 
 function mapCatalog(row: Row, role: Role): CatalogItem {
+  const canViewFinancials = hasPermission(role, "viewFinancials");
+  const breakdownItems = j<CatalogItem["breakdownItems"]>(s(row, "breakdown_items_json"), undefined);
   return {
     id: s(row, "id"),
     division: divisionOf(s(row, "division")),
@@ -1099,12 +1177,14 @@ function mapCatalog(row: Row, role: Role): CatalogItem {
     category: s(row, "category"),
     pricingType: (PRICING.has(s(row, "pricing_type")) ? s(row, "pricing_type") : "piece") as PricingType,
     unit: s(row, "unit"),
-    defaultPriceCents: n(row, "default_price_cents"),
-    defaultCostCents: role === "boss" ? n(row, "default_cost_cents") : 0,
+    defaultPriceCents: canViewFinancials ? n(row, "default_price_cents") : 0,
+    defaultCostCents: hasPermission(role, "viewCosts") ? n(row, "default_cost_cents") : 0,
     vatCategory: (VAT.has(s(row, "vat_category")) ? s(row, "vat_category") : "standard") as VatCategory,
-    setupFeeCents: n(row, "setup_fee_cents"),
-    priceBreaks: asBreaks(s(row, "breaks_json")),
-    breakdownItems: j<CatalogItem["breakdownItems"]>(s(row, "breakdown_items_json"), undefined),
+    setupFeeCents: canViewFinancials ? n(row, "setup_fee_cents") : 0,
+    priceBreaks: canViewFinancials ? asBreaks(s(row, "breaks_json")) : [],
+    breakdownItems: hasPermission(role, "viewCosts")
+      ? breakdownItems
+      : breakdownItems?.map((item) => ({ ...item, unitPriceCents: 0 })),
     active: b(row, "active"),
   };
 }
@@ -1120,32 +1200,50 @@ export async function saveCatalogItem(userId: string, input: Partial<CatalogItem
   assertWrite(c.role);
   const name = must(input.name, "Item name");
   const itemId = clip(input.id, 80) || id();
-  const pricing = PRICING.has(String(input.pricingType)) ? String(input.pricingType) : "piece";
-  const vat = VAT.has(String(input.vatCategory)) ? String(input.vatCategory) : "standard";
-  const existing = (await c.sql<Row>`select default_cost_cents, breakdown_items_json from catalog_items where id = ${itemId} and company_id = ${c.companyId}`)[0];
-  const cost = c.role === "boss" ? Math.max(0, int(input.defaultCostCents)) : existing ? n(existing, "default_cost_cents") : 0;
-  const breakdownItems = input.breakdownItems !== undefined ? input.breakdownItems : existing ? j(s(existing, "breakdown_items_json"), []) : [];
+  const existing = (await c.sql<Row>`select * from catalog_items where id = ${itemId} and company_id = ${c.companyId}`)[0];
+  const canEditPricing = hasPermission(c.role, "editPricing");
+  if (!existing && !canEditPricing) throw new Error("Only the boss can add priced catalog items.");
+  const division = canEditPricing || !existing ? divisionOf(input.division) : divisionOf(s(existing, "division"));
+  const pricing = canEditPricing || !existing
+    ? PRICING.has(String(input.pricingType)) ? String(input.pricingType) : "piece"
+    : s(existing, "pricing_type");
+  const unit = canEditPricing || !existing ? clip(input.unit, 24) || "pcs" : s(existing, "unit");
+  const price = canEditPricing || !existing ? Math.max(0, int(input.defaultPriceCents)) : n(existing, "default_price_cents");
+  const cost = hasPermission(c.role, "editCosts") || !existing
+    ? Math.max(0, int(input.defaultCostCents))
+    : n(existing, "default_cost_cents");
+  const vat = canEditPricing || !existing
+    ? VAT.has(String(input.vatCategory)) ? String(input.vatCategory) : "standard"
+    : s(existing, "vat_category");
+  const setupFee = canEditPricing || !existing ? Math.max(0, int(input.setupFeeCents)) : n(existing, "setup_fee_cents");
+  const priceBreaks = canEditPricing || !existing
+    ? asBreaks(input.priceBreaks ?? [])
+    : asBreaks(s(existing, "breaks_json"));
+  const breakdownItems = canEditPricing || !existing
+    ? input.breakdownItems !== undefined ? input.breakdownItems : existing ? j(s(existing, "breakdown_items_json"), []) : []
+    : j(s(existing, "breakdown_items_json"), []);
+  const active = canEditPricing || !existing ? input.active !== false : b(existing, "active");
   await c.sql`insert into catalog_items (
     id, company_id, division, name, description, category, pricing_type, unit, default_price_cents,
     default_cost_cents, vat_category, setup_fee_cents, breaks_json, breakdown_items_json, active
   ) values (
-    ${itemId}, ${c.companyId}, ${divisionOf(input.division)}, ${name}, ${clip(input.description, 400)},
-    ${clip(input.category, 80)}, ${pricing}, ${clip(input.unit, 24) || "pcs"}, ${Math.max(0, int(input.defaultPriceCents))},
-    ${cost}, ${vat}, ${Math.max(0, int(input.setupFeeCents))}, ${JSON.stringify(asBreaks(input.priceBreaks ?? []))},
-    ${JSON.stringify(breakdownItems)}, ${input.active !== false}
-  ) on conflict (id) do update set division = ${divisionOf(input.division)}, name = ${name},
+    ${itemId}, ${c.companyId}, ${division}, ${name}, ${clip(input.description, 400)},
+    ${clip(input.category, 80)}, ${pricing}, ${unit}, ${price},
+    ${cost}, ${vat}, ${setupFee}, ${JSON.stringify(priceBreaks)},
+    ${JSON.stringify(breakdownItems)}, ${active}
+  ) on conflict (id) do update set division = ${division}, name = ${name},
     description = ${clip(input.description, 400)}, category = ${clip(input.category, 80)}, pricing_type = ${pricing},
-    unit = ${clip(input.unit, 24) || "pcs"}, default_price_cents = ${Math.max(0, int(input.defaultPriceCents))},
-    default_cost_cents = ${cost}, vat_category = ${vat}, setup_fee_cents = ${Math.max(0, int(input.setupFeeCents))},
-    breaks_json = ${JSON.stringify(asBreaks(input.priceBreaks ?? []))}, breakdown_items_json = ${JSON.stringify(breakdownItems)},
-    active = ${input.active !== false}`;
+    unit = ${unit}, default_price_cents = ${price},
+    default_cost_cents = ${cost}, vat_category = ${vat}, setup_fee_cents = ${setupFee},
+    breaks_json = ${JSON.stringify(priceBreaks)}, breakdown_items_json = ${JSON.stringify(breakdownItems)},
+    active = ${active}`;
   await audit(c, "update", "catalog", itemId, name);
   return { items: await listCatalog(userId), id: itemId };
 }
 
 export async function deleteCatalogItem(userId: string, itemId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertPermission(c.role, "editPricing");
   const row = (await c.sql<Row>`select name from catalog_items where id = ${itemId} and company_id = ${c.companyId}`)[0];
   if (!row) throw new Error("Catalog item not found.");
 
@@ -1168,6 +1266,7 @@ async function quoteById(c: Ctx, quoteId: string): Promise<Quotation> {
 
 export async function listQuotes(userId: string) {
   const c = await contextFor(userId);
+  assertPermission(c.role, "viewFinancials");
   const rows = await c.sql<Row>`select q.id, q.number, q.revision, q.division, q.status, q.project_title, q.totals_json,
       q.validity_until, q.is_template, q.template_name, q.updated_at, cl.name as client_name
     from quotations q left join clients cl on cl.id = q.client_id
@@ -1220,7 +1319,12 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
   const vatMode: VatMode = input.vatMode === "inclusive" ? "inclusive" : input.vatMode === "exempt" ? "exempt" : "exclusive";
   const discountKind: DiscountKind = input.discountKind === "percent" || input.discountKind === "fixed" ? input.discountKind : "none";
   const selected = (input.selectedOptions ?? ["A"]).map((x) => clip(x, 12).toUpperCase()).filter(Boolean);
-  const totals = quoteCalc(c.company, lines, vatMode, discountKind, Math.max(0, int(input.discountValue)), selected);
+  const canEditCosts = hasPermission(c.role, "editCosts");
+  const linesToStore = lines.map((line) => {
+    const previous = existing?.lines.find((old) => old.id === line.id);
+    return protectQuoteLineCosts(c.role, line, previous);
+  });
+  const totals = quoteCalc(c.company, linesToStore, vatMode, discountKind, Math.max(0, int(input.discountValue)), selected);
   const validity = dateOrNull(clip(input.validityUntil, 10)) ?? addDays(todayNairobi(), c.company.defaultValidityDays);
   const template = Boolean(input.asTemplate);
   let number = existing?.number ?? "";
@@ -1231,11 +1335,7 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
     number = await nextNumber(c.sql, c.companyId, prefix);
     rootId = quoteId;
   }
-  const costNotes = c.role === "boss" ? clip(input.costNotes, 4000) : existing?.costNotes ?? "";
-  const linesToStore = lines.map((line) => (c.role === "boss" ? line : { ...line, unitCostCents: existing?.lines.find((old) => old.id === line.id)?.unitCostCents ?? line.unitCostCents }));
-  if (!existing && c.role !== "boss") {
-    for (const line of linesToStore) line.unitCostCents = 0;
-  }
+  const costNotes = canEditCosts ? clip(input.costNotes, 4000) : existing?.costNotes ?? "";
   await c.sql`insert into quotations (
     id, company_id, root_id, number, revision, division, client_id, contact_id, project_title, client_ref, status,
     vat_mode, discount_kind, discount_value, selected_options, validity_until, terms, internal_notes, cost_notes,
@@ -1256,14 +1356,15 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
     internal_notes = ${clip(input.internalNotes, 4000)}, cost_notes = ${costNotes},
     lines_json = ${JSON.stringify(linesToStore)}, totals_json = ${JSON.stringify(totals)},
     is_template = ${template}, template_name = ${clip(input.templateName, 120)}, tender = ${Boolean(input.tender)},
-    breakdown_display_mode = coalesce(${input.breakdownDisplayMode ?? null}, breakdown_display_mode),
-    show_client_logo = coalesce(${input.showClientLogo ?? null}, show_client_logo),
+    breakdown_display_mode = coalesce(${input.breakdownDisplayMode ?? null}, quotations.breakdown_display_mode),
+    show_client_logo = coalesce(${input.showClientLogo ?? null}, quotations.show_client_logo),
     updated_at = now()`;
   return quoteById(c, quoteId);
 }
 
 export async function getQuote(userId: string, quoteId: string) {
   const c = await contextFor(userId);
+  assertPermission(c.role, "viewFinancials");
   const quote = hideCosts(c.role, await quoteById(c, quoteId));
   const family = await c.sql<Row>`select id, revision, status, updated_at from quotations
     where company_id = ${c.companyId} and root_id = ${quote.rootId} order by revision`;
@@ -1511,7 +1612,7 @@ export async function getJob(userId: string, jobId: string) {
       number: s(inv, "number"),
       kind: s(inv, "kind"),
       status: s(inv, "status"),
-      grandCents: totals.grandCents,
+      grandCents: hasPermission(c.role, "viewFinancials") ? totals.grandCents : 0,
       docDate: s(inv, "doc_date"),
       dueDate: s(inv, "due_date"),
     };
@@ -1529,7 +1630,7 @@ export async function getJob(userId: string, jobId: string) {
   const purchases = await c.sql<Row>`select p.*, s.name as supplier_name from purchases p left join suppliers s on s.id = p.supplier_id
     where p.company_id = ${c.companyId} and p.job_id = ${jobId}`;
   let profit: { revenueCents: number; costCents: number; profitCents: number } | null = null;
-  if (c.role === "boss") {
+  if (hasPermission(c.role, "viewCosts")) {
     const quote = job.quoteId ? await quoteById(c, job.quoteId).catch(() => null) : null;
     const inv = await c.sql<Row>`select totals_json, status, kind from invoices where company_id = ${c.companyId} and job_id = ${jobId}`;
     const revenue = inv
@@ -1543,9 +1644,15 @@ export async function getJob(userId: string, jobId: string) {
     job,
     deliveries: deliveries.map((d) => ({ id: s(d, "id"), number: s(d, "number"), status: s(d, "status"), docDate: s(d, "doc_date") })),
     jobCards,
-    invoices,
-    expenses: c.role === "boss" ? expenses : [],
-    purchases: purchases.map((p) => ({ id: s(p, "id"), number: s(p, "number"), description: s(p, "description"), amountCents: c.role === "boss" ? n(p, "amount_cents") : 0, supplierName: s(p, "supplier_name") })),
+    invoices: hasPermission(c.role, "viewFinancials") ? invoices : [],
+    expenses: hasPermission(c.role, "viewCosts") ? expenses : [],
+    purchases: purchases.map((p) => ({
+      id: s(p, "id"),
+      number: s(p, "number"),
+      description: s(p, "description"),
+      amountCents: hasPermission(c.role, "viewCosts") ? n(p, "amount_cents") : 0,
+      supplierName: s(p, "supplier_name"),
+    })),
     profit,
     remaining: await remainingForJob(c, jobId),
   };
@@ -1653,7 +1760,7 @@ export async function updateJob(userId: string, input: Partial<Job> & { id: stri
 
 export async function addExpense(userId: string, input: { jobId: string; category: string; description?: string; amountCents: number; spentOn?: string }) {
   const c = await contextFor(userId);
-  if (c.role !== "boss") throw new Error("Only the boss can record job costs.");
+  assertPermission(c.role, "editCosts");
   const jobId = must(input.jobId, "Job", 80);
   const expenseId = id();
   await c.sql`insert into expenses (id, company_id, job_id, category, description, amount_cents, spent_on, created_by)
@@ -1690,6 +1797,8 @@ function mapDelivery(row: Row): DeliveryNote {
     id: s(row, "id"),
     number: s(row, "number"),
     jobId: s(row, "job_id"),
+    sourceQuoteId: s(row, "source_quote_id") || undefined,
+    sourceQuoteNumber: s(row, "source_quote_number") || undefined,
     clientId: s(row, "client_id"),
     division: divisionOf(s(row, "division")),
     status: s(row, "status"),
@@ -1717,7 +1826,10 @@ function mapDelivery(row: Row): DeliveryNote {
 export async function getDelivery(userId: string, deliveryId: string) {
   const c = await contextFor(userId);
   const row = (
-    await c.sql<Row>`select d.*, cl.name as client_name, cl.logo_url as client_logo_url from delivery_notes d left join clients cl on cl.id = d.client_id
+    await c.sql<Row>`select d.*, cl.name as client_name, cl.logo_url as client_logo_url, q.number as source_quote_number
+      from delivery_notes d
+      left join clients cl on cl.id = d.client_id
+      left join quotations q on q.id = d.source_quote_id and q.company_id = d.company_id
       where d.company_id = ${c.companyId} and d.id = ${deliveryId}`
   )[0];
   if (!row) throw new Error("Delivery note not found.");
@@ -1736,9 +1848,9 @@ export async function createDelivery(userId: string, jobId: string) {
   const deliveryId = id();
   const number = await nextNumber(c.sql, c.companyId, c.company.dnPrefix);
   await c.sql`insert into delivery_notes (
-    id, company_id, number, job_id, client_id, division, status, doc_date, lpo_number, recipient_name, delivery_address, lines_json
+    id, company_id, number, job_id, source_quote_id, client_id, division, status, doc_date, lpo_number, recipient_name, delivery_address, lines_json
   ) values (
-    ${deliveryId}, ${c.companyId}, ${number}, ${jobId}, ${job.job.clientId}, ${job.job.division}, ${"draft"}, ${todayNairobi()},
+    ${deliveryId}, ${c.companyId}, ${number}, ${jobId}, ${job.job.quoteId || null}, ${job.job.clientId}, ${job.job.division}, ${"draft"}, ${todayNairobi()},
     ${job.job.lpoNumber}, ${job.job.clientName ?? ""}, ${""}, ${JSON.stringify(lines)}
   )`;
   await audit(c, "create", "delivery", deliveryId, number);
@@ -1751,6 +1863,7 @@ export async function createDirectDelivery(
     clientId: string;
     division?: "branding" | "signage";
     jobId?: string;
+    sourceQuoteId?: string;
     lpoNumber?: string;
     recipientName?: string;
     deliveryAddress?: string;
@@ -1763,6 +1876,14 @@ export async function createDirectDelivery(
   const c = await contextFor(userId);
   assertWrite(c.role);
   if (!input.clientId) throw new Error("Select a client first.");
+  let sourceQuoteId: string | null = null;
+  if (input.sourceQuoteId) {
+    const sourceQuote = await quoteById(c, input.sourceQuoteId);
+    if (sourceQuote.clientId !== input.clientId) {
+      throw new Error("The source quotation must belong to the selected client.");
+    }
+    sourceQuoteId = sourceQuote.id;
+  }
   const deliveryId = id();
   const number = await nextNumber(c.sql, c.companyId, c.company.dnPrefix);
   const division = input.division ?? "branding";
@@ -1786,10 +1907,10 @@ export async function createDirectDelivery(
   const dispatchedAt = driverName ? new Date().toISOString() : "";
 
   await c.sql`insert into delivery_notes (
-    id, company_id, number, job_id, client_id, division, status, doc_date, lpo_number, recipient_name, delivery_address,
+    id, company_id, number, job_id, source_quote_id, client_id, division, status, doc_date, lpo_number, recipient_name, delivery_address,
     driver_name, driver_phone, vehicle_reg, dispatched_at, lines_json
   ) values (
-    ${deliveryId}, ${c.companyId}, ${number}, ${input.jobId || ""}, ${input.clientId}, ${division}, ${status}, ${todayNairobi()},
+    ${deliveryId}, ${c.companyId}, ${number}, ${input.jobId || ""}, ${sourceQuoteId}, ${input.clientId}, ${division}, ${status}, ${todayNairobi()},
     ${clip(input.lpoNumber, 80)}, ${clip(input.recipientName, 160)}, ${clip(input.deliveryAddress, 300)},
     ${driverName}, ${driverPhone}, ${vehicleReg}, ${dispatchedAt}, ${JSON.stringify(lines)}
   )`;
@@ -1852,17 +1973,13 @@ export async function createDeliveryFromQuote(
   const address = input.deliveryAddress || (client ? `${client.physicalAddress || client.town || ""}` : "");
 
   await c.sql`insert into delivery_notes (
-    id, company_id, number, job_id, client_id, division, status, doc_date, lpo_number,
+    id, company_id, number, job_id, source_quote_id, client_id, division, status, doc_date, lpo_number,
     recipient_name, delivery_address, driver_name, driver_phone, vehicle_reg, dispatched_at, lines_json
   ) values (
-    ${deliveryId}, ${c.companyId}, ${number}, ${""}, ${quote.clientId}, ${quote.division}, ${status}, ${todayNairobi()},
+    ${deliveryId}, ${c.companyId}, ${number}, ${""}, ${quote.id}, ${quote.clientId}, ${quote.division}, ${status}, ${todayNairobi()},
     ${clip(quote.clientRef, 80)}, ${clip(recipient, 160)}, ${clip(address, 300)},
     ${driverName}, ${driverPhone}, ${vehicleReg}, ${dispatchedAt}, ${JSON.stringify(lines)}
   )`;
-
-  if (quote.status === "draft" || quote.status === "sent") {
-    await c.sql`update quotations set status = 'approved', updated_at = now() where id = ${quote.id}`;
-  }
 
   await audit(c, "create", "delivery", deliveryId, number);
   return getDelivery(userId, deliveryId);
@@ -2018,7 +2135,9 @@ export async function signDelivery(userId: string, deliveryId: string, signedNam
 
 // ─── Job Cards (Workshop & Field Sign-off) ──────────────────────────────────
 
-function mapJobCard(row: Row): JobCard {
+function mapJobCard(row: Row, role?: Role): JobCard {
+  const canViewFinancials = role === undefined || hasPermission(role, "viewFinancials");
+  const lines = j<JobCardLine[]>(s(row, "lines_json"), []);
   return {
     id: s(row, "id"),
     companyId: s(row, "company_id"),
@@ -2033,11 +2152,16 @@ function mapJobCard(row: Row): JobCard {
     repairsWorks: s(row, "repairs_works"),
     companyRep: s(row, "company_rep"),
     companyRepDate: s(row, "company_rep_date"),
-    pricingMode: s(row, "pricing_mode") === "technical_no_prices" ? "technical_no_prices" : "with_prices",
-    lines: j<JobCardLine[]>(s(row, "lines_json"), []),
-    subtotalCents: n(row, "subtotal_cents"),
-    vatCents: n(row, "vat_cents"),
-    grandCents: n(row, "grand_cents"),
+    pricingMode: !canViewFinancials || s(row, "pricing_mode") === "technical_no_prices" ? "technical_no_prices" : "with_prices",
+    lines: canViewFinancials ? lines : lines.map((line) => ({
+      ...line,
+      unitPriceCents: 0,
+      totalCents: 0,
+      breakdownItems: line.breakdownItems?.map((item) => ({ ...item, unitPriceCents: 0 })),
+    })),
+    subtotalCents: canViewFinancials ? n(row, "subtotal_cents") : 0,
+    vatCents: canViewFinancials ? n(row, "vat_cents") : 0,
+    grandCents: canViewFinancials ? n(row, "grand_cents") : 0,
     clientComments: s(row, "client_comments"),
     clientName: s(row, "client_name"),
     clientDesignation: s(row, "client_designation"),
@@ -2071,7 +2195,7 @@ export async function listJobCards(userId: string) {
     left join quotations q on q.id = jc.quote_id
     where jc.company_id = ${c.companyId}
     order by jc.created_at desc`;
-  return rows.map(mapJobCard);
+  return rows.map((row) => mapJobCard(row, c.role));
 }
 
 export async function getJobCard(userId: string, jobCardId: string) {
@@ -2092,7 +2216,7 @@ export async function getJobCard(userId: string, jobCardId: string) {
       where jc.company_id = ${c.companyId} and jc.id = ${jobCardId}`
   )[0];
   if (!row) throw new Error("Job card not found.");
-  return mapJobCard(row);
+  return mapJobCard(row, c.role);
 }
 
 export async function createDirectJobCard(
@@ -2600,6 +2724,7 @@ export async function signJobCard(
 
 export async function listInvoices(userId: string) {
   const c = await contextFor(userId);
+  assertPermission(c.role, "viewFinancials");
   const { paid, credited } = await paidMaps(c);
   const rows = await c.sql<Row>`select i.*, cl.name as client_name from invoices i left join clients cl on cl.id = i.client_id
     where i.company_id = ${c.companyId} order by i.created_at desc`;
@@ -2644,6 +2769,7 @@ async function invoiceById(c: Ctx, invoiceId: string) {
 
 export async function getInvoice(userId: string, invoiceId: string) {
   const c = await contextFor(userId);
+  assertPermission(c.role, "viewFinancials");
   const invoice = await invoiceById(c, invoiceId);
   const credits = await c.sql<Row>`select id, number, amount_cents, reason, status from credit_notes where invoice_id = ${invoiceId} and company_id = ${c.companyId}`;
   const receipts = await c.sql<Row>`
@@ -2695,7 +2821,7 @@ export async function createInvoice(
   }
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertPermission(c.role, "manageFinance");
   let quoteId = clip(input.quoteId, 80);
   const jobId = clip(input.jobId, 80);
   if (!quoteId && !jobId && input.clientId) {
@@ -2877,7 +3003,7 @@ export async function saveInvoice(
   input: { id: string; lines?: DocLine[]; terms?: string; lpoNumber?: string; docDate?: string; dueDate?: string; projectTitle?: string; breakdownDisplayMode?: "detailed" | "summary" }
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertPermission(c.role, "manageFinance");
   const current = await invoiceById(c, must(input.id, "Invoice", 80));
   if (current.status !== "draft") throw new Error("Issued invoices are locked. Raise a credit note to correct one.");
   const client = mapClient((await c.sql<Row>`select * from clients where id = ${current.clientId}`)[0]!);
@@ -2896,7 +3022,7 @@ export async function saveInvoice(
 
 export async function issueInvoice(userId: string, invoiceId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertPermission(c.role, "manageFinance");
   const current = await invoiceById(c, invoiceId);
   if (current.status !== "draft") throw new Error("Only a draft can be issued.");
   if (!current.lines.length) throw new Error("Add a line before issuing.");
@@ -2932,7 +3058,7 @@ export async function issueInvoice(userId: string, invoiceId: string) {
 
 export async function createCreditNote(userId: string, invoiceId: string, amountCents: number, reason: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertPermission(c.role, "manageFinance");
   const invoice = await invoiceById(c, invoiceId);
   if (invoice.status === "draft" || invoice.status === "void") throw new Error("Credit an issued invoice, or keep editing the draft.");
   const amount = Math.max(0, int(amountCents));
@@ -2948,6 +3074,7 @@ export async function createCreditNote(userId: string, invoiceId: string, amount
 
 export async function listPayments(userId: string) {
   const c = await contextFor(userId);
+  assertPermission(c.role, "viewFinancials");
   const rows = await c.sql<Row>`select p.*, r.id as receipt_id, r.number as receipt_number, r.status as receipt_status, cl.name as client_name, i.number as invoice_number
     from payments p
     left join receipts r on r.payment_id = p.id
@@ -2972,7 +3099,7 @@ export async function listPayments(userId: string) {
 
 export async function recordPayment(userId: string, input: { invoiceId: string; amountCents: number; method: string; reference?: string; paidOn?: string }) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertPermission(c.role, "manageFinance");
   const invoice = await invoiceById(c, must(input.invoiceId, "Invoice", 80));
   if (invoice.status === "draft" || invoice.status === "void") throw new Error("Issue the invoice before recording a payment.");
   const amount = Math.max(0, int(input.amountCents));
@@ -2998,7 +3125,7 @@ export async function recordPayment(userId: string, input: { invoiceId: string; 
 
 export async function voidReceipt(userId: string, receiptId: string, reason: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertPermission(c.role, "manageFinance");
   const row = (await c.sql<Row>`select * from receipts where id = ${receiptId} and company_id = ${c.companyId}`)[0];
   if (!row) throw new Error("Receipt not found.");
   if (s(row, "status") === "void") throw new Error("Already void.");
@@ -3011,6 +3138,7 @@ export async function voidReceipt(userId: string, receiptId: string, reason: str
 
 export async function getReceipt(userId: string, receiptId: string) {
   const c = await contextFor(userId);
+  assertPermission(c.role, "viewFinancials");
   const row = (
     await c.sql<Row>`select r.*, p.method, p.reference, p.paid_on, p.status as payment_status, p.void_reason, cl.name as client_name, i.number as invoice_number, i.totals_json
       from receipts r
@@ -3041,6 +3169,7 @@ export async function getReceipt(userId: string, receiptId: string) {
 
 export async function listClientUnpaidInvoices(userId: string, clientId: string) {
   const c = await contextFor(userId);
+  assertPermission(c.role, "viewFinancials");
   const { paid, credited } = await paidMaps(c);
   const rows = await c.sql<Row>`select * from invoices where company_id = ${c.companyId} and client_id = ${clientId} and status not in ('draft', 'void', 'paid') order by doc_date desc`;
   return rows.map((row) => {
@@ -3069,7 +3198,7 @@ export async function recordDirectPayment(
   }
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertPermission(c.role, "manageFinance");
   const clientId = must(input.clientId, "Client", 80);
   const clientRow = (await c.sql<Row>`select id, name from clients where company_id = ${c.companyId} and id = ${clientId}`)[0];
   if (!clientRow) throw new Error("Client not found.");
@@ -3127,8 +3256,9 @@ export async function recordDirectPayment(
 }
 
 export async function clientStatement(userId: string, clientId: string) {
-  const detail = await getClient(userId, clientId);
   const c = await contextFor(userId);
+  assertPermission(c.role, "viewFinancials");
+  const detail = await getClient(userId, clientId);
   const { paid, credited } = await paidMaps(c);
 
   const invoiceRows = await c.sql<Row>`select * from invoices where company_id = ${c.companyId} and client_id = ${clientId} and status <> 'draft' and status <> 'void' order by doc_date asc, created_at asc`;
@@ -3379,7 +3509,7 @@ export async function listSuppliers(userId: string) {
       supplierId: s(row, "supplier_id"),
       jobId: s(row, "job_id"),
       description: s(row, "description"),
-      amountCents: c.role === "boss" ? n(row, "amount_cents") : 0,
+      amountCents: hasPermission(c.role, "viewCosts") ? n(row, "amount_cents") : 0,
       status: s(row, "status"),
       supplierName: s(row, "supplier_name"),
     }),
@@ -3425,7 +3555,7 @@ export async function deleteSupplier(userId: string, supplierId: string) {
 
 export async function savePurchase(userId: string, input: { supplierId: string; jobId?: string; description: string; amountCents: number }) {
   const c = await contextFor(userId);
-  if (c.role !== "boss") throw new Error("Only the boss can record supplier costs.");
+  assertPermission(c.role, "editCosts");
   const purchaseId = id();
   const number = await nextNumber(c.sql, c.companyId, c.company.poPrefix);
   await c.sql`insert into purchases (id, company_id, number, supplier_id, job_id, description, amount_cents)
@@ -3868,7 +3998,7 @@ export async function loadPublic(shareToken: string) {
     const row = (await sql<Row>`select r.*, cl.name as client_name from rate_cards r left join clients cl on cl.id = r.client_id where r.id = ${docId}`)[0];
     if (!row) throw new Error("Rate card not found.");
     const itemRows = await sql<Row>`select * from rate_card_items where rate_card_id = ${docId} order by category asc, sort_order asc, name asc`;
-    const items = itemRows.map(mapRateCardItem);
+    const items = itemRows.map((itemRow) => mapRateCardItem(itemRow));
     const card = mapRateCard(row, items);
     return { kind, company, rateCard: card };
   }
@@ -3877,21 +4007,22 @@ export async function loadPublic(shareToken: string) {
 
 export async function dashboard(userId: string) {
   const c = await contextFor(userId);
+  const canViewFinancials = hasPermission(c.role, "viewFinancials");
   const today = todayNairobi();
   const month = today.slice(0, 7);
-  const quotes = await c.sql<Row>`select q.status, q.totals_json, q.validity_until, q.project_title, q.number, q.id, q.updated_at,
+  const quotes = canViewFinancials ? await c.sql<Row>`select q.status, q.totals_json, q.validity_until, q.project_title, q.number, q.id, q.updated_at,
       cl.name as client_name
     from quotations q
     left join clients cl on cl.id = q.client_id
     where q.company_id = ${c.companyId} and q.is_template = false
-    order by q.updated_at desc`;
+    order by q.updated_at desc` : [];
   const jobs = await c.sql<Row>`select j.id, j.number, j.title, j.stage, j.deadline,
       cl.name as client_name
     from jobs j
     left join clients cl on cl.id = j.client_id
     where j.company_id = ${c.companyId}
     order by j.updated_at desc`;
-  const invoices = await listInvoices(userId);
+  const invoices = canViewFinancials ? await listInvoices(userId) : [];
   const sentish = quotes.filter((q) => ["sent", "viewed", "approved", "accepted", "rejected", "expired"].includes(s(q, "status")));
   const approved = quotes.filter((q) => ["approved", "accepted"].includes(s(q, "status"))).length;
   const closed = quotes.filter((q) => ["approved", "accepted", "rejected", "expired"].includes(s(q, "status"))).length;
@@ -3900,14 +4031,16 @@ export async function dashboard(userId: string) {
   const compliance = await listCompliance(userId);
   const soon = addDays(today, 30);
 
-  const rateCards = await c.sql<Row>`select id, title, kind, division, client_id from rate_cards where company_id = ${c.companyId}`;
+  const rateCards = canViewFinancials
+    ? await c.sql<Row>`select id, title, kind, division, client_id from rate_cards where company_id = ${c.companyId}`
+    : [];
   const masterRateCardsCount = rateCards.filter((r) => s(r, "kind") === "master").length;
   const clientRateCardsCount = rateCards.filter((r) => s(r, "kind") === "client" || s(r, "kind") === "client_contract").length;
 
-  const paymentsThisMonth = (
+  const paymentsThisMonth = canViewFinancials ? (
     await c.sql<Row>`select coalesce(sum(amount_cents), 0) as total_cents from payments where company_id = ${c.companyId} and status = 'posted' and paid_on::text like ${`${month}%`}`
-  )[0];
-  const collectedThisMonthCents = n(paymentsThisMonth, "total_cents");
+  )[0] : undefined;
+  const collectedThisMonthCents = paymentsThisMonth ? n(paymentsThisMonth, "total_cents") : 0;
 
   const brandingQuotesCount = quotes.filter((q) => s(q, "division") === "branding").length;
   const signageQuotesCount = quotes.filter((q) => s(q, "division") === "signage").length;
@@ -4209,6 +4342,7 @@ export async function report(
   filter?: { from?: string; to?: string; division?: "all" | "branding" | "signage" },
 ) {
   const c = await contextFor(userId);
+  assertPermission(c.role, "viewFinancials");
   const from = clip(filter?.from, 10) || "";
   const to = clip(filter?.to, 10) || "";
   const divFilter = filter?.division === "branding" || filter?.division === "signage" ? filter.division : "all";
@@ -4346,7 +4480,7 @@ export async function report(
   }
 
   let profit: { job: string; revenueCents: number; costCents: number; profitCents: number }[] | null = null;
-  if (c.role === "boss") {
+  if (hasPermission(c.role, "viewCosts")) {
     profit = [];
     for (const job of filteredJobs) {
       const detail = await getJob(userId, s(job, "id"));
@@ -4401,7 +4535,7 @@ export async function report(
 
 export async function listAudit(userId: string) {
   const c = await contextFor(userId);
-  if (c.role === "viewer") throw new Error("The audit log is not available for this role.");
+  assertPermission(c.role, "viewAudit");
   const rows = await c.sql<Row>`select a.action, a.entity, a.entity_id, a.detail, a.created_at, a.user_id,
       coalesce(u.name, u.email, a.user_id) as user_name
     from audit_log a
@@ -4420,7 +4554,10 @@ export async function listAudit(userId: string) {
 
 // ─── Rate Cards (Master Tariffs & Negotiated Framework Agreements) ──────────
 
-function mapRateCardItem(row: Row): RateCardItem {
+function mapRateCardItem(row: Row, role?: Role): RateCardItem {
+  const canViewFinancials = role === undefined || hasPermission(role, "viewFinancials");
+  const canViewCosts = role !== undefined && hasPermission(role, "viewCosts");
+  const breakdownItems = j<RateCardItem["breakdownItems"]>(s(row, "breakdown_items_json"), undefined);
   return {
     id: s(row, "id"),
     rateCardId: s(row, "rate_card_id"),
@@ -4429,13 +4566,15 @@ function mapRateCardItem(row: Row): RateCardItem {
     description: s(row, "description"),
     pricingType: (s(row, "pricing_type") as PricingType) || "piece",
     unit: s(row, "unit") || "pcs",
-    baseRateCents: n(row, "base_rate_cents"),
-    floorCostCents: n(row, "floor_cost_cents"),
-    setupFeeCents: n(row, "setup_fee_cents"),
+    baseRateCents: canViewFinancials ? n(row, "base_rate_cents") : 0,
+    floorCostCents: canViewCosts ? n(row, "floor_cost_cents") : 0,
+    setupFeeCents: canViewFinancials ? n(row, "setup_fee_cents") : 0,
     minOrderQty: Math.max(1, n(row, "min_order_qty") || 1),
     sizeSpec: s(row, "size_spec") || "",
-    tiers: j<RateCardTier[]>(s(row, "tiers_json"), []),
-    breakdownItems: j<RateCardItem["breakdownItems"]>(s(row, "breakdown_items_json"), undefined),
+    tiers: canViewFinancials ? j<RateCardTier[]>(s(row, "tiers_json"), []) : [],
+    breakdownItems: canViewCosts
+      ? breakdownItems
+      : breakdownItems?.map((item) => ({ ...item, unitPriceCents: 0 })),
     notes: s(row, "notes"),
     sortOrder: n(row, "sort_order"),
   };
@@ -5206,6 +5345,7 @@ async function ensureRateCardsBootstrapped(c: Ctx) {
 
 export async function listRateCards(userId: string, clientId?: string) {
   const c = await contextFor(userId);
+  assertPermission(c.role, "viewFinancials");
   await ensureRateCardsBootstrapped(c);
 
   const rows = clientId
@@ -5233,6 +5373,7 @@ export async function listRateCards(userId: string, clientId?: string) {
 
 export async function getRateCard(userId: string, rateCardId: string) {
   const c = await contextFor(userId);
+  assertPermission(c.role, "viewFinancials");
   await ensureRateCardsBootstrapped(c);
 
   const row = (
@@ -5248,7 +5389,7 @@ export async function getRateCard(userId: string, rateCardId: string) {
     where rate_card_id = ${rateCardId} and company_id = ${c.companyId}
     order by category asc, sort_order asc, name asc
   `;
-  const items = itemRows.map(mapRateCardItem);
+  const items = itemRows.map((itemRow) => mapRateCardItem(itemRow, c.role));
   return mapRateCard(row, items);
 }
 
@@ -5270,7 +5411,7 @@ export async function saveRateCard(
   }
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertPermission(c.role, "editPricing");
 
   const cardId = input.id ? clip(input.id, 80) : id();
   const title = must(input.title, "Rate Card Title", 200);
@@ -5320,7 +5461,7 @@ export async function duplicateRateCard(
   maybeTitle?: string
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertPermission(c.role, "editPricing");
 
   const cardId = typeof inputOrId === "string" ? inputOrId : inputOrId.rateCardId || inputOrId.id || "";
   const source = await getRateCard(userId, cardId);
@@ -5362,7 +5503,7 @@ export async function duplicateRateCard(
 
 export async function deleteRateCard(userId: string, rateCardId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertPermission(c.role, "editPricing");
 
   const row = (await c.sql<Row>`select title from rate_cards where id = ${rateCardId} and company_id = ${c.companyId}`)[0];
   if (!row) throw new Error("Rate card not found.");
@@ -5395,7 +5536,7 @@ export async function saveRateCardItem(
   }
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertPermission(c.role, "editPricing");
 
   const rateCardId = must(input.rateCardId, "Rate Card ID", 80);
   const card = (await c.sql<Row>`select id from rate_cards where id = ${rateCardId} and company_id = ${c.companyId}`)[0];
@@ -5457,7 +5598,7 @@ export async function deleteRateCardItem(
   input: { rateCardId?: string; itemId: string } | string
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertPermission(c.role, "editPricing");
 
   const itemId = typeof input === "string" ? input : input.itemId;
   const row = (
@@ -5587,6 +5728,7 @@ export async function createQuoteFromRateCard(
 
 export async function getClientActiveRateCard(userId: string, clientId: string): Promise<RateCard | null> {
   const c = await contextFor(userId);
+  assertPermission(c.role, "viewFinancials");
   const row = (
     await c.sql<Row>`select r.*, cl.name as client_name
       from rate_cards r
@@ -5595,7 +5737,8 @@ export async function getClientActiveRateCard(userId: string, clientId: string):
       order by r.updated_at desc limit 1`
   )[0];
   if (!row) return null;
-  const items = (await c.sql<Row>`select * from rate_card_items where rate_card_id = ${s(row, "id")} and company_id = ${c.companyId} order by category asc, sort_order asc`).map(mapRateCardItem);
+  const items = (await c.sql<Row>`select * from rate_card_items where rate_card_id = ${s(row, "id")} and company_id = ${c.companyId} order by category asc, sort_order asc`)
+    .map((itemRow) => mapRateCardItem(itemRow, c.role));
   return mapRateCard(row, items);
 }
 
@@ -5617,7 +5760,7 @@ export async function importRateCardItems(
   }
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertPermission(c.role, "editPricing");
 
   const rateCardId = must(input.rateCardId, "Rate Card ID", 80);
   const card = (await c.sql<Row>`select id from rate_cards where id = ${rateCardId} and company_id = ${c.companyId}`)[0];
@@ -5677,7 +5820,7 @@ export async function createRateCardFromQuote(
   }
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertPermission(c.role, "editPricing");
 
   const res = await getQuote(userId, input.quoteId);
   if (!res || !res.quote) throw new Error("Quotation not found.");

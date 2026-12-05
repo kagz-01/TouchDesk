@@ -115,13 +115,37 @@ export const auth = betterAuth({
     },
   },
 
-  // Cache the session in the short-lived signed `session_data` cookie so reads
-  // (incl. the client's `/get-session`) skip the DB — this shrinks the "loading"
-  // window and reduces auth flicker.
-  session: { cookieCache: { enabled: true, maxAge: 300 } },
+  // Keep the 12-hour expiry absolute and check persisted sessions on each
+  // request so offboarding and password resets revoke access immediately.
+  session: {
+    expiresIn: 12 * 60 * 60,
+    disableSessionRefresh: true,
+    cookieCache: { enabled: false },
+  },
 
   // Local email/password — toggled only via `./email-password` (not a plugin).
-  ...(emailAndPasswordEnabled ? { emailAndPassword: { enabled: true } } : {}),
+  ...(emailAndPasswordEnabled
+    ? {
+        emailAndPassword: {
+          enabled: true,
+          resetPasswordTokenExpiresIn: 60 * 60,
+          revokeSessionsOnPasswordReset: true,
+          sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) => {
+            const { buildPasswordResetEmailHtml, sendEmail } = await import("../email.server");
+            const result = await sendEmail({
+              to: user.email,
+              subject: "Reset your TouchDesk password",
+              html: buildPasswordResetEmailHtml({ url, email: user.email }),
+              text: `Reset your TouchDesk password using this link: ${url}\n\nThis link expires in one hour.`,
+            });
+            if (!result.ok) {
+              console.error("[auth] password reset email failed:", result.error);
+              throw new Error(result.error || "Could not send the password reset email.");
+            }
+          },
+        },
+      }
+    : {}),
 
   // Direct Google OAuth if configured
   ...(env("GOOGLE_CLIENT_ID") && env("GOOGLE_CLIENT_SECRET")

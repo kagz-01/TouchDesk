@@ -1,322 +1,319 @@
-# TouchDesk
+# TouchDesk Ops
 
-> **YOUR IMAGE . YOUR SUCCESS** — Touchline Branding Ltd's internal business desk, built for real production work.
+**A connected operations platform for managing customers, work, documents, and
+payments.**
 
-TouchDesk is the all-in-one operations platform for Touchline Branding Ltd. It manages the full lifecycle of every job — from the first client enquiry all the way through quotation, production, delivery, invoicing, and payment — with every document traceable in one place.
+TouchDesk Ops is the proposed commercial positioning for TouchDesk: a
+company-configurable workspace for businesses that quote work, coordinate its
+completion, deliver goods or services, and collect payment. It connects
+customer records, quotations, jobs, delivery evidence, invoices, and payment
+history so staff can follow work through the business instead of relying on
+disconnected files and conversations.
 
----
+The application in this repository has substantial working features, but it
+began as a single-company deployment. **It is not yet ready to host unrelated
+companies as a commercial multi-tenant SaaS service.** The current limitations
+and release blockers are listed below and tracked in
+[COMMERCIALIZATION_ANALYSIS.md](./COMMERCIALIZATION_ANALYSIS.md), which
+contains the consolidated product, commercial, and feature-by-feature plan.
 
-## 🚀 Quick Start
+## What TouchDesk does
 
-```bash
-# 1. Install dependencies
-npm install
+### Customers and commercial records
 
-# 2. Start development server (listens on 0.0.0.0:8080)
-npm run dev
+- Keep client profiles, multiple contacts, delivery locations, payment terms,
+  credit limits, tax details, and account flags.
+- Review a client's quotes, jobs, invoices, payments, outstanding balance, and
+  transaction statement from the related records.
+- Store suppliers and purchases, including purchases associated with a job.
 
-# 3. Open in browser
-open http://localhost:8080
-```
+### Quotations and pricing
 
-The app boots with a local **PGLite** (Postgres-in-WASM) database and full authentication out of the box — no external services required.
+- Create detailed quotations with multiple lines, quantities, units,
+  measurements, VAT categories, discounts, setup fees, and optional items.
+- Use supported pricing modes for piece, area, letter, linear, lump-sum, and
+  apparel calculations.
+- Create revisions, duplicate quotations, save templates, and track quote
+  status and acceptance information.
+- Maintain a product/service catalog, price breaks, client-specific rate cards,
+  volume tiers, and negotiated pricing.
+- Import supported pricing data, then export or print supported company
+  documents and reports.
+- Turn an accepted quotation into a job or invoice.
 
----
+### Jobs and work documents
 
-## ✨ Feature Overview
+- Create a job from an accepted quotation or directly.
+- Track a job's stage, priority, deadline, assignee, internal notes, and
+  selected costs and expenses.
+- Create job cards linked to jobs or as standalone work documents.
+- Create delivery notes from jobs, support partial delivery, record dispatch
+  details, and capture recipient signature and goods condition.
+- View related job cards, deliveries, invoices, receipts, and costs together
+  from job details.
 
-### 📋 Quotations
-- Create detailed quotations with live price calculations
-- Multi-line items with quantity, unit pricing, VAT, and line discounts
-- Pricing modes: per piece, per m², letter pricing, linear metre, lump sum, apparel
-- Revision history — revise a quote without losing the original
-- Templates — save reusable quote layouts (e.g. standard signage packages)
-- Tender flag — mark quotes as tender/government work
-- Share via link — clients get a branded, mobile-friendly public page to view, comment, and digitally accept the quote
-- 1-Tap "Copy Link" with instant clipboard confirmation and haptic feedback
-- WhatsApp share — one-tap share with pre-filled message and link
-- Acceptance trail — when client accepts online, their name, LPO, and timestamp are recorded
-- Status flow: **Draft → Sent → Accepted → Open (Job created)**
-- PDF-ready print layout
+### Invoices and payments
 
-### 🏷️ Rate Cards & Framework Agreements
-- **Master Tariffs** — company-wide catalog rates across Touchline Branding and Signage divisions
-- **Client Framework Agreements (SLAs)** — contract-locked, negotiated price schedules per corporate client
-- **Volume Tier Break Matrix** — configure tiered discounts (e.g. 10+ pcs, 50+ pcs, 200+ pcs) per item
-- **Interactive Pricing Sandbox** — live estimator where staff or clients simulate batch quantities and see active volume tiers applied
-- **1-Click "Draft Quotation from Rate Card"** — converts simulated quantities into an official TouchDesk draft quote with locked rates
-- **Public Client Rate Card Portal** (`/d/:token`) — secure shareable link where corporate clients explore contracted tariffs and send instant quote requests via WhatsApp
-- **Formal Paper Tariff Layout** (`RateCardPaper`) — branded Touchline letterhead, agreement number, validity periods, volume matrices, terms, and corporate seal
+- Create invoices from quotations, jobs, or directly; support deposit and
+  progress invoices.
+- Apply supported VAT modes, discounts, payment terms, and due dates.
+- Record full or partial payments, generate receipts, track balances, and
+  identify overpayments.
+- Create credit notes and preserve a reason when voiding a receipt or invoice.
+- Review invoice aging, customer statements, payment collection, and selected
+  financial summaries.
 
-### 🏭 Jobs (Production Management)
-- **Instant job creation** — create a job directly without a quotation (direct/walk-in jobs)
-- **Quote-linked jobs** — open a job from an accepted quotation with one click
-- Production pipeline tracker: **Approved → Artwork → Production/Sourcing → Ready → Delivery/Installation → Completed**
-- Stage control — move jobs between stages; On Hold and Cancelled supported
-- LPO / order reference, deadline, assignee, priority (Normal / High / 🔥 Urgent)
-- **Tender / credit job** flag — marks jobs where the client pays after an agreed date
-- **Custom payment due date** — set a specific date per job (e.g. 30/60/90 days after delivery) for tender work
-- Job notes (internal production instructions)
-- Artwork approval tracking — log when artwork is confirmed by the client
-- Measurements field for custom fabrication notes
-- Full 360° document panel showing all related Job Cards, Delivery Notes, Invoices, and Receipts in one view
-- Boss-only financials panel (revenue vs cost vs profit per job)
-- Boss-only expense logger (materials, labour, subcontracting costs)
-- File attachments per job
+### Reports and administration
 
-### 🛠 Job Cards
-- Digital version of the physical Touchline Job Card (replaces the paper duplicate book)
-- **Auto-generated serial numbers** (e.g. `JC-1318`) — no manual numbering
-- Two modes: **linked to a job** or **standalone** (for repairs and walk-in work)
-- Hybrid creation — choose whether to link to an existing job/quote or create standalone
-- Line items with descriptions, quantities, and optional pricing
-- Pricing mode: **With Prices** (shows KES amounts) or **Technical — No Prices** (workshop copy only)
-- Fields: Date, Division (Branding / Signage), Client, Contact phone, Date Work Ready, Repairs/Works description, Company Representative
-- **Client signature & company stamp** — clients can sign directly on-screen or via a shared link, plus photograph/upload their official company rubber stamp or seal (which autofits into the certificate)
-- After signing, the job card status moves to **Signed** and displays both the digital signature and company stamp
-- Status flow: **Draft → In Progress → Work Ready → Signed**
-- Share to WhatsApp — sends a public link where the client can view, sign, and send back
-- In-platform sign-back — client signs via public link; signature reflects instantly on the platform under "Signed"
-- Send via email or PDF download
+- Review revenue, collections, outstanding balances, invoice aging, client
+  activity, supplier spend, job profitability, and audit activity.
+- Export supported report views as CSV and generate document print/PDF or DOCX
+  outputs where available.
+- Store compliance documents and expiry dates.
+- Configure company details, supported tax and payment settings, default
+  terms, deposit percentage, document number prefixes, and logos.
+- Manage team access with the current `boss`, `admin`, and `viewer` roles.
 
-### 🚚 Delivery Notes
-- Raise a delivery note from a job (remaining undelivered lines are pre-filled)
-- Or create a standalone delivery note with custom line items
-- Partial deliveries supported — only deliver what's ready
-- Fields: LPO reference, Invoice number reference, Recipient name, Delivery address, Driver name, Driver phone, Vehicle registration
-- **Dispatch panel** — log driver and vehicle details before dispatch
-- **Client signature** — recipient signs on-screen or via public link (mobile-friendly)
-- Stamps — official company stamp can be added to signed documents
-- Goods condition field (Good / Damaged / Partial)
-- Status flow: **Draft → Dispatched → Signed → Accepted**
-- WhatsApp share — client receives a link to sign and confirm receipt
-- In-platform acceptance — when client signs via link, the delivery note updates to Signed/Accepted in TouchDesk automatically
-- PDF export and print layout
+## Typical operating flow
 
-### 🧾 Invoices
-- Raise invoice from a job, quotation, or standalone
-- Full invoice or **deposit invoice** (percentage-based, e.g. 50% upfront)
-- LPO reference, project title, payment terms (net days based on client profile)
-- **Custom due date** — override the default payment terms per invoice
-- VAT modes: **Exclusive** (VAT added on top) or **Inclusive** (VAT extracted from price)
-- Discount: none, % off, or fixed KES amount
-- Withholding tax support (WHT 5% and VAT WHT 2%)
-- eTIMS integration — submit to Kenya Revenue Authority's tax system, get control code and QR
-- Status: **Draft → Sent → Paid → Overdue** (auto-flagged)
-- Void with reason (audit trail preserved)
-- Share / send to client via WhatsApp or email
-- PDF-ready print layout with all tax details
+1. **Set up a client** with contacts, sites, account details, and payment terms.
+2. **Prepare a quotation** using catalog items, agreed prices, and terms.
+3. **Record acceptance** and open the work as a job, or create a direct job
+   where appropriate.
+4. **Coordinate the work** using its stage, deadline, priority, assignee,
+   notes, and job card.
+5. **Record delivery** with a delivery note and customer sign-off when needed.
+6. **Invoice and collect** using invoices, partial payments, receipts, and
+   balance tracking.
+7. **Review performance** through reports, aging, costs, and the audit log.
 
-### 💰 Payments & Receipts
-- Record full or partial payments against invoices
-- Payment methods: Cash, M-Pesa, Bank Transfer, Cheque, Credit Note
-- Auto-generated receipt numbers
-- Receipt PDF with payment details and balance remaining
-- Multiple payments per invoice (tracks running balance)
-- Overpayment detection
+## Customer-facing documents
 
-### 👥 Clients
-- Full client profiles: name, KRA PIN, town, industry, credit limit, payment terms (days)
-- Multiple contacts per client (name, title, phone, WhatsApp, email)
-- Multiple sites/delivery addresses per client
-- WHT configuration per client (WHT 5% and/or VAT WHT 2%)
-- Outstanding balance view — total unpaid invoices per client
-- Client statement — PDF statement of all transactions for a date range, shareable via WhatsApp
-- Flag clients (VIP, Watch, Blacklisted)
+Selected quotations, job cards, delivery notes, invoices, receipts, rate cards,
+and statements can be shared through tokenized public links. Depending on the
+document, the recipient can view it, download or print it, accept or sign it,
+and provide delivery confirmation without creating an application account.
+When a supported public action is completed, the related record is updated in
+TouchDesk.
 
-### 📦 Product Catalog
-- Internal product/service catalog with categories and pricing
-- Item photos — upload and view photos directly on catalog items
-- Price breaks (volume discounts)
-- Default cost price for profit tracking
-- VAT category per item (Standard, Zero-rated, Exempt)
-- Catalog items auto-populate into quote lines
+Staff can copy a link, open a pre-filled WhatsApp message, or send supported
+documents by email. WhatsApp sharing hands the message to WhatsApp; it is not a
+payment or delivery integration. Document-link expiry, revocation, and
+forwarding behavior should be confirmed as part of the commercial security
+review.
 
-### 🏪 Suppliers
-- Manage supplier profiles
-- Record purchases and goods received
-- Link purchases to jobs for cost tracking
+The web app includes an install-oriented PWA experience and mobile-friendly
+signatures. It is not a native iOS or Android application, and its limited
+offline action queue should not be treated as full offline operation.
 
-### 📊 Reports
-- Revenue by period, by client, by division
-- Outstanding invoices aging report
-- Job profitability summary (boss only)
-- Payment collection summary
+## Current product boundaries
 
-### ✅ Compliance & Documents Vault
-- Track compliance documents: KRA Tax Compliance, Business Permit, CR12, insurance, NSSF, NHIF, etc.
-- Expiry alerts — documents nearing expiry are highlighted
-- Compliance health score
-- Upload and store document copies
+TouchDesk is an operations and job-management application with invoicing and
+payment tracking. It is **not currently a full accounting package**: the
+repository does not establish a general ledger, bank reconciliation, payroll,
+or a complete accounting close process. It also does not yet provide a complete
+inventory-control system or subscription billing for SaaS customers.
 
-### ⚙️ Settings
-- Company profile: name, logo, address, contacts
-- Division logos (Branding and Signage)
-- Document number prefixes (quotes, jobs, job cards, deliveries, invoices, receipts)
-- Team management — invite teammates, assign roles (Boss / Staff)
-- Audit trail — full log of all actions with actor, timestamp, and entity
+Important current limitations:
 
----
+- The database schema enforces a single company. A user can only have one
+  company membership. Multi-company isolation and provisioning must be
+  implemented and tested before serving unrelated companies.
+- Existing company memberships are retained; accounts without an existing
+  membership must be on the company's email allow-list before receiving access.
+- The designated owner email is required to initialize an empty workspace.
+  Bootstrap sample records are limited to non-production environments.
+- Company configuration exists, but workflow stages, divisions, document
+  fields, currency, and tax assumptions are not yet a general no-code
+  customization system.
+- KES, Kenyan tax fields, and Nairobi date handling are present. Multi-currency
+  and multi-jurisdiction support are not complete.
+- The eTIMS adapter is mock-only; live eTIMS submission is not connected.
+- M-Pesa reference matching is mock-only and does not verify a payment with
+  Safaricom. Payment entry is not equivalent to a confirmed payment.
+- Offline behavior is limited to replaying selected queued actions, currently
+  delivery signatures and expenses. It is not full offline access or editing.
+- Automated overdue-payment reminders and some client sign-back notification
+  behavior remain roadmap work.
+- Production uses Supabase PostgreSQL through its transaction pooler. Vercel
+  deployments require `DATABASE_URL`; a missing or unreachable database now
+  fails visibly instead of switching to temporary storage.
 
-## 🔐 Authentication
+Do not represent mock integrations, planned features, or customer-specific
+development as currently available standard functionality.
 
-TouchDesk ships with four sign-in methods, all working out of the box:
+## Commercial direction
 
-| Method | Description |
-|--------|-------------|
-| **Google** | One-tap sign-in with Google account |
-| **Magic Link** | Passwordless — receive a login link by email |
-| **Email & Password** | Standard credentials |
-| **Passkey** | WebAuthn / biometric login (Face ID, fingerprint) |
+The intended product direction is a shared operational core that can be
+configured for different companies, with reusable workflow setups where
+customers have common needs. Company setup may include supported profile,
+document, pricing, team, and workflow options. Requirements beyond the current
+configuration should be scoped as product improvements or paid implementation
+work rather than promised as self-service features.
 
-Authentication is always on (`VITE_AUTH_ENABLED=true`). All server functions that touch data are scoped to the authenticated user's company via `authMiddleware` and `context.userId`.
+Potential commercial model:
 
----
+- recurring company subscription for platform access;
+- one-time onboarding, data migration, configuration, and training;
+- separately scoped integrations or customer-specific improvements.
 
-## 🌐 Public / Client-Facing Links
+Validate packaging and prices with pilots. The codebase does not establish
+market demand, customer savings, or a proven price.
 
-TouchDesk generates secure, single-use share tokens for every shareable document. Clients never need an account.
+The internal first-customer backlog is in
+[TOUCHLINE_IMPLEMENTATION_TODO.md](./TOUCHLINE_IMPLEMENTATION_TODO.md). It
+focuses on validating and improving Touchline's branding and signage
+operations, then preparing reusable company configuration for later customers.
 
-| Document | What the Client Can Do |
-|----------|------------------------|
-| **Quotation** | View full quote, comment, accept with digital signature |
-| **Delivery Note** | View items, sign with name + signature canvas, upload rubber stamp, confirm condition |
-| **Job Card** | View job details, inspect specs, sign off + rubber stamp with instant confirmation |
-| **Rate Card** | Explore contracted tariffs, simulate volume discounts in the live sandbox, request quotes via WhatsApp |
-| **Invoice** | View invoice, download PDF |
-| **Statement** | View full account statement |
+## Architecture
 
-After a client signs or accepts via the public link, the status updates **live in TouchDesk** — no manual follow-up needed.
+TouchDesk is a TypeScript modular monolith: one web application with server
+functions, a relational data layer, and shared UI/document components.
 
-### 🔗 Unified 1-Tap "Copy Link" & Direct Sharing
-All documents (Quotes, Job Cards, Deliveries, Invoices, Receipts, Statements, Rate Cards) feature:
-1. **1-Tap "Copy Link" Button** — copies the direct public URL to clipboard with haptic feedback and toast notification, eliminating redundant dialogs.
-2. **Send Dialog** — options for instant WhatsApp pre-formatted messaging and direct email delivery.
-Every shareable document has a **Share via WhatsApp** button that:
-1. Formats a professional message with the document summary
-2. Appends the public link
-3. Opens WhatsApp with the message pre-filled
-
-The client clicks the link, signs on their phone, and TouchDesk reflects the signed status immediately.
-
----
-
-## 🏗 Architecture
-
-TouchDesk is a **modular monolith** — a single deployable unit with clean internal boundaries.
-
-```
+```text
 src/
-├── components/
-│   ├── desk.tsx          # All page components (Jobs, Invoices, Clients, etc.)
-│   ├── ui.tsx            # Shared UI primitives (Button, Panel, StickyDetailBar, BottomSheet, …)
-│   ├── quote-editor.tsx  # Quotation line-item editor
-│   ├── send-dialog.tsx   # WhatsApp / email send sheet
-│   ├── paper.tsx         # Print-ready document layouts
-│   └── signature-canvas.tsx  # Touch/mouse signature pad
-├── lib/
-│   ├── touchline/
-│   │   ├── api.ts        # Server functions (createServerFn) — the API layer
-│   │   ├── data.server.ts # All database queries (server-only)
-│   │   ├── types.ts      # Shared TypeScript types
-│   │   ├── calc.ts       # Pure pricing / VAT calculations
-│   │   └── money.ts      # Currency formatting and parsing
-│   ├── auth/             # Better Auth integration (Google, magic link, passkey)
-│   └── db.ts             # Neon (production) / PGLite (dev) SQL client
-├── routes/               # TanStack Router file-based routes
-│   ├── jobs/             # /jobs and /jobs/:jobId
-│   ├── job-cards/        # /job-cards and /job-cards/:jobCardId
-│   ├── invoices/         # /invoices and /invoices/:invoiceId
-│   ├── deliveries/       # /deliveries and /deliveries/:deliveryId
-│   ├── payments/         # /payments and /payments/:receiptId
-│   ├── quotes/           # /quotes and /quotes/:quoteId
-│   ├── clients/          # /clients and /clients/:clientId
-│   └── d/$token.tsx      # Public document viewer (no auth required)
-└── migrations/           # SQL migration files (applied automatically)
+├── components/             # Application UI, forms, document layouts, sharing
+├── lib/                    # Authentication, data access, domain logic, database
+└── routes/                 # File-based pages and server routes
+
+migrations/                 # PostgreSQL schema migrations
+scripts/                    # Migration, environment, preview, and QA tooling
 ```
 
-**Tech stack:**
-- **Frontend** — React 19, TanStack Router, TanStack Start, Tailwind CSS v4
-- **Backend** — TanStack Start server functions (Node 20)
-- **Database** — PGLite (dev, in-memory Postgres WASM) / Neon Postgres (production)
-- **Auth** — Better Auth
-- **Build** — Vite + Rolldown, deployed via Vercel / Nitro
+### Main technologies
 
----
+- React 19, TypeScript, TanStack Router, and TanStack Start.
+- Vite and Tailwind CSS.
+- Better Auth for sessions and sign-in.
+- PostgreSQL for an external database; PGLite for the local embedded fallback.
+- Kysely dialect integration for Better Auth on PGLite.
+- Node.js server runtime and Vercel/Nitro build configuration.
 
-## ⚙️ Configuration
+### Data and application flow
 
-All config lives in `.env` (git-ignored — never committed).
+1. The browser renders route components and calls typed TanStack server
+   functions.
+2. Authenticated server functions use `authMiddleware` to resolve the signed-in
+   user from the server-verified session.
+3. The data layer resolves that user's company membership and applies
+   company-scoped database queries.
+4. Database schema changes are defined in `migrations/*.sql`; PGLite applies
+   them at startup and the deploy migrator applies pending migrations to an
+   external database.
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `VITE_AUTH_ENABLED` | Enable authentication | `true` |
-| `DATABASE_URL` | Postgres connection string — omit to use PGLite | *(empty = PGLite)* |
-| `PORT` | Listening port | `8080` |
-| `VITE_COMPANY_NAME` | Company name shown in the UI | `TouchDesk` |
+This describes the current single-company implementation. It is not evidence
+that independent commercial tenants are isolated; multi-company isolation is
+an explicit launch blocker.
 
----
+## Local development
 
-## 🗄 Database Migrations
+### Requirements
 
-Schema lives in `migrations/*.sql`. Migrations are applied automatically:
-- **PGLite** (dev) — applied on every server start, tracked in `_migrations`
-- **Neon** (production) — run `npm run db:migrate` or let the deploy hook apply them
+- Node.js and npm compatible with the project's installed dependencies.
+- Git.
+
+### Start the application
 
 ```bash
-# Apply migrations to production Neon database
-DATABASE_URL=your_connection_string npm run db:migrate
+npm install
+npm run dev
 ```
 
----
+The Vite development server is configured to bind on `0.0.0.0` at port `8080`.
+With no external database configured, the application initializes PGLite and
+applies migrations. PGLite is in-memory: its data is for local development and
+is lost when the server process restarts.
 
-## 🧪 Quality Gates
+The repository also includes `startup.sh` for the workspace preview startup
+contract. It starts the application using `npm run dev`.
 
-Before shipping any change:
+### Environment configuration
+
+Use `.env.example` as a reference for variable names and provider setup. Never
+commit `.env`, real credentials, API keys, or database URLs.
+
+| Variable | Purpose | Notes |
+|---|---|---|
+| `DATABASE_URL` | Supabase PostgreSQL transaction-pooler connection used by the server and migrator | Required on Vercel; omit only for local PGLite development |
+| `VITE_AUTH_ENABLED` | Explicit auth switch | Auth is enabled unless set to `false`. Do not disable auth against a real database |
+| `BETTER_AUTH_URL` | Public origin used by Better Auth | Set to the deployed app's canonical HTTPS origin |
+| `BETTER_AUTH_SECRET` | Session/token signing secret | Generate and keep secret; never commit |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google sign-in | Google sign-in is available only when credentials are configured |
+| `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Magic-link, password-reset, and document email delivery | Use a verified sending identity for production |
+| `TOUCHLINE_OWNER_EMAIL` | Designated owner identity | Used to bootstrap an empty workspace or recover a missing owner membership; new staff accounts still need to be allow-listed by the boss |
+
+Email/password reset, magic-link, and passkey flows are implemented. Google
+sign-in requires OAuth credentials; magic links, password recovery, and
+document emails require working email delivery. Sessions have a 12-hour
+server-enforced maximum; the workspace also signs out after its configured
+inactivity period. Verify all intended methods in the target environment.
+
+### Database behavior and migrations
+
+- Without `DATABASE_URL`, the server uses an embedded, in-memory PGLite
+  database. This is for local development and disposable preview data only;
+  Vercel deployments refuse to start using it.
+- With `DATABASE_URL`, the server connects to Supabase PostgreSQL via the Node
+  `pg` driver and the Supabase transaction pooler. Connection failure is
+  surfaced to the request; it never falls back to PGLite.
+- Schema changes belong in `migrations/*.sql`.
+- PGLite applies migrations during startup. `npm run db:migrate` applies
+  pending migrations to the external database.
+- `npm run build` runs the production build and then the migration command.
+  The migrator can read `DATABASE_URL` from the process environment or `.env`;
+  verify the target database before running a build/migration in a real
+  environment.
+- `.env.example`, the database module, migrations, and project instructions
+  all use Supabase PostgreSQL as the production database. Use the transaction
+  pooler URL for the app; reserve the direct connection URL for supported
+  maintenance tasks.
+
+## Quality checks
+
+Run the relevant checks before shipping a code change:
 
 ```bash
-npm run typecheck   # TypeScript — zero errors required
-npx eslint src      # Lint
-npm test            # Unit tests (pricing calc, money formatting)
-npm run build       # Production build
-sh ./startup.sh     # Dev server smoke test
+npm run check:auth
+npm run typecheck
+npx eslint src
+npm test
+npm run build
 ```
 
----
+The test command runs script-level tests and focused tests for pricing/money
+calculations and import parsing. Browser smoke tooling is available at
+`scripts/browser-smoke.mjs`. For the development smoke check, start the app
+with `sh ./startup.sh` and run `node scripts/browser-smoke.mjs`. Current
+automated tests do not establish end-to-end commercial tenant isolation or
+cover every business workflow; those tests are part of the commercialization
+roadmap.
 
-## 🖥 UX Conventions
+## Commercial-readiness roadmap
 
-- **Sticky navigation bars** — every detail page has a sticky top bar with a back button, document title, subtitle, and status badge, so you're never stranded deep in a page
-- **Close buttons** — all drawers and bottom sheets have a visible ✕ button; Escape key also closes
-- **Dismissible notifications** — the "Draft saved" badge in the quote editor dismisses with ✕
-- **Toast notifications** — every save/action gives feedback with auto-dismiss and a manual close button
-- **Empty states** — every list panel shows a helpful prompt when no documents exist yet, with a direct "add" action
-- **Mobile-first** — built for phone screens; navigation tabs, touch-friendly inputs, mobile signature pads
+The recommended implementation order is:
 
----
+1. Company isolation and membership model.
+2. Safe company creation, invitations, and role permissions.
+3. Durable production database behavior, backups, and tested recovery.
+4. Reusable company configuration and onboarding.
+5. Configurable workflows, roles, and document templates.
+6. End-to-end quote-to-work lifecycle quality and notifications.
+7. Delivery/mobile/offline reliability.
+8. Invoice/payment workflow and accounting boundaries.
+9. Verified external tax/payment integrations where required.
+10. Customer-validated scheduling, inventory, and reporting improvements.
+11. Subscription administration, customer support, and service operations.
+12. Regression, accessibility, performance, privacy, and security launch gates.
 
-## 🏢 Brand
+The product assessment, company value proposition, SaaS strategy, and
+feature-by-feature roadmap are maintained together in
+[COMMERCIALIZATION_ANALYSIS.md](./COMMERCIALIZATION_ANALYSIS.md).
 
-| Token | Value |
-|-------|-------|
-| Primary colour | `#c4962c` (Touchline Gold) |
-| Background | `#1c1914` (Ink) |
-| Company | Touchline Branding Ltd |
-| Tagline | *YOUR IMAGE . YOUR SUCCESS* |
-| Domain | `desk.touchlineltd.co.ke` |
-| Divisions | Touchline Branding · Touchline Signage |
+## Product status
 
----
-
-## 🗺 Roadmap
-
-- [ ] Offline-first mode (service worker + sync queue)
-- [ ] In-app notifications for client sign-backs
-- [ ] Webhook / callback when client signs via public link (auto-status update)
-- [ ] Multi-currency support
-- [ ] Automated payment reminders (overdue invoice emails)
-- [ ] Mobile app wrapper (PWA installable, already manifest-ready)
-
----
-
-*TouchDesk is proprietary software built for Touchline Branding Ltd. All rights reserved.*
+TouchDesk has a strong operational feature base and can support internal
+workflow evaluation. It should not yet be represented as a production-ready,
+multi-company SaaS product. The first release gate is to support multiple
+independent company workspaces safely, with controlled onboarding and durable
+data storage. Subsequent improvements should be prioritized through customer
+discovery and delivered one feature at a time with tested acceptance criteria.
