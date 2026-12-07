@@ -484,6 +484,10 @@ onboarding any unrelated company.
   documents, and Viewer redaction.
 - [ ] Complete authenticated Boss/Admin/Viewer verification for all sensitive
   API routes, team management, data exports, and public-share separation.
+  - [x] Add a regression invariant requiring `authMiddleware` on each
+    Touchline server function except the four intentional public,
+    token-gated document handlers; role behavior and runtime tenant separation
+    still need end-to-end verification.
 - [x] Remove automatic boss assignment: preserve existing memberships, require
   an allow-listed company email for new staff, and require the configured owner
   identity to bootstrap or recover owner access.
