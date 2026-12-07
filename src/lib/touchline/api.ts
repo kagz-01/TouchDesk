@@ -19,6 +19,10 @@ export const saveCompany = createServerFn({ method: "POST" })
   .validator((input: unknown) => input as Record<string, unknown>)
   .handler(async ({ context, data: input }) => (await data()).saveCompany(context.userId, input as never));
 
+export const exportCompanyData = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).exportCompanyData(context.userId));
+
 export const saveLogo = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { slot: "company" | "branding" | "signage"; dataUrl: string }) => input)

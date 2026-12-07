@@ -86,6 +86,7 @@ import {
   deleteSupplier,
   duplicateQuote,
   duplicateRateCard,
+  exportCompanyData,
   getFile,
   getClient,
   getClientActiveRateCard,
@@ -10952,6 +10953,8 @@ export function SettingsPage() {
   const [auditSearch, setAuditSearch] = useState("");
   const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [passkeyMsg, setPasskeyMsg] = useState("");
+  const [exportingData, setExportingData] = useState(false);
+  const [exportError, setExportError] = useState("");
 
   useEffect(() => {
     if (!ws) return;
@@ -11002,6 +11005,34 @@ export function SettingsPage() {
       setPasskeyMsg(e instanceof Error ? e.message : "Passkey registration failed");
     } finally {
       setPasskeyLoading(false);
+    }
+  };
+
+  const handleCompanyExport = async () => {
+    if (exportingData) return;
+    if (
+      !window.confirm(
+        "Download a full company archive with customer, financial, staff-access, and attached-file data? Store the file securely.",
+      )
+    ) {
+      return;
+    }
+
+    setExportingData(true);
+    setExportError("");
+    try {
+      const contents = await exportCompanyData();
+      const url = URL.createObjectURL(new Blob([contents], { type: "application/json" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `touchdesk-company-export-${todayNairobi()}.json`;
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error: unknown) {
+      setExportError(error instanceof Error ? error.message : "Could not export company data.");
+    } finally {
+      setExportingData(false);
     }
   };
 
@@ -11157,6 +11188,27 @@ export function SettingsPage() {
               </p>
             </Panel>
           )}
+          {ws.role === "boss" ? (
+            <Panel title="Company Data Export">
+              <p className="text-sm text-muted">
+                Download company records and attached files as JSON. Authentication credentials,
+                sessions, the public-request token, and public-share link tokens are excluded.
+              </p>
+              <p className="mt-2 text-xs text-muted">
+                The archive contains confidential customer and financial information. Store it only
+                in an approved secure location.
+              </p>
+              {exportError ? (
+                <p role="alert" className="mt-3 text-sm text-danger">
+                  {exportError}
+                </p>
+              ) : null}
+              <Button className="mt-4" onClick={() => void handleCompanyExport()} disabled={exportingData}>
+                <Download className="size-4" />
+                {exportingData ? "Preparing export…" : "Download company archive"}
+              </Button>
+            </Panel>
+          ) : null}
         </div>
       )}
 

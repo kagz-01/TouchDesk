@@ -9,6 +9,7 @@ import { calculate, type CalcResult, type DiscountKind, type PricingType, type V
 import { submitToEtims, matchMpesaReference } from "./etims.ts";
 import { addDays, amountInWords, mulDivRound, nairobiYear, todayNairobi } from "./money.ts";
 import { assertPermission, hasPermission, protectQuoteLineCosts } from "./permissions.ts";
+import { buildCompanyExport } from "./company-export.server.ts";
 import {
   assertShareTarget,
   createShareLinkRecord,
@@ -831,6 +832,11 @@ export async function saveCompany(userId: string, patch: Partial<Company>) {
     where id = ${c.companyId}`;
   await audit(c, "update", "company", c.companyId, "Company settings");
   return loadWorkspace(userId);
+}
+
+export async function exportCompanyData(userId: string) {
+  const c = await contextFor(userId);
+  return buildCompanyExport(c.sql, c.companyId, c.role);
 }
 
 export async function saveLogo(userId: string, slot: "company" | "branding" | "signage", dataUrl: string) {
@@ -3666,8 +3672,8 @@ export async function createShareLink(userId: string, kind: string, docId: strin
   await assertShareTarget(c.sql, c.companyId, kind, safeDocId);
   const link = token();
   const { expiresAt, replacedTokens } = await createShareLinkRecord(c.sql, link, c.companyId, kind, safeDocId);
-  for (const previousToken of replacedTokens) {
-    await audit(c, "revoke", "share_link", previousToken, `replaced by ${link}`);
+  if (replacedTokens.length) {
+    await audit(c, "revoke", "share_link", `${kind}:${safeDocId}`, "Previous active link replaced.");
   }
   await audit(c, "share", kind, safeDocId, replacedTokens.length ? "link; previous active link replaced" : "link");
   if (kind === "quote") {
@@ -3716,7 +3722,13 @@ export async function revokeShareLink(userId: string, shareToken: string) {
     returning kind, doc_id
   `;
   if (!revoked.length) throw new Error("Share link not found or already revoked.");
-  await audit(c, "revoke", "share_link", safeToken, `${s(revoked[0]!, "kind")}:${s(revoked[0]!, "doc_id")}`);
+  await audit(
+    c,
+    "revoke",
+    "share_link",
+    `${s(revoked[0]!, "kind")}:${s(revoked[0]!, "doc_id")}`,
+    "Public link revoked.",
+  );
   return { ok: true };
 }
 

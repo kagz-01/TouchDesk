@@ -499,6 +499,10 @@ onboarding any unrelated company.
 - [ ] Verify production records are sample-free and no other reset path can
   affect live company data.
 - [ ] Test company data export and document retention/deletion expectations.
+  - [x] Add a Boss-only, company-scoped JSON export with attached files,
+    credential redaction, and an explicit attachment-size limit.
+  - [ ] Verify export access and tenant isolation end-to-end; define document
+    retention and deletion expectations separately.
 - [x] Set 90-day expiry for newly created public links; preserve existing
   links without expiry until revoked; allow authorized staff to review and
   revoke links; log access timestamps; scope public document operations to the
