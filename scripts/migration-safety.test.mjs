@@ -184,3 +184,38 @@ test("payment terms migration replaces only the shipped 50% default and is repea
     await db.close();
   }
 });
+
+test("job readiness checklist migration is repeatable and constrains decision values", async () => {
+  const db = new PGlite();
+  try {
+    const migration = await readFile(
+      migrationPath("zz_20261208_job_readiness_checklist.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.exec(`
+      INSERT INTO job_readiness_items (id, company_id, job_id, label, created_by)
+      VALUES ('item-1', 'company-1', 'job-1', 'LPO', 'boss-1');
+    `);
+
+    assert.deepEqual(
+      (await db.query(`
+        SELECT applicability, progress, archived_at
+        FROM job_readiness_items
+        WHERE id = 'item-1'
+      `)).rows,
+      [{ applicability: "undecided", progress: "pending", archived_at: null }],
+    );
+    await assert.rejects(
+      db.exec(`
+        UPDATE job_readiness_items
+        SET applicability = 'maybe'
+        WHERE id = 'item-1';
+      `),
+      /check constraint/i,
+    );
+  } finally {
+    await db.close();
+  }
+});

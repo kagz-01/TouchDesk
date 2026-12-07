@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
-import type { Role } from "./types.ts";
+import type { JobReadinessApplicability, JobReadinessProgress, Role } from "./types.ts";
 
 async function data() {
   return import("./data.server.ts");
@@ -166,6 +166,28 @@ export const updateJob = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) => (await data()).updateJob(context.userId, input as never));
+
+export const createJobReadinessItem = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { jobId: string; label: string }) => input)
+  .handler(async ({ context, data: input }) => (await data()).createJobReadinessItem(context.userId, input));
+
+export const updateJobReadinessItem = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: {
+    jobId: string;
+    id: string;
+    label?: string;
+    applicability?: JobReadinessApplicability;
+    progress?: JobReadinessProgress;
+    notes?: string;
+  }) => input)
+  .handler(async ({ context, data: input }) => (await data()).updateJobReadinessItem(context.userId, input));
+
+export const archiveJobReadinessItem = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { jobId: string; id: string }) => input)
+  .handler(async ({ context, data: input }) => (await data()).archiveJobReadinessItem(context.userId, input));
 
 export const addExpense = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

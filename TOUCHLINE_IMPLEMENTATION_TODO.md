@@ -708,14 +708,17 @@ Touchline documents, and a traceable acceptance record.
   Touchline's design and production staff.
 - [ ] Ensure the approved artwork/proof file or link, revision identifier,
   approval date, approver, and decision are recorded against the correct job.
-- [ ] Add a job-specific readiness checklist for applicable items such as
-  quote approval, LPO, deposit, approved artwork, measurements, materials, and
-  site details. Each item must be recordable as received, missing/pending, or
-  not required; only requirements Touchline has designated as mandatory may
-  block that job's production transition.
-- [ ] Prevent a job from entering the agreed production stage until required
-  artwork and commercial approvals are complete; define a controlled override
-  with an audit record if needed.
+- [x] Add a job-specific, record-only readiness checklist with suggested and
+  custom items. The boss decides whether each item applies; admin or boss can
+  record required items as pending or received. Decisions and progress retain
+  actor IDs and audit entries.
+- [x] Keep readiness informational: it does not automatically block or change
+  a job stage. Revisit enforcement only after a real workflow walkthrough and
+  explicit approval.
+- [ ] Apply the new readiness-table migration in an authorized release; it was
+  not run against production during this work.
+- [ ] Walk through the checklist on a real job to confirm item wording,
+  supporting evidence practices, and who records each hand-off.
 - [ ] Ensure a later artwork change creates a new revision and makes the
   currently approved version unambiguous.
 - [ ] Confirm which measurements, materials, finishes, colors, installation

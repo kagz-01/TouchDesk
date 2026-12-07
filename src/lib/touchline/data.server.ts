@@ -12,6 +12,12 @@ import { assertPermission, hasPermission, protectQuoteLineCosts } from "./permis
 import { buildCompanyExport } from "./company-export.server.ts";
 import { clientDeletionBlockers, quoteDeletionBlockers } from "./deletion-guards.ts";
 import { requireInvoicePercent } from "./invoice-terms.ts";
+import {
+  assertCanRecordJobReadinessProgress,
+  assertCanDecideJobReadiness,
+  parseJobReadinessApplicability,
+  parseJobReadinessProgress,
+} from "./job-readiness.ts";
 import { resolveJobStage } from "./job-stages.ts";
 import {
   assertShareTarget,
@@ -36,6 +42,7 @@ import type {
   Job,
   JobCard,
   JobCardLine,
+  JobReadinessItem,
   PriceBreak,
   Purchase,
   Quotation,
@@ -1640,6 +1647,22 @@ export async function getJob(userId: string, jobId: string) {
     clientLogoUrl: s(row, "client_logo_url") || undefined,
     quoteNumber: s(row, "quote_number"),
   };
+  const readinessItems = (
+    await c.sql<Row>`select * from job_readiness_items
+      where company_id = ${c.companyId} and job_id = ${jobId} and archived_at is null
+      order by created_at, id`
+  ).map((item): JobReadinessItem => ({
+    id: s(item, "id"),
+    jobId,
+    label: s(item, "label"),
+    applicability: parseJobReadinessApplicability(s(item, "applicability")),
+    progress: parseJobReadinessProgress(s(item, "progress")),
+    notes: s(item, "notes"),
+    applicabilityUpdatedBy: s(item, "applicability_updated_by"),
+    progressUpdatedBy: s(item, "progress_updated_by"),
+    applicabilityUpdatedAt: s(item, "applicability_updated_at"),
+    progressUpdatedAt: s(item, "progress_updated_at"),
+  }));
   const deliveries = await c.sql<Row>`select id, number, status, doc_date from delivery_notes where job_id = ${jobId} and company_id = ${c.companyId} order by created_at desc`;
   const jobCards = (
     await c.sql<Row>`select id, number, status, doc_date, pricing_mode, client_signature, date_work_ready
@@ -1693,6 +1716,7 @@ export async function getJob(userId: string, jobId: string) {
   }
   return {
     job,
+    readinessItems,
     deliveries: deliveries.map((d) => ({ id: s(d, "id"), number: s(d, "number"), status: s(d, "status"), docDate: s(d, "doc_date") })),
     jobCards,
     invoices: hasPermission(c.role, "viewFinancials") ? invoices : [],
@@ -1818,6 +1842,109 @@ export async function updateJob(userId: string, input: Partial<Job> & { id: stri
     updated_at = now()
     where id = ${jobId} and company_id = ${c.companyId}`;
   await audit(c, "update", "job", jobId, stage);
+  return getJob(userId, jobId);
+}
+
+export async function createJobReadinessItem(userId: string, input: { jobId: string; label: string }) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const jobId = must(input.jobId, "Job", 80);
+  const label = must(input.label, "Readiness item", 120);
+  const job = (
+    await c.sql<Row>`select id from jobs where id = ${jobId} and company_id = ${c.companyId}`
+  )[0];
+  if (!job) throw new Error("Job not found.");
+
+  const itemId = id();
+  await c.sql`insert into job_readiness_items (
+    id, company_id, job_id, label, created_by, progress_updated_by
+  ) values (${itemId}, ${c.companyId}, ${jobId}, ${label}, ${c.userId}, ${c.userId})`;
+  await audit(c, "create", "job_readiness_item", itemId, label);
+  return getJob(userId, jobId);
+}
+
+export async function updateJobReadinessItem(
+  userId: string,
+  input: {
+    jobId: string;
+    id: string;
+    label?: string;
+    applicability?: unknown;
+    progress?: unknown;
+    notes?: string;
+  },
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const jobId = must(input.jobId, "Job", 80);
+  const itemId = must(input.id, "Readiness item", 80);
+  const current = (
+    await c.sql<Row>`select * from job_readiness_items
+      where id = ${itemId} and company_id = ${c.companyId}
+        and job_id = ${jobId} and archived_at is null`
+  )[0];
+  if (!current) throw new Error("Job-readiness item not found.");
+
+  const currentApplicability = parseJobReadinessApplicability(s(current, "applicability"));
+  const currentProgress = parseJobReadinessProgress(s(current, "progress"));
+  const applicability = input.applicability === undefined
+    ? currentApplicability
+    : parseJobReadinessApplicability(input.applicability);
+  const progress = input.progress === undefined
+    ? currentProgress
+    : parseJobReadinessProgress(input.progress);
+  const applicabilityChanged = applicability !== currentApplicability;
+  if (applicabilityChanged) assertCanDecideJobReadiness(c.role);
+
+  const label = input.label === undefined ? s(current, "label") : must(input.label, "Readiness item", 120);
+  const notes = input.notes === undefined ? s(current, "notes") : clip(input.notes, 1000);
+  const labelChanged = label !== s(current, "label");
+  const progressChanged = progress !== currentProgress;
+  const notesChanged = notes !== s(current, "notes");
+  if (progressChanged) assertCanRecordJobReadinessProgress(applicability);
+  if (!applicabilityChanged && !progressChanged && !labelChanged && !notesChanged) {
+    throw new Error("No job-readiness changes were provided.");
+  }
+
+  await c.sql`update job_readiness_items set
+    label = ${label},
+    applicability = ${applicability},
+    progress = ${progress},
+    notes = ${notes},
+    applicability_updated_by = ${applicabilityChanged ? c.userId : s(current, "applicability_updated_by")},
+    progress_updated_by = ${progressChanged ? c.userId : s(current, "progress_updated_by")},
+    applicability_updated_at = CASE WHEN ${applicabilityChanged} THEN now() ELSE applicability_updated_at END,
+    progress_updated_at = CASE WHEN ${progressChanged} THEN now() ELSE progress_updated_at END,
+    updated_at = now()
+    where id = ${itemId} and company_id = ${c.companyId} and job_id = ${jobId}`;
+
+  const changes = [
+    labelChanged ? `Label: ${label}` : "",
+    applicabilityChanged ? `Requirement: ${applicability}` : "",
+    progressChanged ? `Progress: ${progress}` : "",
+    notesChanged ? "Notes updated" : "",
+  ].filter(Boolean);
+  await audit(c, "update", "job_readiness_item", itemId, changes.join("; "));
+  return getJob(userId, jobId);
+}
+
+export async function archiveJobReadinessItem(userId: string, input: { jobId: string; id: string }) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  assertCanDecideJobReadiness(c.role);
+  const jobId = must(input.jobId, "Job", 80);
+  const itemId = must(input.id, "Readiness item", 80);
+  const current = (
+    await c.sql<Row>`select label from job_readiness_items
+      where id = ${itemId} and company_id = ${c.companyId}
+        and job_id = ${jobId} and archived_at is null`
+  )[0];
+  if (!current) throw new Error("Job-readiness item not found.");
+
+  await c.sql`update job_readiness_items
+    set archived_at = now(), archived_by = ${c.userId}, updated_at = now()
+    where id = ${itemId} and company_id = ${c.companyId} and job_id = ${jobId}`;
+  await audit(c, "archive", "job_readiness_item", itemId, s(current, "label"));
   return getJob(userId, jobId);
 }
 

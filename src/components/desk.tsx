@@ -60,6 +60,7 @@ import { Button, BottomSheet, Empty, Field, Money, Panel, Pill, Select, Spinner,
 import { useFormDraft } from "@/lib/use-form-draft";
 import {
   addExpense,
+  archiveJobReadinessItem,
   addTeammate,
   checkMpesa,
   clientStatement,
@@ -72,6 +73,7 @@ import {
   createDirectJobCard,
   createInvoice,
   createJobCardFromJob,
+  createJobReadinessItem,
   createQuoteFromJobCard,
   createQuoteFromRateCard,
   createShareLink,
@@ -143,12 +145,14 @@ import {
   signJobCard,
   updateDeliveryDispatch,
   updateJob,
+  updateJobReadinessItem,
   uploadFile,
   voidReceipt,
 } from "@/lib/touchline/api";
 import { addDays, dimensionToMm, formatKes, parseKes, todayNairobi, type DimUnit } from "@/lib/touchline/money";
 import type { Workspace, Invoice, Quotation, RateCard, RateCardItem, StatementLedgerEntry, StatementSummary, AlarmItem } from "@/lib/touchline/types";
 import { CLIENT_TYPES } from "@/lib/touchline/types";
+import { parseJobReadinessApplicability, parseJobReadinessProgress } from "@/lib/touchline/job-readiness";
 import { JOB_STAGES } from "@/lib/touchline/job-stages";
 import { hasPermission } from "@/lib/touchline/permissions";
 import type { PricingType } from "@/lib/touchline/calc";
@@ -161,6 +165,14 @@ const RATE_CARD_PRICING_TYPES: { value: PricingType; label: string; icon: string
   { value: "linear", label: "Per Metre (Linear)", icon: "📏", hint: "Length × Qty × unit price" },
   { value: "lump", label: "Lump Sum", icon: "💰", hint: "Fixed total amount" },
   { value: "apparel", label: "Apparel / Uniforms", icon: "👕", hint: "Qty × unit price (sizes tracked separately)" },
+];
+
+const JOB_READINESS_SUGGESTIONS = [
+  "LPO / purchase order",
+  "Deposit / advance",
+  "Artwork / proof approval",
+  "Site measurements / access",
+  "Materials / sourcing",
 ];
 
 function useWs() {
@@ -2377,6 +2389,7 @@ export function JobsPage() {
 export function JobPage({ jobId }: { jobId: string }) {
   const { ws } = useWs();
   const canWrite = hasPermission(ws?.role, "write");
+  const isBoss = ws?.role === "boss";
   const canViewFinancials = hasPermission(ws?.role, "viewFinancials");
   const canManageFinance = hasPermission(ws?.role, "manageFinance");
   const canViewCosts = hasPermission(ws?.role, "viewCosts");
@@ -2386,6 +2399,7 @@ export function JobPage({ jobId }: { jobId: string }) {
   const [cost, setCost] = useState("");
   const [costDesc, setCostDesc] = useState("");
   const [category, setCategory] = useState("Materials");
+  const [readinessDraft, setReadinessDraft] = useState("");
   const navigate = useNavigate();
 
   const load = () =>
@@ -2636,6 +2650,143 @@ export function JobPage({ jobId }: { jobId: string }) {
             <p className="text-xs text-muted">{job.clientName}{job.quoteNumber ? ` · Quote ${job.quoteNumber}` : " · Direct Job"}</p>
           </div>
         </div>
+      </Panel>
+
+      <Panel title={`Job Readiness (${data.readinessItems.length})`}>
+        <p className="mb-3 text-xs text-muted">
+          Track only the checks that apply to this job. The checklist records decisions and does not block stage updates.
+        </p>
+        {canWrite && (
+          <div className="mb-4 flex flex-wrap gap-2">
+            <Select
+              aria-label="Choose a suggested readiness item"
+              value=""
+              onChange={(event) => setReadinessDraft(event.target.value)}
+            >
+              <option value="">Suggested item…</option>
+              {JOB_READINESS_SUGGESTIONS.map((suggestion) => (
+                <option key={suggestion} value={suggestion}>{suggestion}</option>
+              ))}
+            </Select>
+            <TextInput
+              value={readinessDraft}
+              placeholder="Or enter a custom item"
+              aria-label="Custom readiness item"
+              onChange={(event) => setReadinessDraft(event.target.value)}
+              className="min-w-52 flex-1"
+            />
+            <Button
+              variant="gold"
+              disabled={!readinessDraft.trim()}
+              onClick={() => void run("Readiness item added", () =>
+                createJobReadinessItem({ data: { jobId, label: readinessDraft.trim() } }).then((updated) => {
+                  setData(updated);
+                  setReadinessDraft("");
+                }),
+              )}
+            >
+              Add item
+            </Button>
+          </div>
+        )}
+
+        {data.readinessItems.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-line py-5 text-center">
+            <p className="text-sm font-medium text-muted">No readiness checks recorded</p>
+            <p className="mt-0.5 text-xs text-muted/70">Add only the requirements that apply to this job.</p>
+          </div>
+        ) : (
+          <div className="grid gap-3">
+            {data.readinessItems.map((item) => (
+              <div key={item.id} className="rounded-xl border border-line bg-background/50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-ink">{item.label}</p>
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      {item.applicability === "undecided"
+                        ? "Waiting for the boss to decide whether this applies"
+                        : item.applicability === "required"
+                          ? `Required · ${item.progress === "received" ? "Received" : "Pending"}`
+                          : "Not required for this job"}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isBoss ? (
+                      <Select
+                        aria-label={`Requirement decision for ${item.label}`}
+                        value={item.applicability}
+                        onChange={(event) => void run("Requirement decision saved", () =>
+                          updateJobReadinessItem({
+                            data: {
+                              jobId,
+                              id: item.id,
+                              applicability: parseJobReadinessApplicability(event.target.value),
+                            },
+                          }).then(setData),
+                        )}
+                      >
+                        <option value="undecided">Boss decision pending</option>
+                        <option value="required">Required</option>
+                        <option value="not_required">Not required</option>
+                      </Select>
+                    ) : (
+                      <span className="rounded-full border border-line px-2.5 py-1 text-[11px] font-semibold text-muted">
+                        {item.applicability === "undecided"
+                          ? "Awaiting boss"
+                          : item.applicability === "required"
+                            ? "Required"
+                            : "Not required"}
+                      </span>
+                    )}
+                    {canWrite && item.applicability === "required" && (
+                      <Select
+                        aria-label={`Progress for ${item.label}`}
+                        value={item.progress}
+                        onChange={(event) => void run("Readiness progress saved", () =>
+                          updateJobReadinessItem({
+                            data: { jobId, id: item.id, progress: parseJobReadinessProgress(event.target.value) },
+                          }).then(setData),
+                        )}
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="received">Received</option>
+                      </Select>
+                    )}
+                    {isBoss && (
+                      <Button
+                        variant="ghost"
+                        className="px-2"
+                        aria-label={`Archive ${item.label}`}
+                        title="Archive readiness item"
+                        onClick={() => void run("Readiness item archived", () =>
+                          archiveJobReadinessItem({ data: { jobId, id: item.id } }).then(setData),
+                        )}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                {canWrite && (
+                  <TextInput
+                    className="mt-2"
+                    defaultValue={item.notes}
+                    placeholder="Optional note or where the evidence is stored"
+                    aria-label={`Notes for ${item.label}`}
+                    onBlur={(event) => {
+                      if (event.target.value === item.notes) return;
+                      void run("Readiness note saved", () =>
+                        updateJobReadinessItem({
+                          data: { jobId, id: item.id, notes: event.target.value },
+                        }).then(setData),
+                      );
+                    }}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </Panel>
 
       {/* ── 360° DOCUMENT LIFECYCLE ── */}

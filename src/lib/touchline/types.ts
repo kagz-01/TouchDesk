@@ -199,6 +199,22 @@ export type Job = {
   quoteNumber?: string;
 };
 
+export type JobReadinessApplicability = "undecided" | "required" | "not_required";
+export type JobReadinessProgress = "pending" | "received";
+
+export type JobReadinessItem = {
+  id: string;
+  jobId: string;
+  label: string;
+  applicability: JobReadinessApplicability;
+  progress: JobReadinessProgress;
+  notes: string;
+  applicabilityUpdatedBy: string;
+  progressUpdatedBy: string;
+  applicabilityUpdatedAt: string;
+  progressUpdatedAt: string;
+};
+
 export type DeliveryLine = {
   id: string;
   sourceLineId: string;
