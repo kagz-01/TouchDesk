@@ -8,14 +8,26 @@ companies.<br>
 **Current status:** Phase 0 source review, standalone-flow draft, HCI/market
 journey, and product-pattern research are complete. The same logical
 end-to-end baseline for branding and signage was selected, the existing job
-stages were accepted provisionally, and the user reports that the boss
-currently covers all functions. The user confirms that only quotation requests
-come from Touchline's external website, the boss decides stage/readiness matters
-in practice, and unsatisfactory work may be removed. The safe reject/archive/
-delete policy still needs to be defined. The user reports that no approved rate
-card has been created; seeded sample prices are not verified Touchline prices.
-The user considers the current document previews a suitable visual baseline,
-with approved content and terms still to be confirmed later.
+stages were accepted provisionally, and the user reports that admin and boss
+mainly manage the work. The user confirms that only quotation requests come
+from Touchline's external website. Admin or boss may update stages; the boss
+makes final readiness decisions and verifies and records payments. Deposit,
+LPO, and artwork-approval requirements are decided case by case by the boss.
+The user selected
+preserving history for unsatisfactory work: mark issued/accepted work rejected
+or cancelled, and hard-delete only unissued, unlinked drafts or confirmed test
+duplicates. No approved rate card has been created; seeded sample prices are
+not verified Touchline prices. The user considers the current document
+previews a suitable visual baseline, with approved content and terms still to
+be confirmed later. For the selected new-branch project involving
+comprehensive 2D and 3D branding/signage, the user confirmed a provisional path
+of quotation, boss approval, artwork/proof approval, production, quality check,
+delivery/installation, and invoice/payment. The minimum hand-off is client and
+contact, scope/quantity/specifications, and deadline, with site/measurement,
+reference artwork, and LPO/budget details included when relevant or available.
+Receiver sign-off, photos, installation checklist, and admin/boss confirmation
+are the agreed completion evidence when applicable. Full walkthrough details,
+stage gates, and role-by-role ownership remain to be captured.
 
 Isolated local testing verified draft quote persistence, standalone delivery
 creation, and that creating a delivery from a draft quote does not approve it.
@@ -30,9 +42,17 @@ after the stated acceptance condition is met.
 
 Phase 1 has started. Supabase PostgreSQL via the transaction pooler is now the
 documented production backend, and Vercel no longer falls back to temporary
-PGLite storage when the database is missing or unreachable. Backup setup,
-restore rehearsal, access decisions, and the remaining operational safeguards
-are still open.
+PGLite storage when the database is missing or unreachable. The user selected
+daily encrypted off-site dumps on the Free plan with 30-day retention, but the
+company-controlled destination, schedule, named operator, and restore rehearsal
+are not configured. On 2026-12-07, after a dependency check and explicit
+approval, production cleanup removed the three QA-labelled draft quotations,
+both QA clients and their contacts, the synthetic client rate card and its
+single item, and revoked the clients' active statement link. The revoked link
+record and seven audit entries were retained; the separate customer-linked QA
+draft was left untouched. Verification confirmed the audit log has RLS enabled.
+Account-access verification, backup configuration, restore rehearsal, export
+validation, and the remaining operational safeguards are still open.
 
 ---
 
@@ -166,8 +186,11 @@ them with the relevant Touchline staff during the walkthrough:
   approver, and approval date.
 - Keep the combined Delivery / Installation job stage for now, while recording
   delivery and installation evidence separately when each applies.
-- The default terms (50% deposit and lead time after deposit and artwork
-  approval) are a starting point; confirm exceptions by customer or job type.
+- The shipped 50% deposit and lead-time terms were not approved as a fixed
+  Touchline policy. The owner confirmed deposit, LPO, and artwork requirements
+  are set by the boss case by case. New workspace terms now state that neutrally;
+  a repeatable migration changes only the exact shipped default in existing
+  companies and preserves customized terms.
 
 ## HCI and customer journeys
 
@@ -217,10 +240,11 @@ software.
   or accepted and no production work was started. This is form/preview
   verification, not a real-job walkthrough. Clients can be added through the
   UI; no client bulk-import entry point was found during this check.
-- The automated dev and production smoke checks returned HTTP 200 with no
-  console/page errors, but captured only the logo loading screen after one
-  second. A manual browser check after waiting reached the sign-in form, so
-  these smoke results are not authenticated functional or HCI acceptance.
+- The initial app boot now displays the accessible status “Preparing your
+  TouchDesk workspace…” while the session and workspace resolve. Dev and
+  built-preview desktop/mobile smoke checks on 2026-12-07 matched with no
+  console/page errors or horizontal overflow. The smoke captures the loading
+  state; authenticated workflow and HCI acceptance remain unverified.
 - On small screens, the fixed navigation shows Home, Clients, Quotes, Jobs,
   and Invoices. Rate cards and deliveries are available through the menu but
   are less prominent for common standalone tasks.
@@ -384,9 +408,10 @@ policy):**
   delivery notes, partial delivery quantities, signatures, invoices, and
   payment records already exist in some form. Standalone rate cards and
   direct-delivery creation paths also exist.
-- The default terms say a 50% deposit is due on approval and lead time starts
-  after deposit and artwork approval. Confirm that these terms match current
-  Touchline practice and identify exceptions.
+- The shipped default terms previously asserted a fixed 50% deposit and lead
+  time after deposit/artwork approval; the owner confirmed these requirements
+  are set case by case. New defaults are neutral, but exact customer-facing
+  terms and the live production update still require review.
 - eTIMS submission and M-Pesa matching are mock-only; they must not be used as
   proof of live tax submission or payment verification.
 
@@ -396,11 +421,30 @@ policy):**
   production checks apply only to jobs entering production.
 - [x] Use the same logical connected and standalone workflow as the provisional
   baseline for branding and signage, as directed by the user.
-- [ ] Walk through one recent branding job and one recent signage job from
-  customer hand-off to final payment; the logical baseline is not a substitute
-  for validating actual work.
-- [x] Record current ownership as reported by the user: the boss presently
-  handles all functional responsibilities.
+- [x] Confirm the current workflow rules as the user's baseline.
+- [x] Select a new-branch project requiring comprehensive 2D and 3D branding
+  and signage as the combined real-world walkthrough example.
+- [x] Confirm the provisional connected path: quotation, boss approval,
+  artwork/proof approval, production, quality check, delivery/installation,
+  then invoice/payment.
+- [x] Confirm minimum work hand-off information: client/contact,
+  scope/quantity/specifications, and deadline; add site/measurement,
+  reference-artwork, and LPO/budget information when relevant or available.
+- [x] Confirm that completion evidence is selected by job need: receiver
+  sign-off, delivery/installation photos, installation checklist, and
+  admin/boss confirmation.
+- [x] Confirm financial close-out: the boss verifies and records payments;
+  treat the job as settled at zero balance unless the boss records an approved
+  credit/write-off exception.
+- [x] Confirm admin or boss may update stages, with the boss making final
+  readiness decisions.
+- [x] Confirm deposit, LPO, and artwork-approval requirements are decided case
+  by case by the boss.
+- [ ] Walk through that project from customer hand-off to final payment; its
+  actual stage-by-stage execution, approval evidence, exceptions, and role
+  hand-offs have not yet been captured.
+- [x] Record current ownership as reported by the user: admin and boss mainly
+  manage the work; the boss verifies and records payments.
 - [x] Confirm the boss is the decision-maker for stage/readiness choices and
   may remove work that does not meet requirements; the detailed policy remains
   open.
@@ -423,12 +467,34 @@ policy):**
 - [x] Add a duplicate-name guard to client creation and make seed setup
   return if the baseline client already exists. Confirmed by code review;
   browser usability and historical duplicate cleanup remain open.
-- [ ] Ask the boss which purchase-order, deposit, and artwork requirements can
-  be marked `Not required`, other exceptions by job type or customer, and who
-  may make that decision.
-- [ ] Define how rejected or unsatisfactory work is excluded from active
-  queues, when it may be archived or permanently deleted, and how linked
-  records and the audit history are protected.
+- [x] Record that the boss decides deposit, LPO, and artwork requirements
+  case by case; record each decision and any evidence before production.
+- [x] Remove the unsupported fixed 50% deposit from newly seeded company terms
+  and require an explicit percentage when creating a deposit invoice. A
+  repeatable migration updates only the exact shipped default; it preserves
+  company-customized terms. Production changes remain unapplied until an
+  authorized release runs migrations.
+  - [x] Newly created company workspaces use neutral payment/readiness wording.
+  - [x] Existing workspaces migrate only when their terms start with the exact
+    shipped 50% deposit and lead-time sentences; custom terms are preserved.
+  - [x] Deposit invoices require the user to enter the boss-agreed percentage
+    from 1 to 100; the server rejects missing, fractional, and out-of-range
+    values.
+  - [x] New invoice creation requires an agreed due date instead of silently
+    preselecting a 30-day term.
+  - [x] Regression tests verify percentage validation and that the migration
+    is repeatable without changing custom terms.
+  - [ ] Review the final customer-facing payment wording and apply the migration
+    through an authorized production release.
+- [x] Define how rejected or unsatisfactory work is excluded from active
+  queues: preserve issued/accepted history as rejected or cancelled; hard-delete
+  only unissued, unlinked drafts or confirmed test duplicates.
+- [x] Enforce the agreed status and dependency rules in quotation/client
+  deletion paths: quotations can be hard-deleted only while unissued, with no
+  revision family or linked jobs, invoices, deliveries, job cards, requests,
+  files, or share links; clients are blocked while linked business, finance,
+  rate-card, file, or share-link records exist. Focused deletion-guard tests
+  cover the allow and block cases.
 - [ ] Confirm which job types require site surveys, measurements, installation,
   photographs, health/safety checks, or customer sign-off.
 - [x] Confirm the external website sends quotation requests only; do not
@@ -461,14 +527,21 @@ onboarding any unrelated company.
   retention, and recovery within one business day. Confirm plan support,
   record who verifies recovery and how often, and rehearse the restore.
   Supabase was checked on 2026-12-07: the production organization is on Free,
-  has no backups, and Pro's included scheduled backups cover up to seven days;
-  the 30-day target needs a separate approved option.
+  has no backups, and Pro's included scheduled backups cover up to seven days.
+  The user approved staying on Free and using encrypted daily off-site dumps
+  with 30-day retention. This is an approved direction, not an installed
+  backup: no company-controlled destination, schedule, named operator, or
+  restore rehearsal has been configured.
 - [x] Add regression checks that recent schema and session migrations are
   repeatable and preserve existing delivery/session records.
 - [x] Make hosted releases fail when the migration database is unreachable;
   keep offline migration skips local-only.
 - [ ] Complete a production release and restore rehearsal proving that
   quotations, jobs, documents, payments, and attachments remain intact.
+  The production release at `76afa73` was live on 2026-12-07, and
+  `/api/health` returned `healthy` with the database connected. This confirms
+  service connectivity only; it does not verify record integrity or recovery,
+  so the rehearsal remains open.
 - [x] Review the authentication implementation for available sign-in methods,
   recovery, session expiry, and staff offboarding.
 - [x] Confirm intended sign-in methods, account-recovery route, session expiry,
@@ -493,14 +566,59 @@ onboarding any unrelated company.
   identity to bootstrap or recover owner access.
 - [ ] Configure the designated owner email in production and verify that the
   existing owner retains access while an unapproved account is denied.
+  - [x] Configure the designated address as the Boss account and verify
+    authenticated production access (2026-12-07).
+  - [ ] Verify that an unapproved account is denied workspace access.
+- The user supplied a dedicated test mailbox for authentication checks. No
+  password was requested, and no account, team membership, role, or production
+  authentication setting was changed during this review.
 - [ ] Verify password-reset delivery and staff-session revocation in production.
 - [x] Remove the public destructive reseed endpoint and require explicit
   company confirmation plus a non-production opt-in for the local reseed tool.
 - [ ] Verify production records are sample-free and no other reset path can
   affect live company data.
+  - [x] Harden the local reseed utility to reject non-loopback database URLs;
+    the public reset endpoint was already removed (2026-12-07).
+  - [ ] Verify production records are sample-free.
+    A read-only aggregate audit in the Supabase Dashboard on 2026-12-07
+    matched exactly one Touchline company and counted 4 clients, 5 quotations,
+    1 job, 2 invoices, 1 file, and 27 audit rows. Known reseed markers matched
+    1 client, 1 contact, 2 quotations, 1 job, 1 invoice, 1 payment, 1 request,
+    and 9 catalog items; no reseed audit marker matched. Generic
+    test/sample/demo/example/dummy terms matched 2 clients and 2 quotations,
+    with no matches in jobs, invoices, requests, catalog items, or files.
+    Only aggregate counts were read; no row contents or records were changed.
+    A read-only live Boss view on 2026-12-07 showed two clearly QA-labelled
+    clients and three QA-labelled draft quotations. It also showed one
+    customer-linked draft titled "QA Authenticated Save Check". This differs
+    from the earlier generic-term quotation count. That initial review was
+    preview-only; no records were changed at that point. A subsequent
+    dependency audit verified the three QA-labelled drafts were single-revision
+    drafts with no linked jobs, invoices, deliveries, job cards, requests,
+    files, or quote share links. It also found one active, one-item synthetic
+    rate card and one unused active statement link on the QA branding client.
+    After the user's explicit approval, a guarded production cleanup removed
+    the three drafts, both QA clients and their contacts, and the synthetic rate
+    card and item; it revoked but retained the statement-link record. Seven
+    audit entries were retained under the `system_cleanup` actor. Post-cleanup
+    verification confirmed those records are absent or revoked. The separate
+    customer-linked "QA Authenticated Save Check" draft remains untouched
+    pending confirmation that it is disposable. This cleanup does not prove all
+    production data is authentic. Application deletion guards now restrict hard
+    deletion to unissued, unlinked drafts and block client deletion while
+    business, finance, pricing, file, or share-link history remains. Regression
+    tests cover these guard conditions. The dependency audit is complete for
+    these specific candidates, not a whole-database sample-free audit.
 - [ ] Test company data export and document retention/deletion expectations.
   - [x] Add a Boss-only, company-scoped JSON export with attached files,
     credential redaction, and an explicit attachment-size limit.
+  - [x] Trigger the archive download through a DOM-attached link and defer
+    object-URL cleanup using the existing document-download pattern.
+  - [ ] The user authorized one metadata-only production export check. On
+    2026-12-07 the confirmation was accepted, but no completed-download event,
+    filename, or file metadata was available. No archive was available to
+    validate or retain; JSON validation and retention/deletion expectations
+    remain open. Do not repeat the production export without renewed approval.
   - [ ] Verify export access and tenant isolation end-to-end; define document
     retention and deletion expectations separately.
 - [x] Set 90-day expiry for newly created public links; preserve existing

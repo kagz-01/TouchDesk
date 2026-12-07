@@ -2383,13 +2383,13 @@ export function QuoteEditor({
                   <button
                     type="button"
                     onClick={() => {
-                      setTerms("50% deposit on approval. Balance due on delivery.");
+                      setTerms("50% deposit on approval. Balance due on delivery. Confirm these terms with the boss for this job.");
                       setTender(false);
                       setCustomPaymentDate("");
                     }}
                     className="rounded-xl border border-line bg-background/50 px-3 py-1.5 text-xs font-semibold text-muted hover:border-action/50 hover:text-ink transition-all"
                   >
-                    ⚡ Standard 50% Deposit
+                    ⚡ 50% Deposit (Confirm Per Job)
                   </button>
                   <button
                     type="button"
@@ -2680,7 +2680,7 @@ export function QuoteEditor({
         confirmWord={status !== "draft" ? number || "DELETE" : undefined}
         warningDetails={[
           "All line items, specifications, and client-specific pricing will be wiped.",
-          "If an invoice or job was already generated from this quote, deletion will be blocked.",
+          "Only an unissued draft with no revisions, linked records, files, or share links can be permanently deleted.",
         ]}
         loading={deleteLoading}
         onConfirm={async () => {

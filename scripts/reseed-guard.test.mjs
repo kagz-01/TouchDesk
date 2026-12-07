@@ -10,10 +10,19 @@ test("reseed requires an explicit company confirmation", () => {
   assert.equal(parseReseedCompanyId(["--confirm-company", "company-1", "extra"]), null);
 });
 
-test("reseed is opt-in and blocked in production environments", () => {
-  assert.equal(canRunReseed({}), false);
-  assert.equal(canRunReseed({ TOUCHDESK_ALLOW_RESEED: "YES" }), true);
-  assert.equal(canRunReseed({ TOUCHDESK_ALLOW_RESEED: "YES", NODE_ENV: "production" }), false);
-  assert.equal(canRunReseed({ TOUCHDESK_ALLOW_RESEED: "YES", VERCEL: "1" }), false);
-  assert.equal(canRunReseed({ TOUCHDESK_ALLOW_RESEED: "YES", VERCEL_ENV: "production" }), false);
+test("reseed requires opt-in, a loopback database, and a non-production environment", () => {
+  const localDatabaseUrl = "postgres://user:pass@localhost:5432/touchdesk";
+  const allowed = { TOUCHDESK_ALLOW_RESEED: "YES" };
+
+  assert.equal(canRunReseed({}, localDatabaseUrl), false);
+  assert.equal(canRunReseed(allowed, localDatabaseUrl), true);
+  assert.equal(canRunReseed(allowed, "postgres://user:pass@127.0.0.1:5432/touchdesk"), true);
+  assert.equal(canRunReseed(allowed, "postgres://user:pass@[::1]:5432/touchdesk"), true);
+  assert.equal(canRunReseed(allowed), false);
+  assert.equal(canRunReseed(allowed, "invalid"), false);
+  assert.equal(canRunReseed(allowed, "http://localhost:5432/touchdesk"), false);
+  assert.equal(canRunReseed(allowed, "postgres://user:pass@db.example.com:5432/touchdesk"), false);
+  assert.equal(canRunReseed({ ...allowed, NODE_ENV: "production" }, localDatabaseUrl), false);
+  assert.equal(canRunReseed({ ...allowed, VERCEL: "1" }, localDatabaseUrl), false);
+  assert.equal(canRunReseed({ ...allowed, VERCEL_ENV: "production" }, localDatabaseUrl), false);
 });

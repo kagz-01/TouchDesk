@@ -30,7 +30,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { signOut } from "@/lib/auth/client";
 import { getWorkspace, noteLogin, dashboard } from "@/lib/touchline/api";
 import { usePasskeyPrompt, PasskeySetupBanner } from "@/components/passkey-prompt";
-import { NetworkBanner } from "@/components/ui";
+import { NetworkBanner, Spinner } from "@/components/ui";
 import type { Workspace } from "@/lib/touchline/types";
 import { hasPermission } from "@/lib/touchline/permissions";
 import { toast } from "sonner";
@@ -103,6 +103,14 @@ export function Splash() {
       <div className="text-center">
         <img src="/brand/touchline-dark.png" alt="Touchline" className="theme-light-only mx-auto h-16 w-auto" />
         <img src="/brand/touchline-light.png" alt="Touchline" className="theme-dark-only mx-auto h-16 w-auto" />
+        <div
+          role="status"
+          aria-live="polite"
+          className="mt-4 flex items-center justify-center gap-2 text-sm text-muted"
+        >
+          <Spinner className="size-4 text-action" />
+          <span>Preparing your TouchDesk workspace…</span>
+        </div>
       </div>
     </main>
   );

@@ -1758,14 +1758,11 @@ export function ClientPage({ clientId }: { clientId: string }) {
       <ConfirmDeleteDialog
         isOpen={showDeleteModal}
         title={`Delete Client "${client.name}"?`}
-        message="This client will be permanently removed from the system. This cannot be undone."
+        message="Only clients with no linked business records, rate cards, files, or share-link history can be permanently deleted."
         confirmWord={client.name}
         warningDetails={[
-          `${data.quotes.length} linked quotation(s)`,
-          `${data.invoices.length} linked invoice(s)`,
-          `${data.payments?.length ?? 0} linked payment(s)`,
-          "All contacts and delivery site records will be permanently removed.",
-          "If active financial records exist, deletion will be blocked to maintain audit compliance.",
+          "Contacts and delivery sites will also be removed.",
+          "Use rejected/cancelled statuses to preserve business history; hard deletion is for isolated drafts or confirmed test duplicates only.",
         ]}
         loading={deleteLoading}
         onConfirm={async () => {
@@ -1928,7 +1925,7 @@ export function QuotesPage() {
           confirmWord={deletingQuote.status !== "draft" ? deletingQuote.number || "DELETE" : undefined}
           warningDetails={[
             "All line items, specifications, and client-specific pricing will be wiped.",
-            "If an invoice or job was already generated from this quote, deletion will be blocked.",
+            "Only an unissued draft with no revisions, linked records, files, or share links can be permanently deleted.",
           ]}
           loading={deleteLoading}
           onConfirm={async () => {
@@ -5621,10 +5618,10 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   const [newDivision, setNewDivision] = useState<"branding" | "signage">("branding");
   const [newVatMode, setNewVatMode] = useState<"exclusive" | "inclusive" | "exempt">("exempt");
   const [newKind, setNewKind] = useState<"full" | "deposit" | "balance" | "proforma">("full");
-  const [newPercent, setNewPercent] = useState<number>(100);
+  const [newPercent, setNewPercent] = useState<number>(0);
   const [newProjectTitle, setNewProjectTitle] = useState("");
   const [newLpo, setNewLpo] = useState("");
-  const [newDueDate, setNewDueDate] = useState(() => addDays(todayNairobi(), 30));
+  const [newDueDate, setNewDueDate] = useState("");
   const [newTerms, setNewTerms] = useState("");
   const [newLines, setNewLines] = useState<EditableInvoiceLine[]>([]);
   const [creating, setCreating] = useState(false);
@@ -5724,7 +5721,15 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   };
 
   const handleCreateNewInvoice = async () => {
+    if (!newDueDate) {
+      alert("Enter the invoice due date agreed for this job.");
+      return;
+    }
     if ((selectedQuoteId || selectedJobId) && newKind !== "full") {
+      if (newKind === "deposit" && (!Number.isInteger(newPercent) || newPercent < 1 || newPercent > 100)) {
+        alert("Enter the deposit percentage agreed for this job (1–100%).");
+        return;
+      }
       setCreating(true);
       try {
         await run("Invoice created", async () => {
@@ -5976,19 +5981,33 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                 onChange={(e) => {
                   const k = e.target.value as typeof newKind;
                   setNewKind(k);
-                  if (k === "deposit") setNewPercent(50);
+                  if (k === "deposit") setNewPercent(0);
                 }}
               >
                 <option value="full">Full Invoice (100%)</option>
                 <option value="proforma">Proforma Invoice</option>
                 {(selectedQuoteId || selectedJobId) && (
                   <>
-                    <option value="deposit">Deposit Invoice (50%)</option>
+                    <option value="deposit">Deposit Invoice (agreed %)</option>
                     <option value="balance">Final Balance Invoice</option>
                   </>
                 )}
               </Select>
             </Field>
+            {newKind === "deposit" && (
+              <Field label="Agreed Deposit Percentage *">
+                <TextInput
+                  type="number"
+                  min={1}
+                  max={100}
+                  step={1}
+                  required
+                  value={newPercent || ""}
+                  onChange={(e) => setNewPercent(Number(e.target.value) || 0)}
+                  placeholder="Enter the percentage agreed for this job"
+                />
+              </Field>
+            )}
 
             <Field label="Project / Job Title">
               <TextInput
@@ -6009,6 +6028,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
             <Field label="Agreed Due Date *">
               <TextInput
                 type="date"
+                required
                 value={newDueDate}
                 onChange={(e) => setNewDueDate(e.target.value)}
               />
@@ -11026,9 +11046,10 @@ export function SettingsPage() {
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download = `touchdesk-company-export-${todayNairobi()}.json`;
+      document.body.appendChild(anchor);
       anchor.click();
-      anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      document.body.removeChild(anchor);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
     } catch (error: unknown) {
       setExportError(error instanceof Error ? error.message : "Could not export company data.");
     } finally {
@@ -11172,7 +11193,7 @@ export function SettingsPage() {
               </div>
 
               <div className="mt-6">
-                <Field label="Default Terms &amp; Conditions (printed on all quotes)">
+                <Field label="Default Terms &amp; Conditions (printed on all quotes; confirm per-job terms before sending)">
                   <TextArea rows={5} value={form.defaultTerms} onChange={(e) => set("defaultTerms", e.target.value)} />
                 </Field>
               </div>
@@ -11852,7 +11873,7 @@ export function GuidePage() {
             >
               <ul className="grid gap-2.5 text-xs sm:text-sm text-pretty text-muted">
                 <li>
-                  <strong className="text-ink">Deposit &amp; Milestone Invoices:</strong> Issue full or deposit invoices (e.g. 50% upfront before production begins). Terms default to 30 days unless custom terms apply.
+                  <strong className="text-ink">Deposit &amp; Milestone Invoices:</strong> Issue full, deposit, or progress invoices as agreed for the job. Enter the agreed deposit percentage and due date; do not assume a fixed deposit or payment term.
                 </li>
                 <li>
                   <strong className="text-ink">VAT Modes (Exclusive vs. Inclusive):</strong> Exclusive mode adds 16% VAT on top. Inclusive mode reverse-calculates the taxable subtotal and VAT portions with exact integer rounding.

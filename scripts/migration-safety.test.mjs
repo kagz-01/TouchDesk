@@ -134,3 +134,53 @@ test("share-link lifecycle migration preserves legacy links as active and is rep
     await db.close();
   }
 });
+
+test("payment terms migration replaces only the shipped 50% default and is repeatable", async () => {
+  const db = new PGlite();
+  try {
+    const shippedTerms = [
+      "50% deposit on approval. Balance due on delivery.",
+      "Lead time starts after the deposit is received and artwork is approved.",
+      "Prices exclude VAT unless this document says otherwise.",
+      "This quotation is valid for 14 days, and longer when it is marked as a tender.",
+      "Material or supplier prices may change if the order is confirmed after the validity date.",
+      "Installation needs site access and power.",
+      "E&OE.",
+    ].join("\n");
+    const customTerms = `${shippedTerms}\nCustomer-specific addendum.`;
+    await db.exec("CREATE TABLE companies (id text PRIMARY KEY, default_terms text NOT NULL)");
+    await db.query("INSERT INTO companies VALUES ($1, $2), ($3, $4)", [
+      "legacy",
+      shippedTerms,
+      "custom",
+      customTerms,
+    ]);
+
+    const migration = await readFile(
+      migrationPath("zz_20261207_job_specific_payment_terms.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+
+    assert.deepEqual(
+      (await db.query("SELECT id, default_terms FROM companies ORDER BY id")).rows,
+      [
+        { id: "custom", default_terms: customTerms },
+        {
+          id: "legacy",
+          default_terms: [
+            "Payment terms and any deposit, purchase-order, or artwork-approval requirements are agreed per job before production begins.",
+            "Prices exclude VAT unless this document says otherwise.",
+            "This quotation is valid for 14 days, and longer when it is marked as a tender.",
+            "Material or supplier prices may change if the order is confirmed after the validity date.",
+            "Installation needs site access and power.",
+            "E&OE.",
+          ].join("\n"),
+        },
+      ],
+    );
+  } finally {
+    await db.close();
+  }
+});

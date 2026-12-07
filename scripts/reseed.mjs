@@ -9,7 +9,7 @@
  *   TOUCHDESK_ALLOW_RESEED=YES node scripts/reseed.mjs --confirm-company <company-id>
  *
  * Requires DATABASE_URL or DIRECT_DATABASE_URL in .env / environment.
- * Uses the same pg pool pattern as scripts/migrate.mjs.
+ * Only connects to a loopback database host.
  */
 
 import { readFile } from "node:fs/promises";
@@ -40,14 +40,14 @@ if (!confirmedCompanyId) {
   console.error("[reseed] Pass --confirm-company <company-id> to identify the company being replaced.");
   process.exit(1);
 }
-if (!canRunReseed(process.env)) {
-  console.error("[reseed] Refusing to run without TOUCHDESK_ALLOW_RESEED=YES in a non-production environment.");
-  process.exit(1);
-}
 
 const databaseUrl = process.env.DIRECT_DATABASE_URL || process.env.DATABASE_URL;
 if (!databaseUrl) {
   console.error("[reseed] DATABASE_URL not set — aborting.");
+  process.exit(1);
+}
+if (!canRunReseed(process.env, databaseUrl)) {
+  console.error("[reseed] Refusing to run without opt-in in a non-production environment against a loopback database.");
   process.exit(1);
 }
 

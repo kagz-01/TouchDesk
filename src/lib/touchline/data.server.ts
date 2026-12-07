@@ -10,6 +10,8 @@ import { submitToEtims, matchMpesaReference } from "./etims.ts";
 import { addDays, amountInWords, mulDivRound, nairobiYear, todayNairobi } from "./money.ts";
 import { assertPermission, hasPermission, protectQuoteLineCosts } from "./permissions.ts";
 import { buildCompanyExport } from "./company-export.server.ts";
+import { clientDeletionBlockers, quoteDeletionBlockers } from "./deletion-guards.ts";
+import { requireInvoicePercent } from "./invoice-terms.ts";
 import {
   assertShareTarget,
   createShareLinkRecord,
@@ -383,8 +385,7 @@ function invoiceCalc(company: Company, client: Client, lines: DocLine[], vatMode
   });
 }
 
-const DEFAULT_TERMS = `50% deposit on approval. Balance due on delivery.
-Lead time starts after the deposit is received and artwork is approved.
+const DEFAULT_TERMS = `Payment terms and any deposit, purchase-order, or artwork-approval requirements are agreed per job before production begins.
 Prices exclude VAT unless this document says otherwise.
 This quotation is valid for 14 days, and longer when it is marked as a tender.
 Material or supplier prices may change if the order is confirmed after the validity date.
@@ -1104,15 +1105,35 @@ export async function deleteClient(userId: string, clientId: string) {
   const clientRow = (await c.sql<Row>`select name from clients where id = ${clientId} and company_id = ${c.companyId}`)[0];
   if (!clientRow) throw new Error("Client not found.");
 
-  // Check dependencies: quotations, invoices, jobs
-  const quotesCount = n((await c.sql<Row>`select count(*) as c from quotations where client_id = ${clientId} and company_id = ${c.companyId}`)[0], "c");
-  const invoicesCount = n((await c.sql<Row>`select count(*) as c from invoices where client_id = ${clientId} and company_id = ${c.companyId}`)[0], "c");
-  const jobsCount = n((await c.sql<Row>`select count(*) as c from jobs where client_id = ${clientId} and company_id = ${c.companyId}`)[0], "c");
-
-  if (quotesCount > 0 || invoicesCount > 0 || jobsCount > 0) {
-    throw new Error(
-      `Cannot delete client "${s(clientRow, "name")}". It has ${quotesCount} quotation(s), ${invoicesCount} invoice(s), and ${jobsCount} production job(s). Archive or reassign them first.`
-    );
+  const dependencies = (await c.sql<Row>`
+    select
+      (select count(*) from quotations where client_id = ${clientId} and company_id = ${c.companyId}) as quotations,
+      (select count(*) from invoices where client_id = ${clientId} and company_id = ${c.companyId}) as invoices,
+      (select count(*) from jobs where client_id = ${clientId} and company_id = ${c.companyId}) as jobs,
+      (select count(*) from delivery_notes where client_id = ${clientId} and company_id = ${c.companyId}) as deliveries,
+      (select count(*) from job_cards where client_id = ${clientId} and company_id = ${c.companyId}) as job_cards,
+      (select count(*) from payments where client_id = ${clientId} and company_id = ${c.companyId}) as payments,
+      (select count(*) from receipts where client_id = ${clientId} and company_id = ${c.companyId}) as receipts,
+      (select count(*) from credit_notes where client_id = ${clientId} and company_id = ${c.companyId}) as credit_notes,
+      (select count(*) from files where entity_id = ${clientId} and company_id = ${c.companyId}) as files,
+      (select count(*) from rate_cards where client_id = ${clientId} and company_id = ${c.companyId}) as rate_cards,
+      (select count(*) from share_links where doc_id = ${clientId} and company_id = ${c.companyId}) as share_links
+  `)[0]!;
+  const blockers = clientDeletionBlockers({
+    quotations: n(dependencies, "quotations"),
+    invoices: n(dependencies, "invoices"),
+    jobs: n(dependencies, "jobs"),
+    deliveries: n(dependencies, "deliveries"),
+    jobCards: n(dependencies, "job_cards"),
+    payments: n(dependencies, "payments"),
+    receipts: n(dependencies, "receipts"),
+    creditNotes: n(dependencies, "credit_notes"),
+    files: n(dependencies, "files"),
+    rateCards: n(dependencies, "rate_cards"),
+    shareLinks: n(dependencies, "share_links"),
+  });
+  if (blockers.length > 0) {
+    throw new Error(`Cannot delete client "${s(clientRow, "name")}". ${blockers.join(", ")}. Archive or reassign the linked records first.`);
   }
 
   // Remove contacts and sites for this client
@@ -1423,14 +1444,30 @@ export async function deleteQuote(userId: string, quoteId: string) {
   assertWrite(c.role);
   const current = await quoteById(c, quoteId);
 
-  // Check if active jobs or invoices reference this quote
-  const jobsCount = n((await c.sql<Row>`select count(*) as c from jobs where quote_id = ${quoteId} and company_id = ${c.companyId}`)[0], "c");
-  const invoicesCount = n((await c.sql<Row>`select count(*) as c from invoices where quote_id = ${quoteId} and company_id = ${c.companyId}`)[0], "c");
-
-  if (jobsCount > 0 || invoicesCount > 0) {
-    throw new Error(
-      `Cannot delete quotation ${current.number || "draft"}. It is linked to ${jobsCount} production job(s) and ${invoicesCount} invoice(s).`
-    );
+  const dependencies = (await c.sql<Row>`
+    select
+      (select count(*) from quotations where company_id = ${c.companyId} and root_id = ${current.rootId}) as revision_family_count,
+      (select count(*) from jobs where quote_id = ${quoteId} and company_id = ${c.companyId}) as jobs,
+      (select count(*) from invoices where quote_id = ${quoteId} and company_id = ${c.companyId}) as invoices,
+      (select count(*) from delivery_notes where source_quote_id = ${quoteId} and company_id = ${c.companyId}) as deliveries,
+      (select count(*) from job_cards where quote_id = ${quoteId} and company_id = ${c.companyId}) as job_cards,
+      (select count(*) from requests where quote_id = ${quoteId} and company_id = ${c.companyId}) as requests,
+      (select count(*) from files where entity_id = ${quoteId} and company_id = ${c.companyId}) as files,
+      (select count(*) from share_links where doc_id = ${quoteId} and company_id = ${c.companyId}) as share_links
+  `)[0]!;
+  const blockers = quoteDeletionBlockers({
+    status: current.status,
+    revisionFamilyCount: n(dependencies, "revision_family_count"),
+    jobs: n(dependencies, "jobs"),
+    invoices: n(dependencies, "invoices"),
+    deliveries: n(dependencies, "deliveries"),
+    jobCards: n(dependencies, "job_cards"),
+    requests: n(dependencies, "requests"),
+    files: n(dependencies, "files"),
+    shareLinks: n(dependencies, "share_links"),
+  });
+  if (blockers.length > 0) {
+    throw new Error(`Cannot delete quotation ${current.number || "draft"}. ${blockers.join(", ")}.`);
   }
 
   // Delete quote
@@ -2973,7 +3010,7 @@ export async function createInvoice(
     .map((line) => ({ ...line, id: id() }));
   if (!lines.length) throw new Error("The quotation has no billable lines.");
   if (kind === "deposit" || kind === "progress") {
-    const percent = Math.min(100, Math.max(1, int(input.percent, c.company.defaultDepositPercent || 50)));
+    const percent = requireInvoicePercent(input.percent);
     const base = quote.vatMode === "inclusive" ? quote.totals.grandCents : quote.totals.subtotalCents - quote.totals.discountCents;
     const source = lines[0]!;
     lines = [
