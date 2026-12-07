@@ -5,6 +5,18 @@
 retention, responders, and restore capability have not yet been verified.
 Do not treat this runbook as evidence that a recoverable backup exists.
 
+## Recovery objectives
+
+The user selected these planning targets:
+
+- **Maximum data loss (RPO):** 24 hours.
+- **Backup retention:** 30 days.
+- **Essential service recovery (RTO):** within one business day.
+
+The database operator must confirm that the production Supabase plan and
+configured backups meet these targets. They are not verified service
+guarantees until a restore rehearsal demonstrates them.
+
 ## Service map
 
 - The application is deployed on Vercel.
@@ -111,8 +123,8 @@ must record and verify:
 - A restore rehearsal using a production-like backup, with evidence that
   quotations, jobs, invoices, payments, attachments, and authentication data
   were recovered.
-- The approved recovery-point and recovery-time objectives, and the date of
-  the next rehearsal.
+- Confirmation that the selected recovery objectives are supported and met,
+  and the date of the next rehearsal.
 
 Until these items are recorded and the restore rehearsal succeeds, backups
 and recovery remain a production launch blocker.

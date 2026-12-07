@@ -457,7 +457,9 @@ onboarding any unrelated company.
   `DATABASE_URL`; a configured database connection failure no longer falls
   back to temporary in-memory storage.
 - [ ] Set up scheduled backups, retention, access controls, and a restore
-  rehearsal. Record who verifies recovery and how often.
+  rehearsal. Planning targets selected: 24-hour maximum data loss, 30-day
+  retention, and recovery within one business day. Confirm plan support,
+  record who verifies recovery and how often, and rehearse the restore.
 - [x] Add regression checks that recent schema and session migrations are
   repeatable and preserve existing delivery/session records.
 - [x] Make hosted releases fail when the migration database is unreachable;
