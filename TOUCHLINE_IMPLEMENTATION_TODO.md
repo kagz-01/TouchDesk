@@ -494,8 +494,10 @@ onboarding any unrelated company.
   links without expiry until revoked; allow authorized staff to review and
   revoke links; log access timestamps; scope public document operations to the
   link's company. A forwarded active link remains usable by anyone holding it.
-- [ ] Record an operational recovery procedure for database outage, account
-  compromise, accidental deletion, and failed release.
+- [x] Record recovery procedures for database outage, account compromise,
+  accidental deletion, and failed release in
+  [TOUCHLINE_RECOVERY_RUNBOOK.md](./TOUCHLINE_RECOVERY_RUNBOOK.md). Production
+  responders, backup settings, and a restore rehearsal remain blockers.
 
 **Done when:** Touchline can sign in with appropriate access, use a persistent
 database, recover a tested backup, and continue operating without silent
