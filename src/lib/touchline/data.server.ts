@@ -12,6 +12,7 @@ import { assertPermission, hasPermission, protectQuoteLineCosts } from "./permis
 import { buildCompanyExport } from "./company-export.server.ts";
 import { clientDeletionBlockers, quoteDeletionBlockers } from "./deletion-guards.ts";
 import { requireInvoicePercent } from "./invoice-terms.ts";
+import { resolveJobStage } from "./job-stages.ts";
 import {
   assertShareTarget,
   createShareLinkRecord,
@@ -1793,15 +1794,27 @@ export async function updateJob(userId: string, input: Partial<Job> & { id: stri
   const c = await contextFor(userId);
   assertWrite(c.role);
   const jobId = must(input.id, "Job", 80);
-  const stages = ["Approved", "Artwork", "Production / Sourcing", "Ready", "Delivery / Installation", "Completed", "On Hold", "Cancelled"];
-  const stage = stages.includes(String(input.stage)) ? String(input.stage) : "Approved";
-  const approved = Boolean(input.artworkApproved);
-  const isTender = Boolean(input.isTender);
-  await c.sql`update jobs set stage = ${stage}, lpo_number = ${clip(input.lpoNumber, 80)}, deadline = ${dateOrNull(clip(input.deadline, 10))},
-    priority = ${clip(input.priority, 20) || "normal"}, assignee = ${clip(input.assignee, 120)}, notes = ${clip(input.notes, 4000)},
-    artwork_approved = ${approved}, artwork_approved_at = ${approved ? clip(input.artworkApprovedAt, 40) || todayNairobi() : ""},
-    measurements = ${clip(input.measurements, 4000)},
-    is_tender = ${isTender}, payment_due_date = ${dateOrNull(clip(input.paymentDueDate, 10))},
+  const current = (
+    await c.sql<Row>`select * from jobs where id = ${jobId} and company_id = ${c.companyId}`
+  )[0];
+  if (!current) throw new Error("Job not found.");
+
+  const stage = resolveJobStage(input.stage, s(current, "stage"));
+  const approved = input.artworkApproved === undefined ? b(current, "artwork_approved") : Boolean(input.artworkApproved);
+  const artworkApprovedAt = approved
+    ? clip(input.artworkApprovedAt ?? s(current, "artwork_approved_at"), 40) || todayNairobi()
+    : "";
+  const isTender = input.isTender === undefined ? b(current, "is_tender") : Boolean(input.isTender);
+  await c.sql`update jobs set stage = ${stage},
+    lpo_number = ${clip(input.lpoNumber ?? s(current, "lpo_number"), 80)},
+    deadline = ${dateOrNull(clip(input.deadline ?? s(current, "deadline"), 10))},
+    priority = ${clip(input.priority ?? s(current, "priority"), 20) || "normal"},
+    assignee = ${clip(input.assignee ?? s(current, "assignee"), 120)},
+    notes = ${clip(input.notes ?? s(current, "notes"), 4000)},
+    artwork_approved = ${approved}, artwork_approved_at = ${artworkApprovedAt},
+    measurements = ${clip(input.measurements ?? s(current, "measurements"), 4000)},
+    is_tender = ${isTender},
+    payment_due_date = ${dateOrNull(clip(input.paymentDueDate ?? s(current, "payment_due_date"), 10))},
     updated_at = now()
     where id = ${jobId} and company_id = ${c.companyId}`;
   await audit(c, "update", "job", jobId, stage);

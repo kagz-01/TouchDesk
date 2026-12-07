@@ -399,8 +399,10 @@ policy):**
   quote, but a direct-job path also exists.
 - Jobs already have the stages Approved, Artwork, Production / Sourcing,
   Ready, Delivery / Installation, Completed, On Hold, and Cancelled. The
-  current update operation accepts a stage value but does not enforce a
-  required sequence or business gates between stages.
+  update operation preserves the current stage when other fields are changed,
+  rejects unsupported stage values, and does not enforce a required sequence
+  or business gates between stages. The UI presents stages as choices rather
+  than implying earlier stages were completed.
 - A job stores an artwork-approved flag and approval date. Confirm whether
   Touchline also needs a linked proof file/revision and customer approver
   evidence before work can enter production.
@@ -459,6 +461,9 @@ policy):**
   production job. Validate these paths during the team walkthrough.
 - [x] Use the existing job-stage names as the provisional baseline, as
   requested.
+- [x] Keep stage updates non-linear: preserve the current stage on partial
+  updates, reject unsupported stage values, and avoid inferring that earlier
+  stages were completed.
 - [ ] Confirm stage entry/exit conditions, who may change each stage, and
   what happens when work is paused, rejected, or cancelled with the boss.
 - [x] Confirm that production checks apply only to jobs entering production;

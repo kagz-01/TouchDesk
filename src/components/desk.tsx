@@ -149,6 +149,7 @@ import {
 import { addDays, dimensionToMm, formatKes, parseKes, todayNairobi, type DimUnit } from "@/lib/touchline/money";
 import type { Workspace, Invoice, Quotation, RateCard, RateCardItem, StatementLedgerEntry, StatementSummary, AlarmItem } from "@/lib/touchline/types";
 import { CLIENT_TYPES } from "@/lib/touchline/types";
+import { JOB_STAGES } from "@/lib/touchline/job-stages";
 import { hasPermission } from "@/lib/touchline/permissions";
 import type { PricingType } from "@/lib/touchline/calc";
 import { parseRateFile, type ParsedRateRow } from "@/lib/touchline/import-parser";
@@ -1955,17 +1956,6 @@ export function QuotePage({ quoteId, initialClientId, initialCatalogItemId }: { 
 
 // ─── Job stage config ─────────────────────────────────────────────────────────
 
-const STAGES = [
-  "Approved",
-  "Artwork",
-  "Production / Sourcing",
-  "Ready",
-  "Delivery / Installation",
-  "Completed",
-  "On Hold",
-  "Cancelled",
-];
-
 const STAGE_CFG: Record<string, { icon: string; color: string; desc: string }> = {
   "Approved":               { icon: "✅", color: "bg-emerald-500/15 text-emerald-700 border-emerald-300/40 dark:text-emerald-400", desc: "Quote approved, job opened" },
   "Artwork":                { icon: "🎨", color: "bg-indigo-500/15 text-indigo-700 border-indigo-300/40 dark:text-indigo-400", desc: "Artwork / design in progress" },
@@ -2411,8 +2401,7 @@ export function JobPage({ jobId }: { jobId: string }) {
   const job = data.job;
   const isCompleted = ["Completed", "Cancelled"].includes(job.stage);
   const isDeliverable = ["Ready", "Delivery / Installation"].includes(job.stage);
-  const pipelineStages = ["Approved", "Artwork", "Production / Sourcing", "Ready", "Delivery / Installation", "Completed"];
-  const currentStep = pipelineStages.indexOf(job.stage);
+  const pipelineStages = JOB_STAGES;
 
   // Recommended next step based on current stage & existing documents
   const recommendedNext = canWrite && !isCompleted
@@ -2427,7 +2416,7 @@ export function JobPage({ jobId }: { jobId: string }) {
               ),
             ),
         }
-      : data.deliveries.length === 0 && (isDeliverable || currentStep >= 2)
+      : data.deliveries.length === 0 && isDeliverable
         ? {
             label: "Create Delivery Note",
             hint: "Prepare dispatch & handover sign-off sheet",
@@ -2508,12 +2497,12 @@ export function JobPage({ jobId }: { jobId: string }) {
         />}
       </StickyDetailBar>
 
-      {/* Interactive Production Pipeline Stepper (single source of truth for stage changes) */}
+      {/* Job stages are selectable labels, not a mandatory sequence. */}
       <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs space-y-3 overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Production Pipeline</p>
-            <p className="text-xs text-muted">{canWrite ? "Click any step to update the job stage" : "Production stage"}</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Job Stage</p>
+            <p className="text-xs text-muted">{canWrite ? "Admin or boss can set the stage that matches this job; stages are not a fixed sequence." : "Current job stage"}</p>
           </div>
           <div className="flex items-center gap-1.5">
             {canWrite && job.stage !== "On Hold" && job.stage !== "Cancelled" && (
@@ -2524,16 +2513,6 @@ export function JobPage({ jobId }: { jobId: string }) {
                 className="rounded-lg border border-line bg-background px-2.5 py-1 text-xs font-semibold text-muted hover:text-ink transition-colors cursor-pointer"
               >
                 Pause / On Hold
-              </button>
-            )}
-            {canWrite && job.stage === "On Hold" && (
-              <button
-                type="button"
-                disabled={!canWrite}
-                onClick={() => void run("Job resumed", () => updateJob({ data: { ...job, stage: "Production / Sourcing" } }).then(setData))}
-                className="rounded-lg border border-gold/50 bg-gold/10 px-2.5 py-1 text-xs font-semibold text-ink hover:bg-gold/20 transition-colors cursor-pointer"
-              >
-                Resume Production
               </button>
             )}
             {canWrite && job.stage !== "Cancelled" && job.stage !== "Completed" && (
@@ -2549,55 +2528,30 @@ export function JobPage({ jobId }: { jobId: string }) {
           </div>
         </div>
 
-        <div className="flex items-center overflow-x-auto pb-1">
-          {pipelineStages.map((s, i) => {
-            const done = currentStep > i;
-            const active = currentStep === i;
+        {canWrite && job.stage === "On Hold" && (
+          <p className="text-xs text-muted">To resume, select the stage that matches the work below.</p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {pipelineStages.map((s) => {
+            const active = s === job.stage;
             return (
-              <div key={s} className="flex shrink-0 items-center">
+              <div key={s}>
                 {canWrite ? <button
                   type="button"
                   onClick={() => void run(`Stage set to ${s}`, () => updateJob({ data: { ...job, stage: s } }).then(setData))}
                   className={[
-                    "group flex flex-col items-center gap-1.5 px-2.5 py-1 rounded-xl transition-all cursor-pointer",
-                    active ? "bg-gold/10" : "hover:bg-paper/60",
-                    active || done ? "opacity-100" : "opacity-55 hover:opacity-90",
+                    "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                    active ? "border-gold/50 bg-gold/10 text-ink" : "border-line bg-background text-muted hover:border-gold/50 hover:text-ink",
                   ].join(" ")}
                   title={`Set stage to ${s}`}
                 >
-                  <span
-                    className={[
-                      "flex size-7 items-center justify-center rounded-full text-xs font-bold transition-colors",
-                      active
-                        ? "bg-gold text-[#1c1914] shadow-xs"
-                        : done
-                          ? "bg-emerald-600 text-white"
-                          : "border border-line bg-card text-muted group-hover:border-gold/50",
-                    ].join(" ")}
-                  >
-                    {done ? "✓" : i + 1}
-                  </span>
-                  <span className={["text-center text-[11px] font-semibold leading-tight max-w-20", active ? "text-ink font-bold" : "text-muted"].join(" ")}>
-                    {s.split(" / ")[0]}
-                  </span>
+                  {s}
                 </button> : <div className={[
-                  "flex flex-col items-center gap-1.5 px-2.5 py-1 rounded-xl",
-                  active ? "bg-gold/10" : "",
-                  active || done ? "opacity-100" : "opacity-55",
+                  "rounded-full border px-3 py-1.5 text-xs font-semibold",
+                  active ? "border-gold/50 bg-gold/10 text-ink" : "border-line bg-background text-muted",
                 ].join(" ")}>
-                  <span className={[
-                    "flex size-7 items-center justify-center rounded-full text-xs font-bold",
-                    active ? "bg-gold text-[#1c1914] shadow-xs" : done ? "bg-emerald-600 text-white" : "border border-line bg-card text-muted",
-                  ].join(" ")}>
-                    {done ? "✓" : i + 1}
-                  </span>
-                  <span className={["text-center text-[11px] font-semibold leading-tight max-w-20", active ? "text-ink font-bold" : "text-muted"].join(" ")}>
-                    {s.split(" / ")[0]}
-                  </span>
+                  {s}
                 </div>}
-                {i < pipelineStages.length - 1 && (
-                  <div className={["h-0.5 w-6 shrink-0", done ? "bg-emerald-500" : "bg-line"].join(" ")} />
-                )}
               </div>
             );
           })}
