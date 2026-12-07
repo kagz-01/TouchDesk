@@ -685,6 +685,8 @@ accounting responsibilities remain in other systems.
   audit history.
 - [ ] Review CSV/PDF exports for useful fields, accurate totals, and safe
   company/customer information handling.
+  - [x] Neutralize spreadsheet-formula text in report CSV exports; complete
+    the remaining field, total, PDF, and privacy review separately.
 - [ ] Capture a weekly Touchline review routine: who reviews the dashboard,
   what action they take, and how unresolved issues are assigned.
 

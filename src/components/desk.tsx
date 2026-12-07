@@ -52,6 +52,7 @@ import { CompanyAuthority } from "./stamps";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { DEFAULT_DOC_PRINT_OPTIONS, DocumentActionsBar, GenerateDropdown, PrintButton, PrintOptionsDropdown, SaveDropdown, touchlineWhatsAppUrl, triggerSavePdf } from "./print-dialog";
 import { downloadDocumentDocx, downloadQuotationDocx } from "@/lib/touchline/docx-export";
+import { serializeCsv } from "@/lib/csv-export";
 import { PublicDocError } from "./error-pages";
 import { ConfirmDeleteDialog } from "./confirm-delete";
 import { SignatureCanvas } from "./signature-canvas";
@@ -9790,8 +9791,7 @@ export function ReportsPage() {
       rows = auditRows.map((a) => [a.at, a.userName, a.action, a.entity, a.detail]);
       filename = `touchline-audit-${todayNairobi()}.csv`;
     }
-    const esc = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const csv = [headers.map(esc).join(","), ...rows.map((r) => r.map(esc).join(","))].join("\n");
+    const csv = serializeCsv(headers, rows);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
