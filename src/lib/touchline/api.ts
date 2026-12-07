@@ -518,6 +518,16 @@ export const createShareLink = createServerFn({ method: "POST" })
   .validator((input: { kind: string; docId: string }) => input)
   .handler(async ({ context, data: input }) => (await data()).createShareLink(context.userId, input.kind, input.docId));
 
+export const listShareLinks = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: { kind: string; docId: string }) => input)
+  .handler(async ({ context, data: input }) => (await data()).listShareLinks(context.userId, input.kind, input.docId));
+
+export const revokeShareLink = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((shareToken: string) => shareToken)
+  .handler(async ({ context, data: shareToken }) => (await data()).revokeShareLink(context.userId, shareToken));
+
 export const logSend = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { entity: string; entityId: string; channel: string }) => input)

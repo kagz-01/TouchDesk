@@ -91,3 +91,46 @@ test("session age migration clamps long sessions without changing other session 
     await db.close();
   }
 });
+
+test("share-link lifecycle migration preserves legacy links as active and is repeatable", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      CREATE TABLE share_links (
+        token text PRIMARY KEY,
+        company_id text NOT NULL,
+        kind text NOT NULL,
+        doc_id text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      INSERT INTO share_links (token, company_id, kind, doc_id)
+      VALUES ('legacy-token', 'company-1', 'quote', 'quote-1');
+    `);
+
+    const migration = await readFile(
+      migrationPath("zz_20261205_share_link_lifecycle.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+
+    assert.deepEqual(
+      (await db.query(`
+        SELECT token, expires_at, revoked_at
+        FROM share_links
+        WHERE token = 'legacy-token'
+      `)).rows,
+      [{ token: "legacy-token", expires_at: null, revoked_at: null }],
+    );
+    assert.deepEqual(
+      (await db.query(`
+        SELECT count(*)::int AS count
+        FROM information_schema.tables
+        WHERE table_name = 'share_link_accesses'
+      `)).rows,
+      [{ count: 1 }],
+    );
+  } finally {
+    await db.close();
+  }
+});

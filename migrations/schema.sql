@@ -613,8 +613,18 @@ CREATE TABLE IF NOT EXISTS share_links (
   company_id text NOT NULL,
   kind text NOT NULL,
   doc_id text NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz,
+  revoked_at timestamptz
 );
+
+CREATE TABLE IF NOT EXISTS share_link_accesses (
+  id bigserial PRIMARY KEY,
+  token text NOT NULL REFERENCES share_links (token) ON DELETE CASCADE,
+  accessed_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS share_link_accesses_token_idx ON share_link_accesses (token, accessed_at);
 
 -- Internal schema version tracking table
 CREATE TABLE IF NOT EXISTS _migrations (

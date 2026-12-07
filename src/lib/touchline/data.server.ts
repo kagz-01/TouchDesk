@@ -9,6 +9,13 @@ import { calculate, type CalcResult, type DiscountKind, type PricingType, type V
 import { submitToEtims, matchMpesaReference } from "./etims.ts";
 import { addDays, amountInWords, mulDivRound, nairobiYear, todayNairobi } from "./money.ts";
 import { assertPermission, hasPermission, protectQuoteLineCosts } from "./permissions.ts";
+import {
+  assertShareTarget,
+  createShareLinkRecord,
+  findActiveShareLink,
+  isShareDocumentKind,
+  recordShareLinkAccess,
+} from "./share-links.ts";
 import type {
   CatalogItem,
   Client,
@@ -2031,11 +2038,12 @@ export async function updateDeliveryDispatch(
 
 export async function publicSignDelivery(shareToken: string, signedName: string, signatureData: string, receiverTitle?: string, stampData?: string, goodsCondition?: string) {
   const sql = await getSql();
-  const link = (await sql<Row>`select * from share_links where token = ${shareToken}`)[0];
+  const link = await findActiveShareLink(sql, shareToken);
   if (!link) throw new Error("This link is not valid or has expired.");
   if (s(link, "kind") !== "delivery") throw new Error("This link is not a delivery note.");
   const docId = s(link, "doc_id");
-  const row = (await sql<Row>`select * from delivery_notes where id = ${docId}`)[0];
+  const companyId = s(link, "company_id");
+  const row = (await sql<Row>`select * from delivery_notes where id = ${docId} and company_id = ${companyId}`)[0];
   if (!row) throw new Error("Delivery note not found.");
   if (s(row, "status") === "signed") throw new Error("This delivery note has already been signed.");
   if (!signatureData.startsWith("data:image/")) throw new Error("Please sign on screen first.");
@@ -2051,7 +2059,7 @@ export async function publicSignDelivery(shareToken: string, signedName: string,
     receiver_title = ${receiverTitle?.trim() ?? ""},
     stamp_data = ${stampData ?? ""},
     goods_condition = ${goodsCondition?.trim() ?? ""}
-    where id = ${docId}`;
+    where id = ${docId} and company_id = ${companyId}`;
 
   return loadPublic(shareToken);
 }
@@ -2063,11 +2071,12 @@ export async function publicAcceptQuote(
   notes?: string,
 ) {
   const sql = await getSql();
-  const link = (await sql<Row>`select * from share_links where token = ${shareToken}`)[0];
+  const link = await findActiveShareLink(sql, shareToken);
   if (!link) throw new Error("This link is not valid or has expired.");
   if (s(link, "kind") !== "quote") throw new Error("This link is not a quotation.");
   const docId = s(link, "doc_id");
-  const row = (await sql<Row>`select * from quotations where id = ${docId}`)[0];
+  const companyId = s(link, "company_id");
+  const row = (await sql<Row>`select * from quotations where id = ${docId} and company_id = ${companyId}`)[0];
   if (!row) throw new Error("Quotation not found.");
 
   const name = must(acceptedName, "Accepted by", 160);
@@ -2082,7 +2091,7 @@ export async function publicAcceptQuote(
     status = 'accepted', 
     internal_notes = ${mergedNotes},
     updated_at = now() 
-    where id = ${docId}`;
+    where id = ${docId} and company_id = ${companyId}`;
 
   return loadPublic(shareToken);
 }
@@ -2656,11 +2665,12 @@ export async function publicSignJobCard(
   stampData?: string,
 ) {
   const sql = await getSql();
-  const link = (await sql<Row>`select * from share_links where token = ${shareToken}`)[0];
+  const link = await findActiveShareLink(sql, shareToken);
   if (!link) throw new Error("This link is not valid or has expired.");
   if (s(link, "kind") !== "jobcard") throw new Error("This link is not a job card.");
   const docId = s(link, "doc_id");
-  const row = (await sql<Row>`select * from job_cards where id = ${docId}`)[0];
+  const companyId = s(link, "company_id");
+  const row = (await sql<Row>`select * from job_cards where id = ${docId} and company_id = ${companyId}`)[0];
   if (!row) throw new Error("Job card not found.");
   if (s(row, "status") === "signed") throw new Error("This job card has already been signed.");
   if (!signatureData || !signatureData.startsWith("data:image/")) throw new Error("Please sign on screen first.");
@@ -2681,7 +2691,7 @@ export async function publicSignJobCard(
     client_signature = ${signatureData},
     client_signed_at = ${when},
     stamp_data = ${stampData ?? ""}
-    where id = ${docId}`;
+    where id = ${docId} and company_id = ${companyId}`;
 
   return loadPublic(shareToken);
 }
@@ -3651,16 +3661,63 @@ export async function deleteFile(userId: string, fileId: string) {
 export async function createShareLink(userId: string, kind: string, docId: string) {
   const c = await contextFor(userId);
   assertWrite(c.role);
-  const safeKind = ["quote", "invoice", "delivery", "receipt", "statement", "jobcard", "ratecard"].includes(kind) ? kind : "";
-  if (!safeKind) throw new Error("Unknown document.");
+  if (!isShareDocumentKind(kind)) throw new Error("Unknown document.");
+  const safeDocId = must(docId, "Document", 100);
+  await assertShareTarget(c.sql, c.companyId, kind, safeDocId);
   const link = token();
-  await c.sql`insert into share_links (token, company_id, kind, doc_id) values (${link}, ${c.companyId}, ${safeKind}, ${docId})`;
-  await audit(c, "share", safeKind, docId, "link");
-  if (safeKind === "quote") {
-    const quote = await quoteById(c, docId);
-    if (quote.status === "draft") await c.sql`update quotations set status = 'sent', updated_at = now() where id = ${docId}`;
+  const { expiresAt, replacedTokens } = await createShareLinkRecord(c.sql, link, c.companyId, kind, safeDocId);
+  for (const previousToken of replacedTokens) {
+    await audit(c, "revoke", "share_link", previousToken, `replaced by ${link}`);
   }
-  return { path: `/d/${link}` };
+  await audit(c, "share", kind, safeDocId, replacedTokens.length ? "link; previous active link replaced" : "link");
+  if (kind === "quote") {
+    const quote = await quoteById(c, safeDocId);
+    if (quote.status === "draft") await c.sql`update quotations set status = 'sent', updated_at = now() where id = ${safeDocId} and company_id = ${c.companyId}`;
+  }
+  return { path: `/d/${link}`, expiresAt };
+}
+
+export async function listShareLinks(userId: string, kind: string, docId: string) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  if (!isShareDocumentKind(kind)) throw new Error("Unknown document.");
+  const safeDocId = must(docId, "Document", 100);
+  await assertShareTarget(c.sql, c.companyId, kind, safeDocId);
+  const rows = await c.sql<Row>`
+    select sl.token, sl.created_at::text as created_at, sl.expires_at::text as expires_at,
+      sl.revoked_at::text as revoked_at, count(a.id)::int as access_count,
+      max(a.accessed_at)::text as last_accessed_at,
+      (sl.revoked_at is null and (sl.expires_at is null or sl.expires_at > now())) as active
+    from share_links sl
+    left join share_link_accesses a on a.token = sl.token
+    where sl.company_id = ${c.companyId} and sl.kind = ${kind} and sl.doc_id = ${safeDocId}
+    group by sl.token
+    order by sl.created_at desc
+  `;
+  return rows.map((row) => ({
+    token: s(row, "token"),
+    path: `/d/${s(row, "token")}`,
+    createdAt: s(row, "created_at"),
+    expiresAt: s(row, "expires_at"),
+    revokedAt: s(row, "revoked_at"),
+    accessCount: n(row, "access_count"),
+    lastAccessedAt: s(row, "last_accessed_at"),
+    active: b(row, "active"),
+  }));
+}
+
+export async function revokeShareLink(userId: string, shareToken: string) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const safeToken = must(shareToken, "Share link", 100);
+  const revoked = await c.sql<Row>`
+    update share_links set revoked_at = now()
+    where token = ${safeToken} and company_id = ${c.companyId} and revoked_at is null
+    returning kind, doc_id
+  `;
+  if (!revoked.length) throw new Error("Share link not found or already revoked.");
+  await audit(c, "revoke", "share_link", safeToken, `${s(revoked[0]!, "kind")}:${s(revoked[0]!, "doc_id")}`);
+  return { ok: true };
 }
 
 export async function logSend(userId: string, entity: string, entityId: string, channel: string) {
@@ -3677,13 +3734,14 @@ export async function logSend(userId: string, entity: string, entityId: string, 
 export async function lookupShareMeta(shareToken: string): Promise<{ title: string; description: string; image: string } | null> {
   try {
     const sql = await getSql();
-    const link = (await sql<Row>`select * from share_links where token = ${shareToken}`)[0];
+    const link = await findActiveShareLink(sql, shareToken);
     if (!link) return null;
     const kind = s(link, "kind");
     const docId = s(link, "doc_id");
+    const companyId = s(link, "company_id");
 
     if (kind === "delivery") {
-      const row = (await sql<Row>`select d.number, d.division, cl.name as client_name from delivery_notes d left join clients cl on cl.id = d.client_id where d.id = ${docId}`)[0];
+      const row = (await sql<Row>`select d.number, d.division, cl.name as client_name from delivery_notes d left join clients cl on cl.id = d.client_id and cl.company_id = ${companyId} where d.id = ${docId} and d.company_id = ${companyId}`)[0];
       if (!row) return null;
       const division = s(row, "division");
       const num = s(row, "number") || "Draft";
@@ -3698,7 +3756,7 @@ export async function lookupShareMeta(shareToken: string): Promise<{ title: stri
     }
 
     if (kind === "jobcard") {
-      const row = (await sql<Row>`select jc.number, jc.division, cl.name as client_name from job_cards jc left join clients cl on cl.id = jc.client_id where jc.id = ${docId}`)[0];
+      const row = (await sql<Row>`select jc.number, jc.division, cl.name as client_name from job_cards jc left join clients cl on cl.id = jc.client_id and cl.company_id = ${companyId} where jc.id = ${docId} and jc.company_id = ${companyId}`)[0];
       if (!row) return null;
       const division = s(row, "division");
       const num = s(row, "number") || "Job Card";
@@ -3713,7 +3771,7 @@ export async function lookupShareMeta(shareToken: string): Promise<{ title: stri
     }
 
     if (kind === "quote") {
-      const row = (await sql<Row>`select q.number, q.division, q.project_title, cl.name as client_name from quotations q left join clients cl on cl.id = q.client_id where q.id = ${docId}`)[0];
+      const row = (await sql<Row>`select q.number, q.division, q.project_title, cl.name as client_name from quotations q left join clients cl on cl.id = q.client_id and cl.company_id = ${companyId} where q.id = ${docId} and q.company_id = ${companyId}`)[0];
       if (!row) return null;
       const division = s(row, "division");
       const num = s(row, "number") || "Draft";
@@ -3729,7 +3787,7 @@ export async function lookupShareMeta(shareToken: string): Promise<{ title: stri
     }
 
     if (kind === "invoice") {
-      const row = (await sql<Row>`select i.number, i.division, i.kind, cl.name as client_name from invoices i left join clients cl on cl.id = i.client_id where i.id = ${docId}`)[0];
+      const row = (await sql<Row>`select i.number, i.division, i.kind, cl.name as client_name from invoices i left join clients cl on cl.id = i.client_id and cl.company_id = ${companyId} where i.id = ${docId} and i.company_id = ${companyId}`)[0];
       if (!row) return null;
       const division = s(row, "division");
       const num = s(row, "number") || "Draft";
@@ -3745,7 +3803,7 @@ export async function lookupShareMeta(shareToken: string): Promise<{ title: stri
     }
 
     if (kind === "receipt") {
-      const row = (await sql<Row>`select r.number, cl.name as client_name from receipts r left join clients cl on cl.id = r.client_id where r.id = ${docId}`)[0];
+      const row = (await sql<Row>`select r.number, cl.name as client_name from receipts r left join clients cl on cl.id = r.client_id and cl.company_id = ${companyId} where r.id = ${docId} and r.company_id = ${companyId}`)[0];
       if (!row) return null;
       const num = s(row, "number");
       const client = s(row, "client_name") || "Client";
@@ -3757,7 +3815,7 @@ export async function lookupShareMeta(shareToken: string): Promise<{ title: stri
     }
 
     if (kind === "statement") {
-      const row = (await sql<Row>`select name from clients where id = ${docId}`)[0];
+      const row = (await sql<Row>`select name from clients where id = ${docId} and company_id = ${companyId}`)[0];
       const client = row ? s(row, "name") : "Client";
       return {
         title: `Touchline — Statement of Account`,
@@ -3767,7 +3825,7 @@ export async function lookupShareMeta(shareToken: string): Promise<{ title: stri
     }
 
     if (kind === "ratecard") {
-      const row = (await sql<Row>`select r.title, r.division, cl.name as client_name from rate_cards r left join clients cl on cl.id = r.client_id where r.id = ${docId}`)[0];
+      const row = (await sql<Row>`select r.title, r.division, cl.name as client_name from rate_cards r left join clients cl on cl.id = r.client_id and cl.company_id = ${companyId} where r.id = ${docId} and r.company_id = ${companyId}`)[0];
       if (!row) return null;
       const division = s(row, "division");
       const title = s(row, "title") || "Rate Card";
@@ -3789,17 +3847,19 @@ export async function lookupShareMeta(shareToken: string): Promise<{ title: stri
 
 export async function loadPublic(shareToken: string) {
   const sql = await getSql();
-  const link = (await sql<Row>`select * from share_links where token = ${shareToken}`)[0];
-  if (!link) throw new Error("This link is not valid.");
-  const companyRow = (await sql<Row>`select * from companies where id = ${s(link, "company_id")}`)[0];
+  const link = await findActiveShareLink(sql, shareToken);
+  if (!link) throw new Error("This link is invalid, expired, or revoked.");
+  await recordShareLinkAccess(sql, shareToken);
+  const companyId = s(link, "company_id");
+  const companyRow = (await sql<Row>`select * from companies where id = ${companyId}`)[0];
   if (!companyRow) throw new Error("Company not found.");
   const company = publicCompany(mapCompany(companyRow));
   const kind = s(link, "kind");
   const docId = s(link, "doc_id");
   if (kind === "quote") {
-    const row = (await sql<Row>`select q.*, cl.name as client_name, cl.logo_url as client_logo_url from quotations q left join clients cl on cl.id = q.client_id where q.id = ${docId}`)[0];
+    const row = (await sql<Row>`select q.*, cl.name as client_name, cl.logo_url as client_logo_url from quotations q left join clients cl on cl.id = q.client_id and cl.company_id = ${companyId} where q.id = ${docId} and q.company_id = ${companyId}`)[0];
     if (!row) throw new Error("Quotation not found.");
-    if (s(row, "status") === "sent") await sql`update quotations set status = 'viewed', updated_at = now() where id = ${docId}`;
+    if (s(row, "status") === "sent") await sql`update quotations set status = 'viewed', updated_at = now() where id = ${docId} and company_id = ${companyId}`;
     const quote = hideCosts("viewer", mapQuote(row));
     return { kind, company, quote, words: amountInWords(quote.totals.grandCents) };
   }
@@ -3810,10 +3870,12 @@ export async function loadPublic(shareToken: string) {
       i.etims_control, i.etims_qr, i.etims_provider, i.void_reason, i.breakdown_display_mode,
       i.created_by, i.created_at, i.updated_at,
       cl.name as client_name, cl.logo_url as client_logo_url, q.number as quote_number from invoices i
-      left join clients cl on cl.id = i.client_id left join quotations q on q.id = i.quote_id where i.id = ${docId}`)[0];
+      left join clients cl on cl.id = i.client_id and cl.company_id = ${companyId}
+      left join quotations q on q.id = i.quote_id and q.company_id = ${companyId}
+      where i.id = ${docId} and i.company_id = ${companyId}`)[0];
     if (!row) throw new Error("Invoice not found.");
-    const payments = await sql<Row>`select coalesce(sum(amount_cents),0) as paid from payments where invoice_id = ${docId} and status = 'posted'`;
-    const credits = await sql<Row>`select coalesce(sum(amount_cents),0) as credited from credit_notes where invoice_id = ${docId} and status = 'issued'`;
+    const payments = await sql<Row>`select coalesce(sum(amount_cents),0) as paid from payments where invoice_id = ${docId} and company_id = ${companyId} and status = 'posted'`;
+    const credits = await sql<Row>`select coalesce(sum(amount_cents),0) as credited from credit_notes where invoice_id = ${docId} and company_id = ${companyId} and status = 'issued'`;
     const invoice = hideCosts("viewer", mapInvoice(row, n(payments[0] ?? {}, "paid"), n(credits[0] ?? {}, "credited")));
     const receiptRows = await sql<Row>`
       select r.id, r.number, r.amount_cents, r.status, p.method, p.reference, p.paid_on
@@ -3834,7 +3896,7 @@ export async function loadPublic(shareToken: string) {
     return { kind, company, invoice, words: amountInWords(invoice.totals.grandCents), receipts };
   }
   if (kind === "delivery") {
-    const row = (await sql<Row>`select d.*, cl.name as client_name, cl.logo_url as client_logo_url from delivery_notes d left join clients cl on cl.id = d.client_id where d.id = ${docId}`)[0];
+    const row = (await sql<Row>`select d.*, cl.name as client_name, cl.logo_url as client_logo_url from delivery_notes d left join clients cl on cl.id = d.client_id and cl.company_id = ${companyId} where d.id = ${docId} and d.company_id = ${companyId}`)[0];
     if (!row) throw new Error("Delivery note not found.");
     return { kind, company, delivery: mapDelivery(row) };
   }
@@ -3845,20 +3907,22 @@ export async function loadPublic(shareToken: string) {
       jc.client_name, jc.client_designation, jc.client_signature, jc.client_signed_at, jc.internal_notes,
       jc.stamp_data, jc.created_at,
       cl.name as client_title, cl.logo_url as client_logo_url, cl.physical_address, cl.town,
-      (select phone from contacts where client_id = cl.id order by primary_quotes desc, id asc limit 1) as client_phone,
+      (select phone from contacts where client_id = cl.id and company_id = ${companyId} order by primary_quotes desc, id asc limit 1) as client_phone,
       j.number as job_number, q.number as quote_number
       from job_cards jc
-      left join clients cl on cl.id = jc.client_id
-      left join jobs j on j.id = jc.job_id
-      left join quotations q on q.id = jc.quote_id
-      where jc.id = ${docId}`)[0];
+      left join clients cl on cl.id = jc.client_id and cl.company_id = ${companyId}
+      left join jobs j on j.id = jc.job_id and j.company_id = ${companyId}
+      left join quotations q on q.id = jc.quote_id and q.company_id = ${companyId}
+      where jc.id = ${docId} and jc.company_id = ${companyId}`)[0];
     if (!row) throw new Error("Job card not found.");
     return { kind, company, jobCard: mapJobCard(row) };
   }
   if (kind === "receipt") {
     const row = (await sql<Row>`select r.*, p.method, p.reference, p.paid_on, cl.name as client_name, i.number as invoice_number
-      from receipts r left join payments p on p.id = r.payment_id left join clients cl on cl.id = r.client_id left join invoices i on i.id = r.invoice_id
-      where r.id = ${docId}`)[0];
+      from receipts r left join payments p on p.id = r.payment_id and p.company_id = ${companyId}
+      left join clients cl on cl.id = r.client_id and cl.company_id = ${companyId}
+      left join invoices i on i.id = r.invoice_id and i.company_id = ${companyId}
+      where r.id = ${docId} and r.company_id = ${companyId}`)[0];
     if (!row) throw new Error("Receipt not found.");
     return {
       kind,
@@ -3995,9 +4059,9 @@ export async function loadPublic(shareToken: string) {
     return { kind, company, clientName: s(cl, "name"), invoices, ledger, summary };
   }
   if (kind === "ratecard") {
-    const row = (await sql<Row>`select r.*, cl.name as client_name from rate_cards r left join clients cl on cl.id = r.client_id where r.id = ${docId}`)[0];
+    const row = (await sql<Row>`select r.*, cl.name as client_name from rate_cards r left join clients cl on cl.id = r.client_id and cl.company_id = ${companyId} where r.id = ${docId} and r.company_id = ${companyId}`)[0];
     if (!row) throw new Error("Rate card not found.");
-    const itemRows = await sql<Row>`select * from rate_card_items where rate_card_id = ${docId} order by category asc, sort_order asc, name asc`;
+    const itemRows = await sql<Row>`select * from rate_card_items where rate_card_id = ${docId} and company_id = ${companyId} order by category asc, sort_order asc, name asc`;
     const items = itemRows.map((itemRow) => mapRateCardItem(itemRow));
     const card = mapRateCard(row, items);
     return { kind, company, rateCard: card };

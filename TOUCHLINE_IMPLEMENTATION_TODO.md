@@ -490,8 +490,10 @@ onboarding any unrelated company.
 - [ ] Verify production records are sample-free and no other reset path can
   affect live company data.
 - [ ] Test company data export and document retention/deletion expectations.
-- [ ] Review public document links: expiry, revocation, least information
-  exposed, access logging, and what happens when a link is forwarded.
+- [x] Set 90-day expiry for newly created public links; preserve existing
+  links without expiry until revoked; allow authorized staff to review and
+  revoke links; log access timestamps; scope public document operations to the
+  link's company. A forwarded active link remains usable by anyone holding it.
 - [ ] Record an operational recovery procedure for database outage, account
   compromise, accidental deletion, and failed release.
 

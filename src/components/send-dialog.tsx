@@ -1,7 +1,25 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { createShareLink, getClient, logSend, sendDocumentEmail } from "@/lib/touchline/api";
+import {
+  createShareLink,
+  getClient,
+  listShareLinks,
+  logSend,
+  revokeShareLink,
+  sendDocumentEmail,
+} from "@/lib/touchline/api";
 import { Button, Field, Panel, TextInput, triggerHaptic } from "./ui";
+
+type ManagedShareLink = {
+  token: string;
+  path: string;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt: string;
+  accessCount: number;
+  lastAccessedAt: string;
+  active: boolean;
+};
 
 function normalizeWhatsApp(raw: string): string {
   const digits = raw.replace(/\D/g, "");
@@ -322,6 +340,9 @@ export function CopyLinkButton({
 }) {
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
+  const [links, setLinks] = useState<ManagedShareLink[]>([]);
+  const [linksBusy, setLinksBusy] = useState(false);
 
   const handleCopy = async () => {
     if (busy) return;
@@ -331,6 +352,7 @@ export function CopyLinkButton({
       const url = `${window.location.origin}${link.path}`;
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      if (manageOpen) await refreshLinks();
       triggerHaptic("success");
       toast.success("Public link copied to clipboard!");
       setTimeout(() => setCopied(false), 2500);
@@ -341,16 +363,106 @@ export function CopyLinkButton({
     }
   };
 
+  const refreshLinks = async () => {
+    setLinksBusy(true);
+    try {
+      setLinks(await listShareLinks({ data: { kind, docId } }));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not load public links");
+    } finally {
+      setLinksBusy(false);
+    }
+  };
+
+  const toggleManage = async () => {
+    const opening = !manageOpen;
+    setManageOpen(opening);
+    if (opening) await refreshLinks();
+  };
+
+  const handleRevoke = async (shareToken: string) => {
+    if (!window.confirm("Revoke this public link? Anyone using it will lose access.")) return;
+    setLinksBusy(true);
+    try {
+      await revokeShareLink({ data: shareToken });
+      await refreshLinks();
+      toast.success("Public link revoked.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not revoke public link");
+    } finally {
+      setLinksBusy(false);
+    }
+  };
+
+  const displayDate = (value: string) =>
+    value ? new Date(value).toLocaleDateString() : "No expiry";
+
   return (
-    <Button
-      variant="ghost"
-      onClick={() => void handleCopy()}
-      disabled={busy}
-      className={className}
-      title={title || "Copy public link to clipboard"}
-    >
-      <span>🔗</span>
-      <span>{copied ? "✓ Copied!" : label}</span>
-    </Button>
+    <div className="inline-flex flex-col items-start">
+      <div className="inline-flex items-center gap-1">
+        <Button
+          variant="ghost"
+          onClick={() => void handleCopy()}
+          disabled={busy}
+          className={className}
+          title={title || "Copy public link to clipboard"}
+        >
+          <span>🔗</span>
+          <span>{copied ? "✓ Copied!" : label}</span>
+        </Button>
+        <Button variant="ghost" onClick={() => void toggleManage()} disabled={linksBusy}>
+          {manageOpen ? "Close links" : "Manage links"}
+        </Button>
+      </div>
+      {manageOpen ? (
+        <div className="mt-2 w-full min-w-64 rounded-lg border border-border bg-background p-3 text-sm shadow-sm">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <strong>Public links</strong>
+            <Button variant="ghost" onClick={() => void refreshLinks()} disabled={linksBusy}>
+              Refresh
+            </Button>
+          </div>
+          {linksBusy ? <p className="text-muted-foreground">Loading links…</p> : null}
+          {!linksBusy && links.length === 0 ? (
+            <p className="text-muted-foreground">No public links have been created.</p>
+          ) : null}
+          <ul className="space-y-2">
+            {links.map((link) => (
+              <li key={link.token} className="border-t border-border pt-2">
+                <p>
+                  {link.active ? "Active" : link.revokedAt ? "Revoked" : "Expired"}
+                  {" · "}created {displayDate(link.createdAt)}
+                </p>
+                <p className="text-muted-foreground">
+                  Expires {displayDate(link.expiresAt)} · {link.accessCount} access{link.accessCount === 1 ? "" : "es"}
+                  {link.lastAccessedAt ? ` · last opened ${displayDate(link.lastAccessedAt)}` : ""}
+                </p>
+                <div className="mt-1 flex gap-2">
+                  {link.active ? (
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        const url = `${window.location.origin}${link.path}`;
+                        void navigator.clipboard.writeText(url).then(
+                          () => toast.success("Public link copied to clipboard."),
+                          () => toast.error("Could not copy public link"),
+                        );
+                      }}
+                    >
+                      Copy
+                    </Button>
+                  ) : null}
+                  {link.active ? (
+                    <Button variant="ghost" onClick={() => void handleRevoke(link.token)} disabled={linksBusy}>
+                      Revoke
+                    </Button>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
   );
 }
