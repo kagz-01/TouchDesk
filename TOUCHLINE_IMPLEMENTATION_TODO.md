@@ -460,6 +460,9 @@ onboarding any unrelated company.
   rehearsal. Planning targets selected: 24-hour maximum data loss, 30-day
   retention, and recovery within one business day. Confirm plan support,
   record who verifies recovery and how often, and rehearse the restore.
+  Supabase was checked on 2026-12-07: the production organization is on Free,
+  has no backups, and Pro's included scheduled backups cover up to seven days;
+  the 30-day target needs a separate approved option.
 - [x] Add regression checks that recent schema and session migrations are
   repeatable and preserve existing delivery/session records.
 - [x] Make hosted releases fail when the migration database is unreachable;

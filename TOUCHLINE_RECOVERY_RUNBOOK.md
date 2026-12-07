@@ -17,6 +17,20 @@ The database operator must confirm that the production Supabase plan and
 configured backups meet these targets. They are not verified service
 guarantees until a restore rehearsal demonstrates them.
 
+## Current production backup status
+
+The Supabase dashboard was inspected on 2026-12-07. The organization is on the
+Free plan, and the scheduled-backups page reports no backups. That page states
+that Free does not include project backups and that Pro includes daily backups
+for up to seven days. The Point in Time Recovery page identifies PITR as a Pro
+add-on starting at $100/month.
+
+No plan or backup setting was changed. The current setup does not meet the
+selected 24-hour recovery-point and 30-day retention targets. Pro's included
+daily backups alone do not provide 30-day retention; confirm a supported
+retention option or select a separate backup destination before proceeding.
+Any paid upgrade or add-on requires explicit Touchline owner approval.
+
 ## Service map
 
 - The application is deployed on Vercel.
