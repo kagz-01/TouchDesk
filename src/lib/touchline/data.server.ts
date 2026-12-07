@@ -1648,9 +1648,14 @@ export async function getJob(userId: string, jobId: string) {
     quoteNumber: s(row, "quote_number"),
   };
   const readinessItems = (
-    await c.sql<Row>`select * from job_readiness_items
-      where company_id = ${c.companyId} and job_id = ${jobId} and archived_at is null
-      order by created_at, id`
+    await c.sql<Row>`select item.*,
+        coalesce(nullif(applicability_actor.name, ''), '') as applicability_updated_by_name,
+        coalesce(nullif(progress_actor.name, ''), '') as progress_updated_by_name
+      from job_readiness_items item
+      left join "user" applicability_actor on applicability_actor.id = item.applicability_updated_by
+      left join "user" progress_actor on progress_actor.id = item.progress_updated_by
+      where item.company_id = ${c.companyId} and item.job_id = ${jobId} and item.archived_at is null
+      order by item.created_at, item.id`
   ).map((item): JobReadinessItem => ({
     id: s(item, "id"),
     jobId,
@@ -1658,8 +1663,8 @@ export async function getJob(userId: string, jobId: string) {
     applicability: parseJobReadinessApplicability(s(item, "applicability")),
     progress: parseJobReadinessProgress(s(item, "progress")),
     notes: s(item, "notes"),
-    applicabilityUpdatedBy: s(item, "applicability_updated_by"),
-    progressUpdatedBy: s(item, "progress_updated_by"),
+    applicabilityUpdatedByName: s(item, "applicability_updated_by_name"),
+    progressUpdatedByName: s(item, "progress_updated_by_name"),
     applicabilityUpdatedAt: s(item, "applicability_updated_at"),
     progressUpdatedAt: s(item, "progress_updated_at"),
   }));

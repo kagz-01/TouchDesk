@@ -2708,6 +2708,12 @@ export function JobPage({ jobId }: { jobId: string }) {
                         : item.applicability === "required"
                           ? `Required · ${item.progress === "received" ? "Received" : "Pending"}`
                           : "Not required for this job"}
+                      {item.applicabilityUpdatedByName && item.applicability !== "undecided"
+                        ? ` · Decision by ${item.applicabilityUpdatedByName}`
+                        : ""}
+                      {item.applicability === "required" && item.progressUpdatedByName
+                        ? ` · Progress by ${item.progressUpdatedByName}`
+                        : ""}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">

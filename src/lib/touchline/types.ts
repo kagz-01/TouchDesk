@@ -209,8 +209,8 @@ export type JobReadinessItem = {
   applicability: JobReadinessApplicability;
   progress: JobReadinessProgress;
   notes: string;
-  applicabilityUpdatedBy: string;
-  progressUpdatedBy: string;
+  applicabilityUpdatedByName: string;
+  progressUpdatedByName: string;
   applicabilityUpdatedAt: string;
   progressUpdatedAt: string;
 };
