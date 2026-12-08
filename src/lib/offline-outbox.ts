@@ -1,7 +1,7 @@
 /**
  * Offline Sync Queue (Outbox Pattern)
  * Records offline actions when connection drops, and replays them
- * automatically once connection returns.
+ * for supported actions once connection returns.
  */
 
 export type PendingAction = {

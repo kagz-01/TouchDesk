@@ -372,7 +372,7 @@ export function NetworkBanner() {
         <span className="inline-block size-2 rounded-full bg-white/80 animate-pulse" />
         <span>
           {!online
-            ? "You are offline — changes and signatures are saved locally and will sync when connected."
+            ? "You are offline — queued delivery signatures and expenses will retry when connected."
             : syncing
             ? `Syncing ${pendingCount} pending offline action${pendingCount > 1 ? "s" : ""}…`
             : `${pendingCount} offline action${pendingCount > 1 ? "s" : ""} ready to sync.`}

@@ -857,11 +857,12 @@ needs attention, and important figures reconcile to source records.
 - [ ] Test key tasks on the phones and browsers Touchline staff actually use:
   client lookup, quote review, artwork approval, job updates, delivery
   sign-off, and payment lookup.
-- [ ] Improve the installable PWA experience and clarify what works offline.
-  Do not advertise full offline operation until queued actions, conflicts,
-  retries, and device changes are tested.
-- [ ] Add only the notifications Touchline needs, with clear ownership,
-  delivery failure visibility, and no duplicate messages.
+- [x] Keep the PWA install shell and service-worker offline fallback, but
+  explicitly limit offline replay to queued delivery signatures and expense
+  entries. Regular records and untested generic actions require connectivity.
+- [x] Use in-app dashboard alarms and the persistent header bell for live
+  overdue, approval, compliance, cost, and delivery exceptions. No external
+  notification service or duplicate channel is added.
 - [ ] Train staff by role using short instructions for the agreed workflows.
 - [ ] Write procedures for new staff, customer/document correction, quotation
   revision, payment correction, delivery exception, and system outage.
