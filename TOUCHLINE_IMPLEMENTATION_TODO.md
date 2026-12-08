@@ -775,19 +775,26 @@ from simple purchase records.
 
 ### Phase 5 — Complete delivery and installation follow-through
 
-- [ ] Confirm when a job is a delivery, an installation, or both, and what
-  proof is required to close each.
+- [x] Delivery and installation now use separate lifecycle states: draft,
+  dispatched, in transit, delivered, signed, installed, completed, failed,
+  return visit, and void. Staff can mark installation/completion or return
+  follow-up from the delivery workflow.
 - [ ] Validate partial delivery quantities and remaining work against the job
   and invoice process.
-- [ ] Capture delivery date, recipient, location, driver/vehicle where
-  relevant, condition, signature, and supporting evidence.
+- [x] Existing delivery records capture recipient, address, driver/vehicle,
+  dispatched and signed timestamps, signature, and goods-condition notes.
+  Job attachments provide supporting evidence, including site and completion
+  photos.
 - [ ] For installation work, confirm whether site access, contact, power,
   measurements, assigned crew, appointment, completion photos, and customer
   sign-off need structured records.
-- [ ] Make the difference between dispatched, in transit, delivered, signed,
-  installed, and completed clear to staff and managers.
-- [ ] Define the process for failed delivery, inaccessible site, customer
-  absence, damage, incomplete installation, or a return visit.
+- [x] Lifecycle options distinguish dispatch, transit, delivered handoff,
+  signed receipt, installed work, completed closure, failed work, and return
+  visits. The status remains visible in delivery headers and filters.
+- [x] Failed, inaccessible, damaged, incomplete, and return-visit work can be
+  recorded through explicit delivery statuses plus condition or job notes.
+  Detailed per-event follow-up dates and escalation ownership remain an
+  operational policy decision.
 - [ ] Test the phone workflow for signing and completing delivery/install
   records, including poor connectivity and safe retry behavior.
 

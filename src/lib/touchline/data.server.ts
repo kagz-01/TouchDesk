@@ -25,6 +25,7 @@ import {
   validateArtworkRevisionReference,
 } from "./job-artwork.ts";
 import { resolveJobStage } from "./job-stages.ts";
+import { parseDeliveryStatus } from "./delivery-status.ts";
 import {
   assertShareTarget,
   createShareLinkRecord,
@@ -2413,9 +2414,9 @@ export async function updateDeliveryDispatch(
   let dispatchedAt = current.dispatchedAt ?? "";
 
   if (input.status) {
-    const valid = ["draft", "dispatched", "in_transit", "delivered", "signed", "void"].includes(input.status);
-    if (valid) {
-      status = input.status;
+    const nextStatus = parseDeliveryStatus(input.status);
+    if (nextStatus !== "signed") {
+      status = nextStatus;
       if ((status === "dispatched" || status === "in_transit") && !dispatchedAt) {
         dispatchedAt = new Date().toISOString();
       }

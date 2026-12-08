@@ -159,6 +159,7 @@ import { CLIENT_TYPES } from "@/lib/touchline/types";
 import { parseJobReadinessApplicability, parseJobReadinessProgress } from "@/lib/touchline/job-readiness";
 import { parseJobArtworkDecision } from "@/lib/touchline/job-artwork";
 import { parseJobQualityOutcome } from "@/lib/touchline/job-quality";
+import { parseDeliveryStatus } from "@/lib/touchline/delivery-status";
 import { JOB_STAGES } from "@/lib/touchline/job-stages";
 import { hasPermission } from "@/lib/touchline/permissions";
 import type { PricingType } from "@/lib/touchline/calc";
@@ -3512,12 +3513,15 @@ function DispatchModal({
         </div>
 
         <Field label="Transit Status">
-          <Select value={status} onChange={(e) => setStatus(e.target.value)}>
+          <Select value={status} onChange={(e) => setStatus(parseDeliveryStatus(e.target.value))}>
             <option value="draft">Draft</option>
             <option value="dispatched">Dispatched (Assigned to driver)</option>
             <option value="in_transit">In Transit (Out for delivery)</option>
             <option value="delivered">Delivered (Awaiting signature)</option>
-            <option value="signed">Signed &amp; Handed Over</option>
+            <option value="installed">Installed at Site</option>
+            <option value="completed">Completed / Closed</option>
+            <option value="failed">Failed / Not Completed</option>
+            <option value="return_visit">Return Visit Required</option>
           </Select>
         </Field>
 
@@ -4152,6 +4156,42 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
             }
           >
             ✓ Mark Delivered
+          </Button>
+        )}
+        {["delivered", "signed"].includes(note.status) && (
+          <>
+            <Button
+              variant="primary"
+              onClick={() =>
+                void run("Installation recorded", () =>
+                  updateDeliveryDispatch({ data: { id: note.id, status: "installed" } }).then(setNote)
+                )
+              }
+            >
+              ✓ Mark Installed
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={() =>
+                void run("Return visit recorded", () =>
+                  updateDeliveryDispatch({ data: { id: note.id, status: "return_visit" } }).then(setNote)
+                )
+              }
+            >
+              ↩ Return Visit
+            </Button>
+          </>
+        )}
+        {["installed", "delivered", "signed"].includes(note.status) && (
+          <Button
+            variant="ghost"
+            onClick={() =>
+              void run("Completion recorded", () =>
+                updateDeliveryDispatch({ data: { id: note.id, status: "completed" } }).then(setNote)
+              )
+            }
+          >
+            Close / Completed
           </Button>
         )}
       </StickyDetailBar>
