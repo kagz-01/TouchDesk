@@ -5,6 +5,8 @@ export type EffectivePermissions = Record<Permission, boolean>;
 
 export const PERMISSION_OPTIONS: readonly Permission[] = [
   "write",
+  "viewOperations",
+  "viewRequests",
   "viewCommercialPricing",
   "viewFinancials",
   "manageFinance",
@@ -19,6 +21,8 @@ export const PERMISSION_OPTIONS: readonly Permission[] = [
 const PRESET_PERMISSIONS: Record<Role, EffectivePermissions> = {
   boss: {
     write: true,
+    viewOperations: true,
+    viewRequests: true,
     viewCommercialPricing: true,
     viewFinancials: true,
     manageFinance: true,
@@ -31,6 +35,8 @@ const PRESET_PERMISSIONS: Record<Role, EffectivePermissions> = {
   },
   admin: {
     write: true,
+    viewOperations: true,
+    viewRequests: true,
     viewCommercialPricing: true,
     viewFinancials: true,
     manageFinance: true,
@@ -43,6 +49,8 @@ const PRESET_PERMISSIONS: Record<Role, EffectivePermissions> = {
   },
   sales: {
     write: true,
+    viewOperations: false,
+    viewRequests: true,
     viewCommercialPricing: true,
     viewFinancials: false,
     manageFinance: false,
@@ -55,6 +63,8 @@ const PRESET_PERMISSIONS: Record<Role, EffectivePermissions> = {
   },
   operations: {
     write: true,
+    viewOperations: true,
+    viewRequests: false,
     viewCommercialPricing: false,
     viewFinancials: false,
     manageFinance: false,
@@ -67,6 +77,8 @@ const PRESET_PERMISSIONS: Record<Role, EffectivePermissions> = {
   },
   finance: {
     write: false,
+    viewOperations: false,
+    viewRequests: false,
     viewCommercialPricing: true,
     viewFinancials: true,
     manageFinance: true,
@@ -79,6 +91,8 @@ const PRESET_PERMISSIONS: Record<Role, EffectivePermissions> = {
   },
   viewer: {
     write: false,
+    viewOperations: true,
+    viewRequests: false,
     viewCommercialPricing: false,
     viewFinancials: false,
     manageFinance: false,
@@ -119,6 +133,13 @@ export function parsePermissionMap(value: unknown): EffectivePermissions {
       ? value as Record<string, unknown>
       : {};
   return Object.fromEntries(
-    PERMISSION_OPTIONS.map((permission) => [permission, parsed[permission] === true]),
+    PERMISSION_OPTIONS.map((permission) => [
+      permission,
+      permission === "viewOperations" && !("viewOperations" in parsed)
+        ? parsed.write === true
+        : permission === "viewRequests" && !("viewRequests" in parsed)
+          ? parsed.viewCommercialPricing === true
+        : parsed[permission] === true,
+    ]),
   ) as EffectivePermissions;
 }

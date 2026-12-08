@@ -1,9 +1,13 @@
 import type { Role } from "./types.ts";
+import { hasPermission, type Permission } from "./permissions.ts";
 
-export function assertCanCreateFieldLead(role: Role): void {
-  if (!["boss", "admin", "sales"].includes(role)) {
-    throw new Error("Only boss, admin, or sales staff can record a field lead.");
+export function assertCanCreateFieldLead(role: Role | Record<Permission, boolean>): void {
+  if (typeof role === "string") {
+    if (["boss", "admin", "sales"].includes(role)) return;
+  } else if (hasPermission(role, "write") && hasPermission(role, "viewRequests")) {
+    return;
   }
+  throw new Error("This role cannot record a field lead.");
 }
 
 export function assertCanApproveQuotation(role: Role): void {

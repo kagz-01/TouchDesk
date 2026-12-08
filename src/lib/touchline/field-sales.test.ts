@@ -6,12 +6,25 @@ import {
   assertQuotationApprover,
   assertQuotationStatusMutable,
 } from "./field-sales.ts";
+import { presetPermissions } from "./dynamic-roles.ts";
 
 test("field leads are limited to sales and office approval roles", () => {
   assert.doesNotThrow(() => assertCanCreateFieldLead("sales"));
   assert.doesNotThrow(() => assertCanCreateFieldLead("admin"));
-  assert.throws(() => assertCanCreateFieldLead("operations"), /Only boss, admin, or sales/);
-  assert.throws(() => assertCanCreateFieldLead("finance"), /Only boss, admin, or sales/);
+  assert.throws(() => assertCanCreateFieldLead("operations"), /cannot record a field lead/);
+  assert.throws(() => assertCanCreateFieldLead("finance"), /cannot record a field lead/);
+});
+
+test("custom roles need write and request access to record field leads", () => {
+  const permissions = presetPermissions("viewer");
+  permissions.viewRequests = true;
+  assert.throws(() => assertCanCreateFieldLead(permissions), /cannot record a field lead/);
+
+  permissions.write = true;
+  assert.doesNotThrow(() => assertCanCreateFieldLead(permissions));
+
+  permissions.viewRequests = false;
+  assert.throws(() => assertCanCreateFieldLead(permissions), /cannot record a field lead/);
 });
 
 test("only boss or admin can approve quotations", () => {

@@ -1040,6 +1040,10 @@ export function RequestsPage() {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listRequests>> | null>(null);
   const [error, setError] = useState("");
   const { ws } = useWs();
+  const permissions = ws?.effectivePermissions ?? ws?.role;
+  const canViewRequests = hasPermission(permissions, "viewRequests");
+  const canManageRequests = canViewRequests && hasPermission(permissions, "write");
+  const canCreateRequestQuote = canManageRequests && hasPermission(permissions, "viewCommercialPricing");
   const [leadOpen, setLeadOpen] = useState(false);
   const [leadContact, setLeadContact] = useState("");
   const [leadCompany, setLeadCompany] = useState("");
@@ -1055,7 +1059,7 @@ export function RequestsPage() {
   return (
     <div className="grid gap-4">
       <PageTitle title="Requests" />
-      {ws && ["boss", "admin", "sales"].includes(ws.role) && (
+      {canManageRequests && (
         <Panel
           title="Record a Street / Walk-in Lead"
           action={
@@ -1138,11 +1142,15 @@ export function RequestsPage() {
               </p>
               {row.message ? <p className="mt-2 text-sm text-pretty">{row.message}</p> : null}
               <div className="mt-3 flex flex-wrap gap-2">
-                {row.quoteId ? <Link to="/quotes/$quoteId" params={{ quoteId: row.quoteId }}><Button variant="ghost">Open quotation</Button></Link> : (
-                  <Button onClick={() => void run("Quotation started", () => convertRequest({ data: row.id }).then((q) => navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } })))}>Make quotation</Button>
+                {row.quoteId && hasPermission(permissions, "viewCommercialPricing") ? <Link to="/quotes/$quoteId" params={{ quoteId: row.quoteId }}><Button variant="ghost">Open quotation</Button></Link> : (
+                    !row.quoteId && canCreateRequestQuote ? <Button onClick={() => void run("Quotation started", () => convertRequest({ data: row.id }).then((q) => navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } })))}>Make quotation</Button> : null
                 )}
-                <Button variant="ghost" onClick={() => void run("Updated", () => setRequestStatus({ data: { id: row.id, status: "contacted" } }).then(setRows))}>Mark contacted</Button>
-                <Button variant="ghost" onClick={() => void run("Closed", () => setRequestStatus({ data: { id: row.id, status: "closed" } }).then(setRows))}>Close</Button>
+                  {canManageRequests ? (
+                    <>
+                      <Button variant="ghost" onClick={() => void run("Updated", () => setRequestStatus({ data: { id: row.id, status: "contacted" } }).then(setRows))}>Mark contacted</Button>
+                      <Button variant="ghost" onClick={() => void run("Closed", () => setRequestStatus({ data: { id: row.id, status: "closed" } }).then(setRows))}>Close</Button>
+                    </>
+                  ) : null}
               </div>
             </Panel>
           ))}
@@ -11573,6 +11581,8 @@ export function SettingsPage() {
   const [roleName, setRoleName] = useState("");
   const [rolePermissions, setRolePermissions] = useState<Record<string, boolean>>({
     write: true,
+    viewOperations: true,
+    viewRequests: true,
     viewCommercialPricing: true,
     viewFinancials: false,
     manageFinance: false,
@@ -11954,6 +11964,8 @@ export function SettingsPage() {
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {[
                       ["write", "Workspace edits"],
+                      ["viewOperations", "Operations access"],
+                      ["viewRequests", "Lead / request access"],
                       ["viewCommercialPricing", "Customer prices"],
                       ["viewFinancials", "Financial records"],
                       ["manageFinance", "Manage finance"],

@@ -10,6 +10,10 @@ test("role names normalize to stable role keys", () => {
 test("preset roles expose a complete permission map", () => {
   assert.equal(presetPermissions("boss").manageCompany, true);
   assert.equal(presetPermissions("sales").viewFinancials, false);
+  assert.equal(presetPermissions("operations").viewOperations, true);
+  assert.equal(presetPermissions("sales").viewRequests, true);
+  assert.equal(presetPermissions("finance").viewRequests, false);
+  assert.equal(presetPermissions("sales").viewOperations, false);
   assert.equal(presetPermissions("viewer").write, false);
 });
 
@@ -18,6 +22,8 @@ test("custom permission maps fail closed for unknown permissions", () => {
     parsePermissionMap({ write: true, manageFinance: true, unknown: true }),
     {
       write: true,
+      viewOperations: true,
+      viewRequests: false,
       viewCommercialPricing: false,
       viewFinancials: false,
       manageFinance: true,
@@ -29,4 +35,14 @@ test("custom permission maps fail closed for unknown permissions", () => {
       viewAudit: false,
     },
   );
+});
+
+test("legacy custom role maps retain operations access from their existing edit grant", () => {
+  assert.equal(parsePermissionMap({ write: true }).viewOperations, true);
+  assert.equal(parsePermissionMap({ write: true, viewOperations: false }).viewOperations, false);
+});
+
+test("legacy custom role maps retain request access from their commercial-pricing grant", () => {
+  assert.equal(parsePermissionMap({ viewCommercialPricing: true }).viewRequests, true);
+  assert.equal(parsePermissionMap({ viewCommercialPricing: true, viewRequests: false }).viewRequests, false);
 });

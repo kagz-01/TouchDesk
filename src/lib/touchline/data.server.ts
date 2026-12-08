@@ -366,8 +366,8 @@ async function audit(c: Ctx, action: string, entity: string, entityId: string, d
     values (${c.companyId}, ${c.userId}, ${action}, ${entity}, ${entityId}, ${detail.slice(0, 500)})`;
 }
 
-function assertWrite(role: Role) {
-  assertPermission(role, "write");
+function assertWrite(permissions: EffectivePermissions) {
+  assertPermission(permissions, "write");
 }
 
 async function nextNumber(sql: Sql, companyId: string, prefix: string): Promise<string> {
@@ -1247,7 +1247,7 @@ export async function saveClient(
   },
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const name = must(input.name, "Company name");
   const clientIdInput = clip(input.id, 80);
   if (!clientIdInput) {
@@ -1327,7 +1327,7 @@ export async function saveClient(
 
 export async function deleteClient(userId: string, clientId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const clientRow = (await c.sql<Row>`select name from clients where id = ${clientId} and company_id = ${c.companyId}`)[0];
   if (!clientRow) throw new Error("Client not found.");
 
@@ -1372,7 +1372,7 @@ export async function deleteClient(userId: string, clientId: string) {
 
 export async function saveContact(userId: string, input: Partial<Contact> & { clientId: string }) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const clientId = must(input.clientId, "Client", 80);
   const name = must(input.name, "Contact name");
   const contactId = clip(input.id, 80) || id();
@@ -1394,7 +1394,7 @@ export async function saveContact(userId: string, input: Partial<Contact> & { cl
 
 export async function deleteContact(userId: string, contactId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const row = (await c.sql<Row>`select client_id, name from contacts where id = ${contactId} and company_id = ${c.companyId}`)[0];
   if (!row) throw new Error("Contact not found.");
   await c.sql`delete from contacts where id = ${contactId}`;
@@ -1404,7 +1404,7 @@ export async function deleteContact(userId: string, contactId: string) {
 
 export async function saveSite(userId: string, input: Partial<Site> & { clientId: string }) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const clientId = must(input.clientId, "Client", 80);
   const name = must(input.name, "Site name");
   const siteId = clip(input.id, 80) || id();
@@ -1418,7 +1418,7 @@ export async function saveSite(userId: string, input: Partial<Site> & { clientId
 
 export async function deleteSite(userId: string, siteId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const row = (await c.sql<Row>`select client_id from sites where id = ${siteId} and company_id = ${c.companyId}`)[0];
   if (!row) throw new Error("Site not found.");
   await c.sql`delete from sites where id = ${siteId}`;
@@ -1457,7 +1457,7 @@ export async function listCatalog(userId: string) {
 
 export async function saveCatalogItem(userId: string, input: Partial<CatalogItem> & { name?: string }) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const name = must(input.name, "Item name");
   const itemId = clip(input.id, 80) || id();
   const existing = (await c.sql<Row>`select * from catalog_items where id = ${itemId} and company_id = ${c.companyId}`)[0];
@@ -1637,7 +1637,7 @@ export async function getQuote(userId: string, quoteId: string) {
 
 export async function saveQuote(userId: string, input: QuoteInput) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   if (input.id) {
     const current = await quoteById(c, input.id);
     if (!current.isTemplate && !["draft", "rejected"].includes(current.status)) {
@@ -1655,7 +1655,7 @@ export async function saveQuote(userId: string, input: QuoteInput) {
 
 export async function setQuoteStatus(userId: string, quoteId: string, status: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const allowed = ["draft", "sent", "viewed", "approved", "rejected", "expired"];
   if (!allowed.includes(status)) throw new Error("Unknown status.");
   const current = await quoteById(c, quoteId);
@@ -1687,7 +1687,7 @@ export async function setQuoteStatus(userId: string, quoteId: string, status: st
 
 export async function deleteQuote(userId: string, quoteId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const current = await quoteById(c, quoteId);
 
   const dependencies = (await c.sql<Row>`
@@ -1724,7 +1724,7 @@ export async function deleteQuote(userId: string, quoteId: string) {
 
 export async function reviseQuote(userId: string, quoteId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const current = await quoteById(c, quoteId);
   if (current.isTemplate) throw new Error("Templates are edited directly.");
   const freshId = id();
@@ -1744,7 +1744,7 @@ export async function reviseQuote(userId: string, quoteId: string) {
 
 export async function duplicateQuote(userId: string, quoteId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const current = await quoteById(c, quoteId);
   const full = (await c.sql<Row>`select * from quotations where id = ${quoteId} and company_id = ${c.companyId}`)[0]!;
   const saved = await saveQuote(userId, {
@@ -2062,7 +2062,7 @@ async function remainingForJob(c: Ctx, jobId: string): Promise<DeliveryLine[]> {
 
 export async function openJob(userId: string, quoteId: string, lpoNumber: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const quote = await quoteById(c, quoteId);
   if (quote.status !== "approved" && quote.status !== "accepted") {
     throw new Error("Approve or have the client accept the quotation before opening a job.");
@@ -2094,7 +2094,7 @@ export async function createDirectJob(
   }
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const clientId = must(input.clientId, "Client", 80);
   const title = must(input.title, "Job Title", 200);
   const client = (await c.sql<Row>`select id from clients where id = ${clientId} and company_id = ${c.companyId}`)[0];
@@ -2120,7 +2120,7 @@ export async function createDirectJob(
 
 export async function updateJob(userId: string, input: Partial<Job> & { id: string }) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const jobId = must(input.id, "Job", 80);
   const current = (
     await c.sql<Row>`select * from jobs where id = ${jobId} and company_id = ${c.companyId}`
@@ -2152,7 +2152,7 @@ export async function updateJob(userId: string, input: Partial<Job> & { id: stri
 
 export async function createJobReadinessItem(userId: string, input: { jobId: string; label: string }) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const jobId = must(input.jobId, "Job", 80);
   const label = must(input.label, "Readiness item", 120);
   const job = (
@@ -2180,7 +2180,7 @@ export async function updateJobReadinessItem(
   },
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const jobId = must(input.jobId, "Job", 80);
   const itemId = must(input.id, "Readiness item", 80);
   const current = (
@@ -2235,7 +2235,7 @@ export async function updateJobReadinessItem(
 
 export async function archiveJobReadinessItem(userId: string, input: { jobId: string; id: string }) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   assertCanDecideJobReadiness(c.role);
   const jobId = must(input.jobId, "Job", 80);
   const itemId = must(input.id, "Readiness item", 80);
@@ -2258,7 +2258,7 @@ export async function createJobArtworkRevision(
   input: { jobId: string; revision: string; fileId?: string; externalUrl?: string },
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const jobId = must(input.jobId, "Job", 80);
   const revision = must(input.revision, "Artwork revision", 80);
   const fileId = clip(input.fileId, 80);
@@ -2306,7 +2306,7 @@ export async function decideJobArtworkRevision(
   input: { jobId: string; revisionId: string; decision: unknown; decisionNote?: string },
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   assertCanDecideJobArtwork(c.role);
   const jobId = must(input.jobId, "Job", 80);
   const revisionId = must(input.revisionId, "Artwork revision", 80);
@@ -2340,7 +2340,7 @@ export async function createJobQualityCheck(
   input: { jobId: string; checkPoint: string },
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const jobId = must(input.jobId, "Job", 80);
   const checkPoint = must(input.checkPoint, "Quality check point", 200);
   const job = (
@@ -2360,7 +2360,7 @@ export async function updateJobQualityCheck(
   input: { jobId: string; id: string; checkPoint?: string; outcome?: unknown; notes?: string },
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const jobId = must(input.jobId, "Job", 80);
   const checkId = must(input.id, "Quality check", 80);
   const current = (
@@ -2475,7 +2475,7 @@ export async function getDelivery(userId: string, deliveryId: string) {
 
 export async function createDelivery(userId: string, jobId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const job = await getJob(userId, jobId);
   let lines = job.remaining.filter((line) => line.qtyMilli > 0).map((line) => ({ ...line, id: id() }));
   if (!lines.length && !job.job.quoteId) {
@@ -2511,7 +2511,7 @@ export async function createDirectDelivery(
   }
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   if (!input.clientId) throw new Error("Select a client first.");
   let sourceQuoteId: string | null = null;
   if (input.sourceQuoteId) {
@@ -2567,7 +2567,7 @@ export async function createDeliveryFromQuote(
   }
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const quote = await quoteById(c, input.quoteId);
   const clientRow = (await c.sql<Row>`select * from clients where id = ${quote.clientId} and company_id = ${c.companyId}`)[0];
   const client = clientRow ? mapClient(clientRow) : null;
@@ -2633,7 +2633,7 @@ export async function updateDeliveryDispatch(
   }
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const current = await getDelivery(userId, input.id);
   const driverName = input.driverName !== undefined ? clip(input.driverName, 120) : (current.driverName ?? "");
   const driverPhone = input.driverPhone !== undefined ? clip(input.driverPhone, 40) : (current.driverPhone ?? "");
@@ -2736,7 +2736,7 @@ export async function saveDelivery(
   input: { id: string; docDate?: string; lpoNumber?: string; invoiceNumber?: string; recipientName?: string; deliveryAddress?: string; lines: DeliveryLine[]; issue?: boolean },
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const current = await getDelivery(userId, input.id);
   if (current.status === "signed") throw new Error("A signed delivery note is locked.");
   const lines = input.lines.slice(0, 200).map((line) => ({
@@ -2758,7 +2758,7 @@ export async function saveDelivery(
 
 export async function signDelivery(userId: string, deliveryId: string, signedName: string, signatureData: string, receiverTitle?: string, stampData?: string, goodsCondition?: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const current = await getDelivery(userId, deliveryId);
   if (!signatureData.startsWith("data:image/")) throw new Error("Add a signature first.");
   if (signatureData.length > 1_500_000) throw new Error("Signature is too large.");
@@ -2905,7 +2905,7 @@ export async function createDirectJobCard(
   }
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   if (!input.clientId) throw new Error("Select a client first.");
   const jobId = clip(input.jobId, 80);
   let artworkRevisionId = "";
@@ -2974,7 +2974,7 @@ export async function createDirectJobCard(
 
 export async function createJobCardFromJob(userId: string, jobId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const job = await getJob(userId, jobId);
   const quote = job.job.quoteId ? await quoteById(c, job.job.quoteId) : null;
   const currentArtworkRevision = job.artworkRevisions.find((revision) => revision.isCurrent);
@@ -3071,7 +3071,7 @@ export async function createJobCardFromJob(userId: string, jobId: string) {
 
 export async function createJobCardFromQuote(userId: string, quoteId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const quote = await quoteById(c, quoteId);
 
   const filteredLines = quote.lines.filter((l) => {
@@ -3159,7 +3159,7 @@ export async function createJobCardFromQuote(userId: string, quoteId: string) {
 
 export async function createQuoteFromJobCard(userId: string, jobCardId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const card = await getJobCard(userId, jobCardId);
   if (!card) throw new Error("Job card not found.");
 
@@ -3296,7 +3296,7 @@ export async function saveJobCard(
   }
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const current = await getJobCard(userId, input.id);
   if (current.status === "signed") throw new Error("A signed job card is locked.");
 
@@ -3400,7 +3400,7 @@ export async function signJobCard(
   stampData?: string,
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const current = await getJobCard(userId, jobCardId);
   if (!signatureData || !signatureData.startsWith("data:image/")) throw new Error("Please sign on screen first.");
   if (signatureData.length > 1_500_000) throw new Error("Signature data is too large.");
@@ -4115,6 +4115,7 @@ export async function clientStatement(userId: string, clientId: string) {
 
 export async function listRequests(userId: string) {
   const c = await contextFor(userId);
+  assertPermission(c.effectivePermissions, "viewRequests");
   const rows = await c.sql<Row>`select r.*, coalesce(nullif(actor.name, ''), '') as created_by_name
     from requests r
     left join "user" actor on actor.id = r.created_by
@@ -4154,8 +4155,8 @@ export async function createFieldLead(
   },
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
-  assertCanCreateFieldLead(c.role);
+  assertWrite(c.effectivePermissions);
+  assertCanCreateFieldLead(c.effectivePermissions);
   const requestId = id();
   await c.sql`insert into requests (
     id, company_id, source, contact_name, company_name, phone, email,
@@ -4172,7 +4173,9 @@ export async function createFieldLead(
 
 export async function convertRequest(userId: string, requestId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
+  assertPermission(c.effectivePermissions, "viewRequests");
+  assertPermission(c.effectivePermissions, "viewCommercialPricing");
   const row = (await c.sql<Row>`select * from requests where id = ${requestId} and company_id = ${c.companyId}`)[0];
   if (!row) throw new Error("Request not found.");
   const companyName = s(row, "company_name") || s(row, "contact_name") || "Walk-in client";
@@ -4240,7 +4243,8 @@ export async function convertRequest(userId: string, requestId: string) {
 
 export async function setRequestStatus(userId: string, requestId: string, status: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
+  assertPermission(c.effectivePermissions, "viewRequests");
   const next = ["new", "contacted", "quoted", "closed"].includes(status) ? status : "contacted";
   await c.sql`update requests set status = ${next} where id = ${requestId} and company_id = ${c.companyId}`;
   await audit(c, "update", "request", requestId, next);
@@ -4304,7 +4308,7 @@ export async function listSuppliers(userId: string) {
 
 export async function saveSupplier(userId: string, input: Partial<Supplier>) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const supplierId = clip(input.id, 80) || id();
   const name = must(input.name, "Supplier name");
   const category = clip(input.category, 80) || "Materials";
@@ -4323,7 +4327,7 @@ export async function saveSupplier(userId: string, input: Partial<Supplier>) {
 
 export async function deleteSupplier(userId: string, supplierId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const row = (await c.sql<Row>`select name from suppliers where id = ${supplierId} and company_id = ${c.companyId}`)[0];
   if (!row) throw new Error("Supplier not found.");
 
@@ -4370,7 +4374,7 @@ export async function listCompliance(userId: string) {
 
 export async function saveCompliance(userId: string, input: Partial<ComplianceDoc>) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const docId = clip(input.id, 80) || id();
   const name = must(input.name, "Document name");
   await c.sql`insert into compliance_docs (id, company_id, name, reference, expires_on, notes)
@@ -4383,7 +4387,7 @@ export async function saveCompliance(userId: string, input: Partial<ComplianceDo
 
 export async function deleteCompliance(userId: string, id: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   await c.sql`delete from compliance_docs where company_id = ${c.companyId} and id = ${clip(id, 80)}`;
   await audit(c, "delete", "compliance", id, "Document removed");
   return listCompliance(userId);
@@ -4418,7 +4422,7 @@ export async function listCatalogThumbnails(userId: string): Promise<Record<stri
 
 export async function uploadFile(userId: string, input: { entity: string; entityId: string; filename: string; mime: string; dataBase64: string; label?: string }) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   if (!input.dataBase64 || input.dataBase64.length > 5_500_000) throw new Error("File is empty or too large (max about 4 MB).");
   const fileId = id();
   await c.sql`insert into files (id, company_id, entity, entity_id, label, filename, mime, data_base64, created_by)
@@ -4437,7 +4441,7 @@ export async function getFile(userId: string, fileId: string) {
 
 export async function deleteFile(userId: string, fileId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const row = (await c.sql<Row>`select entity, entity_id, filename from files where id = ${fileId} and company_id = ${c.companyId}`)[0];
   if (!row) throw new Error("File not found.");
   const artworkReference = (
@@ -4454,7 +4458,7 @@ export async function deleteFile(userId: string, fileId: string) {
 
 export async function createShareLink(userId: string, kind: string, docId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   if (!isShareDocumentKind(kind)) throw new Error("Unknown document.");
   const safeDocId = must(docId, "Document", 100);
   await assertShareTarget(c.sql, c.companyId, kind, safeDocId);
@@ -4473,7 +4477,7 @@ export async function createShareLink(userId: string, kind: string, docId: strin
 
 export async function listShareLinks(userId: string, kind: string, docId: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   if (!isShareDocumentKind(kind)) throw new Error("Unknown document.");
   const safeDocId = must(docId, "Document", 100);
   await assertShareTarget(c.sql, c.companyId, kind, safeDocId);
@@ -4502,7 +4506,7 @@ export async function listShareLinks(userId: string, kind: string, docId: string
 
 export async function revokeShareLink(userId: string, shareToken: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   const safeToken = must(shareToken, "Share link", 100);
   const revoked = await c.sql<Row>`
     update share_links set revoked_at = now()
@@ -4522,7 +4526,7 @@ export async function revokeShareLink(userId: string, shareToken: string) {
 
 export async function logSend(userId: string, entity: string, entityId: string, channel: string) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
   if (entity === "quotation") {
     const quote = await quoteById(c, entityId);
     if (quote.status === "draft") await c.sql`update quotations set status = 'sent', updated_at = now() where id = ${entityId}`;
@@ -6562,7 +6566,7 @@ export async function createQuoteFromRateCard(
   maybeItemQuantities?: { itemId: string; quantity: number }[]
 ) {
   const c = await contextFor(userId);
-  assertWrite(c.role);
+  assertWrite(c.effectivePermissions);
 
   const rateCardId = typeof inputOrId === "string" ? inputOrId : inputOrId.rateCardId;
   const card = await getRateCard(userId, rateCardId);

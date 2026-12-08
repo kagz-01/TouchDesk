@@ -32,7 +32,7 @@ import { getWorkspace, noteLogin, dashboard, selectCompanyMembership } from "@/l
 import { usePasskeyPrompt, PasskeySetupBanner } from "@/components/passkey-prompt";
 import { NetworkBanner, Spinner } from "@/components/ui";
 import type { Workspace } from "@/lib/touchline/types";
-import { hasPermission } from "@/lib/touchline/permissions";
+import { visibleNavigationGroups } from "@/lib/touchline/navigation";
 import { toast } from "sonner";
 
 /** Classified navigation structure with collapsible dropdown groups */
@@ -163,29 +163,8 @@ export function Shell({ children }: { children: ReactNode }) {
     return localStorage.getItem("tl-sidebar-collapsed") === "1";
   });
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const canViewFinancials = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewFinancials");
   const role = ws?.role;
-  const visibleNavGroups = NAV_GROUPS.map((group) => {
-    let items = group.items;
-    if (role === "sales") {
-      items = group.id === "sales" ? items : [];
-    } else if (role === "operations") {
-      items = group.id === "operations"
-        ? items.filter((item) => ["/jobs", "/job-cards", "/deliveries", "/catalog"].includes(item.href))
-        : [];
-    } else if (role === "finance") {
-      items = group.id === "finance" ? items : [];
-    } else if (role === "viewer") {
-      items = group.items.filter((item) =>
-        ["/jobs", "/job-cards", "/deliveries", "/catalog", "/compliance", "/guide"].includes(item.href),
-      );
-    } else if (!canViewFinancials) {
-      items = items.filter((item) =>
-        !["/quotes", "/rate-cards", "/invoices", "/payments", "/reports"].includes(item.href),
-      );
-    }
-    return { ...group, items };
-  }).filter((group) => group.items.length > 0);
+  const visibleNavGroups = visibleNavigationGroups(NAV_GROUPS, role, ws?.effectivePermissions ?? {});
   const { showPasskeyPrompt, dismissPasskeyPrompt } = usePasskeyPrompt();
   const drawerRef = useRef<HTMLDivElement>(null);
 

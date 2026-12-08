@@ -3,6 +3,8 @@ import type { DocLine, Role } from "./types.ts";
 
 export type Permission =
   | "write"
+  | "viewOperations"
+  | "viewRequests"
   | "viewCommercialPricing"
   | "viewFinancials"
   | "manageFinance"
@@ -16,6 +18,8 @@ export type Permission =
 const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
   boss: {
     write: true,
+    viewOperations: true,
+    viewRequests: true,
     viewCommercialPricing: true,
     viewFinancials: true,
     manageFinance: true,
@@ -28,6 +32,8 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
   },
   admin: {
     write: true,
+    viewOperations: true,
+    viewRequests: true,
     viewCommercialPricing: true,
     viewFinancials: true,
     manageFinance: true,
@@ -40,6 +46,8 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
   },
   sales: {
     write: true,
+    viewOperations: false,
+    viewRequests: true,
     viewCommercialPricing: true,
     viewFinancials: false,
     manageFinance: false,
@@ -52,6 +60,8 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
   },
   operations: {
     write: true,
+    viewOperations: true,
+    viewRequests: false,
     viewCommercialPricing: false,
     viewFinancials: false,
     manageFinance: false,
@@ -64,6 +74,8 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
   },
   finance: {
     write: false,
+    viewOperations: false,
+    viewRequests: false,
     viewCommercialPricing: true,
     viewFinancials: true,
     manageFinance: true,
@@ -76,6 +88,8 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
   },
   viewer: {
     write: false,
+    viewOperations: true,
+    viewRequests: false,
     viewCommercialPricing: false,
     viewFinancials: false,
     manageFinance: false,
@@ -90,6 +104,8 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
 
 const PERMISSION_ERRORS: Record<Permission, string> = {
   write: "You have read-only access.",
+  viewOperations: "Operations records are not available for this role.",
+  viewRequests: "Client requests are not available for this role.",
   viewCommercialPricing: "Commercial prices are not available for this role.",
   viewFinancials: "Financial records are not available for this role.",
   manageFinance: "You have read-only access to financial records.",

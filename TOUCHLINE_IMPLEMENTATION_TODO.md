@@ -988,9 +988,10 @@ updates and support. Do not advertise a Play Store download before publication.
   matrix across every staff screen and mutation.
 - [x] Add sales, operations, and finance roles to the tenant role catalog and
   server permission map. Boss/Admin/Viewer compatibility remains.
-- [ ] Add role-aware navigation so field sales sees clients, requests,
+- [x] Add role-aware navigation so field sales sees clients, requests,
   quotations, and rate cards; operations sees jobs and hand-offs; finance sees
-  invoices, payments, and reports.
+  invoices, payments, and reports. Custom roles see only modules enabled in
+  their permission map.
 - [x] Add server-side create/edit rules for field quotations: sales staff can
   create drafts and submit for approval, but cannot edit approved quotations,
   costs, margins, or internal pricing.
@@ -999,9 +1000,9 @@ updates and support. Do not advertise a Play Store download before publication.
 - [x] Define quotation approval delegation: Sales submits but cannot approve;
   Admin may approve up to the Boss-configured value limit; the Boss may approve
   any value. A limit of 0 means no Admin cap.
-- [x] Add an invite-only staff field-lead flow: Sales, Admin, and Boss can
-  record walk-in/street leads with contact, requirement, quantity, division,
-  and notes, with creator attribution.
+- [x] Add an invite-only staff field-lead flow: Sales, Admin, Boss, and custom
+  roles granted write and request access can record walk-in/street leads with
+  contact, requirement, quantity, division, and notes, with creator attribution.
 - [ ] Add a public website lead/request flow for invite-only staff: a field staff
   member collects a lead and creates a shareable draft/approved quotation
   without exposing internal documents or other clients.
