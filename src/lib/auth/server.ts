@@ -20,15 +20,16 @@
  * via `@/lib/auth/use-current-user`; server functions get a verified id via
  * `@/lib/auth/middleware`.
  */
-import { betterAuth } from "better-auth";
+import { APIError, betterAuth } from "better-auth";
 import { magicLink } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { getCookie } from "@tanstack/react-start/server";
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
-import { ensureDbReady, getPglite } from "../db";
+import { ensureDbReady, getPglite, getSql } from "../db";
 import { emailAndPasswordEnabled } from "./email-password";
+import { isInvitedEmail } from "./invitations.server";
 import { pgliteDialect } from "./pglite-dialect";
 
 // Kick (and share) PGLite bootstrap as soon as the auth server module loads.
@@ -93,6 +94,20 @@ const database = databaseUrl
     })
   : { dialect: pgliteDialect(() => getPglite()), type: "postgres" as const };
 
+function invitationRequired(): never {
+  throw APIError.from("FORBIDDEN", {
+    code: "INVITATION_REQUIRED",
+    message: "This email is not invited to TouchDesk. Ask the company Boss to add it in Team & Access.",
+  });
+}
+
+async function assertInvitedEmail(email: string): Promise<void> {
+  const sql = await getSql();
+  if (!await isInvitedEmail(sql, email, env("TOUCHLINE_OWNER_EMAIL"))) {
+    invitationRequired();
+  }
+}
+
 /** Session token cookie name. */
 export const SESSION_TOKEN_COOKIE = "__Host-touchdesk.session_token";
 
@@ -121,6 +136,29 @@ export const auth = betterAuth({
     expiresIn: 12 * 60 * 60,
     disableSessionRefresh: true,
     cookieCache: { enabled: false },
+  },
+
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user) => {
+          await assertInvitedEmail(user.email);
+        },
+      },
+    },
+    session: {
+      create: {
+        before: async (session) => {
+          const sql = await getSql();
+          const users = await sql<{ email: string }>`
+            select email from "user" where id = ${session.userId} limit 1
+          `;
+          const user = users[0];
+          if (!user) invitationRequired();
+          await assertInvitedEmail(user.email);
+        },
+      },
+    },
   },
 
   // Local email/password — toggled only via `./email-password` (not a plugin).
