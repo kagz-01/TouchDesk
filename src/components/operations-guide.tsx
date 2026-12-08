@@ -1,0 +1,538 @@
+import { useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
+import {
+  Activity,
+  ArrowRight,
+  BellRing,
+  Building,
+  CheckCircle2,
+  CreditCard,
+  FileText,
+  KeyRound,
+  PackageCheck,
+  Search,
+  ShieldCheck,
+  Smartphone,
+  Tag,
+  Truck,
+  Users,
+  Wrench,
+} from "lucide-react";
+import { hasPermission } from "@/lib/touchline/permissions";
+import type { Workspace } from "@/lib/touchline/types";
+import { PageTitle } from "./shell";
+import { Button, Empty, Panel } from "./ui";
+
+const GUIDE_CATEGORIES = [
+  { key: "all", label: "All guidance" },
+  { key: "access", label: "People & access" },
+  { key: "sales", label: "Sales & clients" },
+  { key: "pricing", label: "Quotations & pricing" },
+  { key: "operations", label: "Production" },
+  { key: "delivery", label: "Delivery" },
+  { key: "finance", label: "Finance" },
+  { key: "controls", label: "Controls & reporting" },
+] as const;
+
+type GuideCategory = (typeof GUIDE_CATEGORIES)[number]["key"];
+type GuideSection = {
+  category: Exclude<GuideCategory, "all">;
+  title: string;
+  icon: ReactNode;
+  topics: { title: string; detail: string }[];
+};
+
+const GUIDE_SECTIONS: GuideSection[] = [
+  {
+    category: "access",
+    title: "Access and company workspace",
+    icon: <Building className="size-5 text-action" aria-hidden />,
+    topics: [
+      {
+        title: "Invite-only sign-in.",
+        detail:
+          "A Boss adds a staff work email under Settings → Team & Access and assigns a preset or custom role before the person signs in. Use that exact invited email. If access is denied, ask the Boss to verify the address and role.",
+      },
+      {
+        title: "Check the active company.",
+        detail:
+          "Staff who belong to more than one company can switch workspaces. Confirm the company shown in the app before creating or updating any record; business records are company-scoped.",
+      },
+      {
+        title: "Protect your account.",
+        detail:
+          "Use only your own sign-in. Passkeys are available for supported devices. Sign out on shared devices and never share credentials or a staff session with a customer.",
+      },
+    ],
+  },
+  {
+    category: "access",
+    title: "Roles, permissions, and approvals",
+    icon: <KeyRound className="size-5 text-action" aria-hidden />,
+    topics: [
+      {
+        title: "Boss.",
+        detail:
+          "Broad company oversight, including company profile, team access, custom roles, base pricing, cost changes, and the Admin quotation approval limit.",
+      },
+      {
+        title: "Admin.",
+        detail:
+          "Can work across operational and finance records and view internal costs. The preset Admin role cannot edit base pricing or costs, manage the team, or edit company settings. Admin approvals are subject to the limit set by the Boss; 0 means no limit.",
+      },
+      {
+        title: "Sales and Operations.",
+        detail:
+          "Sales focuses on clients, requests, quotations, and commercial pricing. Operations focuses on jobs, job cards, deliveries, and permitted catalog work; operational access does not imply access to financials or costs.",
+      },
+      {
+        title: "Finance and Viewer.",
+        detail:
+          "Finance works with financial records and reports without general operations access. Viewer is read-only for permitted operational areas and does not receive financial or commercial-price access.",
+      },
+      {
+        title: "Custom roles.",
+        detail:
+          "The Boss can create named roles and choose their permission set. Custom roles receive only enabled permissions, but elevated permissions can expose sensitive controls; grant only what the job requires. Quotation approval remains limited to Boss and Admin accounts.",
+      },
+    ],
+  },
+  {
+    category: "sales",
+    title: "Requests, walk-ins, and client records",
+    icon: <Users className="size-5 text-action" aria-hidden />,
+    topics: [
+      {
+        title: "Capture every enquiry.",
+        detail:
+          "Requests can include enquiries from the configured website flow and staff-recorded street or walk-in leads. Record the contact, requirement, division, quantity, and useful follow-up notes; collect only customer information needed to serve the enquiry.",
+      },
+      {
+        title: "Follow up and convert.",
+        detail:
+          "Use the request status to show whether the customer has been contacted or the request closed. Where permitted, turn a request into a quotation so the source and staff attribution stay linked.",
+      },
+      {
+        title: "Keep client records usable.",
+        detail:
+          "Check for an existing client before adding another. Keep contacts, phone numbers, delivery sites, and tax details current; confirm spelling and the correct customer before issuing documents.",
+      },
+    ],
+  },
+  {
+    category: "pricing",
+    title: "Quotations and customer approval",
+    icon: <FileText className="size-5 text-action" aria-hidden />,
+    topics: [
+      {
+        title: "Prepare a complete quotation.",
+        detail:
+          "Confirm the client, division, specifications, dimensions, quantities, units, options, tax mode, validity date, delivery scope, and agreed payment terms before sending. Use the correct revision and avoid relying on default terms without checking them.",
+      },
+      {
+        title: "Use the approval chain.",
+        detail:
+          "Only Boss and Admin roles can approve or reject quotations. The Boss configures the Admin approval limit in Company Profile; Admins must refer higher-value quotations to the Boss. Custom-role permissions do not bypass this approval rule.",
+      },
+      {
+        title: "Share and record acceptance.",
+        detail:
+          "Share the quotation’s document link with the intended customer contact. The customer can submit their name and optional LPO or notes. Acceptance is recorded against the quotation; an accepted quotation cannot be reclassified—create a revision for changed terms.",
+      },
+    ],
+  },
+  {
+    category: "pricing",
+    title: "Catalog, rate cards, and internal costs",
+    icon: <Tag className="size-5 text-action" aria-hidden />,
+    topics: [
+      {
+        title: "Maintain the source of pricing.",
+        detail:
+          "Use the catalog and approved master or client rate cards for repeatable work. Check item specifications, units, minimum quantities, validity, and volume tiers before quoting; negotiated client rates should be attached to the right client.",
+      },
+      {
+        title: "Import carefully.",
+        detail:
+          "Review spreadsheet or CSV rows in the import preview before saving. Verify quantities, units, client-facing rates, and any internal cost fields; confirm whether the import will merge or replace existing items.",
+      },
+      {
+        title: "Keep private figures private.",
+        detail:
+          "Floor costs, BOM details, cost notes, and margin data are role-protected. Do not copy internal figures into customer messages or screenshots. Check the customer-facing document or share link before sending.",
+      },
+    ],
+  },
+  {
+    category: "operations",
+    title: "Jobs, readiness, artwork, and quality",
+    icon: <Wrench className="size-5 text-action" aria-hidden />,
+    topics: [
+      {
+        title: "Open and update jobs.",
+        detail:
+          "Start from an approved quotation where available, or use an authorized direct-job flow. Keep the assigned owner, deadline, priority, site details, and stage current. Stages describe progress; use the actual state of work rather than advancing to make a board look complete.",
+      },
+      {
+        title: "Use job readiness checks.",
+        detail:
+          "Record the items needed to start or dispatch work—such as an LPO, deposit, artwork approval, site access, or materials. Mark each item required or not required and update progress only when the item is actually received.",
+      },
+      {
+        title: "Track artwork revisions.",
+        detail:
+          "Attach the correct file or reference for each revision and record the internal decision and notes. Make clear which revision is current; a client’s job-card sign-off is not the same as an internal artwork decision.",
+      },
+      {
+        title: "Record quality evidence.",
+        detail:
+          "Create job-specific quality checkpoints and record pending, pass, fail, or a customer-approved exception with explanatory notes. Attach relevant photos to the job rather than leaving defects or rework only in chat.",
+      },
+    ],
+  },
+  {
+    category: "operations",
+    title: "Job cards, suppliers, purchases, and expenses",
+    icon: <PackageCheck className="size-5 text-action" aria-hidden />,
+    topics: [
+      {
+        title: "Issue the right job card.",
+        detail:
+          "Use a job-linked card for production work or an authorized standalone card for work that is not linked to a job. Technical/no-price views are intended for delivery to the workshop; confirm the version before sharing it externally.",
+      },
+      {
+        title: "Link costs to the work.",
+        detail:
+          "Record supplier purchases and expenses against the correct supplier and job where applicable. Use accurate dates, descriptions, amounts, and supporting details; unlinked purchases may not be reflected in a job’s actual cost.",
+      },
+      {
+        title: "Respect cost permissions.",
+        detail:
+          "Cost entry and editing are permission-controlled. The preset Admin can view costs but cannot edit them; custom-role access depends on its granted permissions. Record actual costs, not estimates, as incurred.",
+      },
+    ],
+  },
+  {
+    category: "delivery",
+    title: "Dispatch, installation, and handover",
+    icon: <Truck className="size-5 text-action" aria-hidden />,
+    topics: [
+      {
+        title: "Prepare the delivery record.",
+        detail:
+          "Create a delivery note from the related job or quotation where possible. Confirm the customer, site, items, ordered and delivered quantities, recipient, and dispatch details. Partial deliveries should reflect only what is being handed over.",
+      },
+      {
+        title: "Update dispatch progress.",
+        detail:
+          "Record driver and vehicle details when used, then update the delivery or installation status as events occur. Keep return visits and incomplete work visible instead of marking the handover complete prematurely.",
+      },
+      {
+        title: "Capture customer acknowledgment.",
+        detail:
+          "The recipient can provide a name, signature, title, optional stamp, and goods-condition note on the public delivery link. A stamp image is not independent identity verification. Signed delivery notes are locked; correct mistakes through the approved follow-up process.",
+      },
+    ],
+  },
+  {
+    category: "finance",
+    title: "Invoices, payments, and receipts",
+    icon: <CreditCard className="size-5 text-action" aria-hidden />,
+    topics: [
+      {
+        title: "Invoice from agreed terms.",
+        detail:
+          "Check the accepted scope, client tax details, invoice date, due date, tax treatment, and payment terms before issuing. Use the correct invoice type for the agreed milestone or balance; do not assume a default deposit or tax setting applies to every client.",
+      },
+      {
+        title: "Verify funds before recording settlement.",
+        detail:
+          "Record the payment method, amount, date, and reference against the correct invoice. The M-Pesa reference check is a mock format check only—it does not contact Safaricom or confirm that funds were received. Verify against the official transaction or bank record.",
+      },
+      {
+        title: "Use current company payment details.",
+        detail:
+          "Payment instructions are maintained in Company Profile and on approved company documents. Do not rely on account numbers copied into messages or this guide; confirm any change through an authorized company source.",
+      },
+      {
+        title: "Understand the eTIMS limitation.",
+        detail:
+          "This release has no live KRA eTIMS provider connected. Mock mode creates test control values, Off disables submission, and Live mode cannot issue until a provider is integrated. Never describe a mock code or QR as a KRA-confirmed tax invoice; confirm the approved process with the company accountant.",
+      },
+    ],
+  },
+  {
+    category: "finance",
+    title: "Statements, aging, and financial reports",
+    icon: <Activity className="size-5 text-action" aria-hidden />,
+    topics: [
+      {
+        title: "Reconcile client balances.",
+        detail:
+          "Use client statements and the receivables aging view to review invoices, receipts, credits, and outstanding balances. Check source transactions before contacting a client or promising that an account is settled.",
+      },
+      {
+        title: "Read dashboard alerts as prompts.",
+        detail:
+          "Overdue invoices, job deadlines, quotation expiry, delivery follow-up, and compliance dates can create attention items. Open the source record and resolve the underlying issue; dismissing an alert does not change the business record.",
+      },
+      {
+        title: "Export with care.",
+        detail:
+          "Company data export is a Boss-controlled action and may contain confidential customer, staff-access, financial, and attachment data. Store exports only in approved secure locations and do not send them through public channels.",
+      },
+    ],
+  },
+  {
+    category: "controls",
+    title: "Public document links and customer privacy",
+    icon: <ShieldCheck className="size-5 text-action" aria-hidden />,
+    topics: [
+      {
+        title: "A link opens one document, not the workspace.",
+        detail:
+          "Customers do not need a staff account to view a shared quotation, invoice, delivery note, receipt, statement, job card, or rate card. The link is a bearer credential: send it only to the intended recipient and do not post it publicly.",
+      },
+      {
+        title: "Links expire and are replaced.",
+        detail:
+          "New public links expire after 90 days. Creating a replacement link for a document revokes its previous active link, so resend the latest link if an older one stops working.",
+      },
+      {
+        title: "Review before sending.",
+        detail:
+          "Public document views remove internal cost and staff-only details where applicable, but the document may still contain client, project, pricing, or balance information. Verify the recipient and contents before sharing.",
+      },
+      {
+        title: "Acceptance is recorded, not independently authenticated.",
+        detail:
+          "A name, note, LPO, or drawn signature submitted through a public link is an operational record. Follow company policy to verify the person’s authority for high-value commitments or disputed handovers.",
+      },
+    ],
+  },
+  {
+    category: "controls",
+    title: "Compliance, audit, and mobile continuity",
+    icon: <BellRing className="size-5 text-action" aria-hidden />,
+    topics: [
+      {
+        title: "Keep compliance records current.",
+        detail:
+          "Record document owners, validity dates, and expiry details in Compliance. Review upcoming expiry alerts early enough to renew or replace the document.",
+      },
+      {
+        title: "Use the activity log for traceability.",
+        detail:
+          "Where your role permits, review the activity log to understand who recorded or changed a business item. An audit entry supports investigation; it is not a substitute for approving a transaction.",
+      },
+      {
+        title: "Offline support is limited.",
+        detail:
+          "Only delivery-signature and expense actions are queued for retry when connectivity returns. Other edits require a connection. After reconnecting, wait for the pending-action banner to clear and verify the saved record before retrying to avoid duplicates.",
+      },
+      {
+        title: "Use the installable app as a convenience.",
+        detail:
+          "TouchDesk can be installed from a supported browser for easier mobile access, but installation does not make all workflows available offline. Keep the device secured and use a reliable connection for normal work.",
+      },
+    ],
+  },
+];
+
+export function OperationsGuide({ workspace }: { workspace: Workspace | null }) {
+  const [activeCategory, setActiveCategory] = useState<GuideCategory>("all");
+  const [guideSearch, setGuideSearch] = useState("");
+  const permissions = workspace?.effectivePermissions ?? workspace?.role;
+  const canViewCommercialPricing = hasPermission(permissions, "viewCommercialPricing");
+  const canViewRequests = hasPermission(permissions, "viewRequests");
+  const canViewOperations = hasPermission(permissions, "viewOperations");
+  const query = guideSearch.trim().toLowerCase();
+  const visibleSections = GUIDE_SECTIONS.filter((section) => {
+    const categoryMatches = activeCategory === "all" || section.category === activeCategory;
+    const searchText = `${section.title} ${section.category} ${section.topics
+      .map((topic) => `${topic.title} ${topic.detail}`)
+      .join(" ")}`.toLowerCase();
+    return categoryMatches && (!query || searchText.includes(query));
+  });
+  const companyName =
+    workspace?.company.tradingName || workspace?.company.legalName || "your selected company";
+  const etimsMode = workspace?.company.etimsMode;
+
+  return (
+    <div className="grid gap-6">
+      <PageTitle title="Operations Guide">
+        {canViewRequests && (
+          <Link to="/requests">
+            <Button variant="ghost" className="font-semibold">
+              <Users className="size-4 text-action" /> Requests
+            </Button>
+          </Link>
+        )}
+        {canViewOperations && (
+          <Link to="/jobs">
+            <Button variant="ghost" className="font-semibold">
+              <Wrench className="size-4 text-action" /> Jobs
+            </Button>
+          </Link>
+        )}
+        {canViewCommercialPricing && (
+          <Link to="/quotes/new">
+            <Button variant="gold" className="font-bold shadow-xs">
+              <FileText className="size-4" /> New quotation
+            </Button>
+          </Link>
+        )}
+      </PageTitle>
+
+      <section className="rounded-3xl border border-line bg-gradient-to-r from-card via-card to-paper p-5 shadow-sm sm:p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-action">
+              TouchDesk operating standard
+            </p>
+            <h2 className="mt-1 font-display text-xl font-black text-ink">
+              One accountable record from enquiry to payment
+            </h2>
+            <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">
+              Use this guide alongside your company procedures. Confirm the active company, the
+              customer, the current document revision, and your permission before making changes.
+              TouchDesk records work; it does not replace financial, tax, safety, or management
+              approval.
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-2 self-start rounded-full border border-line bg-background/70 px-3 py-1.5 text-xs font-semibold text-ink">
+            <Building className="size-3.5 text-action" aria-hidden />
+            {companyName}
+          </span>
+        </div>
+
+        <ol className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          {[
+            ["1", "Capture", "Request or lead"],
+            ["2", "Quote", "Scope and price"],
+            ["3", "Approve", "Internal then client"],
+            ["4", "Deliver work", "Plan, produce, check"],
+            ["5", "Handover", "Record what was received"],
+            ["6", "Reconcile", "Invoice and verify funds"],
+          ].map(([number, title, description]) => (
+            <li
+              key={number}
+              className="rounded-2xl border border-line bg-background/70 p-3 text-center"
+            >
+              <span className="text-[10px] font-black uppercase tracking-wider text-action">
+                Step {number}
+              </span>
+              <strong className="mt-1 block text-sm text-ink">{title}</strong>
+              <span className="mt-0.5 block text-[11px] leading-snug text-muted">
+                {description}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <Panel
+        title="Important system boundaries"
+        action={<ShieldCheck className="size-5 text-action" />}
+      >
+        <ul className="grid gap-2 text-sm leading-relaxed text-muted">
+          <li>
+            <strong className="text-ink">eTIMS:</strong> Live KRA submission is not connected in
+            this release. The active company is configured for{" "}
+            <strong className="text-ink">{etimsMode ?? "loading"}</strong> mode. Mock control values
+            are test data, not proof of KRA submission.
+          </li>
+          <li>
+            <strong className="text-ink">Offline:</strong> Only delivery-signature and expense
+            actions are queued. Most work requires an internet connection; verify pending actions
+            have synced before relying on them.
+          </li>
+          <li>
+            <strong className="text-ink">Payments:</strong> The M-Pesa reference check does not
+            verify funds. Confirm settlement against an authorized transaction or bank record.
+          </li>
+        </ul>
+      </Panel>
+
+      <Panel title="Find guidance">
+        <div className="grid gap-3">
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted"
+              aria-hidden
+            />
+            <input
+              value={guideSearch}
+              onChange={(event) => setGuideSearch(event.target.value)}
+              placeholder="Search roles, quotes, jobs, payments, links…"
+              aria-label="Search operations guide"
+              className="w-full rounded-xl border border-line bg-paper/70 py-2.5 pl-10 pr-3 text-sm text-ink placeholder:text-muted/70 transition-colors focus:border-gold focus:outline-none"
+            />
+          </div>
+          <div className="flex flex-wrap gap-2" aria-label="Guide categories">
+            {GUIDE_CATEGORIES.map((category) => (
+              <button
+                key={category.key}
+                type="button"
+                aria-pressed={activeCategory === category.key}
+                onClick={() => setActiveCategory(category.key)}
+                className={[
+                  "rounded-xl px-3 py-2 text-xs font-bold transition-colors",
+                  activeCategory === category.key
+                    ? "bg-action text-on-action shadow-xs"
+                    : "border border-line bg-paper/60 text-muted hover:border-action/40 hover:text-ink",
+                ].join(" ")}
+              >
+                {category.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Panel>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {visibleSections.map((section) => (
+          <Panel key={section.title} title={section.title} action={section.icon}>
+            <ul className="grid gap-3 text-sm leading-relaxed text-muted">
+              {section.topics.map((topic) => (
+                <li key={topic.title}>
+                  <strong className="text-ink">{topic.title}</strong> <span>{topic.detail}</span>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        ))}
+        {visibleSections.length === 0 && (
+          <div className="lg:col-span-2">
+            <Empty text="No guidance matches that search. Try another term or choose All guidance." />
+          </div>
+        )}
+      </div>
+
+      <Panel title="End-of-shift handover" action={<CheckCircle2 className="size-5 text-action" />}>
+        <ul className="grid gap-2 text-sm leading-relaxed text-muted sm:grid-cols-2">
+          <li>Requests have an owner and an accurate follow-up status.</li>
+          <li>Quotations use the correct customer, revision, terms, and approval.</li>
+          <li>Job stages, readiness checks, artwork decisions, and quality notes are current.</li>
+          <li>Delivery quantities and customer acknowledgments match what was handed over.</li>
+          <li>Payments are recorded only after verification; receipts match the right invoice.</li>
+          <li>Offline actions have synced and urgent alerts have been checked at the source.</li>
+        </ul>
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4 text-xs text-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <BellRing className="size-3.5 text-action" aria-hidden />
+            Alerts are reminders, not approvals.
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Smartphone className="size-3.5 text-action" aria-hidden />
+            Mobile installation does not enable full offline operation.
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <ArrowRight className="size-3.5 text-action" aria-hidden />
+            Escalate exceptions to an authorized manager.
+          </span>
+        </div>
+      </Panel>
+    </div>
+  );
+}
