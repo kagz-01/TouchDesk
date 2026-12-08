@@ -882,6 +882,10 @@ product that can safely serve other companies.
 
 ### Phase 9 — Separate companies safely
 
+- [x] Record the SaaS pilot target: separate PostgreSQL databases, with a
+  central control-plane registry mapping each company to a database secret
+  reference. Database URLs are not stored in company records.
+- [ ] Replace the company singleton with separate tenant database routing.
 - [ ] Replace the single-company database restriction with a tested
   company-workspace and membership model.
 - [ ] Decide whether a person can belong to multiple companies and how they

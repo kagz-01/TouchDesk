@@ -368,3 +368,40 @@ test("payment verification migration is repeatable and constrains verification s
     await db.close();
   }
 });
+
+test("tenant registry migration is repeatable and constrains database lifecycle", async () => {
+  const db = new PGlite();
+  try {
+    const migration = await readFile(
+      migrationPath("zz_20261208_tenant_registry.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.exec(`
+      INSERT INTO company_databases
+        (company_id, database_slug, database_secret_ref, status)
+      VALUES ('company-1', 'acme-01', 'TENANT_ACME_DATABASE_URL', 'active');
+    `);
+
+    assert.deepEqual(
+      (await db.query(`
+        SELECT database_slug, database_secret_ref, status
+        FROM company_databases WHERE company_id = 'company-1'
+      `)).rows,
+      [{
+        database_slug: "acme-01",
+        database_secret_ref: "TENANT_ACME_DATABASE_URL",
+        status: "active",
+      }],
+    );
+    await assert.rejects(
+      db.exec(`
+        UPDATE company_databases SET status = 'unknown' WHERE company_id = 'company-1';
+      `),
+      /check constraint/i,
+    );
+  } finally {
+    await db.close();
+  }
+});
