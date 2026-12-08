@@ -980,6 +980,10 @@ updates and support. Do not advertise a Play Store download before publication.
 
 ### Phase 12 — Role-specific staff and public interfaces
 
+- [x] Add company-created custom role definitions with role names and
+  server-authoritative permission maps. Preset roles remain available as
+  starting templates; custom roles fail closed for unknown permissions.
+- [x] Allow the Boss to assign preset or custom roles from Team & Access.
 - [ ] Define the boss, admin, sales, operations, finance, and viewer role
   matrix across every staff screen and mutation.
 - [x] Add sales, operations, and finance roles to the tenant role catalog and

@@ -163,7 +163,7 @@ export function Shell({ children }: { children: ReactNode }) {
     return localStorage.getItem("tl-sidebar-collapsed") === "1";
   });
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const canViewFinancials = hasPermission(ws?.role, "viewFinancials");
+  const canViewFinancials = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewFinancials");
   const role = ws?.role;
   const visibleNavGroups = NAV_GROUPS.map((group) => {
     let items = group.items;

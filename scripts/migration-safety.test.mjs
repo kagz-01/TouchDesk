@@ -575,3 +575,42 @@ test("quotation approval attribution migration preserves legacy fields", async (
     await db.close();
   }
 });
+
+test("dynamic roles migration creates repeatable custom-role definitions", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      CREATE TABLE memberships (
+        company_id text NOT NULL,
+        user_id text NOT NULL,
+        role text NOT NULL
+      );
+      CREATE TABLE allowed_emails (
+        id text PRIMARY KEY,
+        company_id text NOT NULL,
+        email text NOT NULL,
+        role text NOT NULL
+      );
+    `);
+    const migration = await readFile(
+      migrationPath("zz_20261208_dynamic_roles.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.exec(`
+      INSERT INTO company_roles
+        (id, company_id, name, slug, permissions_json)
+      VALUES ('role-1', 'company-1', 'Field Supervisor', 'field-supervisor', '{"write":true,"viewCommercialPricing":true}');
+    `);
+    assert.deepEqual(
+      (await db.query(`
+        SELECT name, slug, is_system, active
+        FROM company_roles WHERE id = 'role-1'
+      `)).rows,
+      [{ name: "Field Supervisor", slug: "field-supervisor", is_system: false, active: true }],
+    );
+  } finally {
+    await db.close();
+  }
+});

@@ -101,14 +101,16 @@ const PERMISSION_ERRORS: Record<Permission, string> = {
 };
 
 export function hasPermission(
-  role: Role | null | undefined,
+  role: Role | Record<Permission, boolean> | null | undefined,
   permission: Permission,
 ): boolean {
-  return role ? ROLE_PERMISSIONS[role][permission] : false;
+  if (!role) return false;
+  if (typeof role === "object") return role[permission] === true;
+  return ROLE_PERMISSIONS[role]?.[permission] === true;
 }
 
 export function protectQuoteLineCosts<T extends Pick<DocLine, "unitCostCents" | "breakdownItems">>(
-  role: Role,
+  role: Role | Record<Permission, boolean>,
   line: T,
   previous?: T,
 ): T {
@@ -120,7 +122,7 @@ export function protectQuoteLineCosts<T extends Pick<DocLine, "unitCostCents" | 
   };
 }
 
-export function assertPermission(role: Role, permission: Permission): void {
+export function assertPermission(role: Role | Record<Permission, boolean>, permission: Permission): void {
   if (!hasPermission(role, permission)) {
     throw new Error(PERMISSION_ERRORS[permission]);
   }

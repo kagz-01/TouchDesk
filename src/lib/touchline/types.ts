@@ -1,6 +1,15 @@
 import type { CalcLine, CalcResult, DiscountKind, PricingType, VatCategory, VatMode } from "./calc.ts";
 
 export type Role = "boss" | "admin" | "sales" | "operations" | "finance" | "viewer";
+export type CustomRole = {
+  id: string;
+  companyId: string;
+  name: string;
+  slug: string;
+  isSystem: boolean;
+  active: boolean;
+  permissions: Record<string, boolean>;
+};
 export type Division = "branding" | "signage";
 export type ClientFlag = "active" | "slow" | "hold";
 
@@ -55,6 +64,8 @@ export type Workspace = {
   company: Company;
   memberships: { companyId: string; companyName: string; role: Role }[];
   activeCompanyId: string;
+  effectivePermissions: Record<string, boolean>;
+  customRoles: CustomRole[];
 };
 
 export type Contact = {

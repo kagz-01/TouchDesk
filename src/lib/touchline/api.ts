@@ -27,6 +27,20 @@ export const selectCompanyMembership = createServerFn({ method: "POST" })
     (await data()).selectCompanyMembership(context.userId, companyId),
   );
 
+export const listCompanyRoles = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listCompanyRoles(context.userId));
+
+export const saveCompanyRole = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id?: string; name: string; permissions: Record<string, boolean> }) => input)
+  .handler(async ({ context, data: input }) => (await data()).saveCompanyRole(context.userId, input));
+
+export const deleteCompanyRole = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((roleId: string) => roleId)
+  .handler(async ({ context, data: roleId }) => (await data()).deleteCompanyRole(context.userId, roleId));
+
 export const noteLogin = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => (await data()).noteLogin(context.userId));
@@ -51,7 +65,7 @@ export const listTeam = createServerFn({ method: "GET" })
 
 export const addTeammate = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { email: string; role: Role }) => input)
+  .validator((input: { email: string; role: Role | string }) => input)
   .handler(async ({ context, data: input }) => (await data()).addTeammate(context.userId, input.email, input.role));
 
 export const removeTeammate = createServerFn({ method: "POST" })

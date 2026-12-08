@@ -25,6 +25,7 @@ test("company access requires an allow-listed role or the configured owner ident
 
 test("invalid allow-listed roles fail closed", () => {
   assert.throws(() => resolveWorkspaceRole("unknown", false), /role is invalid/);
+  assert.equal(resolveWorkspaceRole("field-supervisor", false, ["field-supervisor"]), "field-supervisor");
 });
 
 test("team removal protects the current owner, designated owner, and last boss", () => {

@@ -5,7 +5,11 @@ export function isConfiguredInitialOwner(email: string, configuredEmail: string 
   return Boolean(ownerEmail && email.trim().toLowerCase() === ownerEmail);
 }
 
-export function resolveWorkspaceRole(allowedRole: string | undefined, isBootstrapOwner: boolean): Role {
+export function resolveWorkspaceRole(
+  allowedRole: string | undefined,
+  isBootstrapOwner: boolean,
+  knownCustomSlugs: readonly string[] = [],
+): Role {
   if (isBootstrapOwner) return "boss";
   if (
     allowedRole === "boss"
@@ -19,6 +23,9 @@ export function resolveWorkspaceRole(allowedRole: string | undefined, isBootstra
   }
   if (!allowedRole) {
     throw new Error("This account is not on the Touchline team. Ask the boss to add your email in Settings.");
+  }
+  if (knownCustomSlugs.includes(allowedRole)) {
+    return allowedRole as Role;
   }
   throw new Error("The Touchline team role is invalid. Ask the boss to review this account.");
 }

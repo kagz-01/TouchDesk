@@ -124,6 +124,9 @@ import {
   listSuppliers,
   listTeam,
   removeTeammate,
+  listCompanyRoles,
+  saveCompanyRole,
+  deleteCompanyRole,
   loadPublic,
   publicAcceptQuote,
   publicSignDelivery,
@@ -479,7 +482,7 @@ function OperationsAlarmCenter({
 export function DashboardPage() {
   const navigate = useNavigate();
   const { ws } = useWs();
-  const canViewFinancials = hasPermission(ws?.role, "viewFinancials");
+  const canViewFinancials = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewFinancials");
   const [data, setData] = useState<Awaited<ReturnType<typeof dashboard>> | null>(null);
   const [error, setError] = useState("");
   const [divisionFilter, setDivisionFilter] = useState<"all" | "branding" | "signage">("all");
@@ -1151,8 +1154,8 @@ export function RequestsPage() {
 
 export function ClientsPage() {
   const { ws } = useWs();
-  const canViewFinancials = hasPermission(ws?.role, "viewFinancials");
-  const canWrite = hasPermission(ws?.role, "write");
+  const canViewFinancials = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewFinancials");
+  const canWrite = hasPermission(ws?.effectivePermissions ?? ws?.role, "write");
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listClients>> | null>(null);
   const [error, setError] = useState("");
@@ -1282,8 +1285,8 @@ export function ClientsPage() {
 export function ClientPage({ clientId }: { clientId: string }) {
   const navigate = useNavigate();
   const { ws } = useWs();
-  const canViewFinancials = hasPermission(ws?.role, "viewFinancials");
-  const canWrite = hasPermission(ws?.role, "write");
+  const canViewFinancials = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewFinancials");
+  const canWrite = hasPermission(ws?.effectivePermissions ?? ws?.role, "write");
   const isNew = clientId === "new";
   const [data, setData] = useState<Awaited<ReturnType<typeof getClient>> | null>(null);
   const [error, setError] = useState("");
@@ -2490,12 +2493,12 @@ export function JobsPage() {
 
 export function JobPage({ jobId }: { jobId: string }) {
   const { ws } = useWs();
-  const canWrite = hasPermission(ws?.role, "write");
+  const canWrite = hasPermission(ws?.effectivePermissions ?? ws?.role, "write");
   const isBoss = ws?.role === "boss";
-  const canViewFinancials = hasPermission(ws?.role, "viewFinancials");
-  const canManageFinance = hasPermission(ws?.role, "manageFinance");
-  const canViewCosts = hasPermission(ws?.role, "viewCosts");
-  const canEditCosts = hasPermission(ws?.role, "editCosts");
+  const canViewFinancials = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewFinancials");
+  const canManageFinance = hasPermission(ws?.effectivePermissions ?? ws?.role, "manageFinance");
+  const canViewCosts = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewCosts");
+  const canEditCosts = hasPermission(ws?.effectivePermissions ?? ws?.role, "editCosts");
   const [data, setData] = useState<Awaited<ReturnType<typeof getJob>> | null>(null);
   const [error, setError] = useState("");
   const [cost, setCost] = useState("");
@@ -8238,10 +8241,10 @@ function ItemPhotos({ itemId, canEdit }: { itemId: string; canEdit: boolean }) {
 
 export function CatalogPage() {
   const { ws } = useWs();
-  const canViewFinancials = hasPermission(ws?.role, "viewFinancials");
-  const canViewCosts = hasPermission(ws?.role, "viewCosts");
-  const canEditPricing = hasPermission(ws?.role, "editPricing");
-  const canEditCosts = hasPermission(ws?.role, "editCosts");
+  const canViewFinancials = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewFinancials");
+  const canViewCosts = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewCosts");
+  const canEditPricing = hasPermission(ws?.effectivePermissions ?? ws?.role, "editPricing");
+  const canEditCosts = hasPermission(ws?.effectivePermissions ?? ws?.role, "editCosts");
   const navigate = useNavigate();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listCatalog>> | null>(null);
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
@@ -8769,7 +8772,7 @@ export function CatalogPage() {
                 <Button variant="ghost" type="button" onClick={() => setSelectedItem(null)} className="flex-1 sm:flex-none">
                   Close
                 </Button>
-                {hasPermission(ws?.role, "write") && (
+                {hasPermission(ws?.effectivePermissions ?? ws?.role, "write") && (
                   <Button
                     variant="ghost"
                     type="button"
@@ -9289,8 +9292,8 @@ export function CatalogPage() {
 
 export function SuppliersPage() {
   const { ws } = useWs();
-  const canViewCosts = hasPermission(ws?.role, "viewCosts");
-  const canWrite = hasPermission(ws?.role, "write");
+  const canViewCosts = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewCosts");
+  const canWrite = hasPermission(ws?.effectivePermissions ?? ws?.role, "write");
   const [data, setData] = useState<Awaited<ReturnType<typeof listSuppliers>> | null>(null);
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<"suppliers" | "purchases">("suppliers");
@@ -11561,13 +11564,27 @@ type AuditCategory = "all" | "login" | "quotation" | "job" | "invoice" | "paymen
 
 export function SettingsPage() {
   const { ws, error } = useWs();
-  const canManageCompany = hasPermission(ws?.role, "manageCompany");
-  const canManageTeam = hasPermission(ws?.role, "manageTeam");
-  const canViewAudit = hasPermission(ws?.role, "viewAudit");
+  const canManageCompany = hasPermission(ws?.effectivePermissions ?? ws?.role, "manageCompany");
+  const canManageTeam = hasPermission(ws?.effectivePermissions ?? ws?.role, "manageTeam");
+  const canViewAudit = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewAudit");
   const [activeTab, setActiveTab] = useState<SettingsTab>("company");
   const [team, setTeam] = useState<Awaited<ReturnType<typeof listTeam>> | null>(null);
+  const [customRoles, setCustomRoles] = useState<Awaited<ReturnType<typeof listCompanyRoles>>>([]);
+  const [roleName, setRoleName] = useState("");
+  const [rolePermissions, setRolePermissions] = useState<Record<string, boolean>>({
+    write: true,
+    viewCommercialPricing: true,
+    viewFinancials: false,
+    manageFinance: false,
+    viewCosts: false,
+    editCosts: false,
+    editPricing: false,
+    manageCompany: false,
+    manageTeam: false,
+    viewAudit: false,
+  });
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<"admin" | "sales" | "operations" | "finance" | "viewer">("admin");
+  const [role, setRole] = useState<string>("admin");
   const [teamMemberToRemove, setTeamMemberToRemove] = useState<{ email: string; name: string } | null>(null);
   const [removingTeamMember, setRemovingTeamMember] = useState(false);
   const [form, setForm] = useState<Workspace["company"] | null>(null);
@@ -11582,7 +11599,10 @@ export function SettingsPage() {
   useEffect(() => {
     if (!ws) return;
     setForm(ws.company);
-    if (canManageTeam) listTeam().then(setTeam).catch(() => undefined);
+    if (canManageTeam) {
+      listTeam().then(setTeam).catch(() => undefined);
+      listCompanyRoles().then(setCustomRoles).catch(() => undefined);
+    }
     if (canViewAudit) listAudit().then(setAudit).catch(() => undefined);
     if (!canManageCompany) {
       setActiveTab(canViewAudit ? "audit" : "security");
@@ -11856,7 +11876,7 @@ export function SettingsPage() {
                     </div>
                   </div>
                   <Pill tone={m.role === "boss" ? "gold" : m.role === "admin" ? "ok" : "muted"}>
-                    {m.role === "boss" ? "Boss" : m.role === "admin" ? "Admin" : "Viewer"}
+                    {TEAM_ROLE_LABELS[m.role as keyof typeof TEAM_ROLE_LABELS] ?? m.role}
                   </Pill>
                   {ws.role === "boss" && m.email && m.email.toLowerCase() !== ws.email.toLowerCase() ? (
                     <Button
@@ -11899,6 +11919,75 @@ export function SettingsPage() {
 
             {ws.role === "boss" ? (
               <div className="mt-6 rounded-2xl border border-line bg-background/50 p-4">
+                <h4 className="font-display text-sm font-bold text-ink">Custom Roles</h4>
+                <p className="mt-0.5 text-xs text-muted">
+                  Create a role name and choose exactly what that role can access.
+                </p>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <Field label="Role name">
+                    <TextInput value={roleName} onChange={(event) => setRoleName(event.target.value)} placeholder="e.g. Field Supervisor" />
+                  </Field>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {[
+                      ["write", "Workspace edits"],
+                      ["viewCommercialPricing", "Customer prices"],
+                      ["viewFinancials", "Financial records"],
+                      ["manageFinance", "Manage finance"],
+                      ["viewCosts", "View internal costs"],
+                      ["editCosts", "Edit costs"],
+                      ["editPricing", "Edit pricing"],
+                      ["manageCompany", "Company settings"],
+                      ["manageTeam", "Manage team"],
+                      ["viewAudit", "Activity audit"],
+                    ].map(([key, label]) => (
+                      <label key={key} className="flex items-center gap-2 rounded-lg border border-line px-2 py-1.5 text-xs text-muted">
+                        <input
+                          type="checkbox"
+                          checked={rolePermissions[key] === true}
+                          onChange={(event) => setRolePermissions((current) => ({ ...current, [key]: event.target.checked }))}
+                          className="accent-gold-deep"
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="gold"
+                    disabled={!roleName.trim()}
+                    onClick={() => void run("Custom role saved", () =>
+                      saveCompanyRole({
+                        data: { name: roleName.trim(), permissions: rolePermissions },
+                      }).then((roles) => {
+                        setCustomRoles(roles);
+                        setRoleName("");
+                      }),
+                    )}
+                  >
+                    Save Role
+                  </Button>
+                  {customRoles.filter((item) => !item.isSystem).map((item) => (
+                    <div key={item.id} className="flex items-center gap-1 rounded-lg border border-line px-2 py-1">
+                      <span className="text-xs font-semibold text-ink">{item.name}</span>
+                      <button
+                        type="button"
+                        className="text-xs text-danger"
+                        title={`Delete ${item.name}`}
+                        onClick={() => void run("Custom role deleted", () =>
+                          deleteCompanyRole({ data: item.id }).then(setCustomRoles),
+                        )}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {ws.role === "boss" ? (
+              <div className="mt-6 rounded-2xl border border-line bg-background/50 p-4">
                 <h4 className="font-display text-sm font-bold text-ink">Add Staff Member</h4>
                 <p className="mt-0.5 text-xs text-muted">
                   Add the work email before staff sign in. The selected role is applied when they join.
@@ -11911,12 +12000,15 @@ export function SettingsPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />
-                  <Select value={role} onChange={(e) => setRole(e.target.value as "admin" | "sales" | "operations" | "finance" | "viewer")}>
+                  <Select value={role} onChange={(e) => setRole(e.target.value)}>
                     <option value="admin">Admin (Operations, finance &amp; view costs)</option>
                     <option value="sales">Sales (Clients, requests, quotations &amp; rate cards)</option>
                     <option value="operations">Operations (Jobs, workshop, delivery &amp; readiness)</option>
                     <option value="finance">Finance (Invoices, payments &amp; reports)</option>
                     <option value="viewer">Viewer (Read-only, no prices or financial amounts)</option>
+                    {customRoles.filter((item) => item.active).map((item) => (
+                      <option key={item.id} value={item.slug}>{item.name} (Custom)</option>
+                    ))}
                   </Select>
                   <Button
                     onClick={() =>
@@ -13623,7 +13715,7 @@ function PublicRateCardEstimator({ card, company, currentHref }: { card: RateCar
 export function RateCardsPage() {
   const navigate = useNavigate();
   const { ws } = useWs();
-  const canEditPricing = hasPermission(ws?.role, "editPricing");
+  const canEditPricing = hasPermission(ws?.effectivePermissions ?? ws?.role, "editPricing");
   const [cards, setCards] = useState<RateCard[] | null>(null);
   const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState("");
@@ -14432,10 +14524,10 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   );
   const [savingCard, setSavingCard] = useState(false);
   const { ws } = useWs();
-  const canViewFinancials = hasPermission(ws?.role, "viewFinancials");
-  const canViewCosts = hasPermission(ws?.role, "viewCosts");
-  const canEditPricing = hasPermission(ws?.role, "editPricing");
-  const canEditCosts = hasPermission(ws?.role, "editCosts");
+  const canViewFinancials = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewFinancials");
+  const canViewCosts = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewCosts");
+  const canEditPricing = hasPermission(ws?.effectivePermissions ?? ws?.role, "editPricing");
+  const canEditCosts = hasPermission(ws?.effectivePermissions ?? ws?.role, "editCosts");
 
   // Estimator state
   const [estimatorQuantities, setEstimatorQuantities] = useState<Record<string, number>>({});
