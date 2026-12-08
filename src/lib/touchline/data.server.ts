@@ -4612,6 +4612,7 @@ export async function dashboard(userId: string) {
     where q.company_id = ${c.companyId} and q.is_template = false
     order by q.updated_at desc` : [];
   const jobs = await c.sql<Row>`select j.id, j.number, j.title, j.stage, j.deadline,
+      j.division, j.artwork_approved, j.measurements, j.notes,
       cl.name as client_name
     from jobs j
     left join clients cl on cl.id = j.client_id
@@ -4723,6 +4724,54 @@ export async function dashboard(userId: string) {
     }
   }
 
+  // WARNING – artwork or required job specifications have not been recorded
+  for (const job of jobs) {
+    const stage = s(job, "stage");
+    if (!["Cancelled", "Completed", "Ready", "Delivery / Installation"].includes(stage)) {
+      if (["Artwork", "Production / Sourcing"].includes(stage) && !b(job, "artwork_approved")) {
+        alarms.push({
+          id: `job-artwork-pending-${s(job, "id")}`,
+          severity: "warning",
+          category: "job",
+          title: `Artwork Approval Pending – ${s(job, "number")}`,
+          detail: `${s(job, "title")} · ${s(job, "client_name") || "Client"}`,
+          href: `/jobs/${s(job, "id")}`,
+        });
+      }
+      if (stage === "Production / Sourcing" && s(job, "division") === "signage" && !s(job, "measurements")) {
+        alarms.push({
+          id: `job-measurements-missing-${s(job, "id")}`,
+          severity: "warning",
+          category: "job",
+          title: `Site Measurements Missing – ${s(job, "number")}`,
+          detail: `${s(job, "title")} · ${s(job, "client_name") || "Client"}`,
+          href: `/jobs/${s(job, "id")}`,
+        });
+      }
+    }
+  }
+
+  const readinessPending = await c.sql<Row>`select item.id, item.job_id, item.label,
+      j.number as job_number, j.title as job_title
+    from job_readiness_items item
+    left join jobs j on j.id = item.job_id and j.company_id = item.company_id
+    where item.company_id = ${c.companyId}
+      and item.archived_at is null
+      and item.applicability = 'required'
+      and item.progress = 'pending'
+    order by item.updated_at desc
+    limit 20`;
+  for (const item of readinessPending) {
+    alarms.push({
+      id: `job-readiness-${s(item, "id")}`,
+      severity: "warning",
+      category: "job",
+      title: `Job Requirement Pending – ${s(item, "job_number")}`,
+      detail: s(item, "label"),
+      href: `/jobs/${s(item, "job_id")}`,
+    });
+  }
+
   // CRITICAL – compliance docs already expired
   for (const doc of compliance) {
     if (doc.expiresOn && doc.expiresOn < today) {
@@ -4823,6 +4872,30 @@ export async function dashboard(userId: string) {
       title: `Delivery Signed – ${del.number}`,
       detail: `${del.clientName} · received by ${del.signedName}`,
       href: `/deliveries/${del.id}`,
+    });
+  }
+
+  const deliveryExceptions = await c.sql<Row>`select d.id, d.number, d.status, d.delivery_address,
+      cl.name as client_name
+    from delivery_notes d
+    left join clients cl on cl.id = d.client_id
+    where d.company_id = ${c.companyId}
+      and d.status in ('delivered', 'failed', 'return_visit')
+    order by d.created_at desc
+    limit 20`;
+  for (const delivery of deliveryExceptions) {
+    const status = s(delivery, "status");
+    alarms.push({
+      id: `delivery-exception-${s(delivery, "id")}`,
+      severity: status === "failed" ? "critical" : "warning",
+      category: "delivery",
+      title: status === "delivered"
+        ? `Delivery Awaiting Sign-off – ${s(delivery, "number")}`
+        : status === "failed"
+          ? `Delivery Failed – ${s(delivery, "number")}`
+          : `Return Visit Required – ${s(delivery, "number")}`,
+      detail: s(delivery, "client_name") || s(delivery, "delivery_address") || "Client",
+      href: `/deliveries/${s(delivery, "id")}`,
     });
   }
 

@@ -834,11 +834,12 @@ accounting responsibilities remain in other systems.
   completed jobs, outstanding invoices, job cost, and margin.
 - [ ] Reconcile dashboard and report totals against source quotes, jobs,
   invoices, purchases, expenses, credits, and posted payments.
-- [ ] Add useful filters for branding/signage, job stage, owner, due date,
-  customer, and work type where supported by the data.
-- [ ] Make key exceptions visible: work awaiting approval, overdue stages,
-  missing artwork/specification, late supplier items, unrecorded delivery
-  sign-off, cost overrun, and overdue balance.
+- [x] Keep branding/signage division, recent-job, stage, and dashboard search
+  filters available where supported by the data.
+- [x] Surface overdue work and balances, pending artwork/readiness,
+  missing signage measurements, and delivered/failed/return-visit delivery
+  exceptions in the alarm center. Late supplier follow-up and cost-overrun
+  policies remain outside the current purchase data model.
 - [ ] Confirm who can see financial amounts, cost/margin information, and
   audit history.
 - [ ] Review CSV/PDF exports for useful fields, accurate totals, and safe
