@@ -405,3 +405,54 @@ test("tenant registry migration is repeatable and constrains database lifecycle"
     await db.close();
   }
 });
+
+test("multi-company membership migration removes singleton assumptions and is repeatable", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      CREATE TABLE companies (id text PRIMARY KEY);
+      CREATE UNIQUE INDEX companies_singleton ON companies ((1));
+      CREATE TABLE memberships (
+        user_id text PRIMARY KEY,
+        company_id text NOT NULL,
+        role text NOT NULL
+      );
+      INSERT INTO companies VALUES ('company-a');
+      INSERT INTO memberships VALUES ('user-1', 'company-a', 'boss');
+    `);
+    const migration = await readFile(
+      migrationPath("zz_20261208_multi_company_memberships.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.exec(`
+      INSERT INTO companies (id) VALUES ('company-b');
+      INSERT INTO memberships (company_id, user_id, role)
+      VALUES ('company-b', 'user-1', 'admin');
+    `);
+
+    assert.deepEqual(
+      (await db.query(`
+        SELECT company_id, user_id, role
+        FROM memberships
+        WHERE user_id = 'user-1'
+        ORDER BY company_id
+      `)).rows,
+      [
+        { company_id: "company-a", user_id: "user-1", role: "boss" },
+        { company_id: "company-b", user_id: "user-1", role: "admin" },
+      ],
+    );
+    assert.deepEqual(
+      (await db.query(`
+        SELECT count(*)::int AS count
+        FROM pg_indexes
+        WHERE indexname = 'companies_singleton'
+      `)).rows,
+      [{ count: 0 }],
+    );
+  } finally {
+    await db.close();
+  }
+});

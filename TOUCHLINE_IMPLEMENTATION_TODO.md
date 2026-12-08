@@ -886,6 +886,9 @@ product that can safely serve other companies.
   central control-plane registry mapping each company to a database secret
   reference. Database URLs are not stored in company records.
 - [ ] Replace the company singleton with separate tenant database routing.
+- [x] Allow membership records to reference more than one company and add an
+  explicit active-company selection table. The runtime company switcher and
+  separate-database resolver remain release-gated.
 - [ ] Replace the single-company database restriction with a tested
   company-workspace and membership model.
 - [ ] Decide whether a person can belong to multiple companies and how they

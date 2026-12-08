@@ -123,13 +123,18 @@ CREATE TABLE IF NOT EXISTS companies (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS companies_singleton ON companies ((1));
-
 CREATE TABLE IF NOT EXISTS memberships (
-  user_id text PRIMARY KEY,
   company_id text NOT NULL REFERENCES companies (id),
+  user_id text NOT NULL,
   role text NOT NULL CHECK (role IN ('boss', 'admin', 'viewer')),
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (company_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS company_membership_selection (
+  user_id text PRIMARY KEY,
+  company_id text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS allowed_emails (
