@@ -978,6 +978,38 @@ app must do that the installable web app cannot. Then:
 experience, passes real-device workflow testing, and has an owner for ongoing
 updates and support. Do not advertise a Play Store download before publication.
 
+### Phase 12 — Role-specific staff and public interfaces
+
+- [ ] Define the boss, admin, sales, operations, finance, and viewer role
+  matrix across every staff screen and mutation.
+- [x] Add sales, operations, and finance roles to the tenant role catalog and
+  server permission map. Boss/Admin/Viewer compatibility remains.
+- [ ] Add role-aware navigation so field sales sees clients, requests,
+  quotations, and rate cards; operations sees jobs and hand-offs; finance sees
+  invoices, payments, and reports.
+- [ ] Add server-side create/edit rules for field quotations: sales staff can
+  create drafts and submit for approval, but cannot edit approved quotations,
+  costs, margins, or internal pricing.
+- [ ] Record quotation creator, submitter, approver, revision, and public
+  acceptance attribution. Preserve audit history across revisions.
+- [ ] Define approval limits and delegation: whether Admin, Sales Manager, or
+  Boss approves standard quotations, and which discount or value thresholds
+  require Boss approval.
+- [ ] Add a public lead/request flow for invite-only staff: a field staff
+  member collects a lead and creates a shareable draft/approved quotation
+  without exposing internal documents or other clients.
+- [ ] Keep public customer interfaces account-free and scoped to one document;
+  hide staff names, costs, margins, BOM data, unreadable finance fields, and
+  other-company records.
+- [ ] Add public acceptance attribution and optional LPO/contact capture;
+  validate invitation links and document expiry behavior.
+- [ ] Test role access with at least one user per role, including cross-role
+  attempts to edit costs, approvals, finance, and team settings.
+
+**Done when:** Each invited staff role sees only its agreed workspace and
+cannot perform actions outside it, while public customers receive only a
+scoped, shareable document without an account or staff privileges.
+
 ## Readiness gates
 
 ### Gate A — Safe Touchline use

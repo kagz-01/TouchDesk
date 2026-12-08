@@ -17,6 +17,9 @@ test("company access requires an allow-listed role or the configured owner ident
   assert.throws(() => resolveWorkspaceRole(undefined, false), /not on the Touchline team/);
   assert.equal(resolveWorkspaceRole("viewer", false), "viewer");
   assert.equal(resolveWorkspaceRole("admin", false), "admin");
+  assert.equal(resolveWorkspaceRole("sales", false), "sales");
+  assert.equal(resolveWorkspaceRole("operations", false), "operations");
+  assert.equal(resolveWorkspaceRole("finance", false), "finance");
   assert.equal(resolveWorkspaceRole(undefined, true), "boss");
 });
 

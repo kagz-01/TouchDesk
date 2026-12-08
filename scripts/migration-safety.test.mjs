@@ -456,3 +456,54 @@ test("multi-company membership migration removes singleton assumptions and is re
     await db.close();
   }
 });
+
+test("role catalog migration accepts sales, operations, finance, and legacy roles", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      CREATE TABLE memberships (
+        company_id text NOT NULL,
+        user_id text NOT NULL,
+        role text NOT NULL
+      );
+      CREATE TABLE allowed_emails (
+        id text PRIMARY KEY,
+        company_id text NOT NULL,
+        email text NOT NULL,
+        role text NOT NULL
+      );
+    `);
+    const migration = await readFile(
+      migrationPath("zz_20261208_role_catalog.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.exec(`
+      INSERT INTO memberships VALUES ('company-a', 'user-1', 'sales');
+      INSERT INTO memberships VALUES ('company-a', 'user-2', 'operations');
+      INSERT INTO memberships VALUES ('company-a', 'user-3', 'finance');
+      INSERT INTO allowed_emails VALUES ('allow-1', 'company-a', 'sales@example.test', 'sales');
+    `);
+    assert.deepEqual(
+      (await db.query(`
+        SELECT role FROM memberships
+        WHERE company_id = 'company-a'
+        ORDER BY role
+      `)).rows,
+      [
+        { role: "finance" },
+        { role: "operations" },
+        { role: "sales" },
+      ],
+    );
+    await assert.rejects(
+      db.exec(`
+        INSERT INTO memberships VALUES ('company-a', 'user-4', 'unknown');
+      `),
+      /check constraint/i,
+    );
+  } finally {
+    await db.close();
+  }
+});

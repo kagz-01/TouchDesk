@@ -7,7 +7,14 @@ export function isConfiguredInitialOwner(email: string, configuredEmail: string 
 
 export function resolveWorkspaceRole(allowedRole: string | undefined, isBootstrapOwner: boolean): Role {
   if (isBootstrapOwner) return "boss";
-  if (allowedRole === "boss" || allowedRole === "admin" || allowedRole === "viewer") {
+  if (
+    allowedRole === "boss"
+    || allowedRole === "admin"
+    || allowedRole === "sales"
+    || allowedRole === "operations"
+    || allowedRole === "finance"
+    || allowedRole === "viewer"
+  ) {
     return allowedRole;
   }
   if (!allowedRole) {

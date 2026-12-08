@@ -126,7 +126,7 @@ CREATE TABLE IF NOT EXISTS companies (
 CREATE TABLE IF NOT EXISTS memberships (
   company_id text NOT NULL REFERENCES companies (id),
   user_id text NOT NULL,
-  role text NOT NULL CHECK (role IN ('boss', 'admin', 'viewer')),
+  role text NOT NULL CHECK (role IN ('boss', 'admin', 'sales', 'operations', 'finance', 'viewer')),
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (company_id, user_id)
 );
@@ -141,7 +141,7 @@ CREATE TABLE IF NOT EXISTS allowed_emails (
   id text PRIMARY KEY,
   company_id text NOT NULL REFERENCES companies (id),
   email text NOT NULL,
-  role text NOT NULL CHECK (role IN ('boss', 'admin', 'viewer')),
+  role text NOT NULL CHECK (role IN ('boss', 'admin', 'sales', 'operations', 'finance', 'viewer')),
   UNIQUE (company_id, email)
 );
 

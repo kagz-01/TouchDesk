@@ -166,6 +166,15 @@ import { hasPermission } from "@/lib/touchline/permissions";
 import type { PricingType } from "@/lib/touchline/calc";
 import { parseRateFile, type ParsedRateRow } from "@/lib/touchline/import-parser";
 
+const TEAM_ROLE_LABELS = {
+  boss: "Boss",
+  admin: "Admin",
+  sales: "Sales",
+  operations: "Operations",
+  finance: "Finance",
+  viewer: "Viewer",
+} as const;
+
 const RATE_CARD_PRICING_TYPES: { value: PricingType; label: string; icon: string; hint: string }[] = [
   { value: "piece", label: "Per Piece / Set", icon: "📦", hint: "Quantity × unit price" },
   { value: "sqm", label: "Per m² (Area)", icon: "📐", hint: "Width × Height × Qty × unit price" },
@@ -11473,7 +11482,7 @@ export function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("company");
   const [team, setTeam] = useState<Awaited<ReturnType<typeof listTeam>> | null>(null);
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<"admin" | "viewer">("admin");
+  const [role, setRole] = useState<"admin" | "sales" | "operations" | "finance" | "viewer">("admin");
   const [teamMemberToRemove, setTeamMemberToRemove] = useState<{ email: string; name: string } | null>(null);
   const [removingTeamMember, setRemovingTeamMember] = useState(false);
   const [form, setForm] = useState<Workspace["company"] | null>(null);
@@ -11787,7 +11796,9 @@ export function SettingsPage() {
                   >
                     <div>
                       <p className="font-semibold text-sm text-ink">{member.email}</p>
-                      <p className="text-xs text-muted">{member.role === "admin" ? "Admin" : member.role === "boss" ? "Boss" : "Viewer"} access</p>
+                      <p className="text-xs text-muted">
+                        {TEAM_ROLE_LABELS[member.role as keyof typeof TEAM_ROLE_LABELS] ?? "Staff"} access
+                      </p>
                     </div>
                     <Button
                       variant="danger"
@@ -11815,8 +11826,11 @@ export function SettingsPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />
-                  <Select value={role} onChange={(e) => setRole(e.target.value as "admin" | "viewer")}>
+                  <Select value={role} onChange={(e) => setRole(e.target.value as "admin" | "sales" | "operations" | "finance" | "viewer")}>
                     <option value="admin">Admin (Operations, finance &amp; view costs)</option>
+                    <option value="sales">Sales (Clients, requests, quotations &amp; rate cards)</option>
+                    <option value="operations">Operations (Jobs, workshop, delivery &amp; readiness)</option>
+                    <option value="finance">Finance (Invoices, payments &amp; reports)</option>
                     <option value="viewer">Viewer (Read-only, no prices or financial amounts)</option>
                   </Select>
                   <Button

@@ -962,7 +962,15 @@ export async function addTeammate(userId: string, email: string, role: Role) {
   const controlSql = await getSql();
   const clean = must(email, "Email", 160).toLowerCase();
   if (!clean.includes("@")) throw new Error("Enter a valid email.");
-  const safeRole: Role = role === "boss" || role === "admin" || role === "viewer" ? role : "viewer";
+  const safeRole: Role =
+    role === "boss"
+    || role === "admin"
+    || role === "sales"
+    || role === "operations"
+    || role === "finance"
+    || role === "viewer"
+      ? role
+      : "viewer";
   await controlSql`insert into allowed_emails (id, company_id, email, role) values (${id()}, ${c.companyId}, ${clean}, ${safeRole})
     on conflict (company_id, email) do update set role = ${safeRole}`;
   await controlSql`update memberships set role = ${safeRole}

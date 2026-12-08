@@ -164,16 +164,28 @@ export function Shell({ children }: { children: ReactNode }) {
   });
   const path = useRouterState({ select: (s) => s.location.pathname });
   const canViewFinancials = hasPermission(ws?.role, "viewFinancials");
-  const visibleNavGroups = NAV_GROUPS.map((group) => ({
-    ...group,
-    items: canViewFinancials
-      ? group.items
-      : group.items.filter(
-          (item) =>
-            !["/quotes", "/rate-cards", "/invoices", "/payments", "/reports"].includes(item.href) &&
-            (item.href !== "/settings" || ws?.role !== "viewer"),
-        ),
-  })).filter((group) => group.items.length > 0);
+  const role = ws?.role;
+  const visibleNavGroups = NAV_GROUPS.map((group) => {
+    let items = group.items;
+    if (role === "sales") {
+      items = group.id === "sales" ? items : [];
+    } else if (role === "operations") {
+      items = group.id === "operations"
+        ? items.filter((item) => ["/jobs", "/job-cards", "/deliveries", "/catalog"].includes(item.href))
+        : [];
+    } else if (role === "finance") {
+      items = group.id === "finance" ? items : [];
+    } else if (role === "viewer") {
+      items = group.items.filter((item) =>
+        ["/jobs", "/job-cards", "/deliveries", "/catalog", "/compliance", "/guide"].includes(item.href),
+      );
+    } else if (!canViewFinancials) {
+      items = items.filter((item) =>
+        !["/quotes", "/rate-cards", "/invoices", "/payments", "/reports"].includes(item.href),
+      );
+    }
+    return { ...group, items };
+  }).filter((group) => group.items.length > 0);
   const { showPasskeyPrompt, dismissPasskeyPrompt } = usePasskeyPrompt();
   const drawerRef = useRef<HTMLDivElement>(null);
 

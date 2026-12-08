@@ -27,6 +27,28 @@ test("boss retains full company and pricing controls", () => {
   assert.equal(hasPermission("boss", "editCosts"), true);
 });
 
+test("field sales has commercial access without financial or cost access", () => {
+  assert.equal(hasPermission("sales", "write"), true);
+  assert.equal(hasPermission("sales", "viewFinancials"), false);
+  assert.equal(hasPermission("sales", "manageFinance"), false);
+  assert.equal(hasPermission("sales", "viewCosts"), false);
+  assert.equal(hasPermission("sales", "editPricing"), false);
+});
+
+test("operations has job access without finance or cost access", () => {
+  assert.equal(hasPermission("operations", "write"), true);
+  assert.equal(hasPermission("operations", "viewFinancials"), false);
+  assert.equal(hasPermission("operations", "editCosts"), false);
+  assert.equal(hasPermission("operations", "editPricing"), false);
+});
+
+test("finance can manage finance without operational write or cost access", () => {
+  assert.equal(hasPermission("finance", "manageFinance"), true);
+  assert.equal(hasPermission("finance", "viewFinancials"), true);
+  assert.equal(hasPermission("finance", "write"), false);
+  assert.equal(hasPermission("finance", "viewCosts"), false);
+});
+
 test("admin quote edits preserve existing costs and discard costs on new lines", () => {
   const submitted = {
     unitCostCents: 500,

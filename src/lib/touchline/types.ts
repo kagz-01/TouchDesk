@@ -1,6 +1,6 @@
 import type { CalcLine, CalcResult, DiscountKind, PricingType, VatCategory, VatMode } from "./calc.ts";
 
-export type Role = "boss" | "admin" | "viewer";
+export type Role = "boss" | "admin" | "sales" | "operations" | "finance" | "viewer";
 export type Division = "branding" | "signage";
 export type ClientFlag = "active" | "slow" | "hold";
 
