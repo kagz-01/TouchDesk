@@ -26,9 +26,19 @@ import {
 } from "./job-artwork.ts";
 import { resolveJobStage } from "./job-stages.ts";
 import { parseDeliveryStatus } from "./delivery-status.ts";
-import { assertCanApproveQuotation, assertCanCreateFieldLead } from "./field-sales.ts";
+import {
+  assertCanApproveQuotation,
+  assertCanCreateFieldLead,
+  assertQuotationApprover,
+  assertQuotationStatusMutable,
+} from "./field-sales.ts";
 import { parsePermissionMap, presetPermissions, normalizeRoleSlug } from "./dynamic-roles.ts";
 import type { EffectivePermissions } from "./dynamic-roles.ts";
+import {
+  preparePublicAcceptance,
+  customerVisibleJobCard,
+  customerVisibleQuotation,
+} from "./public-acceptance.ts";
 import {
   assertShareTarget,
   createShareLinkRecord,
@@ -169,6 +179,7 @@ function mapCompany(row: Row): Company {
     defaultValidityDays: n(row, "default_validity_days") || 14,
     defaultDepositPercent: n(row, "default_deposit_percent") || 50,
     sessionIdleMinutes: n(row, "session_idle_minutes") || 60,
+    adminApprovalLimitCents: n(row, "admin_approval_limit_cents") || 0,
     quotePrefixBranding: s(row, "quote_prefix_branding") || "TBR-Q",
     quotePrefixSignage: s(row, "quote_prefix_signage") || "TSG-Q",
     jobPrefix: s(row, "job_prefix") || "JOB",
@@ -331,6 +342,10 @@ function mapQuote(row: Row): Quotation {
     submittedBy: s(row, "submitted_by"),
     approvedBy: s(row, "approved_by"),
     approvedAt: s(row, "approved_at"),
+    acceptedBy: s(row, "accepted_by"),
+    acceptedAt: s(row, "accepted_at"),
+    acceptedLpo: s(row, "accepted_lpo"),
+    acceptedNotes: s(row, "accepted_notes"),
     lines: asLines(s(row, "lines_json")),
     totals: asTotals(s(row, "totals_json")),
     isTemplate: b(row, "is_template"),
@@ -987,12 +1002,15 @@ export async function noteLogin(userId: string) {
 }
 
 function publicCompany(company: Company): Company {
-  return { ...company, publicRequestToken: "" };
+  return { ...company, publicRequestToken: "", adminApprovalLimitCents: 0 };
 }
 
 export async function saveCompany(userId: string, patch: Partial<Company>) {
   const c = await contextFor(userId);
   assertPermission(c.effectivePermissions, "manageCompany");
+  if (patch.adminApprovalLimitCents !== undefined && c.role !== "boss") {
+    throw new Error("Only the boss can change the admin approval limit.");
+  }
   const cur = c.company;
   const next = {
     legalName: must(patch.legalName ?? cur.legalName, "Legal name"),
@@ -1021,6 +1039,7 @@ export async function saveCompany(userId: string, patch: Partial<Company>) {
     defaultValidityDays: Math.max(1, int(patch.defaultValidityDays ?? cur.defaultValidityDays, 14)),
     defaultDepositPercent: Math.min(100, Math.max(0, int(patch.defaultDepositPercent ?? cur.defaultDepositPercent, 50))),
     sessionIdleMinutes: Math.min(24 * 60, Math.max(15, int(patch.sessionIdleMinutes ?? cur.sessionIdleMinutes, 60))),
+    adminApprovalLimitCents: Math.max(0, int(patch.adminApprovalLimitCents ?? cur.adminApprovalLimitCents, cur.adminApprovalLimitCents)),
     quotePrefixBranding: clip(patch.quotePrefixBranding ?? cur.quotePrefixBranding, 16) || "TBR-Q",
     quotePrefixSignage: clip(patch.quotePrefixSignage ?? cur.quotePrefixSignage, 16) || "TSG-Q",
     etimsMode: patch.etimsMode === "off" || patch.etimsMode === "live" || patch.etimsMode === "mock" ? patch.etimsMode : cur.etimsMode,
@@ -1036,6 +1055,7 @@ export async function saveCompany(userId: string, patch: Partial<Company>) {
     mpesa_business_name = ${next.mpesaBusinessName}, mpesa_contact = ${next.mpesaContact},
     default_terms = ${next.defaultTerms}, default_validity_days = ${next.defaultValidityDays},
     default_deposit_percent = ${next.defaultDepositPercent}, session_idle_minutes = ${next.sessionIdleMinutes},
+    admin_approval_limit_cents = ${next.adminApprovalLimitCents},
     quote_prefix_branding = ${next.quotePrefixBranding}, quote_prefix_signage = ${next.quotePrefixSignage},
     etims_mode = ${next.etimsMode}
     where id = ${c.companyId}`;
@@ -1652,13 +1672,21 @@ export async function setQuoteStatus(userId: string, quoteId: string, status: st
   assertWrite(c.role);
   const allowed = ["draft", "sent", "viewed", "approved", "rejected", "expired"];
   if (!allowed.includes(status)) throw new Error("Unknown status.");
+  const current = await quoteById(c, quoteId);
+  assertQuotationStatusMutable(current.status);
   if (["approved", "rejected"].includes(status)) {
     assertCanApproveQuotation(c.role);
+    if (status === "approved" && c.role === "admin") {
+      assertQuotationApprover(
+        c.role,
+        current.totals.grandCents,
+        c.company.adminApprovalLimitCents,
+      );
+    }
   }
   if (c.role === "sales" && !["draft", "sent"].includes(status)) {
     throw new Error("Sales staff can save drafts or submit quotations for approval.");
   }
-  const current = await quoteById(c, quoteId);
   if (current.status === "revised") throw new Error("This revision has been replaced.");
   await c.sql`update quotations set
       status = ${status},
@@ -2695,19 +2723,24 @@ export async function publicAcceptQuote(
   const row = (await sql<Row>`select * from quotations where id = ${docId} and company_id = ${companyId}`)[0];
   if (!row) throw new Error("Quotation not found.");
 
-  const name = must(acceptedName, "Accepted by", 160);
+  const acceptance = preparePublicAcceptance(
+    { acceptedName, lpoNumber, notes },
+    s(row, "status"),
+    s(row, "validity_until"),
+    todayNairobi(),
+  );
   const when = new Date().toISOString();
-  const lpo = lpoNumber?.trim() ? ` (LPO: ${lpoNumber.trim()})` : "";
-  const extra = notes?.trim() ? ` — ${notes.trim()}` : "";
-  const acceptanceLog = `[Online Acceptance] Accepted by ${name}${lpo} on ${when.slice(0, 16).replace("T", " ")}${extra}`;
-  const oldNotes = s(row, "internal_notes");
-  const mergedNotes = oldNotes ? `${oldNotes}\n${acceptanceLog}` : acceptanceLog;
-
-  await sql`update quotations set 
-    status = 'accepted', 
-    internal_notes = ${mergedNotes},
+  const accepted = await sql<Row>`update quotations set
+    status = 'accepted',
+    accepted_by = ${acceptance.acceptedName},
+    accepted_at = ${when},
+    accepted_lpo = ${acceptance.lpoNumber},
+    accepted_notes = ${acceptance.notes},
     updated_at = now() 
-    where id = ${docId} and company_id = ${companyId}`;
+    where id = ${docId} and company_id = ${companyId}
+      and status in ('approved', 'sent', 'viewed') and accepted_at is null
+    returning id`;
+  if (!accepted.length) throw new Error("This quotation is no longer available for acceptance.");
 
   return loadPublic(shareToken);
 }
@@ -4641,7 +4674,7 @@ export async function loadPublic(shareToken: string) {
     const row = (await sql<Row>`select q.*, cl.name as client_name, cl.logo_url as client_logo_url from quotations q left join clients cl on cl.id = q.client_id and cl.company_id = ${companyId} where q.id = ${docId} and q.company_id = ${companyId}`)[0];
     if (!row) throw new Error("Quotation not found.");
     if (s(row, "status") === "sent") await sql`update quotations set status = 'viewed', updated_at = now() where id = ${docId} and company_id = ${companyId}`;
-    const quote = hideCosts("viewer", mapQuote(row));
+    const quote = customerVisibleQuotation(hideCosts("viewer", mapQuote(row)));
     return { kind, company, quote, words: amountInWords(quote.totals.grandCents) };
   }
   if (kind === "invoice") {
@@ -4696,7 +4729,7 @@ export async function loadPublic(shareToken: string) {
       left join quotations q on q.id = jc.quote_id and q.company_id = ${companyId}
       where jc.id = ${docId} and jc.company_id = ${companyId}`)[0];
     if (!row) throw new Error("Job card not found.");
-    return { kind, company, jobCard: mapJobCard(row) };
+    return { kind, company, jobCard: customerVisibleJobCard(mapJobCard(row, "viewer")) };
   }
   if (kind === "receipt") {
     const row = (await sql<Row>`select r.*, p.method, p.reference, p.paid_on, cl.name as client_name, i.number as invoice_number

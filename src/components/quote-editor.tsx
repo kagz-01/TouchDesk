@@ -937,6 +937,12 @@ export function QuoteEditor({
   const [customPaymentDate, setCustomPaymentDate] = useState("");
   const [lines, setLines] = useState<Draft[]>([]);
   const [status, setStatus] = useState("draft");
+  const [acceptance, setAcceptance] = useState({
+    acceptedBy: "",
+    acceptedAt: "",
+    acceptedLpo: "",
+    acceptedNotes: "",
+  });
   const [number, setNumber] = useState("");
   const [revision, setRevision] = useState(1);
   const [locked, setLocked] = useState(false);
@@ -1051,6 +1057,12 @@ export function QuoteEditor({
         setTender(quote.tender);
         setLines(quote.lines.map(fromDoc));
         setStatus(quote.status);
+        setAcceptance({
+          acceptedBy: quote.acceptedBy,
+          acceptedAt: quote.acceptedAt,
+          acceptedLpo: quote.acceptedLpo,
+          acceptedNotes: quote.acceptedNotes,
+        });
         setNumber(quote.number);
         setRevision(quote.revision);
         setLocked(!quote.isTemplate && !["draft", "rejected"].includes(quote.status));
@@ -1171,6 +1183,10 @@ export function QuoteEditor({
     submittedBy: "",
     approvedBy: "",
     approvedAt: "",
+    acceptedBy: "",
+    acceptedAt: "",
+    acceptedLpo: "",
+    acceptedNotes: "",
     lines: docs,
     totals,
     isTemplate: false,
@@ -2514,12 +2530,13 @@ export function QuoteEditor({
                       <span key={s} className="flex items-center gap-1.5">
                         <span
                           className={[
-                            "rounded-full border px-2.5 py-0.5 font-semibold capitalize cursor-pointer transition-all",
+                            "rounded-full border px-2.5 py-0.5 font-semibold capitalize transition-all",
+                            status === "accepted" || s === "accepted" ? "cursor-default" : "cursor-pointer",
                             status === s
                               ? (STATUS_CONFIG[s]?.color ?? "") + " ring-2 ring-action/40 ring-offset-1"
                               : (STATUS_CONFIG[s]?.color ?? "") + " opacity-60 hover:opacity-100",
                           ].join(" ")}
-                          onClick={() =>
+                          onClick={status === "accepted" ? undefined : () =>
                             void run("Status updated", () =>
                               setQuoteStatus({ data: { id: quoteId, status: s } }).then(() =>
                                 setStatus(s),
@@ -2543,6 +2560,14 @@ export function QuoteEditor({
                         ? "🎉 Quote accepted online by client — what would you like to do next?"
                         : "✅ Quote approved — what would you like to do next?"}
                     </p>
+                    {status === "accepted" ? (
+                      <dl className="mb-3 grid gap-1 text-xs text-muted sm:grid-cols-2">
+                        <div>Accepted by: <strong className="text-ink">{acceptance.acceptedBy || "Not recorded"}</strong></div>
+                        <div>Accepted at: <strong className="text-ink">{acceptance.acceptedAt || "Not recorded"}</strong></div>
+                        {acceptance.acceptedLpo ? <div>LPO: <strong className="text-ink">{acceptance.acceptedLpo}</strong></div> : null}
+                        {acceptance.acceptedNotes ? <div className="sm:col-span-2">Customer notes: <strong className="text-ink">{acceptance.acceptedNotes}</strong></div> : null}
+                      </dl>
+                    ) : null}
                     <div className="flex flex-wrap gap-2">
                       <Button
                         onClick={() =>

@@ -11588,6 +11588,7 @@ export function SettingsPage() {
   const [teamMemberToRemove, setTeamMemberToRemove] = useState<{ email: string; name: string } | null>(null);
   const [removingTeamMember, setRemovingTeamMember] = useState(false);
   const [form, setForm] = useState<Workspace["company"] | null>(null);
+  const [adminApprovalLimit, setAdminApprovalLimit] = useState("");
   const [audit, setAudit] = useState<Awaited<ReturnType<typeof listAudit>> | null>(null);
   const [auditCategory, setAuditCategory] = useState<AuditCategory>("all");
   const [auditSearch, setAuditSearch] = useState("");
@@ -11599,6 +11600,7 @@ export function SettingsPage() {
   useEffect(() => {
     if (!ws) return;
     setForm(ws.company);
+    setAdminApprovalLimit(String(ws.company.adminApprovalLimitCents / 100));
     if (canManageTeam) {
       listTeam().then(setTeam).catch(() => undefined);
       listCompanyRoles().then(setCustomRoles).catch(() => undefined);
@@ -11821,7 +11823,29 @@ export function SettingsPage() {
                 </Field>
               </div>
 
-              <Button className="mt-5" onClick={() => void run("Settings saved", () => saveCompany({ data: form }))}>
+              <div className="mt-6 max-w-sm">
+                <Field label="Admin quotation approval limit (KES)">
+                  <TextInput
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={adminApprovalLimit}
+                    onChange={(e) => setAdminApprovalLimit(e.target.value)}
+                  />
+                </Field>
+                <p className="mt-1 text-xs text-muted">
+                  Admins may approve quotations up to this amount. Set to 0 for no limit; higher-value approvals remain with the Boss.
+                </p>
+              </div>
+
+              <Button className="mt-5" onClick={() => void run("Settings saved", () => {
+                const limitKes = Number(adminApprovalLimit);
+                const limitCents = Math.round(limitKes * 100);
+                if (!Number.isFinite(limitKes) || limitKes < 0 || !Number.isSafeInteger(limitCents)) {
+                  throw new Error("Enter a valid non-negative approval limit in KES.");
+                }
+                return saveCompany({ data: { ...form, adminApprovalLimitCents: limitCents } });
+              })}>
                 Save Company Settings
               </Button>
             </Panel>

@@ -106,6 +106,7 @@ CREATE TABLE IF NOT EXISTS companies (
   default_validity_days integer NOT NULL DEFAULT 14,
   default_deposit_percent integer NOT NULL DEFAULT 50,
   session_idle_minutes integer NOT NULL DEFAULT 60,
+  admin_approval_limit_cents bigint NOT NULL DEFAULT 0,
   quote_prefix_branding text NOT NULL DEFAULT 'TBR-Q',
   quote_prefix_signage text NOT NULL DEFAULT 'TSG-Q',
   job_prefix text NOT NULL DEFAULT 'JOB',
@@ -316,6 +317,10 @@ CREATE TABLE IF NOT EXISTS quotations (
   submitted_by text NOT NULL DEFAULT '',
   approved_by text NOT NULL DEFAULT '',
   approved_at timestamptz,
+  accepted_by text NOT NULL DEFAULT '',
+  accepted_at timestamptz,
+  accepted_lpo text NOT NULL DEFAULT '',
+  accepted_notes text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );

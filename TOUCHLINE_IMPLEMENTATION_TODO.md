@@ -996,9 +996,9 @@ updates and support. Do not advertise a Play Store download before publication.
   costs, margins, or internal pricing.
 - [x] Record quotation creator, submitter, approver, revision, and public
   acceptance attribution. Preserve audit history across revisions.
-- [ ] Define approval limits and delegation: whether Admin, Sales Manager, or
-  Boss approves standard quotations, and which discount or value thresholds
-  require Boss approval.
+- [x] Define quotation approval delegation: Sales submits but cannot approve;
+  Admin may approve up to the Boss-configured value limit; the Boss may approve
+  any value. A limit of 0 means no Admin cap.
 - [x] Add an invite-only staff field-lead flow: Sales, Admin, and Boss can
   record walk-in/street leads with contact, requirement, quantity, division,
   and notes, with creator attribution.
@@ -1008,8 +1008,8 @@ updates and support. Do not advertise a Play Store download before publication.
 - [ ] Keep public customer interfaces account-free and scoped to one document;
   hide staff names, costs, margins, BOM data, unreadable finance fields, and
   other-company records.
-- [ ] Add public acceptance attribution and optional LPO/contact capture;
-  validate invitation links and document expiry behavior.
+- [x] Add public acceptance attribution and optional LPO capture; validate
+  active invitation links, quote status, and quote expiry before accepting.
 - [ ] Test role access with at least one user per role, including cross-role
   attempts to edit costs, approvals, finance, and team settings.
 

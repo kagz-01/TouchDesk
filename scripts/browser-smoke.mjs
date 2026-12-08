@@ -113,7 +113,19 @@ try {
     // networkidle never settles and would burn the whole timeout.
     const resp = await page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs });
     const status = resp?.status() ?? 0;
-    await page.waitForTimeout(1000);
+    try {
+      await page.waitForFunction(
+        () => {
+          const text = document.body?.innerText ?? "";
+          return text.trim().length > 0 && !text.includes("Preparing your TouchDesk workspace…");
+        },
+        null,
+        { timeout: Math.min(timeoutMs, 15_000) },
+      );
+    } catch (error) {
+      if (error?.name !== "TimeoutError") throw error;
+      errors.pageErrors.push("The workspace did not finish loading before the smoke-test timeout.");
+    }
 
     const title = await page.title();
     const hasCanvas = (await page.locator("canvas").count()) > 0;

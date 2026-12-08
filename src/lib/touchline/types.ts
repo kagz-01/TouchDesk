@@ -41,6 +41,7 @@ export type Company = {
   defaultValidityDays: number;
   defaultDepositPercent: number;
   sessionIdleMinutes: number;
+  adminApprovalLimitCents: number;
   quotePrefixBranding: string;
   quotePrefixSignage: string;
   jobPrefix: string;
@@ -178,6 +179,10 @@ export type Quotation = {
   submittedBy: string;
   approvedBy: string;
   approvedAt: string;
+  acceptedBy: string;
+  acceptedAt: string;
+  acceptedLpo: string;
+  acceptedNotes: string;
   lines: DocLine[];
   totals: CalcResult;
   isTemplate: boolean;
