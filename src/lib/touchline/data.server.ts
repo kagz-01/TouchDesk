@@ -323,6 +323,10 @@ function mapQuote(row: Row): Quotation {
     internalNotes: s(row, "internal_notes"),
     costNotes: s(row, "cost_notes"),
     preparedBy: s(row, "prepared_by"),
+    createdBy: s(row, "created_by"),
+    submittedBy: s(row, "submitted_by"),
+    approvedBy: s(row, "approved_by"),
+    approvedAt: s(row, "approved_at"),
     lines: asLines(s(row, "lines_json")),
     totals: asTotals(s(row, "totals_json")),
     isTemplate: b(row, "is_template"),
@@ -1302,7 +1306,7 @@ export async function deleteSite(userId: string, siteId: string) {
 }
 
 function mapCatalog(row: Row, role: Role): CatalogItem {
-  const canViewFinancials = hasPermission(role, "viewFinancials");
+  const canViewCommercialPricing = hasPermission(role, "viewCommercialPricing");
   const breakdownItems = j<CatalogItem["breakdownItems"]>(s(row, "breakdown_items_json"), undefined);
   return {
     id: s(row, "id"),
@@ -1312,11 +1316,11 @@ function mapCatalog(row: Row, role: Role): CatalogItem {
     category: s(row, "category"),
     pricingType: (PRICING.has(s(row, "pricing_type")) ? s(row, "pricing_type") : "piece") as PricingType,
     unit: s(row, "unit"),
-    defaultPriceCents: canViewFinancials ? n(row, "default_price_cents") : 0,
+    defaultPriceCents: canViewCommercialPricing ? n(row, "default_price_cents") : 0,
     defaultCostCents: hasPermission(role, "viewCosts") ? n(row, "default_cost_cents") : 0,
     vatCategory: (VAT.has(s(row, "vat_category")) ? s(row, "vat_category") : "standard") as VatCategory,
-    setupFeeCents: canViewFinancials ? n(row, "setup_fee_cents") : 0,
-    priceBreaks: canViewFinancials ? asBreaks(s(row, "breaks_json")) : [],
+    setupFeeCents: canViewCommercialPricing ? n(row, "setup_fee_cents") : 0,
+    priceBreaks: canViewCommercialPricing ? asBreaks(s(row, "breaks_json")) : [],
     breakdownItems: hasPermission(role, "viewCosts")
       ? breakdownItems
       : breakdownItems?.map((item) => ({ ...item, unitPriceCents: 0 })),
@@ -1401,7 +1405,7 @@ async function quoteById(c: Ctx, quoteId: string): Promise<Quotation> {
 
 export async function listQuotes(userId: string) {
   const c = await contextFor(userId);
-  assertPermission(c.role, "viewFinancials");
+  assertPermission(c.role, "write");
   const rows = await c.sql<Row>`select q.id, q.number, q.revision, q.division, q.status, q.project_title, q.totals_json,
       q.validity_until, q.is_template, q.template_name, q.updated_at, cl.name as client_name
     from quotations q left join clients cl on cl.id = q.client_id
@@ -1499,7 +1503,7 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
 
 export async function getQuote(userId: string, quoteId: string) {
   const c = await contextFor(userId);
-  assertPermission(c.role, "viewFinancials");
+  assertPermission(c.role, "write");
   const quote = hideCosts(c.role, await quoteById(c, quoteId));
   const family = await c.sql<Row>`select id, revision, status, updated_at from quotations
     where company_id = ${c.companyId} and root_id = ${quote.rootId} order by revision`;
@@ -1533,9 +1537,22 @@ export async function setQuoteStatus(userId: string, quoteId: string, status: st
   assertWrite(c.role);
   const allowed = ["draft", "sent", "viewed", "approved", "rejected", "expired"];
   if (!allowed.includes(status)) throw new Error("Unknown status.");
+  const canApprove = c.role === "boss" || c.role === "admin";
+  if (["approved", "rejected"].includes(status) && !canApprove) {
+    throw new Error("Only a boss or admin can approve or reject a quotation.");
+  }
+  if (c.role === "sales" && !["draft", "sent"].includes(status)) {
+    throw new Error("Sales staff can save drafts or submit quotations for approval.");
+  }
   const current = await quoteById(c, quoteId);
   if (current.status === "revised") throw new Error("This revision has been replaced.");
-  await c.sql`update quotations set status = ${status}, updated_at = now() where id = ${quoteId} and company_id = ${c.companyId}`;
+  await c.sql`update quotations set
+      status = ${status},
+      submitted_by = ${status === "sent" ? c.userId : current.submittedBy},
+      approved_by = ${status === "approved" ? c.userId : current.approvedBy},
+      approved_at = ${status === "approved" ? new Date().toISOString() : current.approvedAt || null},
+      updated_at = now()
+    where id = ${quoteId} and company_id = ${c.companyId}`;
   await audit(c, "update", "quotation", quoteId, status);
   return getQuote(userId, quoteId);
 }
@@ -6096,7 +6113,7 @@ async function ensureRateCardsBootstrapped(c: Ctx) {
 
 export async function listRateCards(userId: string, clientId?: string) {
   const c = await contextFor(userId);
-  assertPermission(c.role, "viewFinancials");
+  assertPermission(c.role, "viewCommercialPricing");
   await ensureRateCardsBootstrapped(c);
 
   const rows = clientId
@@ -6124,7 +6141,7 @@ export async function listRateCards(userId: string, clientId?: string) {
 
 export async function getRateCard(userId: string, rateCardId: string) {
   const c = await contextFor(userId);
-  assertPermission(c.role, "viewFinancials");
+  assertPermission(c.role, "viewCommercialPricing");
   await ensureRateCardsBootstrapped(c);
 
   const row = (

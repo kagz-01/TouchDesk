@@ -297,6 +297,9 @@ CREATE TABLE IF NOT EXISTS quotations (
   breakdown_display_mode text NOT NULL DEFAULT 'summary',
   show_client_logo boolean DEFAULT true,
   created_by text NOT NULL,
+  submitted_by text NOT NULL DEFAULT '',
+  approved_by text NOT NULL DEFAULT '',
+  approved_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );

@@ -33,6 +33,7 @@ test("field sales has commercial access without financial or cost access", () =>
   assert.equal(hasPermission("sales", "manageFinance"), false);
   assert.equal(hasPermission("sales", "viewCosts"), false);
   assert.equal(hasPermission("sales", "editPricing"), false);
+  assert.equal(hasPermission("sales", "viewCommercialPricing"), true);
 });
 
 test("operations has job access without finance or cost access", () => {

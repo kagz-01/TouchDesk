@@ -163,6 +163,10 @@ export type Quotation = {
   internalNotes: string;
   costNotes: string;
   preparedBy: string;
+  createdBy: string;
+  submittedBy: string;
+  approvedBy: string;
+  approvedAt: string;
   lines: DocLine[];
   totals: CalcResult;
   isTemplate: boolean;

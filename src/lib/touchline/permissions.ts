@@ -2,6 +2,7 @@ import type { DocLine, Role } from "./types.ts";
 
 export type Permission =
   | "write"
+  | "viewCommercialPricing"
   | "viewFinancials"
   | "manageFinance"
   | "viewCosts"
@@ -14,6 +15,7 @@ export type Permission =
 const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
   boss: {
     write: true,
+    viewCommercialPricing: true,
     viewFinancials: true,
     manageFinance: true,
     viewCosts: true,
@@ -25,6 +27,7 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
   },
   admin: {
     write: true,
+    viewCommercialPricing: true,
     viewFinancials: true,
     manageFinance: true,
     viewCosts: true,
@@ -36,6 +39,7 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
   },
   sales: {
     write: true,
+    viewCommercialPricing: true,
     viewFinancials: false,
     manageFinance: false,
     viewCosts: false,
@@ -47,6 +51,7 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
   },
   operations: {
     write: true,
+    viewCommercialPricing: false,
     viewFinancials: false,
     manageFinance: false,
     viewCosts: false,
@@ -58,6 +63,7 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
   },
   finance: {
     write: false,
+    viewCommercialPricing: true,
     viewFinancials: true,
     manageFinance: true,
     viewCosts: false,
@@ -69,6 +75,7 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
   },
   viewer: {
     write: false,
+    viewCommercialPricing: false,
     viewFinancials: false,
     manageFinance: false,
     viewCosts: false,
@@ -82,6 +89,7 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
 
 const PERMISSION_ERRORS: Record<Permission, string> = {
   write: "You have read-only access.",
+  viewCommercialPricing: "Commercial prices are not available for this role.",
   viewFinancials: "Financial records are not available for this role.",
   manageFinance: "You have read-only access to financial records.",
   viewCosts: "You do not have permission to view costs.",

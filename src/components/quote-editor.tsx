@@ -1167,6 +1167,10 @@ export function QuoteEditor({
     internalNotes: notes,
     costNotes,
     preparedBy: "",
+    createdBy: "",
+    submittedBy: "",
+    approvedBy: "",
+    approvedAt: "",
     lines: docs,
     totals,
     isTemplate: false,
@@ -2503,7 +2507,9 @@ export function QuoteEditor({
               <div className="grid gap-4">
                 {/* Status flow explanation */}
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                  {["draft", "sent", "viewed", "accepted", "approved", "rejected", "expired"].map(
+                  {(role === "sales"
+                    ? ["draft", "sent"]
+                    : ["draft", "sent", "viewed", "accepted", "approved", "rejected", "expired"]).map(
                     (s, i, arr) => (
                       <span key={s} className="flex items-center gap-1.5">
                         <span

@@ -507,3 +507,38 @@ test("role catalog migration accepts sales, operations, finance, and legacy role
     await db.close();
   }
 });
+
+test("quotation approval attribution migration preserves legacy fields", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      CREATE TABLE quotations (
+        id text PRIMARY KEY,
+        company_id text NOT NULL,
+        status text NOT NULL,
+        created_by text NOT NULL
+      );
+      INSERT INTO quotations VALUES ('quote-1', 'company-1', 'draft', 'user-1');
+    `);
+    const migration = await readFile(
+      migrationPath("zz_20261208_quotation_approval_attribution.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.exec(`
+      UPDATE quotations
+      SET submitted_by = 'user-2', approved_by = 'user-3', approved_at = now()
+      WHERE id = 'quote-1';
+    `);
+    assert.deepEqual(
+      (await db.query(`
+        SELECT submitted_by, approved_by, approved_at IS NOT NULL AS approved
+        FROM quotations WHERE id = 'quote-1'
+      `)).rows,
+      [{ submitted_by: "user-2", approved_by: "user-3", approved: true }],
+    );
+  } finally {
+    await db.close();
+  }
+});

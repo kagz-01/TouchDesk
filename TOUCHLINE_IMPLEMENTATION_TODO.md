@@ -987,10 +987,10 @@ updates and support. Do not advertise a Play Store download before publication.
 - [ ] Add role-aware navigation so field sales sees clients, requests,
   quotations, and rate cards; operations sees jobs and hand-offs; finance sees
   invoices, payments, and reports.
-- [ ] Add server-side create/edit rules for field quotations: sales staff can
+- [x] Add server-side create/edit rules for field quotations: sales staff can
   create drafts and submit for approval, but cannot edit approved quotations,
   costs, margins, or internal pricing.
-- [ ] Record quotation creator, submitter, approver, revision, and public
+- [x] Record quotation creator, submitter, approver, revision, and public
   acceptance attribution. Preserve audit history across revisions.
 - [ ] Define approval limits and delegation: whether Admin, Sales Manager, or
   Boss approves standard quotations, and which discount or value thresholds
