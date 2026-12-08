@@ -2,12 +2,40 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import type { JobCard, Quotation } from "./types.ts";
+import { calculate } from "./calc.ts";
+import type { Invoice, JobCard, Quotation, RateCard } from "./types.ts";
 import {
+  customerVisibleInvoice,
   customerVisibleJobCard,
   customerVisibleQuotation,
+  customerVisibleRateCard,
   preparePublicAcceptance,
 } from "./public-acceptance.ts";
+
+const totals = calculate({
+  lines: [{
+    id: "line-1",
+    pricingType: "piece",
+    qtyMilli: 1000,
+    unitPriceCents: 50000,
+    unitCostCents: 20000,
+    vatCategory: "standard",
+    lineDiscountKind: "none",
+    lineDiscountValue: 0,
+    optional: false,
+    optionGroup: "",
+    setupFeeCents: 0,
+  }],
+  vatMode: "exclusive",
+  vatRateBps: 1600,
+  discountKind: "none",
+  discountValue: 0,
+  selectedOptions: ["A"],
+  withholdingBps: 0,
+  withholdingVatBps: 0,
+  paymentsCents: 0,
+  creditsCents: 0,
+});
 
 test("public acceptance validates quote state and expiry and trims customer details", () => {
   assert.deepEqual(
@@ -33,8 +61,9 @@ test("public acceptance validates quote state and expiry and trims customer deta
   );
 });
 
-test("public quotation payload omits staff and internal acceptance details", () => {
+test("public quotations omit staff, cost, BOM, and internal acceptance details", () => {
   const quote = {
+    totals,
     lines: [{
       id: "line-1",
       description: "Signboard",
@@ -59,43 +88,84 @@ test("public quotation payload omits staff and internal acceptance details", () 
     acceptedNotes: "Private details",
   } as Quotation;
 
-  assert.deepEqual(
-    customerVisibleQuotation(quote),
-    {
-      ...quote,
-      lines: [{ ...quote.lines[0], breakdownItems: [] }],
-      internalNotes: "",
-      costNotes: "",
-      preparedBy: "",
-      createdBy: "",
-      submittedBy: "",
-      approvedBy: "",
-      approvedAt: "",
-      acceptedBy: "",
-      acceptedAt: "",
-      acceptedLpo: "",
-      acceptedNotes: "",
-    },
-  );
+  const visible = customerVisibleQuotation(quote);
+  assert.equal(visible.internalNotes, "");
+  assert.equal(visible.costNotes, "");
+  assert.equal(visible.preparedBy, "");
+  assert.equal(visible.createdBy, "");
+  assert.equal(visible.submittedBy, "");
+  assert.equal(visible.approvedBy, "");
+  assert.equal(visible.acceptedBy, "");
+  assert.equal(visible.acceptedNotes, "");
+  assert.equal(visible.lines[0]?.unitCostCents, 0);
+  assert.deepEqual(visible.lines[0]?.breakdownItems, []);
+  assert.equal(visible.totals.costCents, 0);
+  assert.equal(visible.totals.profitCents, 0);
+  assert.equal(visible.totals.marginBps, 0);
+  assert.equal(visible.totals.grandCents, quote.totals.grandCents);
 });
 
-test("public job cards omit staff-only notes", () => {
+test("public invoices omit cost and BOM details but preserve client totals", () => {
+  const invoice = { lines: [{
+    id: "line-1",
+    description: "Signboard",
+    spec: "",
+    qtyMilli: 1000,
+    unit: "pcs",
+    pricingType: "piece",
+    unitPriceCents: 50000,
+    unitCostCents: 20000,
+    breakdownItems: [{ id: "bom-1", name: "Aluminium sheet", qty: 1, unit: "sheet", unitPriceCents: 12000 }],
+  }], totals } as Invoice;
+
+  const visible = customerVisibleInvoice(invoice);
+  assert.equal(visible.lines[0]?.unitCostCents, 0);
+  assert.deepEqual(visible.lines[0]?.breakdownItems, []);
+  assert.equal(visible.totals.costCents, 0);
+  assert.equal(visible.totals.profitCents, 0);
+  assert.equal(visible.totals.grandCents, totals.grandCents);
+});
+
+test("public job cards omit staff, cost, and BOM details", () => {
   const jobCard = {
     internalNotes: "private hand-off notes",
     companyRep: "Touchline staff",
+    pricingMode: "with_prices",
+    subtotalCents: 50000,
+    vatCents: 8000,
+    grandCents: 58000,
     lines: [{
       id: "line-1",
       description: "Signboard",
       qty: 1,
-      unitPriceCents: 0,
-      totalCents: 0,
-      breakdownItems: [{ id: "bom-1", name: "Aluminium sheet", qty: 1, unit: "sheet", unitPriceCents: 0 }],
+      unitPriceCents: 50000,
+      totalCents: 50000,
+      breakdownItems: [{ id: "bom-1", name: "Aluminium sheet", qty: 1, unit: "sheet", unitPriceCents: 12000 }],
     }],
   } as JobCard;
   const visible = customerVisibleJobCard(jobCard);
   assert.equal(visible.internalNotes, "");
   assert.equal(visible.companyRep, "");
+  assert.equal(visible.pricingMode, "technical_no_prices");
+  assert.equal(visible.grandCents, 0);
+  assert.equal(visible.lines[0]?.unitPriceCents, 0);
   assert.deepEqual(visible.lines[0]?.breakdownItems, []);
+});
+
+test("public rate cards retain customer rates and hide floor costs and BOM", () => {
+  const rateCard = { items: [{
+    id: "item-1",
+    name: "Signboard",
+    baseRateCents: 50000,
+    floorCostCents: 20000,
+    notes: "internal margin floor",
+    breakdownItems: [{ id: "bom-1", name: "Aluminium sheet", qty: 1, unit: "sheet", unitPriceCents: 12000 }],
+  }] } as RateCard;
+  const visible = customerVisibleRateCard(rateCard);
+  assert.equal(visible.items?.[0]?.baseRateCents, 50000);
+  assert.equal(visible.items?.[0]?.floorCostCents, 0);
+  assert.equal(visible.items?.[0]?.notes, "");
+  assert.deepEqual(visible.items?.[0]?.breakdownItems, []);
 });
 
 test("Phase 12 migrations add approval and acceptance fields idempotently", async () => {

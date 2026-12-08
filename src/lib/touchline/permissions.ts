@@ -1,3 +1,4 @@
+import type { CalcResult } from "./calc.ts";
 import type { DocLine, Role } from "./types.ts";
 
 export type Permission =
@@ -107,6 +108,31 @@ export function hasPermission(
   if (!role) return false;
   if (typeof role === "object") return role[permission] === true;
   return ROLE_PERMISSIONS[role]?.[permission] === true;
+}
+
+export function hideCosts<T extends { lines?: DocLine[]; totals?: CalcResult; costNotes?: string }>(
+  role: Role,
+  doc: T,
+): T {
+  if (hasPermission(role, "viewCosts")) return doc;
+  return {
+    ...doc,
+    costNotes: "",
+    lines: doc.lines?.map((line) => ({
+      ...line,
+      unitCostCents: 0,
+      breakdownItems: line.breakdownItems?.map((item) => ({ ...item, unitPriceCents: 0 })),
+    })),
+    totals: doc.totals
+      ? {
+          ...doc.totals,
+          costCents: 0,
+          profitCents: 0,
+          marginBps: 0,
+          lines: doc.totals.lines.map((line) => ({ ...line, costCents: 0 })),
+        }
+      : doc.totals,
+  };
 }
 
 export function protectQuoteLineCosts<T extends Pick<DocLine, "unitCostCents" | "breakdownItems">>(

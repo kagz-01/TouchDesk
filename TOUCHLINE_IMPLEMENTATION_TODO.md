@@ -1005,9 +1005,10 @@ updates and support. Do not advertise a Play Store download before publication.
 - [ ] Add a public website lead/request flow for invite-only staff: a field staff
   member collects a lead and creates a shareable draft/approved quotation
   without exposing internal documents or other clients.
-- [ ] Keep public customer interfaces account-free and scoped to one document;
-  hide staff names, costs, margins, BOM data, unreadable finance fields, and
-  other-company records.
+- [x] Keep public customer interfaces account-free and scoped by active share
+  link to one company document. Public quotes, invoices, statements, job cards,
+  and rate cards omit internal staff notes, cost/margin data, and BOM details;
+  customer-facing prices and their own finance records remain visible.
 - [x] Add public acceptance attribution and optional LPO capture; validate
   active invitation links, quote status, and quote expiry before accepting.
 - [ ] Test role access with at least one user per role, including cross-role

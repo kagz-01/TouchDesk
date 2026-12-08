@@ -8,7 +8,7 @@ import { revokeTeamAccess } from "./team-access.ts";
 import { calculate, type CalcResult, type DiscountKind, type PricingType, type VatCategory, type VatMode } from "./calc.ts";
 import { submitToEtims, matchMpesaReference } from "./etims.ts";
 import { addDays, amountInWords, mulDivRound, nairobiYear, todayNairobi } from "./money.ts";
-import { assertPermission, hasPermission, protectQuoteLineCosts } from "./permissions.ts";
+import { assertPermission, hasPermission, hideCosts, protectQuoteLineCosts } from "./permissions.ts";
 import { buildCompanyExport } from "./company-export.server.ts";
 import { clientDeletionBlockers, quoteDeletionBlockers } from "./deletion-guards.ts";
 import { requireInvoicePercent } from "./invoice-terms.ts";
@@ -36,7 +36,9 @@ import { parsePermissionMap, presetPermissions, normalizeRoleSlug } from "./dyna
 import type { EffectivePermissions } from "./dynamic-roles.ts";
 import {
   preparePublicAcceptance,
+  customerVisibleInvoice,
   customerVisibleJobCard,
+  customerVisibleRateCard,
   customerVisibleQuotation,
 } from "./public-acceptance.ts";
 import {
@@ -356,22 +358,6 @@ function mapQuote(row: Row): Quotation {
     showClientLogo: row.show_client_logo == null ? true : b(row, "show_client_logo"),
     updatedAt: s(row, "updated_at"),
     breakdownDisplayMode: (s(row, "breakdown_display_mode") || "summary") as "detailed" | "summary",
-  };
-}
-
-function hideCosts<T extends { lines?: DocLine[]; totals?: CalcResult; costNotes?: string }>(role: Role, doc: T): T {
-  if (hasPermission(role, "viewCosts")) return doc;
-  return {
-    ...doc,
-    costNotes: "",
-    lines: doc.lines?.map((line) => ({
-      ...line,
-      unitCostCents: 0,
-      breakdownItems: line.breakdownItems?.map((item) => ({ ...item, unitPriceCents: 0 })),
-    })),
-    totals: doc.totals
-      ? { ...doc.totals, costCents: 0, profitCents: 0, marginBps: 0, lines: doc.totals.lines.map((l) => ({ ...l, costCents: 0 })) }
-      : doc.totals,
   };
 }
 
@@ -4674,7 +4660,7 @@ export async function loadPublic(shareToken: string) {
     const row = (await sql<Row>`select q.*, cl.name as client_name, cl.logo_url as client_logo_url from quotations q left join clients cl on cl.id = q.client_id and cl.company_id = ${companyId} where q.id = ${docId} and q.company_id = ${companyId}`)[0];
     if (!row) throw new Error("Quotation not found.");
     if (s(row, "status") === "sent") await sql`update quotations set status = 'viewed', updated_at = now() where id = ${docId} and company_id = ${companyId}`;
-    const quote = customerVisibleQuotation(hideCosts("viewer", mapQuote(row)));
+    const quote = customerVisibleQuotation(mapQuote(row));
     return { kind, company, quote, words: amountInWords(quote.totals.grandCents) };
   }
   if (kind === "invoice") {
@@ -4690,7 +4676,7 @@ export async function loadPublic(shareToken: string) {
     if (!row) throw new Error("Invoice not found.");
     const payments = await sql<Row>`select coalesce(sum(amount_cents),0) as paid from payments where invoice_id = ${docId} and company_id = ${companyId} and status = 'posted'`;
     const credits = await sql<Row>`select coalesce(sum(amount_cents),0) as credited from credit_notes where invoice_id = ${docId} and company_id = ${companyId} and status = 'issued'`;
-    const invoice = hideCosts("viewer", mapInvoice(row, n(payments[0] ?? {}, "paid"), n(credits[0] ?? {}, "credited")));
+    const invoice = customerVisibleInvoice(mapInvoice(row, n(payments[0] ?? {}, "paid"), n(credits[0] ?? {}, "credited")));
     const receiptRows = await sql<Row>`
       select r.id, r.number, r.amount_cents, r.status, p.method, p.reference, p.paid_on
       from receipts r
@@ -4772,7 +4758,7 @@ export async function loadPublic(shareToken: string) {
     const paid = new Map(paidRows.map((row) => [s(row, "invoice_id"), n(row, "paid")]));
     const credited = new Map(creditRows.map((row) => [s(row, "invoice_id"), n(row, "credited")]));
     const invoices = rows.map((row) =>
-      hideCosts("viewer", mapInvoice(row, paid.get(s(row, "id")) ?? 0, credited.get(s(row, "id")) ?? 0)),
+      customerVisibleInvoice(mapInvoice(row, paid.get(s(row, "id")) ?? 0, credited.get(s(row, "id")) ?? 0)),
     );
 
     const allPayments = await sql<Row>`select p.*, r.number as receipt_number, i.number as inv_number
@@ -4877,7 +4863,7 @@ export async function loadPublic(shareToken: string) {
     if (!row) throw new Error("Rate card not found.");
     const itemRows = await sql<Row>`select * from rate_card_items where rate_card_id = ${docId} and company_id = ${companyId} order by category asc, sort_order asc, name asc`;
     const items = itemRows.map((itemRow) => mapRateCardItem(itemRow));
-    const card = mapRateCard(row, items);
+    const card = customerVisibleRateCard(mapRateCard(row, items));
     return { kind, company, rateCard: card };
   }
   throw new Error("Unsupported link.");

@@ -1,4 +1,5 @@
-import type { JobCard, Quotation } from "./types.ts";
+import { hideCosts } from "./permissions.ts";
+import type { Invoice, JobCard, Quotation, RateCard } from "./types.ts";
 
 export function preparePublicAcceptance(
   input: { acceptedName: unknown; lpoNumber?: unknown; notes?: unknown },
@@ -25,9 +26,10 @@ export function preparePublicAcceptance(
 }
 
 export function customerVisibleQuotation(quote: Quotation): Quotation {
+  const costSafe = hideCosts("viewer", quote);
   return {
-    ...quote,
-    lines: quote.lines.map((line) => ({ ...line, breakdownItems: [] })),
+    ...costSafe,
+    lines: costSafe.lines.map((line) => ({ ...line, breakdownItems: [] })),
     internalNotes: "",
     costNotes: "",
     preparedBy: "",
@@ -42,11 +44,40 @@ export function customerVisibleQuotation(quote: Quotation): Quotation {
   };
 }
 
+export function customerVisibleInvoice(invoice: Invoice): Invoice {
+  const costSafe = hideCosts("viewer", invoice);
+  return {
+    ...costSafe,
+    lines: costSafe.lines.map((line) => ({ ...line, breakdownItems: [] })),
+  };
+}
+
 export function customerVisibleJobCard(jobCard: JobCard): JobCard {
   return {
     ...jobCard,
-    lines: jobCard.lines.map((line) => ({ ...line, breakdownItems: [] })),
+    lines: jobCard.lines.map((line) => ({
+      ...line,
+      unitPriceCents: 0,
+      totalCents: 0,
+      breakdownItems: [],
+    })),
+    pricingMode: "technical_no_prices",
+    subtotalCents: 0,
+    vatCents: 0,
+    grandCents: 0,
     companyRep: "",
     internalNotes: "",
+  };
+}
+
+export function customerVisibleRateCard(rateCard: RateCard): RateCard {
+  return {
+    ...rateCard,
+    items: rateCard.items?.map((item) => ({
+      ...item,
+      floorCostCents: 0,
+      breakdownItems: [],
+      notes: "",
+    })),
   };
 }
