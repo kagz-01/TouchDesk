@@ -53,6 +53,8 @@ export type Workspace = {
   userName: string;
   email: string;
   company: Company;
+  memberships: { companyId: string; companyName: string; role: Role }[];
+  activeCompanyId: string;
 };
 
 export type Contact = {

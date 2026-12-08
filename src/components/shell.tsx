@@ -28,7 +28,7 @@ import {
 import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { signOut } from "@/lib/auth/client";
-import { getWorkspace, noteLogin, dashboard } from "@/lib/touchline/api";
+import { getWorkspace, noteLogin, dashboard, selectCompanyMembership } from "@/lib/touchline/api";
 import { usePasskeyPrompt, PasskeySetupBanner } from "@/components/passkey-prompt";
 import { NetworkBanner, Spinner } from "@/components/ui";
 import type { Workspace } from "@/lib/touchline/types";
@@ -494,7 +494,33 @@ export function Shell({ children }: { children: ReactNode }) {
                 >
                   <PanelLeft className="size-5" />
                 </button>
-                <p className="font-display text-sm font-semibold tracking-wide">{ws?.company.tradingName ?? "Touchline"}</p>
+                {ws && ws.memberships.length > 1 ? (
+                  <select
+                    aria-label="Active company"
+                    value={ws.activeCompanyId}
+                    onChange={(event) => {
+                      const companyId = event.target.value;
+                      void selectCompanyMembership({ data: companyId })
+                        .then((next) => {
+                          globalWorkspace = next;
+                          setWs(next);
+                          window.location.assign("/");
+                        })
+                        .catch((err: unknown) => {
+                          toast.error(err instanceof Error ? err.message : "Could not switch company");
+                        });
+                    }}
+                    className="max-w-48 rounded-lg border border-line bg-paper px-2 py-1 text-sm font-semibold text-ink"
+                  >
+                    {ws.memberships.map((membership) => (
+                      <option key={membership.companyId} value={membership.companyId}>
+                        {membership.companyName}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="font-display text-sm font-semibold tracking-wide">{ws?.company.tradingName ?? "Touchline"}</p>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 {/* Alarm bell — links to dashboard alarm center */}

@@ -1,4 +1,4 @@
-import { getSql, type Sql } from "@/lib/db";
+import { getSql, getTenantPostgresSql, type Sql } from "@/lib/db";
 import {
   assertCanRemoveTeammate,
   isConfiguredInitialOwner,
@@ -722,27 +722,28 @@ export async function seed(sql: Sql, companyId: string, userName: string) {
 }
 
 export async function contextFor(userId: string): Promise<Ctx> {
-  const sql = await getSql();
-  const people = await sql<Row>`select name, email from "user" where id = ${userId}`;
+  const controlSql = await getSql();
+  const people = await controlSql<Row>`select name, email from "user" where id = ${userId}`;
   const userName = s(people[0] ?? {}, "name");
   const email = s(people[0] ?? {}, "email").toLowerCase();
   const isBootstrapOwner = isConfiguredInitialOwner(email, process.env.TOUCHLINE_OWNER_EMAIL);
 
-  let member = (await sql<Row>`select company_id, role from memberships where user_id = ${userId}`)[0];
+  let members = await controlSql<Row>`select company_id, role from memberships where user_id = ${userId} order by created_at, company_id`;
+  let member = members[0];
   if (!member) {
-    let existing = (await sql<Row>`select id from companies limit 1`)[0];
+    let existing = (await controlSql<Row>`select id from companies limit 1`)[0];
     if (!existing) {
       if (!isBootstrapOwner) {
         throw new Error("Touchline is not initialized. Configure the designated owner's sign-in email before the first sign-in.");
       }
       const companyId = id();
-      await insertCompany(sql, companyId);
-      existing = (await sql<Row>`select id from companies limit 1`)[0];
+      await insertCompany(controlSql, companyId);
+      existing = (await controlSql<Row>`select id from companies limit 1`)[0];
       if (!existing) {
         throw new Error("Touchline company initialization failed.");
       }
       if (process.env.NODE_ENV !== "production") {
-        await seed(sql, s(existing, "id"), userName);
+        await seed(controlSql, s(existing, "id"), userName);
       }
     }
     if (!existing) {
@@ -751,26 +752,44 @@ export async function contextFor(userId: string): Promise<Ctx> {
 
     const companyId = s(existing, "id");
     const allowed = (
-      await sql<Row>`select company_id, role from allowed_emails
+      await controlSql<Row>`select company_id, role from allowed_emails
         where company_id = ${companyId} and lower(email) = ${email} limit 1`
     )[0];
     if (isBootstrapOwner) {
-      await sql`insert into allowed_emails (id, company_id, email, role)
+      await controlSql`insert into allowed_emails (id, company_id, email, role)
         values (${id()}, ${companyId}, ${email}, ${"boss"})
         on conflict (company_id, email) do update set role = ${"boss"}`;
     }
     const role = resolveWorkspaceRole(allowed ? s(allowed, "role") : undefined, isBootstrapOwner);
-    await sql`insert into memberships (user_id, company_id, role)
+    await controlSql`insert into memberships (user_id, company_id, role)
       values (${userId}, ${companyId}, ${role})
-      on conflict (user_id) do nothing`;
+      on conflict (company_id, user_id) do update set role = ${role}`;
 
-    member = (await sql<Row>`select company_id, role from memberships where user_id = ${userId}`)[0];
+    members = await controlSql<Row>`select company_id, role from memberships where user_id = ${userId} order by created_at, company_id`;
+    member = members[0];
   }
   if (!member) {
     throw new Error("This account is not on the Touchline team. Ask the boss to add your email in Settings.");
   }
+  const selection = (
+    await controlSql<Row>`select company_id from company_membership_selection where user_id = ${userId}`
+  )[0];
+  const selectedCompanyId = s(selection, "company_id");
+  member = members.find((candidate) => s(candidate, "company_id") === selectedCompanyId) ?? member;
   const companyId = s(member, "company_id");
   const role = (s(member, "role") || "viewer") as Role;
+  let sql = controlSql;
+  const tenantMapping = (
+    await controlSql<Row>`select company_id, database_secret_ref, status
+      from company_databases where company_id = ${companyId}`
+  )[0];
+  if (tenantMapping) {
+    const status = s(tenantMapping, "status");
+    if (status !== "active") {
+      throw new Error(`Tenant database is ${status}; routing is blocked.`);
+    }
+    sql = await getTenantPostgresSql(s(tenantMapping, "database_secret_ref"), process.env);
+  }
   const companyRow = (await sql<Row>`select * from companies where id = ${companyId}`)[0];
   if (!companyRow) throw new Error("Company settings are missing.");
   if (!s(companyRow, "kra_pin")) {
@@ -787,7 +806,60 @@ export async function loadWorkspace(userId: string): Promise<Workspace> {
   const c = await contextFor(userId);
   const company = { ...c.company };
   if (c.role !== "boss") company.publicRequestToken = "";
-  return { role: c.role, userName: c.userName, email: c.email, company };
+  const controlSql = await getSql();
+  const memberships = await controlSql<Row>`
+    select m.company_id, m.role, coalesce(comp.legal_name, comp.trading_name, comp.id) as company_name
+    from memberships m
+    left join companies comp on comp.id = m.company_id
+    where m.user_id = ${userId}
+    order by m.created_at, m.company_id
+  `;
+  return {
+    role: c.role,
+    userName: c.userName,
+    email: c.email,
+    company,
+    activeCompanyId: c.companyId,
+    memberships: memberships.map((membership) => ({
+      companyId: s(membership, "company_id"),
+      companyName: s(membership, "company_name"),
+      role: s(membership, "role") as Role,
+    })),
+  };
+}
+
+export async function listCompanyMemberships(userId: string) {
+  const controlSql = await getSql();
+  const memberships = await controlSql<Row>`
+    select m.company_id, m.role, coalesce(comp.legal_name, comp.trading_name, comp.id) as company_name
+    from memberships m
+    left join companies comp on comp.id = m.company_id
+    where m.user_id = ${userId}
+    order by m.created_at, m.company_id
+  `;
+  return memberships.map((membership) => ({
+    companyId: s(membership, "company_id"),
+    companyName: s(membership, "company_name"),
+    role: s(membership, "role") as Role,
+  }));
+}
+
+export async function selectCompanyMembership(userId: string, companyId: string) {
+  const controlSql = await getSql();
+  const companyIdSafe = must(companyId, "Company", 80);
+  const membership = (
+    await controlSql<Row>`select role from memberships
+      where user_id = ${userId} and company_id = ${companyIdSafe}`
+  )[0];
+  if (!membership) throw new Error("This account is not a member of the selected company.");
+  await controlSql`
+    insert into company_membership_selection (user_id, company_id)
+    values (${userId}, ${companyIdSafe})
+    on conflict (user_id) do update set
+      company_id = ${companyIdSafe},
+      updated_at = now()
+  `;
+  return loadWorkspace(userId);
 }
 
 export async function noteLogin(userId: string) {
@@ -874,8 +946,9 @@ export async function saveLogo(userId: string, slot: "company" | "branding" | "s
 export async function listTeam(userId: string) {
   const c = await contextFor(userId);
   assertPermission(c.role, "manageTeam");
-  const allowed = await c.sql<Row>`select id, email, role from allowed_emails where company_id = ${c.companyId} order by email`;
-  const members = await c.sql<Row>`select m.user_id, m.role, u.name, u.email from memberships m
+  const controlSql = await getSql();
+  const allowed = await controlSql<Row>`select id, email, role from allowed_emails where company_id = ${c.companyId} order by email`;
+  const members = await controlSql<Row>`select m.user_id, m.role, u.name, u.email from memberships m
     left join "user" u on u.id = m.user_id where m.company_id = ${c.companyId}`;
   return {
     members: members.map((row) => ({ userId: s(row, "user_id"), name: s(row, "name"), email: s(row, "email"), role: s(row, "role") })),
@@ -886,12 +959,13 @@ export async function listTeam(userId: string) {
 export async function addTeammate(userId: string, email: string, role: Role) {
   const c = await contextFor(userId);
   assertPermission(c.role, "manageTeam");
+  const controlSql = await getSql();
   const clean = must(email, "Email", 160).toLowerCase();
   if (!clean.includes("@")) throw new Error("Enter a valid email.");
   const safeRole: Role = role === "boss" || role === "admin" || role === "viewer" ? role : "viewer";
-  await c.sql`insert into allowed_emails (id, company_id, email, role) values (${id()}, ${c.companyId}, ${clean}, ${safeRole})
+  await controlSql`insert into allowed_emails (id, company_id, email, role) values (${id()}, ${c.companyId}, ${clean}, ${safeRole})
     on conflict (company_id, email) do update set role = ${safeRole}`;
-  await c.sql`update memberships set role = ${safeRole}
+  await controlSql`update memberships set role = ${safeRole}
     where company_id = ${c.companyId}
       and user_id in (select id from "user" where lower(email) = ${clean})`;
   await audit(c, "update", "team", clean, safeRole);
@@ -901,15 +975,16 @@ export async function addTeammate(userId: string, email: string, role: Role) {
 export async function removeTeammate(userId: string, email: string) {
   const c = await contextFor(userId);
   assertPermission(c.role, "manageTeam");
+  const controlSql = await getSql();
   const clean = must(email, "Email", 160).toLowerCase();
   const target = (
-    await c.sql<Row>`select m.role from memberships m
+    await controlSql<Row>`select m.role from memberships m
       join "user" u on u.id = m.user_id
       where m.company_id = ${c.companyId} and lower(u.email) = ${clean}
       limit 1`
   )[0];
   const bossCount = target && s(target, "role") === "boss"
-    ? n((await c.sql<Row>`select count(*)::int as count from memberships
+    ? n((await controlSql<Row>`select count(*)::int as count from memberships
         where company_id = ${c.companyId} and role = ${"boss"}`)[0] ?? {}, "count")
     : 0;
   assertCanRemoveTeammate({
@@ -920,7 +995,7 @@ export async function removeTeammate(userId: string, email: string) {
     bossCount,
   });
 
-  await revokeTeamAccess(c.sql, { companyId: c.companyId, userId: c.userId, email: clean });
+  await revokeTeamAccess(controlSql, { companyId: c.companyId, userId: c.userId, email: clean });
   return listTeam(userId);
 }
 

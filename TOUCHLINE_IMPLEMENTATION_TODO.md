@@ -888,7 +888,10 @@ product that can safely serve other companies.
 - [ ] Replace the company singleton with separate tenant database routing.
 - [x] Allow membership records to reference more than one company and add an
   explicit active-company selection table. The runtime company switcher and
-  separate-database resolver remain release-gated.
+  server-side active-company resolver are implemented.
+- [x] Validate active-company membership on the server and add a shell
+  company switcher. Tenant routing is fail-closed when the registry status is
+  not active or a credential reference is unavailable.
 - [ ] Replace the single-company database restriction with a tested
   company-workspace and membership model.
 - [ ] Decide whether a person can belong to multiple companies and how they

@@ -16,6 +16,17 @@ export const getWorkspace = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => (await data()).loadWorkspace(context.userId));
 
+export const listCompanyMemberships = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listCompanyMemberships(context.userId));
+
+export const selectCompanyMembership = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((companyId: string) => companyId)
+  .handler(async ({ context, data: companyId }) =>
+    (await data()).selectCompanyMembership(context.userId, companyId),
+  );
+
 export const noteLogin = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => (await data()).noteLogin(context.userId));

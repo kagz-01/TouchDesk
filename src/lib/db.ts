@@ -45,6 +45,7 @@ export interface Sql {
  */
 const globalRef = globalThis as typeof globalThis & {
   __pgSqlPromise__?: Promise<Sql>;
+  __tenantPgSqlPromises__?: Map<string, Promise<Sql>>;
   __pgliteInstance__?: Promise<import("@electric-sql/pglite").PGlite>;
   __pgliteMigrateChain__?: Promise<void>;
 };
@@ -114,6 +115,52 @@ function createPostgresSql(): Promise<Sql> {
     throw err;
   });
   return globalRef.__pgSqlPromise__;
+}
+
+/**
+ * Create a pooled SQL client for an explicitly routed tenant database.
+ * Credentials are resolved only from the environment key named by the central
+ * control-plane mapping. URLs are never persisted in company records.
+ */
+export function getTenantPostgresSql(
+  secretRef: string,
+  environment: Record<string, string | undefined> = process.env,
+): Promise<Sql> {
+  if (!/^[A-Z][A-Z0-9_]{2,63}$/.test(secretRef)) {
+    return Promise.reject(new Error("Invalid tenant database credential reference."));
+  }
+  const url = environment[secretRef]?.trim();
+  if (!url) return Promise.reject(new Error(`Tenant database credential is missing: ${secretRef}`));
+  if (!/^postgres(?:ql)?:\/\//.test(url)) {
+    return Promise.reject(new Error("Tenant database credential must be a PostgreSQL connection URL."));
+  }
+
+  globalRef.__tenantPgSqlPromises__ ??= new Map();
+  const existing = globalRef.__tenantPgSqlPromises__.get(secretRef);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    const { Pool, types } = await import("pg");
+    types.setTypeParser(OID_INT8, Number);
+    types.setTypeParser(OID_DATE, identity);
+    types.setTypeParser(OID_INTERVAL, identity);
+    const pool = new Pool({
+      connectionString: url.replace(/[?&]sslmode=[^&]+/g, ""),
+      ssl: { rejectUnauthorized: false },
+      connectionTimeoutMillis: 10_000,
+      query_timeout: 15_000,
+    });
+    await pool.query("select 1");
+    return toSql(async <T>(text: string, params: unknown[]) => {
+      const res = await pool.query(text, params);
+      return res.rows as T[];
+    });
+  })().catch((err) => {
+    globalRef.__tenantPgSqlPromises__?.delete(secretRef);
+    throw err;
+  });
+  globalRef.__tenantPgSqlPromises__.set(secretRef, promise);
+  return promise;
 }
 
 async function createPgliteSql(): Promise<Sql> {
