@@ -706,8 +706,10 @@ Touchline documents, and a traceable acceptance record.
 
 - [ ] Validate the existing artwork-approved flag and stage transitions with
   Touchline's design and production staff.
-- [ ] Ensure the approved artwork/proof file or link, revision identifier,
-  approval date, approver, and decision are recorded against the correct job.
+- [x] Add per-job artwork revision records linked to a job attachment or
+  HTTP(S) URL. Boss-only internal decisions retain decision notes, actor and
+  audit attribution; superseded revisions remain traceable. Staff validation
+  on a real job is still open.
 - [x] Add a job-specific, record-only readiness checklist with suggested and
   custom items. The boss decides whether each item applies; admin or boss can
   record required items as pending or received. Decisions and progress retain
@@ -715,19 +717,24 @@ Touchline documents, and a traceable acceptance record.
 - [x] Keep readiness informational: it does not automatically block or change
   a job stage. Revisit enforcement only after a real workflow walkthrough and
   explicit approval.
-- [ ] Apply the new readiness-table migration in an authorized release; it was
-  not run against production during this work.
+- [ ] Apply the readiness, artwork-revision, and job-card measurement
+  migrations in an authorized release; none was run against production.
 - [ ] Walk through the checklist on a real job to confirm item wording,
   supporting evidence practices, and who records each hand-off.
-- [ ] Ensure a later artwork change creates a new revision and makes the
-  currently approved version unambiguous.
-- [ ] Confirm which measurements, materials, finishes, colors, installation
-  notes, and customer instructions must appear on the job card.
-- [ ] Ensure a job card uses the approved quote and artwork revision and
-  clearly distinguishes customer-visible details from internal instructions
-  and costs.
-- [ ] Agree whether customer approval is captured through the existing
-  document-sharing/signature flow or needs a distinct proof-approval step.
+- [x] Ensure a later artwork change creates a new current revision and clears
+  the legacy approval flag until the boss records a new internal decision.
+- [x] Carry quote specifications and dimensions, apparel size/color
+  allocations, and site assignments onto job cards where provided. Capture
+  optional per-job measurements and workshop instructions; cost visibility
+  remains controlled by the existing technical no-price mode.
+- [x] Link new job cards to the selected quote and current artwork revision.
+  Internal job-card views retain the revision decision; printable/shared
+  documents expose only the proof reference, not the boss's internal decision.
+  This is informational, not a production gate; real-job verification remains
+  open.
+- [x] Keep boss-recorded internal artwork decisions separate from customer
+  approval. Customer proof sign-off remains optional per job; no separate
+  customer proof-signing flow is implied by the internal decision record.
 - [ ] Define responsibility and escalation for jobs waiting on customer
   artwork approval or missing specifications.
 
@@ -741,21 +748,26 @@ quotes, rate cards, direct jobs, or independent delivery notes unusable.
 
 - [ ] Confirm how Touchline estimates material/component needs for common
   products and whether catalog BOMs match real use.
-- [ ] Link each supplier purchase and job expense to the correct job; define
-  how shared or overhead costs are handled.
-- [ ] Capture estimated versus actual materials, supplier charges, labour,
-  transport, installation, and rework where those figures are available.
-- [ ] Define who approves purchases, supplier changes, rush costs, and
-  cost overruns.
+- [x] Validate supplier and job references on job-linked purchases and
+  expenses. Shared or unlinked purchases are excluded from direct job
+  profitability; a staff policy for overhead allocation remains open.
+- [x] Separate quote/BOM estimated cost from actual job-linked expenses and
+  purchases in job profitability. Missing or late actual costs are visible
+  only by comparison and still require operational review.
+- [ ] Define who approves purchases, supplier changes, rush costs, and cost
+  overruns. Cost changes remain Boss-only; the existing purchase UI records
+  issued purchase records rather than approval decisions.
 - [ ] Decide whether Touchline needs stock-on-hand, receiving, reservations,
   adjustments, and reorder alerts now. Current purchase records are not a
   complete inventory system.
 - [ ] If stock control is required, first define units, locations, receiving,
   wastage, returns, stock counts, and how movements affect job costing.
-- [ ] Agree the quality-check points for finished work, including how defects,
-  rework, and customer-approved exceptions are recorded.
-- [ ] Verify that job profitability reports use the actual costs Touchline
-  intends to capture and clearly show missing or estimated costs.
+- [x] Add per-job quality checkpoints with pending, pass, fail/defect, and
+  customer-approved exception outcomes, plus notes and actor attribution.
+- [x] Job profitability now labels estimated quote/BOM cost and actual
+  job-linked expense/purchase cost separately, and excludes void purchases.
+  Final staff validation of invoice revenue and missing cost capture remains
+  open.
 
 **Done when:** Managers can trace agreed purchases and job expenses to work,
 review useful estimated-versus-actual costs, and distinguish real inventory

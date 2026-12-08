@@ -842,6 +842,19 @@ export function JobCardPaper({
               { label: "TEL", value: jobCard.clientPhone || "—" },
               { label: "LOCATION", value: jobCard.clientTown || "Nairobi" },
               { label: "JOB REF", value: jobCard.jobNumber ? `Job ${jobCard.jobNumber}` : jobCard.quoteNumber ? `Quote ${jobCard.quoteNumber}` : "Direct Work" },
+              ...(jobCard.quoteNumber ? [{ label: "SOURCE QUOTE", value: jobCard.quoteNumber }] : []),
+              ...(jobCard.internalArtworkVisible ? [{
+                label: "ARTWORK REF",
+                value: jobCard.artworkRevision
+                  ? jobCard.artworkRevision
+                  : "Not recorded",
+              }] : []),
+              ...(jobCard.internalArtworkVisible && jobCard.artworkFileName
+                ? [{ label: "ARTWORK FILE", value: jobCard.artworkFileName }]
+                : []),
+              ...(jobCard.internalArtworkVisible && jobCard.artworkExternalUrl
+                ? [{ label: "ARTWORK LINK", value: jobCard.artworkExternalUrl }]
+                : []),
             ]}
           />
           {jobCard.clientLogoUrl && (
@@ -922,6 +935,22 @@ export function JobCardPaper({
                       </>
                     )}
                   </tr>
+                  {(line.siteName || line.apparelBreakdown?.length) && (
+                    <tr className="bg-background/30 text-xs text-muted">
+                      <td className="border border-line/50 px-3 py-1" />
+                      <td colSpan={isTechnical ? 2 : 4} className="border border-line/50 px-3 py-1">
+                        {line.siteName && <span>Site: {line.siteName}</span>}
+                        {line.siteName && line.apparelBreakdown?.length ? " · " : ""}
+                        {line.apparelBreakdown?.length ? (
+                          <span>
+                            Apparel allocation: {line.apparelBreakdown.map((variant) =>
+                              `${[variant.size, variant.color].filter(Boolean).join(" ")} × ${Math.round(variant.qtyMilli / 1000)}`,
+                            ).join(", ")}
+                          </span>
+                        ) : null}
+                      </td>
+                    </tr>
+                  )}
                   {breakdownDisplayMode !== "summary" && line.breakdownItems?.map((bi) => (
                     <tr key={bi.id} className="bg-background/30 text-xs text-muted">
                       <td className="border border-line/50 px-3 py-1" />
@@ -963,6 +992,12 @@ export function JobCardPaper({
           {jobCard.repairsWorks || "Standard production / fabrication as detailed above."}
         </p>
       </div>
+      {jobCard.siteMeasurements && (
+        <div className="mt-3 rounded-xl border border-line bg-background/30 p-3 sm:p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-muted">Site / Job Measurements:</p>
+          <p className="mt-1.5 whitespace-pre-wrap text-sm font-medium text-ink">{jobCard.siteMeasurements}</p>
+        </div>
+      )}
 
       {/* Two-Column Sign-Off section (Smooth Parity Handover) */}
       <div className="print-avoid-break mt-5 rounded-2xl border border-line bg-paper/60 p-5 shadow-2xs divide-y sm:divide-y-0 sm:divide-x divide-line/80 grid gap-6 sm:grid-cols-2 text-sm">

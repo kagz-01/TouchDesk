@@ -1,6 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
-import type { JobReadinessApplicability, JobReadinessProgress, Role } from "./types.ts";
+import type {
+  JobArtworkDecision,
+  JobQualityOutcome,
+  JobReadinessApplicability,
+  JobReadinessProgress,
+  Role,
+} from "./types.ts";
 
 async function data() {
   return import("./data.server.ts");
@@ -189,6 +195,37 @@ export const archiveJobReadinessItem = createServerFn({ method: "POST" })
   .validator((input: { jobId: string; id: string }) => input)
   .handler(async ({ context, data: input }) => (await data()).archiveJobReadinessItem(context.userId, input));
 
+export const createJobArtworkRevision = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { jobId: string; revision: string; fileId?: string; externalUrl?: string }) => input)
+  .handler(async ({ context, data: input }) => (await data()).createJobArtworkRevision(context.userId, input));
+
+export const decideJobArtworkRevision = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: {
+    jobId: string;
+    revisionId: string;
+    decision: JobArtworkDecision;
+    decisionNote?: string;
+  }) => input)
+  .handler(async ({ context, data: input }) => (await data()).decideJobArtworkRevision(context.userId, input));
+
+export const createJobQualityCheck = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { jobId: string; checkPoint: string }) => input)
+  .handler(async ({ context, data: input }) => (await data()).createJobQualityCheck(context.userId, input));
+
+export const updateJobQualityCheck = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: {
+    jobId: string;
+    id: string;
+    checkPoint?: string;
+    outcome?: JobQualityOutcome;
+    notes?: string;
+  }) => input)
+  .handler(async ({ context, data: input }) => (await data()).updateJobQualityCheck(context.userId, input));
+
 export const addExpense = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)
@@ -293,6 +330,7 @@ export const createDirectJobCard = createServerFn({ method: "POST" })
       quoteId?: string;
       dateWorkReady?: string;
       repairsWorks?: string;
+      siteMeasurements?: string;
       companyRep?: string;
       pricingMode?: "with_prices" | "technical_no_prices";
       lines: {
@@ -300,6 +338,8 @@ export const createDirectJobCard = createServerFn({ method: "POST" })
         qty: number;
         unitPriceCents?: number;
         sectionTitle?: string;
+        siteName?: string;
+        apparelBreakdown?: { size: string; color: string; qtyMilli: number }[];
         breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
       }[];
     }) => input,

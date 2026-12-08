@@ -73,7 +73,11 @@ import {
   createDirectJobCard,
   createInvoice,
   createJobCardFromJob,
+  createJobArtworkRevision,
+  createJobQualityCheck,
   createJobReadinessItem,
+  decideJobArtworkRevision,
+  updateJobQualityCheck,
   createQuoteFromJobCard,
   createQuoteFromRateCard,
   createShareLink,
@@ -153,6 +157,8 @@ import { addDays, dimensionToMm, formatKes, parseKes, todayNairobi, type DimUnit
 import type { Workspace, Invoice, Quotation, RateCard, RateCardItem, StatementLedgerEntry, StatementSummary, AlarmItem } from "@/lib/touchline/types";
 import { CLIENT_TYPES } from "@/lib/touchline/types";
 import { parseJobReadinessApplicability, parseJobReadinessProgress } from "@/lib/touchline/job-readiness";
+import { parseJobArtworkDecision } from "@/lib/touchline/job-artwork";
+import { parseJobQualityOutcome } from "@/lib/touchline/job-quality";
 import { JOB_STAGES } from "@/lib/touchline/job-stages";
 import { hasPermission } from "@/lib/touchline/permissions";
 import type { PricingType } from "@/lib/touchline/calc";
@@ -2400,6 +2406,11 @@ export function JobPage({ jobId }: { jobId: string }) {
   const [costDesc, setCostDesc] = useState("");
   const [category, setCategory] = useState("Materials");
   const [readinessDraft, setReadinessDraft] = useState("");
+  const [artworkRevisionDraft, setArtworkRevisionDraft] = useState("");
+  const [artworkFileId, setArtworkFileId] = useState("");
+  const [artworkUrl, setArtworkUrl] = useState("");
+  const [artworkDecisionNotes, setArtworkDecisionNotes] = useState<Record<string, string>>({});
+  const [qualityDraft, setQualityDraft] = useState("");
   const navigate = useNavigate();
 
   const load = () =>
@@ -2640,6 +2651,22 @@ export function JobPage({ jobId }: { jobId: string }) {
           <TextArea defaultValue={job.notes} placeholder="Production instructions, materials needed, client requests…" disabled={!canWrite}
             onBlur={(e) => void run("", () => updateJob({ data: { ...job, notes: e.target.value } }).then(setData))} />
         </div>
+        <div className="mt-3">
+          <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted">
+            Site / job measurements <span className="normal-case font-normal opacity-60">(optional; record only what applies)</span>
+          </label>
+          <TextArea
+            defaultValue={job.measurements}
+            placeholder="Include units and site/location for relevant measurements."
+            disabled={!canWrite}
+            onBlur={(event) => {
+              if (event.target.value === job.measurements) return;
+              void run("Job measurements saved", () =>
+                updateJob({ data: { ...job, measurements: event.target.value } }).then(setData),
+              );
+            }}
+          />
+        </div>
         <div className="mt-4 flex items-center gap-3 border-t border-line pt-3">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1 shadow-2xs">
             <img src={job.division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"} alt={job.division} className="theme-light-only max-h-full max-w-full object-contain" />
@@ -2650,6 +2677,148 @@ export function JobPage({ jobId }: { jobId: string }) {
             <p className="text-xs text-muted">{job.clientName}{job.quoteNumber ? ` · Quote ${job.quoteNumber}` : " · Direct Job"}</p>
           </div>
         </div>
+      </Panel>
+
+      <Panel title={`Artwork Revisions (${data.artworkRevisions.length})`}>
+        <p className="mb-3 text-xs text-muted">
+          Keep each proof linked to this job and record the boss's internal decision. A new revision preserves earlier decisions; this record does not block job-stage changes.
+        </p>
+        {canWrite && (
+          <div className="mb-4 grid gap-2 rounded-xl border border-line bg-background/50 p-3 sm:grid-cols-2">
+            <Field label="Revision label">
+              <TextInput
+                value={artworkRevisionDraft}
+                placeholder="e.g. Rev 1, Option B"
+                onChange={(event) => setArtworkRevisionDraft(event.target.value)}
+              />
+            </Field>
+            <Field label="Existing job attachment">
+              <Select
+                value={artworkFileId}
+                onChange={(event) => {
+                  setArtworkFileId(event.target.value);
+                  if (event.target.value) setArtworkUrl("");
+                }}
+              >
+                <option value="">Use an external link instead…</option>
+                {data.artworkFiles.map((file) => (
+                  <option key={file.id} value={file.id}>{file.label || file.filename}</option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Or artwork URL">
+              <TextInput
+                value={artworkUrl}
+                placeholder="https://…"
+                onChange={(event) => {
+                  setArtworkUrl(event.target.value);
+                  if (event.target.value) setArtworkFileId("");
+                }}
+              />
+            </Field>
+            <div className="flex items-end">
+              <Button
+                variant="gold"
+                disabled={!artworkRevisionDraft.trim() || Boolean(artworkFileId) === Boolean(artworkUrl.trim())}
+                onClick={() => void run("Artwork revision added", () =>
+                  createJobArtworkRevision({
+                    data: {
+                      jobId,
+                      revision: artworkRevisionDraft.trim(),
+                      fileId: artworkFileId || undefined,
+                      externalUrl: artworkUrl.trim() || undefined,
+                    },
+                  }).then((updated) => {
+                    setData(updated);
+                    setArtworkRevisionDraft("");
+                    setArtworkFileId("");
+                    setArtworkUrl("");
+                  }),
+                )}
+              >
+                Add revision
+              </Button>
+            </div>
+            {data.artworkFiles.length === 0 && (
+              <p className="text-[11px] text-muted sm:col-span-2">
+                No job attachments are available yet. Upload the proof in the job attachments below, or reference an HTTP(S) link.
+              </p>
+            )}
+          </div>
+        )}
+        {data.artworkRevisions.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-line py-5 text-center">
+            <p className="text-sm font-medium text-muted">No artwork revision recorded</p>
+            {job.artworkApproved && (
+              <p className="mt-1 text-xs text-muted">
+                A legacy approval is recorded, but it is not linked to a specific proof revision.
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="grid gap-3">
+            {data.artworkRevisions.map((revision) => (
+              <div key={revision.id} className="rounded-xl border border-line bg-background/50 p-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-ink">
+                      {revision.revision}{revision.isCurrent ? " · Current" : " · Superseded"}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      {revision.fileName || revision.externalUrl || "Artwork reference"}
+                      {revision.submittedByName ? ` · Added by ${revision.submittedByName}` : ""}
+                      {revision.decidedByName ? ` · Decision by ${revision.decidedByName}` : ""}
+                      {revision.decidedAt ? ` · ${revision.decidedAt.slice(0, 10)}` : ""}
+                    </p>
+                    {revision.decisionNote && (
+                      <p className="mt-1 text-xs text-muted">{revision.decisionNote}</p>
+                    )}
+                  </div>
+                  {revision.isCurrent && isBoss ? (
+                    <Select
+                      aria-label={`Internal artwork decision for ${revision.revision}`}
+                      value={revision.decision}
+                      onChange={(event) => {
+                        const decision = parseJobArtworkDecision(event.target.value);
+                        void run("Internal artwork decision saved", () =>
+                          decideJobArtworkRevision({
+                            data: {
+                              jobId,
+                              revisionId: revision.id,
+                              decision,
+                              decisionNote: artworkDecisionNotes[revision.id] ?? revision.decisionNote,
+                            },
+                          }).then(setData),
+                        );
+                      }}
+                    >
+                      <option value="pending">Decision pending</option>
+                      <option value="approved">Approved internally</option>
+                      <option value="changes_requested">Changes requested</option>
+                      <option value="rejected">Not approved</option>
+                    </Select>
+                  ) : (
+                    <span className="rounded-full border border-line px-2.5 py-1 text-[11px] font-semibold text-muted">
+                      {revision.decision.replaceAll("_", " ")}
+                    </span>
+                  )}
+                </div>
+                {revision.isCurrent && isBoss && (
+                  <TextInput
+                    className="mt-2"
+                    value={artworkDecisionNotes[revision.id] ?? revision.decisionNote}
+                    placeholder="Optional internal decision note"
+                    aria-label={`Decision note for ${revision.revision}`}
+                    onChange={(event) => setArtworkDecisionNotes((current) => ({
+                      ...current,
+                      [revision.id]: event.target.value,
+                    }))}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </Panel>
 
       <Panel title={`Job Readiness (${data.readinessItems.length})`}>
@@ -2789,6 +2958,101 @@ export function JobPage({ jobId }: { jobId: string }) {
                     }}
                   />
                 )}
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      <Panel title={`Quality Checks (${data.qualityChecks.length})`}>
+        <p className="mb-3 text-xs text-muted">
+          Record job-specific checkpoints, defects, rework, and approved exceptions. Attach supporting photos to the job attachments.
+        </p>
+        {canWrite && (
+          <div className="mb-4 flex flex-wrap gap-2">
+            <TextInput
+              value={qualityDraft}
+              placeholder="New check point, e.g. Final finish inspection"
+              aria-label="Quality check point"
+              onChange={(event) => setQualityDraft(event.target.value)}
+              className="min-w-52 flex-1"
+            />
+            <Button
+              variant="gold"
+              disabled={!qualityDraft.trim()}
+              onClick={() => void run("Quality check added", () =>
+                createJobQualityCheck({
+                  data: { jobId, checkPoint: qualityDraft.trim() },
+                }).then((updated) => {
+                  setData(updated);
+                  setQualityDraft("");
+                }),
+              )}
+            >
+              Add check
+            </Button>
+          </div>
+        )}
+        {data.qualityChecks.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-line py-5 text-center">
+            <p className="text-sm font-medium text-muted">No quality checks recorded</p>
+            <p className="mt-0.5 text-xs text-muted/70">Add checkpoints only when they apply to this job.</p>
+          </div>
+        ) : (
+          <div className="grid gap-3">
+            {data.qualityChecks.map((check) => (
+              <div key={check.id} className="rounded-xl border border-line bg-background/50 p-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-ink">{check.checkPoint}</p>
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      {check.recordedByName ? `Recorded by ${check.recordedByName}` : "Quality record"}
+                      {check.recordedAt ? ` · ${check.recordedAt.slice(0, 10)}` : ""}
+                    </p>
+                  </div>
+                  {canWrite ? (
+                    <Select
+                      aria-label={`Outcome for ${check.checkPoint}`}
+                      value={check.outcome}
+                      onChange={(event) => void run("Quality outcome saved", () =>
+                        updateJobQualityCheck({
+                          data: {
+                            jobId,
+                            id: check.id,
+                            outcome: parseJobQualityOutcome(event.target.value),
+                          },
+                        }).then(setData),
+                      )}
+                    >
+                      <option value="pending">Pending</option>
+                      <option value="pass">Pass</option>
+                      <option value="fail">Fail / defect</option>
+                      <option value="exception">Customer-approved exception</option>
+                    </Select>
+                  ) : (
+                    <span className="rounded-full border border-line px-2.5 py-1 text-[11px] font-semibold text-muted">
+                      {check.outcome}
+                    </span>
+                  )}
+                </div>
+                {canWrite ? (
+                  <TextInput
+                    className="mt-2"
+                    defaultValue={check.notes}
+                    placeholder="Defect, rework, exception, or evidence note"
+                    aria-label={`Notes for ${check.checkPoint}`}
+                    onBlur={(event) => {
+                      if (event.target.value === check.notes) return;
+                      void run("Quality notes saved", () =>
+                        updateJobQualityCheck({
+                          data: { jobId, id: check.id, notes: event.target.value },
+                        }).then(setData),
+                      );
+                    }}
+                  />
+                ) : check.notes ? (
+                  <p className="mt-2 text-xs text-muted">{check.notes}</p>
+                ) : null}
               </div>
             ))}
           </div>
@@ -2981,18 +3245,25 @@ export function JobPage({ jobId }: { jobId: string }) {
       {/* 4. Job financials and internal costs */}
       {data.profit && canViewCosts ? (
         <Panel title="Job Financials &amp; Margin">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <p className="mb-3 text-xs text-muted">
+            Estimated cost comes from the approved quote/BOM. Actual cost comes from job-linked expenses and purchases. Shared or unlinked purchases are excluded.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-4">
             <div className="rounded-xl border border-line bg-background/50 p-3 text-center">
               <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Billed</p>
               <p className="font-display text-lg font-extrabold text-ink tabular-nums"><Money cents={data.profit.revenueCents} /></p>
             </div>
-            <div className="rounded-xl border border-line bg-background/50 p-3 text-center">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Cost</p>
-              <p className="font-display text-lg font-extrabold text-ink tabular-nums"><Money cents={data.profit.costCents} /></p>
+            <div className="rounded-xl border border-sky-400/30 bg-sky-500/5 p-3 text-center">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">Estimated Cost</p>
+              <p className="font-display text-lg font-extrabold text-ink tabular-nums"><Money cents={data.profit.estimatedCostCents} /></p>
             </div>
-            <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/5 p-3 text-center">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Profit</p>
-              <p className="font-display text-lg font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums"><Money cents={data.profit.profitCents} /></p>
+            <div className="rounded-xl border border-amber-400/30 bg-amber-500/5 p-3 text-center">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">Actual Cost</p>
+              <p className="font-display text-lg font-extrabold text-ink tabular-nums"><Money cents={data.profit.actualCostCents} /></p>
+            </div>
+            <div className="rounded-xl border border-line bg-background/50 p-3 text-center">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Profit After Combined Cost</p>
+              <p className="font-display text-lg font-extrabold text-ink tabular-nums"><Money cents={data.profit.profitCents} /></p>
             </div>
           </div>
         </Panel>
@@ -4313,6 +4584,8 @@ type EditableJobCardLine = {
   unitPrice: string;
   sectionId?: string;
   sectionTitle?: string;
+  siteName?: string;
+  apparelBreakdown?: { size: string; color: string; qtyMilli: number }[];
   breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
   showBom?: boolean;
 };
@@ -4347,6 +4620,8 @@ function extractJobCardLinesFromQuote(q: Quotation): EditableJobCardLine[] {
       unitPrice: String((l.unitPriceCents || 0) / 100),
       sectionId: l.sectionTitle ? `sec-${l.sectionTitle}` : undefined,
       sectionTitle: l.sectionTitle || undefined,
+      siteName: l.siteName || undefined,
+      apparelBreakdown: l.apparel?.length ? l.apparel.map((variant) => ({ ...variant })) : undefined,
       breakdownItems: l.breakdownItems ? l.breakdownItems.map((b) => ({ ...b })) : undefined,
       showBom: Boolean(l.breakdownItems && l.breakdownItems.length > 0),
     };
@@ -4424,6 +4699,20 @@ function JobCardLinesEditor({
               value={line.description}
               onChange={(e) => updateLine(line.id, { description: e.target.value })}
               placeholder={placeholder}
+            />
+            {line.apparelBreakdown && line.apparelBreakdown.length > 0 && (
+              <p className="mt-1 text-[11px] text-muted">
+                Apparel allocation: {line.apparelBreakdown.map((variant) =>
+                  `${[variant.size, variant.color].filter(Boolean).join(" ")} × ${Math.round(variant.qtyMilli / 1000)}`,
+                ).join(", ")}
+              </p>
+            )}
+            <TextInput
+              className="mt-1"
+              value={line.siteName || ""}
+              onChange={(event) => updateLine(line.id, { siteName: event.target.value || undefined })}
+              placeholder="Optional site / branch"
+              aria-label={`Site or branch for ${line.description || "job-card item"}`}
             />
           </div>
           <div className={isTechnical ? "sm:col-span-2" : "sm:col-span-2"}>
@@ -4824,6 +5113,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
   const [draftDateWorkReady, setDraftDateWorkReady] = useState("");
   const [draftCompanyRep, setDraftCompanyRep] = useState("");
   const [draftRepairsWorks, setDraftRepairsWorks] = useState("");
+  const [draftSiteMeasurements, setDraftSiteMeasurements] = useState("");
   const [draftLines, setDraftLines] = useState<EditableJobCardLine[]>([]);
 
   useEffect(() => {
@@ -4841,12 +5131,16 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
   const handleExtractFromJob = async (jId: string) => {
     setNewJobId(jId);
     setNewQuoteId("");
-    if (!jId) return;
+    if (!jId) {
+      setDraftSiteMeasurements("");
+      return;
+    }
     try {
       const res = await getJob({ data: jId });
       const j = res.job;
       setNewClientId(j.clientId);
       setNewDivision(j.division);
+      setDraftSiteMeasurements(j.measurements || "");
       if (j.deadline) setDraftDateWorkReady(j.deadline);
       if (j.assignee) setDraftCompanyRep(j.assignee);
       if (j.quoteId) {
@@ -4867,6 +5161,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
   const handleExtractFromQuote = async (qId: string) => {
     setNewQuoteId(qId);
     setNewJobId("");
+    setDraftSiteMeasurements("");
     if (!qId) return;
     try {
       const res = await getQuote({ data: qId });
@@ -4893,6 +5188,8 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
         qty: Math.max(1, Number(l.qty) || 1),
         unitPriceCents: Math.round((Number(l.unitPrice) || 0) * 100),
         sectionTitle: l.sectionTitle?.trim() || undefined,
+        siteName: l.siteName,
+        apparelBreakdown: l.apparelBreakdown?.length ? l.apparelBreakdown : undefined,
         breakdownItems: l.breakdownItems && l.breakdownItems.length > 0 ? l.breakdownItems : undefined,
       }));
     if (validLines.length === 0) {
@@ -4910,6 +5207,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
             quoteId: newQuoteId || undefined,
             dateWorkReady: draftDateWorkReady.trim(),
             repairsWorks: draftRepairsWorks.trim(),
+            siteMeasurements: draftSiteMeasurements.trim(),
             companyRep: draftCompanyRep.trim(),
             pricingMode: newPricingMode,
             lines: validLines,
@@ -5051,6 +5349,16 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
                 onChange={(e) => setDraftDateWorkReady(e.target.value)}
               />
             </Field>
+            <div className="sm:col-span-2">
+              <Field label="Site / job measurements (optional)">
+                <TextArea
+                  value={draftSiteMeasurements}
+                  onChange={(e) => setDraftSiteMeasurements(e.target.value)}
+                  rows={2}
+                  placeholder="Record only measurements relevant to this job, with units and site/location."
+                />
+              </Field>
+            </div>
 
             <Field label="Company Representative (Production Lead)">
               <TextInput
@@ -5095,6 +5403,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
     setDraftDateWorkReady(card.dateWorkReady || "");
     setDraftCompanyRep(card.companyRep || "");
     setDraftRepairsWorks(card.repairsWorks || "");
+    setDraftSiteMeasurements(card.siteMeasurements || "");
     let activeSection: string | undefined;
     const editableLines: typeof draftLines = [];
     for (const l of card.lines) {
@@ -5108,6 +5417,8 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
         qty: String(l.qty),
         unitPrice: String((l.unitPriceCents || 0) / 100),
         sectionTitle: l.sectionTitle || activeSection,
+        siteName: l.siteName,
+        apparelBreakdown: l.apparelBreakdown ? l.apparelBreakdown.map((variant) => ({ ...variant })) : undefined,
         breakdownItems: l.breakdownItems ? l.breakdownItems.map((b) => ({ ...b })) : undefined,
         showBom: Boolean(l.breakdownItems && l.breakdownItems.length > 0),
       });
@@ -5129,6 +5440,8 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
           unitPriceCents,
           totalCents: qty * unitPriceCents,
           sectionTitle: l.sectionTitle?.trim() || undefined,
+          siteName: l.siteName,
+          apparelBreakdown: l.apparelBreakdown?.length ? l.apparelBreakdown : undefined,
           breakdownItems: l.breakdownItems && l.breakdownItems.length > 0 ? l.breakdownItems : undefined,
         };
       });
@@ -5143,6 +5456,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
           dateWorkReady: draftDateWorkReady.trim(),
           companyRep: draftCompanyRep.trim(),
           repairsWorks: draftRepairsWorks.trim(),
+          siteMeasurements: draftSiteMeasurements.trim(),
           lines: validLines,
         },
       });
@@ -5421,6 +5735,16 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
                     onChange={(e) => setDraftRepairsWorks(e.target.value)}
                     rows={2}
                     placeholder="Workshop notes, installation instructions, site access…"
+                  />
+                </Field>
+              </div>
+              <div className="sm:col-span-2">
+                <Field label="Site / job measurements">
+                  <TextArea
+                    value={draftSiteMeasurements}
+                    onChange={(e) => setDraftSiteMeasurements(e.target.value)}
+                    rows={2}
+                    placeholder="Measurements relevant to this job, with units and site/location."
                   />
                 </Field>
               </div>

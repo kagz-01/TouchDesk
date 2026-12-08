@@ -19,6 +19,8 @@ const COMPANY_SCOPED_TABLES = [
   "rate_card_items",
   "jobs",
   "job_readiness_items",
+  "job_artwork_revisions",
+  "job_quality_checks",
   "job_cards",
   "delivery_notes",
   "invoices",

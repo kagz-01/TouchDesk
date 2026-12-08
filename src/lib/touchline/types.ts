@@ -215,6 +215,37 @@ export type JobReadinessItem = {
   progressUpdatedAt: string;
 };
 
+export type JobQualityOutcome = "pending" | "pass" | "fail" | "exception";
+
+export type JobQualityCheck = {
+  id: string;
+  jobId: string;
+  checkPoint: string;
+  outcome: JobQualityOutcome;
+  notes: string;
+  recordedByName: string;
+  recordedAt: string;
+  updatedAt: string;
+};
+
+export type JobArtworkDecision = "pending" | "approved" | "changes_requested" | "rejected";
+
+export type JobArtworkRevision = {
+  id: string;
+  jobId: string;
+  revision: string;
+  fileId: string;
+  fileName: string;
+  externalUrl: string;
+  decision: JobArtworkDecision;
+  decisionNote: string;
+  isCurrent: boolean;
+  submittedByName: string;
+  decidedByName: string;
+  submittedAt: string;
+  decidedAt: string;
+};
+
 export type DeliveryLine = {
   id: string;
   sourceLineId: string;
@@ -260,6 +291,8 @@ export type JobCardLine = {
   unitPriceCents: number;
   totalCents: number;
   sectionTitle?: string;
+  siteName?: string;
+  apparelBreakdown?: { size: string; color: string; qtyMilli: number }[];
   breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
 };
 
@@ -275,6 +308,7 @@ export type JobCard = {
   docDate: string;
   dateWorkReady: string;
   repairsWorks: string;
+  siteMeasurements: string;
   companyRep: string;
   companyRepDate: string;
   pricingMode: "with_prices" | "technical_no_prices";
@@ -290,6 +324,13 @@ export type JobCard = {
   internalNotes: string;
   /** Client's company stamp image — uploaded during signing (data URL). */
   stampData: string;
+  artworkRevisionId: string;
+  artworkRevision: string;
+  artworkFileName: string;
+  artworkExternalUrl: string;
+  artworkDecision: JobArtworkDecision | "";
+  artworkIsCurrent: boolean;
+  internalArtworkVisible: boolean;
   createdAt: string;
   clientTitle?: string;
   clientPhone?: string;

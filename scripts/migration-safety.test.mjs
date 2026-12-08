@@ -219,3 +219,115 @@ test("job readiness checklist migration is repeatable and constrains decision va
     await db.close();
   }
 });
+
+test("job artwork revision migration is repeatable and protects revision history", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec("CREATE TABLE job_cards (id text PRIMARY KEY)");
+    const migration = await readFile(
+      migrationPath("zz_20261208_job_artwork_revisions.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.exec(`
+      INSERT INTO job_artwork_revisions
+        (id, company_id, job_id, revision, file_id, submitted_by)
+      VALUES ('revision-1', 'company-1', 'job-1', 'Rev 1', 'file-1', 'boss-1');
+      UPDATE job_artwork_revisions
+      SET is_current = false
+      WHERE id = 'revision-1';
+      INSERT INTO job_artwork_revisions
+        (id, company_id, job_id, revision, external_url, submitted_by)
+      VALUES ('revision-2', 'company-1', 'job-1', 'Rev 2', 'https://example.test/proof', 'boss-1');
+      INSERT INTO job_cards (id, artwork_revision_id)
+      VALUES ('card-1', 'revision-1');
+    `);
+
+    assert.deepEqual(
+      (await db.query(`
+        SELECT revision, is_current, decision FROM job_artwork_revisions ORDER BY revision
+      `)).rows,
+      [
+        { revision: "Rev 1", is_current: false, decision: "pending" },
+        { revision: "Rev 2", is_current: true, decision: "pending" },
+      ],
+    );
+    assert.deepEqual(
+      (await db.query("SELECT artwork_revision_id FROM job_cards WHERE id = 'card-1'")).rows,
+      [{ artwork_revision_id: "revision-1" }],
+    );
+    await assert.rejects(
+      db.exec(`
+        INSERT INTO job_artwork_revisions
+          (id, company_id, job_id, revision, submitted_by)
+        VALUES ('invalid', 'company-1', 'job-2', 'Rev X', 'boss-1');
+      `),
+      /check constraint/i,
+    );
+    await assert.rejects(
+      db.exec(`
+        INSERT INTO job_artwork_revisions
+          (id, company_id, job_id, revision, file_id, submitted_by)
+        VALUES ('revision-3', 'company-1', 'job-1', 'Rev 3', 'file-3', 'boss-1');
+      `),
+      /unique constraint/i,
+    );
+  } finally {
+    await db.close();
+  }
+});
+
+test("job-card measurements migration is repeatable and keeps the optional snapshot", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec("CREATE TABLE job_cards (id text PRIMARY KEY)");
+    const migration = await readFile(
+      migrationPath("zz_20261208_job_card_measurements.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.exec(`
+      INSERT INTO job_cards (id, site_measurements)
+      VALUES ('card-1', 'Facade: 4.0 m × 1.0 m; measured at north entrance.');
+    `);
+    assert.deepEqual(
+      (await db.query("SELECT site_measurements FROM job_cards WHERE id = 'card-1'")).rows,
+      [{ site_measurements: "Facade: 4.0 m × 1.0 m; measured at north entrance." }],
+    );
+  } finally {
+    await db.close();
+  }
+});
+
+test("job quality migration is repeatable and constrains outcomes", async () => {
+  const db = new PGlite();
+  try {
+    const migration = await readFile(
+      migrationPath("zz_20261208_job_quality_checks.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.exec(`
+      INSERT INTO job_quality_checks
+        (id, company_id, job_id, check_point, recorded_by)
+      VALUES ('check-1', 'company-1', 'job-1', 'Final finish inspection', 'boss-1');
+    `);
+    assert.deepEqual(
+      (await db.query(`
+        SELECT check_point, outcome, notes FROM job_quality_checks WHERE id = 'check-1'
+      `)).rows,
+      [{ check_point: "Final finish inspection", outcome: "pending", notes: "" }],
+    );
+    await assert.rejects(
+      db.exec(`
+        UPDATE job_quality_checks SET outcome = 'complete' WHERE id = 'check-1';
+      `),
+      /check constraint/i,
+    );
+  } finally {
+    await db.close();
+  }
+});

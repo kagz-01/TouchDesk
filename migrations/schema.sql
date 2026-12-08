@@ -392,6 +392,32 @@ CREATE TABLE IF NOT EXISTS job_readiness_items (
 CREATE INDEX IF NOT EXISTS job_readiness_items_company_job_idx
   ON job_readiness_items (company_id, job_id, created_at);
 
+CREATE TABLE IF NOT EXISTS job_artwork_revisions (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  job_id text NOT NULL,
+  revision text NOT NULL,
+  file_id text NOT NULL DEFAULT '',
+  external_url text NOT NULL DEFAULT '',
+  decision text NOT NULL DEFAULT 'pending'
+    CHECK (decision IN ('pending', 'approved', 'changes_requested', 'rejected')),
+  decision_note text NOT NULL DEFAULT '',
+  is_current boolean NOT NULL DEFAULT true,
+  submitted_by text NOT NULL,
+  decided_by text NOT NULL DEFAULT '',
+  submitted_at timestamptz NOT NULL DEFAULT now(),
+  decided_at timestamptz,
+  CHECK ((file_id <> '') <> (external_url <> ''))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS job_artwork_revisions_label_unique
+  ON job_artwork_revisions (company_id, job_id, revision);
+CREATE UNIQUE INDEX IF NOT EXISTS job_artwork_revisions_current_unique
+  ON job_artwork_revisions (company_id, job_id)
+  WHERE is_current;
+CREATE INDEX IF NOT EXISTS job_artwork_revisions_job_idx
+  ON job_artwork_revisions (company_id, job_id, submitted_at);
+
 
 -- ------------------------------------------------------------------------------
 -- 6b. JOB CARDS (Production Specifications & Sign-Offs)
@@ -409,6 +435,7 @@ CREATE TABLE IF NOT EXISTS job_cards (
   doc_date date NOT NULL,
   date_work_ready text NOT NULL DEFAULT '',
   repairs_works text NOT NULL DEFAULT '',
+  site_measurements text NOT NULL DEFAULT '',
   company_rep text NOT NULL DEFAULT '',
   company_rep_date text NOT NULL DEFAULT '',
   pricing_mode text NOT NULL DEFAULT 'with_prices',
@@ -421,6 +448,7 @@ CREATE TABLE IF NOT EXISTS job_cards (
   client_designation text NOT NULL DEFAULT '',
   client_signature text NOT NULL DEFAULT '',
   client_signed_at text NOT NULL DEFAULT '',
+  artwork_revision_id text NOT NULL DEFAULT '',
   internal_notes text NOT NULL DEFAULT '',
   stamp_data text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now()
@@ -607,6 +635,22 @@ CREATE TABLE IF NOT EXISTS expenses (
   created_by text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS job_quality_checks (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  job_id text NOT NULL,
+  check_point text NOT NULL,
+  outcome text NOT NULL DEFAULT 'pending'
+    CHECK (outcome IN ('pending', 'pass', 'fail', 'exception')),
+  notes text NOT NULL DEFAULT '',
+  recorded_by text NOT NULL,
+  recorded_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS job_quality_checks_company_job_idx
+  ON job_quality_checks (company_id, job_id, recorded_at);
 
 CREATE TABLE IF NOT EXISTS compliance_docs (
   id text PRIMARY KEY,

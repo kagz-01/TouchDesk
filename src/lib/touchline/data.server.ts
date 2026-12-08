@@ -18,6 +18,12 @@ import {
   parseJobReadinessApplicability,
   parseJobReadinessProgress,
 } from "./job-readiness.ts";
+import { parseJobQualityOutcome } from "./job-quality.ts";
+import {
+  assertCanDecideJobArtwork,
+  parseJobArtworkDecision,
+  validateArtworkRevisionReference,
+} from "./job-artwork.ts";
 import { resolveJobStage } from "./job-stages.ts";
 import {
   assertShareTarget,
@@ -40,8 +46,11 @@ import type {
   FileMeta,
   Invoice,
   Job,
+  JobArtworkDecision,
+  JobArtworkRevision,
   JobCard,
   JobCardLine,
+  JobQualityCheck,
   JobReadinessItem,
   PriceBreak,
   Purchase,
@@ -1668,6 +1677,32 @@ export async function getJob(userId: string, jobId: string) {
     applicabilityUpdatedAt: s(item, "applicability_updated_at"),
     progressUpdatedAt: s(item, "progress_updated_at"),
   }));
+  const artworkRevisions = (
+    await c.sql<Row>`select revision.*, file.filename as file_name,
+        coalesce(nullif(submitted_actor.name, ''), '') as submitted_by_name,
+        coalesce(nullif(decided_actor.name, ''), '') as decided_by_name
+      from job_artwork_revisions revision
+      left join files file on file.id = revision.file_id and file.company_id = revision.company_id
+      left join "user" submitted_actor on submitted_actor.id = revision.submitted_by
+      left join "user" decided_actor on decided_actor.id = revision.decided_by
+      where revision.company_id = ${c.companyId} and revision.job_id = ${jobId}
+      order by revision.submitted_at, revision.id`
+  ).map((revision): JobArtworkRevision => ({
+    id: s(revision, "id"),
+    jobId,
+    revision: s(revision, "revision"),
+    fileId: s(revision, "file_id"),
+    fileName: s(revision, "file_name"),
+    externalUrl: s(revision, "external_url"),
+    decision: parseJobArtworkDecision(s(revision, "decision")),
+    decisionNote: s(revision, "decision_note"),
+    isCurrent: b(revision, "is_current"),
+    submittedByName: s(revision, "submitted_by_name"),
+    decidedByName: s(revision, "decided_by_name"),
+    submittedAt: s(revision, "submitted_at"),
+    decidedAt: s(revision, "decided_at"),
+  }));
+  const artworkFiles = await listFiles(userId, "job", jobId);
   const deliveries = await c.sql<Row>`select id, number, status, doc_date from delivery_notes where job_id = ${jobId} and company_id = ${c.companyId} order by created_at desc`;
   const jobCards = (
     await c.sql<Row>`select id, number, status, doc_date, pricing_mode, client_signature, date_work_ready
@@ -1708,20 +1743,55 @@ export async function getJob(userId: string, jobId: string) {
   );
   const purchases = await c.sql<Row>`select p.*, s.name as supplier_name from purchases p left join suppliers s on s.id = p.supplier_id
     where p.company_id = ${c.companyId} and p.job_id = ${jobId}`;
-  let profit: { revenueCents: number; costCents: number; profitCents: number } | null = null;
+  const qualityChecks = (
+    await c.sql<Row>`select check.*, coalesce(nullif(actor.name, ''), '') as recorded_by_name
+      from job_quality_checks check
+      left join "user" actor on actor.id = check.recorded_by
+      where check.company_id = ${c.companyId} and check.job_id = ${jobId}
+      order by check.recorded_at, check.id`
+  ).map((check): JobQualityCheck => ({
+    id: s(check, "id"),
+    jobId,
+    checkPoint: s(check, "check_point"),
+    outcome: parseJobQualityOutcome(s(check, "outcome")),
+    notes: s(check, "notes"),
+    recordedByName: s(check, "recorded_by_name"),
+    recordedAt: s(check, "recorded_at"),
+    updatedAt: s(check, "updated_at"),
+  }));
+  let profit: {
+    revenueCents: number;
+    estimatedCostCents: number;
+    actualCostCents: number;
+    costCents: number;
+    profitCents: number;
+  } | null = null;
   if (hasPermission(c.role, "viewCosts")) {
     const quote = job.quoteId ? await quoteById(c, job.quoteId).catch(() => null) : null;
     const inv = await c.sql<Row>`select totals_json, status, kind from invoices where company_id = ${c.companyId} and job_id = ${jobId}`;
     const revenue = inv
       .filter((r) => !["draft", "void"].includes(s(r, "status")) && s(r, "kind") !== "proforma")
       .reduce((sum, r) => sum + asTotals(s(r, "totals_json")).taxableNetCents, 0);
-    const extra = expenses.reduce((sum, e) => sum + e.amountCents, 0) + purchases.reduce((sum, p) => sum + n(p, "amount_cents"), 0);
-    const cost = (quote?.totals?.costCents ?? 0) + extra;
-    profit = { revenueCents: revenue, costCents: cost, profitCents: revenue - cost };
+    const actualCost = expenses.reduce((sum, e) => sum + e.amountCents, 0)
+      + purchases
+        .filter((p) => s(p, "status") !== "void")
+        .reduce((sum, p) => sum + n(p, "amount_cents"), 0);
+    const estimatedCost = quote?.totals?.costCents ?? 0;
+    const cost = estimatedCost + actualCost;
+    profit = {
+      revenueCents: revenue,
+      estimatedCostCents: estimatedCost,
+      actualCostCents: actualCost,
+      costCents: cost,
+      profitCents: revenue - cost,
+    };
   }
   return {
     job,
     readinessItems,
+    qualityChecks,
+    artworkRevisions,
+    artworkFiles,
     deliveries: deliveries.map((d) => ({ id: s(d, "id"), number: s(d, "number"), status: s(d, "status"), docDate: s(d, "doc_date") })),
     jobCards,
     invoices: hasPermission(c.role, "viewFinancials") ? invoices : [],
@@ -1829,10 +1899,11 @@ export async function updateJob(userId: string, input: Partial<Job> & { id: stri
   if (!current) throw new Error("Job not found.");
 
   const stage = resolveJobStage(input.stage, s(current, "stage"));
-  const approved = input.artworkApproved === undefined ? b(current, "artwork_approved") : Boolean(input.artworkApproved);
-  const artworkApprovedAt = approved
-    ? clip(input.artworkApprovedAt ?? s(current, "artwork_approved_at"), 40) || todayNairobi()
-    : "";
+  const approved = b(current, "artwork_approved");
+  if (input.artworkApproved !== undefined && Boolean(input.artworkApproved) !== approved) {
+    throw new Error("Record artwork approval on the current artwork revision.");
+  }
+  const artworkApprovedAt = approved ? s(current, "artwork_approved_at") : "";
   const isTender = input.isTender === undefined ? b(current, "is_tender") : Boolean(input.isTender);
   await c.sql`update jobs set stage = ${stage},
     lpo_number = ${clip(input.lpoNumber ?? s(current, "lpo_number"), 80)},
@@ -1953,10 +2024,152 @@ export async function archiveJobReadinessItem(userId: string, input: { jobId: st
   return getJob(userId, jobId);
 }
 
+export async function createJobArtworkRevision(
+  userId: string,
+  input: { jobId: string; revision: string; fileId?: string; externalUrl?: string },
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const jobId = must(input.jobId, "Job", 80);
+  const revision = must(input.revision, "Artwork revision", 80);
+  const fileId = clip(input.fileId, 80);
+  const externalUrl = clip(input.externalUrl, 1200);
+  validateArtworkRevisionReference(fileId, externalUrl);
+
+  const job = (
+    await c.sql<Row>`select id from jobs where id = ${jobId} and company_id = ${c.companyId}`
+  )[0];
+  if (!job) throw new Error("Job not found.");
+  if (fileId) {
+    const file = (
+      await c.sql<Row>`select id from files
+        where id = ${fileId} and company_id = ${c.companyId}
+          and entity = 'job' and entity_id = ${jobId}`
+    )[0];
+    if (!file) throw new Error("Choose an attachment already linked to this job.");
+  }
+  const duplicate = (
+    await c.sql<Row>`select id from job_artwork_revisions
+      where company_id = ${c.companyId} and job_id = ${jobId} and revision = ${revision}`
+  )[0];
+  if (duplicate) throw new Error("That artwork revision already exists for this job.");
+
+  const revisionId = id();
+  await c.sql`
+    with previous as (
+      update job_artwork_revisions set is_current = false
+      where company_id = ${c.companyId} and job_id = ${jobId} and is_current
+      returning id
+    )
+    insert into job_artwork_revisions (
+      id, company_id, job_id, revision, file_id, external_url, submitted_by
+    ) values (
+      ${revisionId}, ${c.companyId}, ${jobId}, ${revision}, ${fileId}, ${externalUrl}, ${c.userId}
+    )`;
+  await c.sql`update jobs set artwork_approved = false, artwork_approved_at = '', updated_at = now()
+    where id = ${jobId} and company_id = ${c.companyId}`;
+  await audit(c, "create", "job_artwork_revision", revisionId, `${revision} submitted for internal review`);
+  return getJob(userId, jobId);
+}
+
+export async function decideJobArtworkRevision(
+  userId: string,
+  input: { jobId: string; revisionId: string; decision: unknown; decisionNote?: string },
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  assertCanDecideJobArtwork(c.role);
+  const jobId = must(input.jobId, "Job", 80);
+  const revisionId = must(input.revisionId, "Artwork revision", 80);
+  const decision: JobArtworkDecision = parseJobArtworkDecision(input.decision);
+  const decisionNote = clip(input.decisionNote, 1000);
+  const decidedAt = decision === "pending" ? null : new Date().toISOString();
+  const decidedBy = decision === "pending" ? "" : c.userId;
+  const approvedAt = decision === "approved" ? todayNairobi() : "";
+
+  const updated = await c.sql<Row>`update job_artwork_revisions set
+      decision = ${decision},
+      decision_note = ${decisionNote},
+      decided_by = ${decidedBy},
+      decided_at = ${decidedAt}
+    where id = ${revisionId} and company_id = ${c.companyId}
+      and job_id = ${jobId} and is_current
+    returning id`;
+  if (!updated.length) throw new Error("Current artwork revision not found.");
+
+  await c.sql`update jobs set
+      artwork_approved = ${decision === "approved"},
+      artwork_approved_at = ${approvedAt},
+      updated_at = now()
+    where id = ${jobId} and company_id = ${c.companyId}`;
+  await audit(c, "update", "job_artwork_revision", revisionId, `Internal decision: ${decision}${decisionNote ? ` — ${decisionNote}` : ""}`);
+  return getJob(userId, jobId);
+}
+
+export async function createJobQualityCheck(
+  userId: string,
+  input: { jobId: string; checkPoint: string },
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const jobId = must(input.jobId, "Job", 80);
+  const checkPoint = must(input.checkPoint, "Quality check point", 200);
+  const job = (
+    await c.sql<Row>`select id from jobs where id = ${jobId} and company_id = ${c.companyId}`
+  )[0];
+  if (!job) throw new Error("Job not found.");
+  const checkId = id();
+  await c.sql`insert into job_quality_checks (
+    id, company_id, job_id, check_point, recorded_by
+  ) values (${checkId}, ${c.companyId}, ${jobId}, ${checkPoint}, ${c.userId})`;
+  await audit(c, "create", "job_quality_check", checkId, checkPoint);
+  return getJob(userId, jobId);
+}
+
+export async function updateJobQualityCheck(
+  userId: string,
+  input: { jobId: string; id: string; checkPoint?: string; outcome?: unknown; notes?: string },
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  const jobId = must(input.jobId, "Job", 80);
+  const checkId = must(input.id, "Quality check", 80);
+  const current = (
+    await c.sql<Row>`select * from job_quality_checks
+      where id = ${checkId} and company_id = ${c.companyId} and job_id = ${jobId}`
+  )[0];
+  if (!current) throw new Error("Job quality check not found.");
+  const checkPoint = input.checkPoint === undefined
+    ? s(current, "check_point")
+    : must(input.checkPoint, "Quality check point", 200);
+  const outcome = input.outcome === undefined
+    ? parseJobQualityOutcome(s(current, "outcome"))
+    : parseJobQualityOutcome(input.outcome);
+  const notes = input.notes === undefined ? s(current, "notes") : clip(input.notes, 2000);
+  await c.sql`update job_quality_checks set
+      check_point = ${checkPoint},
+      outcome = ${outcome},
+      notes = ${notes},
+      updated_at = now()
+    where id = ${checkId} and company_id = ${c.companyId} and job_id = ${jobId}`;
+  await audit(
+    c,
+    "update",
+    "job_quality_check",
+    checkId,
+    `${checkPoint}: ${outcome}${notes ? ` — ${notes}` : ""}`,
+  );
+  return getJob(userId, jobId);
+}
+
 export async function addExpense(userId: string, input: { jobId: string; category: string; description?: string; amountCents: number; spentOn?: string }) {
   const c = await contextFor(userId);
   assertPermission(c.role, "editCosts");
   const jobId = must(input.jobId, "Job", 80);
+  const job = (
+    await c.sql<Row>`select id from jobs where id = ${jobId} and company_id = ${c.companyId}`
+  )[0];
+  if (!job) throw new Error("Job not found.");
   const expenseId = id();
   await c.sql`insert into expenses (id, company_id, job_id, category, description, amount_cents, spent_on, created_by)
     values (${expenseId}, ${c.companyId}, ${jobId}, ${must(input.category, "Category", 80)}, ${clip(input.description, 300)},
@@ -2347,6 +2560,7 @@ function mapJobCard(row: Row, role?: Role): JobCard {
     docDate: s(row, "doc_date"),
     dateWorkReady: s(row, "date_work_ready"),
     repairsWorks: s(row, "repairs_works"),
+    siteMeasurements: s(row, "site_measurements"),
     companyRep: s(row, "company_rep"),
     companyRepDate: s(row, "company_rep_date"),
     pricingMode: !canViewFinancials || s(row, "pricing_mode") === "technical_no_prices" ? "technical_no_prices" : "with_prices",
@@ -2366,6 +2580,15 @@ function mapJobCard(row: Row, role?: Role): JobCard {
     clientSignedAt: s(row, "client_signed_at"),
     internalNotes: s(row, "internal_notes"),
     stampData: s(row, "stamp_data"),
+    artworkRevisionId: role === undefined ? "" : s(row, "artwork_revision_id"),
+    artworkRevision: role === undefined ? "" : s(row, "artwork_revision"),
+    artworkFileName: role === undefined ? "" : s(row, "artwork_file_name"),
+    artworkExternalUrl: role === undefined ? "" : s(row, "artwork_external_url"),
+    artworkDecision: role !== undefined && s(row, "artwork_decision")
+      ? parseJobArtworkDecision(s(row, "artwork_decision"))
+      : "",
+    artworkIsCurrent: role !== undefined && b(row, "artwork_is_current"),
+    internalArtworkVisible: role !== undefined,
     createdAt: s(row, "created_at"),
     clientTitle: s(row, "client_title") || s(row, "client_name"),
     clientPhone: s(row, "client_phone") || "",
@@ -2379,10 +2602,12 @@ function mapJobCard(row: Row, role?: Role): JobCard {
 export async function listJobCards(userId: string) {
   const c = await contextFor(userId);
   const rows = await c.sql<Row>`select jc.id, jc.company_id, jc.number, jc.job_id, jc.quote_id, jc.client_id,
-    jc.division, jc.status, jc.doc_date, jc.date_work_ready, jc.repairs_works, jc.company_rep, jc.company_rep_date,
+    jc.division, jc.status, jc.doc_date, jc.date_work_ready, jc.repairs_works, jc.site_measurements, jc.company_rep, jc.company_rep_date,
     jc.pricing_mode, jc.lines_json, jc.subtotal_cents, jc.vat_cents, jc.grand_cents, jc.client_comments,
     jc.client_name, jc.client_designation, jc.client_signature, jc.client_signed_at, jc.internal_notes,
-    jc.stamp_data, jc.created_at,
+    jc.stamp_data, jc.artwork_revision_id, artwork.revision as artwork_revision,
+    artwork_file.filename as artwork_file_name, artwork.external_url as artwork_external_url,
+    artwork.decision as artwork_decision, artwork.is_current as artwork_is_current, jc.created_at,
     cl.name as client_title, cl.logo_url as client_logo_url, cl.town,
     (select phone from contacts where client_id = cl.id order by primary_quotes desc, id asc limit 1) as client_phone,
     j.number as job_number, q.number as quote_number
@@ -2390,6 +2615,8 @@ export async function listJobCards(userId: string) {
     left join clients cl on cl.id = jc.client_id
     left join jobs j on j.id = jc.job_id
     left join quotations q on q.id = jc.quote_id
+    left join job_artwork_revisions artwork on artwork.id = jc.artwork_revision_id and artwork.company_id = jc.company_id
+    left join files artwork_file on artwork_file.id = artwork.file_id and artwork_file.company_id = jc.company_id
     where jc.company_id = ${c.companyId}
     order by jc.created_at desc`;
   return rows.map((row) => mapJobCard(row, c.role));
@@ -2399,10 +2626,12 @@ export async function getJobCard(userId: string, jobCardId: string) {
   const c = await contextFor(userId);
   const row = (
     await c.sql<Row>`select jc.id, jc.company_id, jc.number, jc.job_id, jc.quote_id, jc.client_id,
-      jc.division, jc.status, jc.doc_date, jc.date_work_ready, jc.repairs_works, jc.company_rep, jc.company_rep_date,
+      jc.division, jc.status, jc.doc_date, jc.date_work_ready, jc.repairs_works, jc.site_measurements, jc.company_rep, jc.company_rep_date,
       jc.pricing_mode, jc.lines_json, jc.subtotal_cents, jc.vat_cents, jc.grand_cents, jc.client_comments,
       jc.client_name, jc.client_designation, jc.client_signature, jc.client_signed_at, jc.internal_notes,
-      jc.stamp_data, jc.created_at,
+      jc.stamp_data, jc.artwork_revision_id, artwork.revision as artwork_revision,
+      artwork_file.filename as artwork_file_name, artwork.external_url as artwork_external_url,
+      artwork.decision as artwork_decision, artwork.is_current as artwork_is_current, jc.created_at,
       cl.name as client_title, cl.logo_url as client_logo_url, cl.town,
       (select phone from contacts where client_id = cl.id order by primary_quotes desc, id asc limit 1) as client_phone,
       j.number as job_number, q.number as quote_number
@@ -2410,6 +2639,8 @@ export async function getJobCard(userId: string, jobCardId: string) {
       left join clients cl on cl.id = jc.client_id
       left join jobs j on j.id = jc.job_id
       left join quotations q on q.id = jc.quote_id
+      left join job_artwork_revisions artwork on artwork.id = jc.artwork_revision_id and artwork.company_id = jc.company_id
+      left join files artwork_file on artwork_file.id = artwork.file_id and artwork_file.company_id = jc.company_id
       where jc.company_id = ${c.companyId} and jc.id = ${jobCardId}`
   )[0];
   if (!row) throw new Error("Job card not found.");
@@ -2425,6 +2656,7 @@ export async function createDirectJobCard(
     quoteId?: string;
     dateWorkReady?: string;
     repairsWorks?: string;
+    siteMeasurements?: string;
     companyRep?: string;
     pricingMode?: "with_prices" | "technical_no_prices";
     lines: {
@@ -2433,12 +2665,30 @@ export async function createDirectJobCard(
       unitPriceCents?: number;
       sectionTitle?: string;
       breakdownItems?: { id: string; name: string; qty: number; unit: string; unitPriceCents: number }[];
+      siteName?: string;
+      apparelBreakdown?: { size: string; color: string; qtyMilli: number }[];
     }[];
   }
 ) {
   const c = await contextFor(userId);
   assertWrite(c.role);
   if (!input.clientId) throw new Error("Select a client first.");
+  const jobId = clip(input.jobId, 80);
+  let artworkRevisionId = "";
+  if (jobId) {
+    const job = (
+      await c.sql<Row>`select client_id from jobs where id = ${jobId} and company_id = ${c.companyId}`
+    )[0];
+    if (!job) throw new Error("Job not found.");
+    if (s(job, "client_id") !== input.clientId) {
+      throw new Error("The selected job must belong to the selected client.");
+    }
+    const currentArtwork = (
+      await c.sql<Row>`select id from job_artwork_revisions
+        where company_id = ${c.companyId} and job_id = ${jobId} and is_current`
+    )[0];
+    artworkRevisionId = s(currentArtwork ?? {}, "id");
+  }
 
   const lines: JobCardLine[] = (input.lines || []).map((l) => {
     const qty = Math.max(0, Number(l.qty) || 0);
@@ -2450,6 +2700,12 @@ export async function createDirectJobCard(
       unitPriceCents: unitPrice,
       totalCents: qty * unitPrice,
       sectionTitle: l.sectionTitle ? clip(l.sectionTitle, 120) : undefined,
+      siteName: l.siteName ? clip(l.siteName, 160) : undefined,
+      apparelBreakdown: l.apparelBreakdown?.slice(0, 40).map((variant) => ({
+        size: clip(variant.size, 40),
+        color: clip(variant.color, 80),
+        qtyMilli: Math.max(0, int(variant.qtyMilli)),
+      })),
       breakdownItems: l.breakdownItems ? l.breakdownItems.map((b) => ({ ...b })) : undefined,
     };
   });
@@ -2469,12 +2725,13 @@ export async function createDirectJobCard(
 
   await c.sql`insert into job_cards (
     id, company_id, number, job_id, quote_id, client_id, division, status, doc_date,
-    date_work_ready, repairs_works, company_rep, company_rep_date, pricing_mode,
-    lines_json, subtotal_cents, vat_cents, grand_cents
+    date_work_ready, repairs_works, site_measurements, company_rep, company_rep_date, pricing_mode,
+    lines_json, subtotal_cents, vat_cents, grand_cents, artwork_revision_id
   ) values (
-    ${cardId}, ${c.companyId}, ${number}, ${input.jobId || ""}, ${input.quoteId || ""}, ${input.clientId}, ${division}, ${"draft"}, ${today},
-    ${clip(input.dateWorkReady, 80)}, ${clip(input.repairsWorks, 1000)}, ${clip(input.companyRep, 120)}, ${today}, ${pricingMode},
-    ${JSON.stringify(lines)}, ${subtotalCents}, ${0}, ${grandCents}
+    ${cardId}, ${c.companyId}, ${number}, ${jobId}, ${input.quoteId || ""}, ${input.clientId}, ${division}, ${"draft"}, ${today},
+    ${clip(input.dateWorkReady, 80)}, ${clip(input.repairsWorks, 1000)}, ${clip(input.siteMeasurements, 4000)},
+    ${clip(input.companyRep, 120)}, ${today}, ${pricingMode},
+    ${JSON.stringify(lines)}, ${subtotalCents}, ${0}, ${grandCents}, ${artworkRevisionId}
   )`;
 
   await audit(c, "create", "job_card", cardId, number);
@@ -2486,6 +2743,7 @@ export async function createJobCardFromJob(userId: string, jobId: string) {
   assertWrite(c.role);
   const job = await getJob(userId, jobId);
   const quote = job.job.quoteId ? await quoteById(c, job.job.quoteId) : null;
+  const currentArtworkRevision = job.artworkRevisions.find((revision) => revision.isCurrent);
 
   let lines: JobCardLine[] = [];
   if (quote && quote.lines.length > 0) {
@@ -2525,7 +2783,6 @@ export async function createJobCardFromJob(userId: string, jobId: string) {
           desc += ` [${l.lengthMm} mm]`;
         }
         if (l.spec) desc += ` (${l.spec})`;
-
         let lineTotal = qty * unit;
         if (l.pricingType === "sqm" && l.widthMm && l.heightMm) {
           const areaSqm = (l.widthMm * l.heightMm) / 1_000_000;
@@ -2541,6 +2798,8 @@ export async function createJobCardFromJob(userId: string, jobId: string) {
           qty,
           unitPriceCents: unit,
           totalCents: lineTotal,
+          siteName: l.siteName || undefined,
+          apparelBreakdown: l.apparel.length ? l.apparel.map((variant) => ({ ...variant })) : undefined,
           breakdownItems: l.breakdownItems ? l.breakdownItems.map((b) => ({ ...b })) : undefined,
         });
       }
@@ -2563,12 +2822,13 @@ export async function createJobCardFromJob(userId: string, jobId: string) {
 
   await c.sql`insert into job_cards (
     id, company_id, number, job_id, quote_id, client_id, division, status, doc_date,
-    date_work_ready, repairs_works, company_rep, company_rep_date, pricing_mode,
-    lines_json, subtotal_cents, vat_cents, grand_cents
+    date_work_ready, repairs_works, site_measurements, company_rep, company_rep_date, pricing_mode,
+    lines_json, subtotal_cents, vat_cents, grand_cents, artwork_revision_id
   ) values (
     ${cardId}, ${c.companyId}, ${number}, ${jobId}, ${job.job.quoteId || ""}, ${job.job.clientId}, ${job.job.division}, ${"draft"}, ${today},
-    ${job.job.deadline || ""}, ${quote ? (quote.projectTitle || "") : job.job.title}, ${c.userName || ""}, ${today}, ${"with_prices"},
-    ${JSON.stringify(lines)}, ${subtotalCents}, ${0}, ${subtotalCents}
+    ${job.job.deadline || ""}, ${quote ? (quote.projectTitle || "") : job.job.title}, ${clip(job.job.measurements, 4000)},
+    ${c.userName || ""}, ${today}, ${"with_prices"},
+    ${JSON.stringify(lines)}, ${subtotalCents}, ${0}, ${subtotalCents}, ${currentArtworkRevision?.id || ""}
   )`;
 
   await audit(c, "create", "job_card", cardId, number);
@@ -2618,6 +2878,7 @@ export async function createJobCardFromQuote(userId: string, quoteId: string) {
         desc += ` [${l.lengthMm} mm]`;
       }
       if (l.spec) desc += ` (${l.spec})`;
+      if (l.siteName) desc += ` [Site: ${l.siteName}]`;
 
       let lineTotal = qty * unit;
       if (l.pricingType === "sqm" && l.widthMm && l.heightMm) {
@@ -2635,6 +2896,8 @@ export async function createJobCardFromQuote(userId: string, quoteId: string) {
         unitPriceCents: unit,
         totalCents: lineTotal,
         sectionTitle: section.title || undefined,
+        siteName: l.siteName || undefined,
+        apparelBreakdown: l.apparel.length ? l.apparel.map((variant) => ({ ...variant })) : undefined,
         breakdownItems: l.breakdownItems ? l.breakdownItems.map((b) => ({ ...b })) : undefined,
       });
     }
@@ -2790,6 +3053,7 @@ export async function saveJobCard(
     docDate?: string;
     dateWorkReady?: string;
     repairsWorks?: string;
+    siteMeasurements?: string;
     companyRep?: string;
     companyRepDate?: string;
     pricingMode?: "with_prices" | "technical_no_prices";
@@ -2813,6 +3077,12 @@ export async function saveJobCard(
       unitPriceCents,
       totalCents: qty * unitPriceCents,
       sectionTitle: l.sectionTitle ? clip(l.sectionTitle, 200) : undefined,
+      siteName: l.siteName ? clip(l.siteName, 160) : undefined,
+      apparelBreakdown: l.apparelBreakdown?.slice(0, 40).map((variant) => ({
+        size: clip(variant.size, 40),
+        color: clip(variant.color, 80),
+        qtyMilli: Math.max(0, int(variant.qtyMilli)),
+      })),
       breakdownItems: l.breakdownItems && l.breakdownItems.length > 0 ? l.breakdownItems : undefined,
     };
   });
@@ -2822,6 +3092,7 @@ export async function saveJobCard(
   const docDate = input.docDate || current.docDate;
   const dateWorkReady = input.dateWorkReady !== undefined ? clip(input.dateWorkReady, 80) : current.dateWorkReady;
   const repairsWorks = input.repairsWorks !== undefined ? clip(input.repairsWorks, 1000) : current.repairsWorks;
+  const siteMeasurements = input.siteMeasurements !== undefined ? clip(input.siteMeasurements, 4000) : current.siteMeasurements;
   const companyRep = input.companyRep !== undefined ? clip(input.companyRep, 120) : current.companyRep;
   const companyRepDate = input.companyRepDate !== undefined ? clip(input.companyRepDate, 80) : current.companyRepDate;
   const pricingMode = input.pricingMode || current.pricingMode;
@@ -2831,6 +3102,7 @@ export async function saveJobCard(
     doc_date = ${docDate},
     date_work_ready = ${dateWorkReady},
     repairs_works = ${repairsWorks},
+    site_measurements = ${siteMeasurements},
     company_rep = ${companyRep},
     company_rep_date = ${companyRepDate},
     pricing_mode = ${pricingMode},
@@ -3754,10 +4026,22 @@ export async function deleteSupplier(userId: string, supplierId: string) {
 export async function savePurchase(userId: string, input: { supplierId: string; jobId?: string; description: string; amountCents: number }) {
   const c = await contextFor(userId);
   assertPermission(c.role, "editCosts");
+  const supplierId = must(input.supplierId, "Supplier", 80);
+  const supplier = (
+    await c.sql<Row>`select id from suppliers where id = ${supplierId} and company_id = ${c.companyId}`
+  )[0];
+  if (!supplier) throw new Error("Supplier not found.");
+  const jobId = clip(input.jobId, 80) || null;
+  if (jobId) {
+    const job = (
+      await c.sql<Row>`select id from jobs where id = ${jobId} and company_id = ${c.companyId}`
+    )[0];
+    if (!job) throw new Error("Job not found.");
+  }
   const purchaseId = id();
   const number = await nextNumber(c.sql, c.companyId, c.company.poPrefix);
   await c.sql`insert into purchases (id, company_id, number, supplier_id, job_id, description, amount_cents)
-    values (${purchaseId}, ${c.companyId}, ${number}, ${must(input.supplierId, "Supplier", 80)}, ${clip(input.jobId, 80) || null},
+    values (${purchaseId}, ${c.companyId}, ${number}, ${supplierId}, ${jobId},
       ${must(input.description, "Description", 300)}, ${Math.max(0, int(input.amountCents))})`;
   await audit(c, "create", "purchase", purchaseId, number);
   return listSuppliers(userId);
@@ -3841,6 +4125,13 @@ export async function deleteFile(userId: string, fileId: string) {
   assertWrite(c.role);
   const row = (await c.sql<Row>`select entity, entity_id, filename from files where id = ${fileId} and company_id = ${c.companyId}`)[0];
   if (!row) throw new Error("File not found.");
+  const artworkReference = (
+    await c.sql<Row>`select id from job_artwork_revisions
+      where company_id = ${c.companyId} and file_id = ${fileId} limit 1`
+  )[0];
+  if (artworkReference) {
+    throw new Error("This file is part of artwork revision history. Add a new revision instead of deleting it.");
+  }
   await c.sql`delete from files where id = ${fileId} and company_id = ${c.companyId}`;
   await audit(c, "delete", s(row, "entity"), s(row, "entity_id"), s(row, "filename"));
   return listFiles(userId, s(row, "entity"), s(row, "entity_id"));
