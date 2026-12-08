@@ -388,6 +388,9 @@ export type Receipt = {
   clientName?: string;
   invoiceNumber?: string;
   snapshot: CalcResult | null;
+  verificationStatus: "recorded" | "verified";
+  verificationReference: string;
+  verifiedAt: string;
 };
 
 export type RequestRow = {

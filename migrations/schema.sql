@@ -554,6 +554,11 @@ CREATE TABLE IF NOT EXISTS payments (
   paid_on date NOT NULL,
   status text NOT NULL DEFAULT 'posted',
   void_reason text NOT NULL DEFAULT '',
+  verification_status text NOT NULL DEFAULT 'recorded'
+    CHECK (verification_status IN ('recorded', 'verified')),
+  verification_reference text NOT NULL DEFAULT '',
+  verified_by text NOT NULL DEFAULT '',
+  verified_at timestamptz,
   created_by text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );

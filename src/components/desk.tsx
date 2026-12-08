@@ -152,6 +152,7 @@ import {
   updateJobReadinessItem,
   uploadFile,
   voidReceipt,
+  verifyPayment,
 } from "@/lib/touchline/api";
 import { addDays, dimensionToMm, formatKes, parseKes, todayNairobi, type DimUnit } from "@/lib/touchline/money";
 import type { Workspace, Invoice, Quotation, RateCard, RateCardItem, StatementLedgerEntry, StatementSummary, AlarmItem } from "@/lib/touchline/types";
@@ -7818,20 +7819,53 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
         badge={<Pill tone={statusTone(receipt.status)}>{receipt.status}</Pill>}
       >
         {receipt.status !== "void" && ws.role !== "viewer" ? (
-          <Button
-            variant="danger"
-            onClick={() =>
-              void run("Receipt voided", () =>
-                voidReceipt({
-                  data: { receiptId: receipt.id, reason: "Voided by the office" },
-                }).then(setReceipt),
-              )
-            }
-          >
-            Void Receipt
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {receipt.verificationStatus !== "verified" && (
+              <Button
+                variant="gold"
+                onClick={() => {
+                  const reference = window.prompt("Enter the independent verification reference:");
+                  if (!reference?.trim()) return;
+                  void run("Payment verified", () =>
+                    verifyPayment({
+                      data: { paymentId: receipt.paymentId, verificationReference: reference.trim() },
+                    }).then(setReceipt),
+                  );
+                }}
+              >
+                Mark Verified
+              </Button>
+            )}
+            <Button
+              variant="danger"
+              onClick={() =>
+                void run("Receipt voided", () =>
+                  voidReceipt({
+                    data: { receiptId: receipt.id, reason: "Voided by the office" },
+                  }).then(setReceipt),
+                )
+              }
+            >
+              Void Receipt
+            </Button>
+          </div>
         ) : null}
       </StickyDetailBar>
+
+      {receipt.status !== "void" && (
+        <Panel title="Payment Verification">
+          {receipt.verificationStatus === "verified" ? (
+            <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+              Independently verified · {receipt.verificationReference}
+              {receipt.verifiedAt ? ` · ${receipt.verifiedAt.slice(0, 10)}` : ""}
+            </p>
+          ) : (
+            <p className="text-xs text-muted">
+              Recorded only. An M-Pesa code or mock match is not verification until supported by an independent statement or bank evidence.
+            </p>
+          )}
+        </Panel>
+      )}
 
       {/* Second Header: Document Output Toolbar */}
       <div className="no-print sticky top-[52px] z-20 -mx-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 bg-card/95 px-4 py-2 backdrop-blur-md shadow-xs sm:-mx-6 sm:px-6">

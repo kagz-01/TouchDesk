@@ -498,6 +498,11 @@ export const voidReceipt = createServerFn({ method: "POST" })
   .validator((input: { receiptId: string; reason: string }) => input)
   .handler(async ({ context, data: input }) => (await data()).voidReceipt(context.userId, input.receiptId, input.reason));
 
+export const verifyPayment = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { paymentId: string; verificationReference: string }) => input)
+  .handler(async ({ context, data: input }) => (await data()).verifyPayment(context.userId, input));
+
 export const getReceipt = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((id: string) => id)

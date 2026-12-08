@@ -3565,6 +3565,9 @@ export async function listPayments(userId: string) {
     reference: s(row, "reference"),
     paidOn: s(row, "paid_on"),
     status: s(row, "status"),
+    verificationStatus: s(row, "verification_status") === "verified" ? "verified" : "recorded",
+    verificationReference: s(row, "verification_reference"),
+    verifiedAt: s(row, "verified_at"),
   }));
 }
 
@@ -3575,6 +3578,9 @@ export async function recordPayment(userId: string, input: { invoiceId: string; 
   if (invoice.status === "draft" || invoice.status === "void") throw new Error("Issue the invoice before recording a payment.");
   const amount = Math.max(0, int(input.amountCents));
   if (!amount) throw new Error("Enter the amount received.");
+  if (amount > (invoice.balanceCents ?? 0)) {
+    throw new Error("Payment is larger than the invoice balance.");
+  }
   const method = ["mpesa", "bank", "cheque", "cash"].includes(String(input.method)) ? String(input.method) : "bank";
   const payId = id();
   const paidOn = dateOrNull(clip(input.paidOn, 10)) ?? todayNairobi();
@@ -3611,7 +3617,9 @@ export async function getReceipt(userId: string, receiptId: string) {
   const c = await contextFor(userId);
   assertPermission(c.role, "viewFinancials");
   const row = (
-    await c.sql<Row>`select r.*, p.method, p.reference, p.paid_on, p.status as payment_status, p.void_reason, cl.name as client_name, i.number as invoice_number, i.totals_json
+    await c.sql<Row>`select r.*, p.id as payment_id, p.method, p.reference, p.paid_on, p.status as payment_status, p.void_reason,
+      p.verification_status, p.verification_reference, p.verified_at,
+      cl.name as client_name, i.number as invoice_number, i.totals_json
       from receipts r
       left join payments p on p.id = r.payment_id
       left join clients cl on cl.id = r.client_id
@@ -3622,6 +3630,7 @@ export async function getReceipt(userId: string, receiptId: string) {
   const invoice = s(row, "invoice_id") ? await invoiceById(c, s(row, "invoice_id")) : null;
   return {
     id: s(row, "id"),
+    paymentId: s(row, "payment_id"),
     number: s(row, "number"),
     amountCents: n(row, "amount_cents"),
     status: s(row, "status"),
@@ -3629,6 +3638,9 @@ export async function getReceipt(userId: string, receiptId: string) {
     reference: s(row, "reference"),
     paidOn: s(row, "paid_on"),
     voidReason: s(row, "void_reason"),
+    verificationStatus: s(row, "verification_status") === "verified" ? "verified" : "recorded",
+    verificationReference: s(row, "verification_reference"),
+    verifiedAt: s(row, "verified_at"),
     clientName: s(row, "client_name"),
     clientId: s(row, "client_id"),
     invoiceNumber: s(row, "invoice_number"),
@@ -3636,6 +3648,36 @@ export async function getReceipt(userId: string, receiptId: string) {
     words: amountInWords(n(row, "amount_cents")),
     invoice,
   };
+}
+
+export async function verifyPayment(
+  userId: string,
+  input: { paymentId: string; verificationReference: string },
+) {
+  const c = await contextFor(userId);
+  assertPermission(c.role, "manageFinance");
+  const paymentId = must(input.paymentId, "Payment", 80);
+  const verificationReference = must(input.verificationReference, "Verification reference", 160);
+  const payment = (
+    await c.sql<Row>`select id, status from payments
+      where id = ${paymentId} and company_id = ${c.companyId}`
+  )[0];
+  if (!payment) throw new Error("Payment not found.");
+  if (s(payment, "status") === "void") throw new Error("A voided payment cannot be verified.");
+
+  await c.sql`update payments set
+      verification_status = 'verified',
+      verification_reference = ${verificationReference},
+      verified_by = ${c.userId},
+      verified_at = now()
+    where id = ${paymentId} and company_id = ${c.companyId}`;
+  await audit(c, "verify", "payment", paymentId, verificationReference);
+  const receipt = (
+    await c.sql<Row>`select id from receipts
+      where payment_id = ${paymentId} and company_id = ${c.companyId} limit 1`
+  )[0];
+  if (!receipt) throw new Error("Payment receipt not found.");
+  return getReceipt(userId, s(receipt, "id"));
 }
 
 export async function listClientUnpaidInvoices(userId: string, clientId: string) {
@@ -3689,6 +3731,9 @@ export async function recordDirectPayment(
     }
     if (invoice.status === "draft" || invoice.status === "void") {
       throw new Error("Cannot allocate payment to a draft or void invoice.");
+    }
+    if (amount > (invoice.balanceCents ?? 0)) {
+      throw new Error("Payment is larger than the selected invoice balance.");
     }
   }
 

@@ -805,16 +805,18 @@ remains, who confirmed completion, and what follow-up is still required.
 
 - [ ] Confirm invoice timing for deposits, milestones, partial deliveries,
   completed work, tenders, and customer-specific terms.
-- [ ] Reconcile invoice balances, partial payments, credits, receipts, and
-  voids against Touchline's accounting records using representative cases.
+- [x] Add invoice-balance overpayment guards and a recorded-versus-verified
+  payment state with independent reference/audit attribution. Voiding a receipt
+  voids its linked payment; representative accounting reconciliation remains
+  open.
 - [ ] Define a finance review for tax/VAT, withholding, credit notes, and
   required invoice fields with Touchline's accountant.
 - [ ] Decide the appropriate eTIMS path with the accountant and check current
   KRA/provider requirements. Keep the current integration marked mock/off
   until provider-approved end-to-end testing succeeds.
-- [ ] Decide whether to integrate M-Pesa/Daraja or continue with finance staff
-  recording independently verified payments. Do not treat a receipt code or
-  mock match as payment confirmation.
+- [x] Keep M-Pesa/Daraja integration unconnected. The app records payment
+  references as recorded data and requires a separate independent verification
+  action before marking a payment verified.
 - [ ] Define how bank transfer, cash, card, and mobile payments are verified,
   allocated to invoices, and corrected if posted incorrectly.
 - [ ] Add and test overdue follow-up reminders, with clear recipient,

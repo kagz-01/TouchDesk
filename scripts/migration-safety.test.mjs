@@ -331,3 +331,40 @@ test("job quality migration is repeatable and constrains outcomes", async () => 
     await db.close();
   }
 });
+
+test("payment verification migration is repeatable and constrains verification status", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      CREATE TABLE payments (
+        id text PRIMARY KEY,
+        company_id text NOT NULL,
+        status text NOT NULL DEFAULT 'posted',
+        void_reason text NOT NULL DEFAULT ''
+      );
+      INSERT INTO payments (id, company_id) VALUES ('payment-1', 'company-1');
+    `);
+    const migration = await readFile(
+      migrationPath("zz_20261208_payment_verification.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+
+    assert.deepEqual(
+      (await db.query(`
+        SELECT verification_status, verification_reference
+        FROM payments WHERE id = 'payment-1'
+      `)).rows,
+      [{ verification_status: "recorded", verification_reference: "" }],
+    );
+    await assert.rejects(
+      db.exec(`
+        UPDATE payments SET verification_status = 'confirmed' WHERE id = 'payment-1';
+      `),
+      /check constraint/i,
+    );
+  } finally {
+    await db.close();
+  }
+});
