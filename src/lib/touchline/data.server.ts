@@ -34,6 +34,7 @@ import {
 } from "./field-sales.ts";
 import { parsePermissionMap, presetPermissions, normalizeRoleSlug } from "./dynamic-roles.ts";
 import type { EffectivePermissions } from "./dynamic-roles.ts";
+import { selectedTenantCompanyId } from "./tenant-membership.ts";
 import {
   preparePublicAcceptance,
   recordPublicAcceptance,
@@ -792,7 +793,7 @@ export async function contextFor(userId: string): Promise<Ctx> {
   const selection = (
     await controlSql<Row>`select company_id from company_membership_selection where user_id = ${userId}`
   )[0];
-  const selectedCompanyId = s(selection, "company_id");
+  const selectedCompanyId = selectedTenantCompanyId(selection);
   member = members.find((candidate) => s(candidate, "company_id") === selectedCompanyId) ?? member;
   const companyId = s(member, "company_id");
   const role = (s(member, "role") || "viewer") as Role;

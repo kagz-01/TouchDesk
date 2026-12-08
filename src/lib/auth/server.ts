@@ -97,7 +97,7 @@ const database = databaseUrl
 function invitationRequired(): never {
   throw APIError.from("FORBIDDEN", {
     code: "INVITATION_REQUIRED",
-    message: "This email is not invited to TouchDesk. Ask the company Boss to add it in Team & Access.",
+    message: "TouchDesk is invite-only. Ask your company Boss to add your work email under Team & Access, then sign in again.",
   });
 }
 

@@ -5,6 +5,13 @@ export type TenantMembership = {
   role: Role;
 };
 
+export function selectedTenantCompanyId(
+  selection: { company_id?: unknown } | null | undefined,
+): string | undefined {
+  const companyId = selection?.company_id;
+  return typeof companyId === "string" && companyId ? companyId : undefined;
+}
+
 export function resolveActiveTenantMembership(
   memberships: readonly TenantMembership[],
   selectedCompanyId: string,

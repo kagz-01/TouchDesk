@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resolveActiveTenantMembership } from "./tenant-membership.ts";
+import { resolveActiveTenantMembership, selectedTenantCompanyId } from "./tenant-membership.ts";
+
+test("missing tenant selection has no selected company", () => {
+  assert.equal(selectedTenantCompanyId(undefined), undefined);
+  assert.equal(selectedTenantCompanyId({ company_id: null }), undefined);
+  assert.equal(selectedTenantCompanyId({ company_id: "company-a" }), "company-a");
+});
 
 test("active tenant membership uses an explicit or default company", () => {
   const memberships = [

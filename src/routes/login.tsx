@@ -16,7 +16,55 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { Splash } from "@/components/shell";
 import { Button, Field, TextInput } from "@/components/ui";
 
-export const Route = createFileRoute("/login")({ component: Login });
+export const Route = createFileRoute("/login")({
+  validateSearch: (search: Record<string, unknown>): {
+    error?: string;
+    errorDescription?: string;
+  } => ({
+    error: typeof search.error === "string" ? search.error : undefined,
+    errorDescription:
+      typeof search.error_description === "string" ? search.error_description : undefined,
+  }),
+  component: Login,
+});
+
+function isInviteOnlyAuthError(...values: unknown[]): boolean {
+  const message = values
+    .map((value) => {
+      if (value instanceof Error) return value.message;
+      if (typeof value === "string") return value;
+      if (value && typeof value === "object") {
+        const parts = [];
+        if ("code" in value && typeof value.code === "string") parts.push(value.code);
+        if ("message" in value && typeof value.message === "string") parts.push(value.message);
+        return parts.join(" ");
+      }
+      return "";
+    })
+    .join(" ")
+    .toLowerCase()
+    .replace(/[_-]+/g, " ");
+
+  return (
+    message.includes("invitation required")
+    || message.includes("invite only")
+    || message.includes("not invited")
+  );
+}
+
+function authFailureMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (
+    error
+    && typeof error === "object"
+    && "message" in error
+    && typeof error.message === "string"
+    && error.message
+  ) {
+    return error.message;
+  }
+  return fallback;
+}
 
 function GoogleIcon() {
   return (
@@ -43,6 +91,7 @@ function GoogleIcon() {
 
 function Login() {
   const { user, isPending } = useCurrentUserState();
+  const { error: authRedirectError, errorDescription: authRedirectDescription } = Route.useSearch();
 
   // Mode: "in" for Sign In, "up" for Create Account
   const [mode, setMode] = useState<"in" | "up">("in");
@@ -66,13 +115,21 @@ function Login() {
   const [hasWebAuthnSupport, setHasWebAuthnSupport] = useState(false);
 
   // UI state
-  const [error, setError] = useState("");
   const [loading, setLoading] = useState<"none" | "google" | "passkey" | "email" | "magic">("none");
   const [showMagicOption, setShowMagicOption] = useState(false);
   const [magicSent, setMagicSent] = useState(false);
+  const [inviteNotice, setInviteNotice] = useState(() =>
+    isInviteOnlyAuthError(authRedirectError, authRedirectDescription),
+  );
 
   const nameInputRef = useRef<HTMLInputElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
+
+  const [error, setError] = useState(() => (
+    authRedirectError && !isInviteOnlyAuthError(authRedirectError, authRedirectDescription)
+      ? "Google sign-in couldn't be completed. Please try again with the email your company invited."
+      : ""
+  ));
 
   useEffect(() => {
     if (typeof window !== "undefined" && Boolean(window.PublicKeyCredential)) {
@@ -101,11 +158,20 @@ function Login() {
   const handleGoogle = async () => {
     setLoading("google");
     setError("");
+    setInviteNotice(false);
     setSuggestion(null);
     try {
-      await authClient.signIn.social({ provider: "google", callbackURL: "/" });
+      await authClient.signIn.social({
+        provider: "google",
+        callbackURL: "/",
+        errorCallbackURL: new URL("/login", window.location.origin).toString(),
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Google authentication failed");
+      if (isInviteOnlyAuthError(err)) {
+        setInviteNotice(true);
+      } else {
+        setError(authFailureMessage(err, "Google sign-in couldn't be completed. Please try again."));
+      }
       setLoading("none");
     }
   };
@@ -118,6 +184,11 @@ function Login() {
     try {
       const result = await authClient.signIn.passkey();
       if (result?.error) {
+        if (isInviteOnlyAuthError(result.error)) {
+          setInviteNotice(true);
+          setLoading("none");
+          return;
+        }
         // When no credential is found on this device or prompt cancelled
         setShowBiometricsGuide(true);
         setError("No fingerprint or Face ID credential found on this device yet.");
@@ -125,9 +196,14 @@ function Login() {
         return;
       }
       window.location.href = "/";
-    } catch {
-      setShowBiometricsGuide(true);
-      setError("Biometrics not configured on this device yet.");
+    } catch (err) {
+      if (isInviteOnlyAuthError(err)) {
+        setInviteNotice(true);
+        setError("");
+      } else {
+        setShowBiometricsGuide(true);
+        setError("Biometrics not configured on this device yet.");
+      }
       setLoading("none");
     }
   };
@@ -139,6 +215,7 @@ function Login() {
 
     setLoading("email");
     setError("");
+    setInviteNotice(false);
     setSuggestion(null);
 
     try {
@@ -151,6 +228,11 @@ function Login() {
         });
 
         if (result.error) {
+          if (isInviteOnlyAuthError(result.error)) {
+            setInviteNotice(true);
+            setLoading("none");
+            return;
+          }
           const raw = (result.error.message || "").toLowerCase();
           if (
             raw.includes("already exists") ||
@@ -174,6 +256,11 @@ function Login() {
         });
 
         if (result.error) {
+          if (isInviteOnlyAuthError(result.error)) {
+            setInviteNotice(true);
+            setLoading("none");
+            return;
+          }
           const raw = (result.error.message || "").toLowerCase();
           if (
             raw.includes("not found") ||
@@ -194,7 +281,11 @@ function Login() {
       // Hard redirect to clear any TanStack state and reload auth session
       window.location.href = "/";
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Authentication error");
+      if (isInviteOnlyAuthError(err)) {
+        setInviteNotice(true);
+      } else {
+        setError(authFailureMessage(err, "Authentication error"));
+      }
       setLoading("none");
     }
   };
@@ -230,17 +321,29 @@ function Login() {
     }
     setLoading("magic");
     setError("");
+    setInviteNotice(false);
     setMagicSent(false);
 
     try {
       const result = await authClient.signIn.magicLink({
         email: email.trim(),
         callbackURL: "/",
+        errorCallbackURL: new URL("/login", window.location.origin).toString(),
       });
-      if (result.error) throw new Error(result.error.message || "Failed to send magic link");
+      if (result.error) {
+        if (isInviteOnlyAuthError(result.error)) {
+          setInviteNotice(true);
+          return;
+        }
+        throw new Error(result.error.message || "Failed to send magic link");
+      }
       setMagicSent(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send login link");
+      if (isInviteOnlyAuthError(err)) {
+        setInviteNotice(true);
+      } else {
+        setError(authFailureMessage(err, "Could not send login link"));
+      }
     } finally {
       setLoading("none");
     }
@@ -277,6 +380,44 @@ function Login() {
               : "Ask the Touchline boss to add this email in Settings before creating your account"}
           </p>
         </div>
+
+        {inviteNotice && (
+          <section
+            role="alert"
+            aria-labelledby="invite-only-title"
+            className="mt-5 rounded-2xl border border-gold/40 bg-gold/5 p-4 text-left"
+          >
+            <div className="flex items-start gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-gold/40 bg-gold/10 text-gold">
+                <ShieldCheck className="size-5" />
+              </span>
+              <div>
+                <span className="inline-flex rounded-full border border-gold/30 bg-gold/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-gold-deep">
+                  Private by design
+                </span>
+                <h2 id="invite-only-title" className="mt-2 text-sm font-extrabold text-ink">
+                  TouchDesk is invite-only
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-muted">
+                  This workspace is for people invited by their company. The email you used isn&apos;t
+                  on this team&apos;s invitation list yet.
+                </p>
+              </div>
+            </div>
+            <div className="mt-3 rounded-xl border border-gold/20 bg-card/80 p-3">
+              <p className="text-xs font-bold text-ink">Here&apos;s how to get in</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                Ask your company&apos;s Boss to add the work email you want to use under Team &amp;
+                Access. Then sign in with that same email. If you use Google, choose the matching
+                account.
+              </p>
+            </div>
+            <p className="mt-3 text-[11px] leading-relaxed text-muted">
+              Already invited? Check that you&apos;re signing in with the invited work email, or ask
+              your Boss to confirm which address they added.
+            </p>
+          </section>
+        )}
 
         {/* ── Mode Toggle Switch (Sign In / Register) ── */}
         {resetMode ? (
