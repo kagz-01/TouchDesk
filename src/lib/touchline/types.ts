@@ -414,6 +414,7 @@ export type RequestRow = {
   status: string;
   quoteId: string;
   createdAt: string;
+  createdByName?: string;
 };
 
 export type Supplier = {

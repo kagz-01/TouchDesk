@@ -995,7 +995,10 @@ updates and support. Do not advertise a Play Store download before publication.
 - [ ] Define approval limits and delegation: whether Admin, Sales Manager, or
   Boss approves standard quotations, and which discount or value thresholds
   require Boss approval.
-- [ ] Add a public lead/request flow for invite-only staff: a field staff
+- [x] Add an invite-only staff field-lead flow: Sales, Admin, and Boss can
+  record walk-in/street leads with contact, requirement, quantity, division,
+  and notes, with creator attribution.
+- [ ] Add a public website lead/request flow for invite-only staff: a field staff
   member collects a lead and creates a shareable draft/approved quotation
   without exposing internal documents or other clients.
 - [ ] Keep public customer interfaces account-free and scoped to one document;

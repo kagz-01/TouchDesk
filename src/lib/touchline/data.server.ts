@@ -26,6 +26,7 @@ import {
 } from "./job-artwork.ts";
 import { resolveJobStage } from "./job-stages.ts";
 import { parseDeliveryStatus } from "./delivery-status.ts";
+import { assertCanApproveQuotation, assertCanCreateFieldLead } from "./field-sales.ts";
 import {
   assertShareTarget,
   createShareLinkRecord,
@@ -1537,9 +1538,8 @@ export async function setQuoteStatus(userId: string, quoteId: string, status: st
   assertWrite(c.role);
   const allowed = ["draft", "sent", "viewed", "approved", "rejected", "expired"];
   if (!allowed.includes(status)) throw new Error("Unknown status.");
-  const canApprove = c.role === "boss" || c.role === "admin";
-  if (["approved", "rejected"].includes(status) && !canApprove) {
-    throw new Error("Only a boss or admin can approve or reject a quotation.");
+  if (["approved", "rejected"].includes(status)) {
+    assertCanApproveQuotation(c.role);
   }
   if (c.role === "sales" && !["draft", "sent"].includes(status)) {
     throw new Error("Sales staff can save drafts or submit quotations for approval.");
@@ -3982,7 +3982,11 @@ export async function clientStatement(userId: string, clientId: string) {
 
 export async function listRequests(userId: string) {
   const c = await contextFor(userId);
-  const rows = await c.sql<Row>`select * from requests where company_id = ${c.companyId} order by created_at desc`;
+  const rows = await c.sql<Row>`select r.*, coalesce(nullif(actor.name, ''), '') as created_by_name
+    from requests r
+    left join "user" actor on actor.id = r.created_by
+    where r.company_id = ${c.companyId}
+    order by r.created_at desc`;
   return rows.map((row): RequestRow => ({
     id: s(row, "id"),
     source: s(row, "source"),
@@ -3998,7 +4002,39 @@ export async function listRequests(userId: string) {
     status: s(row, "status"),
     quoteId: s(row, "quote_id"),
     createdAt: s(row, "created_at"),
+    createdByName: s(row, "created_by_name"),
   }));
+}
+
+export async function createFieldLead(
+  userId: string,
+  input: {
+    contactName: string;
+    companyName?: string;
+    phone?: string;
+    email?: string;
+    product: string;
+    quantity?: string;
+    deadline?: string;
+    message?: string;
+    division?: "branding" | "signage";
+  },
+) {
+  const c = await contextFor(userId);
+  assertWrite(c.role);
+  assertCanCreateFieldLead(c.role);
+  const requestId = id();
+  await c.sql`insert into requests (
+    id, company_id, source, contact_name, company_name, phone, email,
+    product, quantity, deadline, message, division, status, created_by
+  ) values (
+    ${requestId}, ${c.companyId}, ${"field"}, ${must(input.contactName, "Contact name", 160)},
+    ${clip(input.companyName, 200)}, ${clip(input.phone, 40)}, ${clip(input.email, 160)},
+    ${must(input.product, "Product", 240)}, ${clip(input.quantity, 40)}, ${clip(input.deadline, 40)},
+    ${clip(input.message, 2000)}, ${divisionOf(input.division)}, ${"new"}, ${c.userId}
+  )`;
+  await audit(c, "create", "request", requestId, `Field lead: ${must(input.product, "Product", 240)}`);
+  return listRequests(userId);
 }
 
 export async function convertRequest(userId: string, requestId: string) {
@@ -4093,10 +4129,10 @@ export async function ingestRequest(headerToken: string, body: Record<string, un
   stamps.push(now);
   requestHits.set(ip, stamps);
   const requestId = id();
-  await sql`insert into requests (id, company_id, source, contact_name, company_name, phone, email, product, quantity, deadline, message, division)
+  await sql`insert into requests (id, company_id, source, contact_name, company_name, phone, email, product, quantity, deadline, message, division, created_by)
     values (${requestId}, ${s(company, "id")}, ${"website"}, ${clip(body.contactName, 160)}, ${clip(body.companyName, 200)},
       ${clip(body.phone, 40)}, ${clip(body.email, 160)}, ${must(body.product, "Product", 240)}, ${clip(body.quantity, 40)},
-      ${clip(body.deadline, 40)}, ${clip(body.message, 2000)}, ${divisionOf(body.division)})`;
+      ${clip(body.deadline, 40)}, ${clip(body.message, 2000)}, ${divisionOf(body.division)}, ${"public"})`;
   await sql`insert into audit_log (company_id, user_id, action, entity, entity_id, detail)
     values (${s(company, "id")}, ${"public"}, ${"create"}, ${"request"}, ${requestId}, ${"Website quote request"})`;
   return { ok: true, id: requestId };

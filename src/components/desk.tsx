@@ -65,6 +65,7 @@ import {
   checkMpesa,
   clientStatement,
   convertRequest,
+  createFieldLead,
   createCreditNote,
   createDelivery,
   createDeliveryFromQuote,
@@ -1035,6 +1036,15 @@ export function DashboardPage() {
 export function RequestsPage() {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listRequests>> | null>(null);
   const [error, setError] = useState("");
+  const { ws } = useWs();
+  const [leadOpen, setLeadOpen] = useState(false);
+  const [leadContact, setLeadContact] = useState("");
+  const [leadCompany, setLeadCompany] = useState("");
+  const [leadPhone, setLeadPhone] = useState("");
+  const [leadProduct, setLeadProduct] = useState("");
+  const [leadQuantity, setLeadQuantity] = useState("");
+  const [leadMessage, setLeadMessage] = useState("");
+  const [leadDivision, setLeadDivision] = useState<"branding" | "signage">("branding");
   const load = () => listRequests().then(setRows).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load requests"));
   useEffect(() => { void load(); }, []);
   const navigate = useNavigate();
@@ -1042,12 +1052,87 @@ export function RequestsPage() {
   return (
     <div className="grid gap-4">
       <PageTitle title="Requests" />
+      {ws && ["boss", "admin", "sales"].includes(ws.role) && (
+        <Panel
+          title="Record a Street / Walk-in Lead"
+          action={
+            <Button variant="ghost" className="text-xs h-8" onClick={() => setLeadOpen((open) => !open)}>
+              {leadOpen ? "Close" : "+ Add lead"}
+            </Button>
+          }
+        >
+          {leadOpen && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Contact name *">
+                <TextInput value={leadContact} onChange={(event) => setLeadContact(event.target.value)} placeholder="Person met" />
+              </Field>
+              <Field label="Company / organization">
+                <TextInput value={leadCompany} onChange={(event) => setLeadCompany(event.target.value)} placeholder="Optional" />
+              </Field>
+              <Field label="Phone">
+                <TextInput value={leadPhone} onChange={(event) => setLeadPhone(event.target.value)} placeholder="Customer phone" />
+              </Field>
+              <Field label="Product / requirement *">
+                <TextInput value={leadProduct} onChange={(event) => setLeadProduct(event.target.value)} placeholder="What do they need?" />
+              </Field>
+              <Field label="Division">
+                <Select value={leadDivision} onChange={(event) => setLeadDivision(event.target.value as "branding" | "signage")}>
+                  <option value="branding">Branding</option>
+                  <option value="signage">Signage</option>
+                </Select>
+              </Field>
+              <Field label="Quantity">
+                <TextInput value={leadQuantity} onChange={(event) => setLeadQuantity(event.target.value)} placeholder="e.g. 20 pcs" />
+              </Field>
+              <div className="sm:col-span-2">
+                <Field label="Message / notes">
+                  <TextArea value={leadMessage} onChange={(event) => setLeadMessage(event.target.value)} placeholder="Sizes, location, deadline, or other details" />
+                </Field>
+              </div>
+              <div className="sm:col-span-2 flex justify-end">
+                <Button
+                  variant="gold"
+                  disabled={!leadContact.trim() || !leadProduct.trim()}
+                  onClick={() => void run("Field lead recorded", () =>
+                    createFieldLead({
+                      data: {
+                        contactName: leadContact.trim(),
+                        companyName: leadCompany.trim() || undefined,
+                        phone: leadPhone.trim() || undefined,
+                        product: leadProduct.trim(),
+                        quantity: leadQuantity.trim() || undefined,
+                        message: leadMessage.trim() || undefined,
+                        division: leadDivision,
+                      },
+                    }).then((next) => {
+                      setRows(next);
+                      setLeadOpen(false);
+                      setLeadContact("");
+                      setLeadCompany("");
+                      setLeadPhone("");
+                      setLeadProduct("");
+                      setLeadQuantity("");
+                      setLeadMessage("");
+                    }),
+                  )}
+                >
+                  Save lead
+                </Button>
+              </div>
+            </div>
+          )}
+        </Panel>
+      )}
       {rows.length === 0 ? <Empty text="No website requests yet. They land here when someone asks for a price." /> : (
         <div className="grid gap-3">
           {rows.map((row) => (
             <Panel key={row.id} title={row.companyName || row.contactName || "Request"} action={<Pill tone={statusTone(row.status)}>{row.status}</Pill>}>
               <p className="text-sm">{row.product} {row.quantity ? `· ${row.quantity}` : ""}</p>
               <p className="text-sm text-muted">{row.phone} {row.email}</p>
+              <p className="mt-1 text-[11px] text-muted">
+                {row.source === "field" ? "Field / walk-in lead" : row.source === "website" ? "Website request" : row.source}
+                {row.createdByName ? ` · Recorded by ${row.createdByName}` : ""}
+              </p>
               {row.message ? <p className="mt-2 text-sm text-pretty">{row.message}</p> : null}
               <div className="mt-3 flex flex-wrap gap-2">
                 {row.quoteId ? <Link to="/quotes/$quoteId" params={{ quoteId: row.quoteId }}><Button variant="ghost">Open quotation</Button></Link> : (

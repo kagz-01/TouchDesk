@@ -508,6 +508,39 @@ test("role catalog migration accepts sales, operations, finance, and legacy role
   }
 });
 
+test("field lead attribution migration preserves existing requests", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      CREATE TABLE requests (
+        id text PRIMARY KEY,
+        company_id text NOT NULL,
+        source text NOT NULL,
+        contact_name text NOT NULL,
+        product text NOT NULL
+      );
+      INSERT INTO requests VALUES ('request-1', 'company-1', 'field', 'Walk-in Client', 'Signage');
+    `);
+    const migration = await readFile(
+      migrationPath("zz_20261208_request_attribution.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.exec(`
+      UPDATE requests SET created_by = 'user-1' WHERE id = 'request-1';
+    `);
+    assert.deepEqual(
+      (await db.query(`
+        SELECT source, created_by FROM requests WHERE id = 'request-1'
+      `)).rows,
+      [{ source: "field", created_by: "user-1" }],
+    );
+  } finally {
+    await db.close();
+  }
+});
+
 test("quotation approval attribution migration preserves legacy fields", async () => {
   const db = new PGlite();
   try {

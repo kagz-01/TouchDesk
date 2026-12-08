@@ -528,6 +528,21 @@ export const listRequests = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => (await data()).listRequests(context.userId));
 
+export const createFieldLead = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: {
+    contactName: string;
+    companyName?: string;
+    phone?: string;
+    email?: string;
+    product: string;
+    quantity?: string;
+    deadline?: string;
+    message?: string;
+    division?: "branding" | "signage";
+  }) => input)
+  .handler(async ({ context, data: input }) => (await data()).createFieldLead(context.userId, input));
+
 export const convertRequest = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((id: string) => id)

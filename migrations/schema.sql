@@ -620,6 +620,7 @@ CREATE TABLE IF NOT EXISTS requests (
   division text NOT NULL DEFAULT 'branding',
   status text NOT NULL DEFAULT 'new',
   quote_id text,
+  created_by text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
