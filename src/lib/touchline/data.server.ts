@@ -36,6 +36,7 @@ import { parsePermissionMap, presetPermissions, normalizeRoleSlug } from "./dyna
 import type { EffectivePermissions } from "./dynamic-roles.ts";
 import {
   preparePublicAcceptance,
+  recordPublicAcceptance,
   customerVisibleInvoice,
   customerVisibleJobCard,
   customerVisibleRateCard,
@@ -2716,17 +2717,7 @@ export async function publicAcceptQuote(
     todayNairobi(),
   );
   const when = new Date().toISOString();
-  const accepted = await sql<Row>`update quotations set
-    status = 'accepted',
-    accepted_by = ${acceptance.acceptedName},
-    accepted_at = ${when},
-    accepted_lpo = ${acceptance.lpoNumber},
-    accepted_notes = ${acceptance.notes},
-    updated_at = now() 
-    where id = ${docId} and company_id = ${companyId}
-      and status in ('approved', 'sent', 'viewed') and accepted_at is null
-    returning id`;
-  if (!accepted.length) throw new Error("This quotation is no longer available for acceptance.");
+  await recordPublicAcceptance(sql, companyId, docId, acceptance, when);
 
   return loadPublic(shareToken);
 }

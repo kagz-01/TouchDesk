@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
+import type { Sql } from "@/lib/db";
 import { calculate } from "./calc.ts";
 import type { Invoice, JobCard, Quotation, RateCard } from "./types.ts";
 import {
@@ -10,6 +11,7 @@ import {
   customerVisibleQuotation,
   customerVisibleRateCard,
   preparePublicAcceptance,
+  recordPublicAcceptance,
 } from "./public-acceptance.ts";
 
 const totals = calculate({
@@ -37,6 +39,19 @@ const totals = calculate({
   creditsCents: 0,
 });
 
+function createSql(db: PGlite): Sql {
+  const sql = (async <T>(strings: TemplateStringsArray, ...values: unknown[]): Promise<T[]> => {
+    let text = strings[0];
+    for (let index = 0; index < values.length; index += 1) {
+      text += `$${index + 1}${strings[index + 1]}`;
+    }
+    return (await db.query(text, values)).rows as T[];
+  }) as Sql;
+  sql.query = async <T>(text: string, params: unknown[] = []) =>
+    (await db.query(text, params)).rows as T[];
+  return sql;
+}
+
 test("public acceptance validates quote state and expiry and trims customer details", () => {
   assert.deepEqual(
     preparePublicAcceptance(
@@ -59,6 +74,65 @@ test("public acceptance validates quote state and expiry and trims customer deta
     () => preparePublicAcceptance({ acceptedName: " " }, "sent", "", "2026-12-09"),
     /Accepted by is required/,
   );
+});
+
+test("public acceptance persists attribution once and rejects replay", async () => {
+  const db = new PGlite();
+  const sql = createSql(db);
+  const acceptance = { acceptedName: "Alex Client", lpoNumber: "PO-42", notes: "Proceed" };
+  const acceptedAt = "2026-12-08T10:30:00.000Z";
+  try {
+    await db.exec(`
+      CREATE TABLE quotations (
+        id text PRIMARY KEY,
+        company_id text NOT NULL,
+        status text NOT NULL,
+        accepted_by text NOT NULL DEFAULT '',
+        accepted_at timestamptz,
+        accepted_lpo text NOT NULL DEFAULT '',
+        accepted_notes text NOT NULL DEFAULT '',
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      INSERT INTO quotations (id, company_id, status) VALUES
+        ('quote-a', 'company-a', 'sent'),
+        ('quote-b', 'company-b', 'sent'),
+        ('quote-c', 'company-a', 'draft');
+    `);
+
+    await recordPublicAcceptance(sql, "company-a", "quote-a", acceptance, acceptedAt);
+    const saved = (await sql<{
+      status: string;
+      accepted_by: string;
+      accepted_at: string;
+      accepted_lpo: string;
+      accepted_notes: string;
+    }>`
+      select status, accepted_by, accepted_at, accepted_lpo, accepted_notes
+      from quotations where id = 'quote-a'
+    `)[0];
+    assert.deepEqual(saved, {
+      status: "accepted",
+      accepted_by: "Alex Client",
+      accepted_at: new Date(acceptedAt),
+      accepted_lpo: "PO-42",
+      accepted_notes: "Proceed",
+    });
+
+    await assert.rejects(
+      recordPublicAcceptance(sql, "company-a", "quote-a", acceptance, acceptedAt),
+      /no longer available for acceptance/,
+    );
+    await assert.rejects(
+      recordPublicAcceptance(sql, "company-a", "quote-b", acceptance, acceptedAt),
+      /no longer available for acceptance/,
+    );
+    await assert.rejects(
+      recordPublicAcceptance(sql, "company-a", "quote-c", acceptance, acceptedAt),
+      /no longer available for acceptance/,
+    );
+  } finally {
+    await db.close();
+  }
 });
 
 test("public quotations omit staff, cost, BOM, and internal acceptance details", () => {
