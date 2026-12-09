@@ -1171,7 +1171,6 @@ export function RequestsPage() {
 export function ClientsPage() {
   const { ws } = useWs();
   const permissions = ws?.effectivePermissions ?? ws?.role;
-  const canViewFinancials = hasPermission(permissions, "viewFinancials");
   const canManageClients =
     hasPermission(permissions, "write") && hasPermission(permissions, "viewRequests");
   const canWriteQuote =
@@ -1247,9 +1246,6 @@ export function ClientsPage() {
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                {canViewFinancials && (client.outstandingCents ?? 0) > 0 && (
-                  <span className="text-xs font-bold text-danger"><Money cents={client.outstandingCents ?? 0} /></span>
-                )}
                 {client.flag !== "active" && (
                   <Pill tone={client.flag === "hold" ? "danger" : "gold"}>{client.flag}</Pill>
                 )}
@@ -1280,12 +1276,7 @@ export function ClientsPage() {
                 </div>
               </Link>
               <div className="mt-3 flex items-center justify-between border-t border-line/40 pt-2.5">
-                <div>
-                  <p className="text-xs text-muted">{client.town || "Nairobi"}</p>
-                  {canViewFinancials && (client.outstandingCents ?? 0) > 0 && (
-                    <p className="text-xs font-bold text-danger"><Money cents={client.outstandingCents ?? 0} /></p>
-                  )}
-                </div>
+                <p className="text-xs text-muted">{client.town || "Nairobi"}</p>
                 {canWriteQuote && (
                   <Link to="/quotes/new" search={{ clientId: client.id }}>
                     <Button variant="gold" className="min-h-7 px-2.5 py-1 text-xs shadow-2xs">

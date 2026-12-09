@@ -1219,7 +1219,6 @@ export async function listClients(userId: string, query: string) {
     from clients cl
     where cl.company_id = ${c.companyId}
     order by cl.name`;
-  const owing = canViewFinancials ? await outstandingMap(c) : new Map<string, number>();
   const uniqueRows = [];
   const namesSeen = new Set<string>();
   for (const row of rows) {
@@ -1237,7 +1236,6 @@ export async function listClients(userId: string, query: string) {
         primaryContactName: s(row, "contact_name") || undefined,
         primaryPhone: s(row, "contact_phone") || undefined,
         primaryEmail: s(row, "contact_email") || undefined,
-        outstandingCents: owing.get(s(row, "id")) ?? 0,
       };
     })
     .filter((client) => !q || `${client.name} ${client.town} ${client.kraPin} ${client.clientType} ${client.primaryContactName || ""} ${client.primaryPhone || ""}`.toLowerCase().includes(q));
