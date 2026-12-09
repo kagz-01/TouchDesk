@@ -186,7 +186,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         title: "Use job readiness checks.",
         detail:
-          "Record the items needed to start or dispatch work—such as an LPO, deposit, artwork approval, site access, or materials. Mark each item required or not required and update progress only when the item is actually received.",
+          "Record the items needed to start or dispatch work—such as an LPO, deposit, artwork approval, site access, or materials. Mark each item required or not required, and track required items as pending, missing, or received. Readiness is informational and does not advance or block a job stage.",
       },
       {
         title: "Track artwork revisions.",

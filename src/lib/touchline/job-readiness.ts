@@ -5,7 +5,7 @@ const APPLICABILITY_OPTIONS: readonly JobReadinessApplicability[] = [
   "required",
   "not_required",
 ];
-const PROGRESS_OPTIONS: readonly JobReadinessProgress[] = ["pending", "received"];
+const PROGRESS_OPTIONS: readonly JobReadinessProgress[] = ["pending", "missing", "received"];
 
 export function parseJobReadinessApplicability(value: unknown): JobReadinessApplicability {
   const option = typeof value === "string"

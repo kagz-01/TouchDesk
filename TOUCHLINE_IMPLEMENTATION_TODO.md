@@ -382,6 +382,8 @@ form into a required TouchDesk module.
   is not silently marked accepted; acceptance must be explicit.
 - [ ] Verify a job's readiness checklist can mark items received, missing, or
   not required without blocking standalone records.
+  - [x] Add an explicit “missing” progress state to required readiness items;
+    keep real-job walkthrough open.
 - [ ] Verify quick conversion carries forward the right details and leaves a
   traceable link to the source record.
 - [ ] Ask a production user to find the approved artwork/specification and
@@ -806,7 +808,7 @@ Touchline documents, and a traceable acceptance record.
   on a real job is still open.
 - [x] Add a job-specific, record-only readiness checklist with suggested and
   custom items. The boss decides whether each item applies; admin or boss can
-  record required items as pending or received. Decisions and progress retain
+  record required items as pending, missing, or received. Decisions and progress retain
   actor IDs and audit entries.
 - [x] Keep readiness informational: it does not automatically block or change
   a job stage. Revisit enforcement only after a real workflow walkthrough and

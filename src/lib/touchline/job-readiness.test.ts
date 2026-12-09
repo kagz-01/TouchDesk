@@ -14,10 +14,11 @@ test("job-readiness decisions accept only explicit applicability values", () => 
   assert.throws(() => parseJobReadinessApplicability("maybe"), /Invalid job-readiness requirement/);
 });
 
-test("job-readiness progress accepts pending and received only", () => {
+test("job-readiness progress accepts pending, missing, and received", () => {
   assert.equal(parseJobReadinessProgress("pending"), "pending");
+  assert.equal(parseJobReadinessProgress("missing"), "missing");
   assert.equal(parseJobReadinessProgress("received"), "received");
-  assert.throws(() => parseJobReadinessProgress("missing"), /Invalid job-readiness progress/);
+  assert.throws(() => parseJobReadinessProgress("unknown"), /Invalid job-readiness progress/);
 });
 
 test("only the boss can decide whether a readiness item applies", () => {

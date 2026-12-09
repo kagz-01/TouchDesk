@@ -239,7 +239,7 @@ export type Job = {
 };
 
 export type JobReadinessApplicability = "undecided" | "required" | "not_required";
-export type JobReadinessProgress = "pending" | "received";
+export type JobReadinessProgress = "pending" | "missing" | "received";
 
 export type JobReadinessItem = {
   id: string;

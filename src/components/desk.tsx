@@ -3029,7 +3029,7 @@ export function JobPage({ jobId }: { jobId: string }) {
                       {item.applicability === "undecided"
                         ? "Waiting for the boss to decide whether this applies"
                         : item.applicability === "required"
-                          ? `Required · ${item.progress === "received" ? "Received" : "Pending"}`
+                          ? `Required · ${item.progress === "received" ? "Received" : item.progress === "missing" ? "Missing" : "Pending"}`
                           : "Not required for this job"}
                       {item.applicabilityUpdatedByName && item.applicability !== "undecided"
                         ? ` · Decision by ${item.applicabilityUpdatedByName}`
@@ -3078,6 +3078,7 @@ export function JobPage({ jobId }: { jobId: string }) {
                         )}
                       >
                         <option value="pending">Pending</option>
+                        <option value="missing">Missing</option>
                         <option value="received">Received</option>
                       </Select>
                     )}
