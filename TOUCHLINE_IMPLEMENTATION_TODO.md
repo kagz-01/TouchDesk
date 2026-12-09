@@ -429,6 +429,10 @@ policy):**
 - [x] Confirm the provisional connected path: quotation, boss approval,
   artwork/proof approval, production, quality check, delivery/installation,
   then invoice/payment.
+- The user reiterated on 2026-12-09 that this is an ideal reference path only:
+  actual steps vary by order, and the boss decides requirements on the ground.
+  The specific mixed-job walkthrough remains open; do not enforce this as a
+  fixed sequence.
 - [x] Confirm minimum work hand-off information: client/contact,
   scope/quantity/specifications, and deadline; add site/measurement,
   reference-artwork, and LPO/budget information when relevant or available.
@@ -852,12 +856,18 @@ accounting responsibilities remain in other systems.
   invoices, purchases, expenses, credits, and posted payments.
 - [x] Keep branding/signage division, recent-job, stage, and dashboard search
   filters available where supported by the data.
+  The selected division now scopes KPI metrics, division-linked alarms,
+  sign-offs, and recent queues; company-wide compliance alerts remain visible
+  in either division. Focused tests cover the division metrics and alert filter.
 - [x] Surface overdue work and balances, pending artwork/readiness,
   missing signage measurements, and delivered/failed/return-visit delivery
   exceptions in the alarm center. Late supplier follow-up and cost-overrun
   policies remain outside the current purchase data model.
 - [ ] Confirm who can see financial amounts, cost/margin information, and
   audit history.
+  - [x] Remove outstanding balances from the Clients directory response and
+    both directory layouts. Individual client-profile balances remain gated by
+    `viewFinancials`; cross-role visibility verification remains open.
 - [ ] Review CSV/PDF exports for useful fields, accurate totals, and safe
   company/customer information handling.
   - [x] Neutralize spreadsheet-formula text in report CSV exports; complete
