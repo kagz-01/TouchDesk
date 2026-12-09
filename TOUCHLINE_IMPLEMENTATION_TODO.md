@@ -754,6 +754,12 @@ dispatched quote lines.
 - [ ] Review printed and shared quote documents for Touchline's approved logo,
   contact information, terms, tax details, line descriptions, and customer
   visibility of cost/BOM information.
+  - [x] Remove internal BOM unit costs and totals from detailed customer-facing
+    print and Word quote exports. Word exports now use the configured VAT rate
+    and omit fabricated Touchline tax, payment, and default-term details when
+    those company settings are empty.
+  - [ ] Add/verify the approved company logo in Word exports and complete a
+    visual review of all quote document variants.
 - [ ] Confirm every approved quote can be traced to its resulting job,
   invoices, deliveries, and payments.
 

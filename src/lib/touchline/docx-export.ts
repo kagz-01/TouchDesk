@@ -15,6 +15,7 @@ import type { Company, DocLine, Quotation } from "./types";
 import type { DocumentPrintOptions } from "@/components/paper";
 import { formatKes, formatMilli, mulDivRound, amountInWords } from "./money";
 import { measureMilli } from "./calc";
+import { customerVisibleBreakdownItems, quotationVatLabel } from "./quote-document.ts";
 
 const GOLD = "C4962C";
 const DARK = "1C1914";
@@ -75,12 +76,26 @@ export async function generateQuotationDocxBlob(
   }
 
   // 1. Header Paragraphs
+  const companyTaxDetails = [
+    company.kraPin ? `KRA PIN: ${company.kraPin}` : "",
+    company.vatNumber ? `VAT No: ${company.vatNumber}` : "",
+  ].filter(Boolean).join(" · ");
+  const quoteTerms = quote.terms.trim() || company.defaultTerms.trim();
+  const paymentDetails = [
+    company.bankName ? `Bank: ${company.bankName}` : "",
+    company.bankBranch ? `Branch: ${company.bankBranch}` : "",
+    company.bankAccountName ? `Account name: ${company.bankAccountName}` : "",
+    company.bankAccountNumber ? `Account: ${company.bankAccountNumber}` : "",
+    company.mpesaBusinessName ? `M-Pesa: ${company.mpesaBusinessName}` : "",
+    company.mpesaPaybill ? `Paybill: ${company.mpesaPaybill}` : "",
+    company.mpesaAccount ? `Account: ${company.mpesaAccount}` : "",
+  ].filter(Boolean).join(" · ");
   const headerElements = [
     new Paragraph({
       alignment: AlignmentType.CENTER,
       children: [
         new TextRun({
-          text: company.tradingName || company.legalName || "TOUCHLINE BRANDING LTD",
+          text: company.tradingName || company.legalName,
           bold: true,
           size: 32, // 16pt
           color: GOLD,
@@ -92,7 +107,7 @@ export async function generateQuotationDocxBlob(
       alignment: AlignmentType.CENTER,
       children: [
         new TextRun({
-          text: company.slogan || "YOUR IMAGE . YOUR SUCCESS",
+          text: company.slogan,
           italics: true,
           bold: true,
           size: 20, // 10pt
@@ -106,17 +121,21 @@ export async function generateQuotationDocxBlob(
       spacing: { after: 200 },
       children: [
         new TextRun({
-          text: `${company.poBox || "P.O. Box 28424 - 00100"} ${company.city || "Nairobi"} · Tel: ${company.phones || "+254 722 668 696"} · Email: ${company.email || "info@touchlineltd.co.ke"}`,
+          text: [
+            [company.poBox, company.city].filter(Boolean).join(" "),
+            company.phones ? `Tel: ${company.phones}` : "",
+            company.email ? `Email: ${company.email}` : "",
+          ].filter(Boolean).join(" · "),
           size: 16,
           color: GRAY,
           font: "Arial",
         }),
-        new TextRun({
-          text: `\nKRA PIN: ${company.kraPin || "P051390457Q"} · VAT No: ${company.vatNumber || "0134827Z"}`,
+        ...(companyTaxDetails ? [new TextRun({
+          text: `\n${companyTaxDetails}`,
           size: 16,
           color: GRAY,
           font: "Arial",
-        }),
+        })] : []),
       ],
     }),
     new Paragraph({
@@ -186,13 +205,13 @@ export async function generateQuotationDocxBlob(
               new Paragraph({
                 children: [
                   new TextRun({ text: "Valid until: ", bold: true, size: 18, font: "Arial" }),
-                  new TextRun({ text: quote.validityUntil || "30 days", size: 18, font: "Arial" }),
+                  new TextRun({ text: quote.validityUntil || "—", size: 18, font: "Arial" }),
                 ],
               }),
               new Paragraph({
                 children: [
                   new TextRun({ text: "Prepared by: ", bold: true, size: 18, font: "Arial" }),
-                  new TextRun({ text: quote.preparedBy || "Touchline Team", size: 18, font: "Arial" }),
+                  new TextRun({ text: quote.preparedBy || "—", size: 18, font: "Arial" }),
                 ],
               }),
               new Paragraph({
@@ -355,7 +374,7 @@ export async function generateQuotationDocxBlob(
 
       // Component Breakdown lines (if detailed mode is chosen by boss)
       if (quote.breakdownDisplayMode === "detailed" && line.breakdownItems && line.breakdownItems.length > 0) {
-        for (const bi of line.breakdownItems) {
+        for (const bi of customerVisibleBreakdownItems(line.breakdownItems)) {
           tableRows.push(
             new TableRow({
               children: [
@@ -377,14 +396,8 @@ export async function generateQuotationDocxBlob(
                   children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: `${bi.qty} ${bi.unit}`, size: 16, color: GRAY, font: "Arial" })] })],
                 }),
                 new TableCell({ borders: cellBorders, children: [new Paragraph("")] }),
-                new TableCell({
-                  borders: cellBorders,
-                  children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatKes(bi.unitPriceCents), size: 16, color: GRAY, font: "Arial" })] })],
-                }),
-                new TableCell({
-                  borders: cellBorders,
-                  children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatKes(bi.qty * bi.unitPriceCents), size: 16, color: GRAY, font: "Arial" })] })],
-                }),
+                new TableCell({ borders: cellBorders, children: [new Paragraph("")] }),
+                new TableCell({ borders: cellBorders, children: [new Paragraph("")] }),
               ],
             })
           );
@@ -478,20 +491,22 @@ export async function generateQuotationDocxBlob(
     );
   }
 
-  totalsRows.push(
-    new TableRow({
+  const vatLabel = quotationVatLabel(quote.vatMode, company.vatRateBps);
+  if (vatLabel) {
+    totalsRows.push(new TableRow({
       children: [
         new TableCell({
           borders: transparentBorders,
-          children: [new Paragraph({ children: [new TextRun({ text: quote.vatMode === "inclusive" ? "Of which VAT (16%):" : "VAT (16%):", size: 18, color: GRAY, font: "Arial" })] })],
+          children: [new Paragraph({ children: [new TextRun({ text: vatLabel, size: 18, color: GRAY, font: "Arial" })] })],
         }),
         new TableCell({
           borders: transparentBorders,
           children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `KES ${formatKes(quote.totals.vatCents)}`, size: 18, color: GRAY, font: "Arial" })] })],
         }),
       ],
-    }),
-    new TableRow({
+    }));
+  }
+  totalsRows.push(new TableRow({
       children: [
         new TableCell({
           shading: { fill: LIGHT_BG, type: ShadingType.CLEAR },
@@ -504,8 +519,7 @@ export async function generateQuotationDocxBlob(
           children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `KES ${formatKes(quote.totals.grandCents)}`, bold: true, size: 22, color: GOLD, font: "Arial" })] })],
         }),
       ],
-    })
-  );
+    }));
 
   const totalsTable = new Table({
     width: { size: 50, type: WidthType.PERCENTAGE },
@@ -544,20 +558,20 @@ export async function generateQuotationDocxBlob(
           }),
 
           // Terms
-          ...(showTerms
+          ...(showTerms && quoteTerms
             ? [
                 new Paragraph({
                   children: [new TextRun({ text: "TERMS & CONDITIONS", bold: true, size: 18, color: GOLD, font: "Arial" })],
                 }),
                 new Paragraph({
                   spacing: { after: 200 },
-                  children: [new TextRun({ text: quote.terms || company.defaultTerms || "Standard Touchline trading terms apply. Quotation valid for 30 days.", size: 16, color: GRAY, font: "Arial" })],
+                  children: [new TextRun({ text: quoteTerms, size: 16, color: GRAY, font: "Arial" })],
                 }),
               ]
             : []),
 
           // Payment Details
-          ...(showBankDetails
+          ...(showBankDetails && paymentDetails
             ? [
                 new Paragraph({
                   children: [new TextRun({ text: "PAYMENT INSTRUCTIONS", bold: true, size: 18, color: GOLD, font: "Arial" })],
@@ -566,7 +580,7 @@ export async function generateQuotationDocxBlob(
                   spacing: { after: 300 },
                   children: [
                     new TextRun({
-                      text: `Bank: ${company.bankName || "Co-operative Bank"} · Account: ${company.bankAccountNumber || "Touchline Branding Ltd"} · M-Pesa Paybill: ${company.mpesaPaybill || "400200"} Acc: ${company.mpesaAccount || "TOUCHLINE"}`,
+                      text: paymentDetails,
                       size: 16,
                       font: "Arial",
                     }),

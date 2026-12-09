@@ -3,6 +3,7 @@ import { measureMilli } from "@/lib/touchline/calc";
 import { formatKes, formatMilli, mulDivRound, todayNairobi } from "@/lib/touchline/money";
 import type { Company, DeliveryNote, Division, DocLine, Invoice, JobCard, Quotation, RateCard, StatementLedgerEntry, StatementSummary } from "@/lib/touchline/types";
 import { CompanyAuthority, CustomerStampBox } from "./stamps";
+import { customerVisibleBreakdownItems } from "@/lib/touchline/quote-document";
 
 function logoFor(company: Company, division: Division) {
   if (division === "branding") return company.logoBranding || "/brand/branding-dark.png";
@@ -1352,7 +1353,7 @@ function LineTable({
                       <td className="border border-line px-3 py-2.5 text-right tabular-nums font-bold text-ink">{money(amount)}</td>
                     </tr>
                     {/* Breakdown items — only in detailed mode */}
-                    {breakdownDisplayMode === "detailed" && breakdownItems?.map((bi) => (
+                    {breakdownDisplayMode === "detailed" && customerVisibleBreakdownItems(breakdownItems).map((bi) => (
                       <tr key={bi.id} className="bg-background/30 text-xs text-muted">
                         <td className="border border-line/50 px-3 py-1" />
                         <td className="border border-line/50 px-3 py-1 pl-6">
@@ -1360,8 +1361,8 @@ function LineTable({
                         </td>
                         <td className="border border-line/50 px-3 py-1 tabular-nums">{bi.qty} {bi.unit}</td>
                         <td className="border border-line/50 px-3 py-1" />
-                        <td className="border border-line/50 px-3 py-1 text-right tabular-nums">{money(bi.unitPriceCents)}</td>
-                        <td className="border border-line/50 px-3 py-1 text-right tabular-nums">{money(bi.qty * bi.unitPriceCents)}</td>
+                        <td className="border border-line/50 px-3 py-1" />
+                        <td className="border border-line/50 px-3 py-1" />
                       </tr>
                     ))}
                   </React.Fragment>
