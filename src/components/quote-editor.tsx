@@ -1153,21 +1153,30 @@ export function QuoteEditor({
     discountKind === "percent"
       ? Math.round((Number(discountValue) || 0) * 100)
       : (parseKes(discountValue) ?? 0);
+  const invalidDiscountPercent =
+    discountKind === "percent" &&
+    discountValue.trim() !== "" &&
+    (!Number.isFinite(Number(discountValue)) || Number(discountValue) < 0 || Number(discountValue) > 100);
+  const discountError = invalidDiscountPercent
+    ? "Discount must be a number from 0% to 100%. Correct it before saving or exporting."
+    : "";
+  const previewDiscountKind = invalidDiscountPercent ? "none" : discountKind;
+  const previewDiscountValue = invalidDiscountPercent ? 0 : discount;
   const totals = useMemo(
     () =>
       calculate({
         lines: docs,
         vatMode,
         vatRateBps: company.vatRateBps,
-        discountKind,
-        discountValue: discount,
+        discountKind: previewDiscountKind,
+        discountValue: previewDiscountValue,
         selectedOptions: ["A", "B", "C"],
         withholdingBps: 0,
         withholdingVatBps: 0,
         paymentsCents: 0,
         creditsCents: 0,
       }),
-    [docs, vatMode, company.vatRateBps, discountKind, discount],
+    [docs, vatMode, company.vatRateBps, previewDiscountKind, previewDiscountValue],
   );
 
   const quoteView: Quotation = {
@@ -1182,8 +1191,8 @@ export function QuoteEditor({
     clientRef,
     status,
     vatMode,
-    discountKind,
-    discountValue: discount,
+    discountKind: previewDiscountKind,
+    discountValue: previewDiscountValue,
     selectedOptions: ["A"],
     validityUntil: validity,
     terms,
@@ -1417,6 +1426,7 @@ export function QuoteEditor({
 
   const save = () =>
     run("Quotation saved", async () => {
+      if (discountError) throw new Error(discountError);
       const saved = await saveQuote({
         data: {
           id: fresh ? undefined : quoteId,
@@ -1695,25 +1705,28 @@ export function QuoteEditor({
                     ? (mode) => {
                         setBreakdownDisplayMode(mode);
                         if (canWriteQuote && !fresh && !locked) {
-                          void saveQuote({
-                            data: {
-                              id: quoteId,
-                              division,
-                              clientId,
-                              projectTitle,
-                              clientRef,
-                              vatMode,
-                              discountKind,
-                              discountValue: discount,
-                              selectedOptions: ["A"],
-                              validityUntil: validity,
-                              terms,
-                              internalNotes: notes,
-                              costNotes,
-                              tender,
-                              lines: docs,
-                              breakdownDisplayMode: mode,
-                            },
+                          void run("", async () => {
+                            if (discountError) throw new Error(discountError);
+                            await saveQuote({
+                              data: {
+                                id: quoteId,
+                                division,
+                                clientId,
+                                projectTitle,
+                                clientRef,
+                                vatMode,
+                                discountKind,
+                                discountValue: discount,
+                                selectedOptions: ["A"],
+                                validityUntil: validity,
+                                terms,
+                                internalNotes: notes,
+                                costNotes,
+                                tender,
+                                lines: docs,
+                                breakdownDisplayMode: mode,
+                              },
+                            });
                           });
                         }
                       }
@@ -1722,6 +1735,7 @@ export function QuoteEditor({
               />
               {/* ── Unified Save dropdown: PDF or Word ── */}
               <SaveDropdown
+                disabled={Boolean(discountError)}
                 onSavePdf={() => triggerSavePdf()}
                 onSaveWord={() => {
                   const clientName = clients.find((c) => c.id === clientId)?.name || "Client";
@@ -2294,12 +2308,23 @@ export function QuoteEditor({
                     {discountKind === "percent" ? "Percent off (%)" : "Discount amount (KES)"}
                   </label>
                   <TextInput
+                    type={discountKind === "percent" ? "number" : "text"}
+                    min={discountKind === "percent" ? 0 : undefined}
+                    max={discountKind === "percent" ? 100 : undefined}
+                    step={discountKind === "percent" ? 0.01 : undefined}
                     value={discountValue}
                     inputMode="decimal"
+                    aria-invalid={Boolean(discountError)}
+                    aria-describedby={discountError ? "quote-discount-error" : undefined}
                     onChange={(e) => setDiscountValue(e.target.value)}
                   />
                 </div>
               ) : null}
+              {discountError && (
+                <p id="quote-discount-error" role="alert" className="w-full text-xs font-medium text-danger">
+                  {discountError} Preview totals exclude this discount.
+                </p>
+              )}
             </div>
 
             {/* Totals breakdown */}

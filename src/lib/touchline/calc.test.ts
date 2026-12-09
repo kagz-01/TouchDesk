@@ -118,6 +118,40 @@ test("discount reduces taxable amount before VAT", () => {
   assert.equal(result.grandCents, kes(1044));
 });
 
+test("document and line percentage discounts must stay between 0% and 100%", () => {
+  const lines = [line({ id: "a", pricingType: "lump", unitPriceCents: kes(1000) })];
+
+  const fullDiscount = calculate({
+    ...base,
+    lines,
+    discountKind: "percent",
+    discountValue: 10_000,
+  });
+  assert.equal(fullDiscount.grandCents, 0);
+
+  assert.throws(
+    () => calculate({ ...base, lines, discountKind: "percent", discountValue: 10_001 }),
+    /discount must be between 0% and 100%/,
+  );
+  assert.throws(
+    () => calculate({ ...base, lines, discountKind: "percent", discountValue: -1 }),
+    /discount must be between 0% and 100%/,
+  );
+  assert.throws(
+    () => calculate({
+      ...base,
+      lines: [line({
+        id: "a",
+        pricingType: "lump",
+        unitPriceCents: kes(1000),
+        lineDiscountKind: "percent",
+        lineDiscountValue: 10_001,
+      })],
+    }),
+    /line discount must be between 0% and 100%/,
+  );
+});
+
 test("mixed VAT categories stay separate and share a pro-rata discount", () => {
   const result = calculate({
     ...base,

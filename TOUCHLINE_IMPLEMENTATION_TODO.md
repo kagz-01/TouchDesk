@@ -708,6 +708,10 @@ still needs verification):**
   and component/BOM breakdowns as applicable.
 - [ ] Set a controlled process for who can edit base price, floor cost,
   negotiated customer rates, and quotation discounts.
+  - [x] Reject quote-level and line-level percentage discounts outside 0–100%
+    at calculation/save time; show an inline validation message and block
+    exports while the editor contains an invalid percentage. This is a
+    mathematical safety check, not approval of any Touchline discount policy.
 - [ ] Verify quote numbering, revisions, tender handling, validity dates,
   deposit terms, withholding-tax cases, and required purchase-order references.
 - [ ] Test the lifecycle from draft to sent/viewed to approved/rejected/expired

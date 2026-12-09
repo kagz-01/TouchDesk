@@ -245,7 +245,8 @@ function asLines(value: unknown): DocLine[] {
       unit: clip(o.unit, 24) || "pcs",
       vatCategory: vat,
       lineDiscountKind: kind,
-      lineDiscountValue: Math.max(0, int(o.lineDiscountValue)),
+      lineDiscountValue:
+        kind === "percent" ? int(o.lineDiscountValue) : Math.max(0, int(o.lineDiscountValue)),
       optional: Boolean(o.optional),
       optionGroup: clip(o.optionGroup, 12).toUpperCase(),
       setupFeeCents: Math.max(0, int(o.setupFeeCents)),
@@ -1654,13 +1655,15 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
   if (!lines.length) throw new Error("Add at least one line.");
   const vatMode: VatMode = input.vatMode === "inclusive" ? "inclusive" : input.vatMode === "exempt" ? "exempt" : "exclusive";
   const discountKind: DiscountKind = input.discountKind === "percent" || input.discountKind === "fixed" ? input.discountKind : "none";
+  const submittedDiscountValue = int(input.discountValue);
+  const discountValue = discountKind === "percent" ? submittedDiscountValue : Math.max(0, submittedDiscountValue);
   const selected = (input.selectedOptions ?? ["A"]).map((x) => clip(x, 12).toUpperCase()).filter(Boolean);
   const canEditCosts = hasPermission(c.effectivePermissions, "editCosts");
   const linesToStore = lines.map((line) => {
     const previous = existing?.lines.find((old) => old.id === line.id);
     return protectQuoteLineCosts(c.effectivePermissions, line, previous);
   });
-  const totals = quoteCalc(c.company, linesToStore, vatMode, discountKind, Math.max(0, int(input.discountValue)), selected);
+  const totals = quoteCalc(c.company, linesToStore, vatMode, discountKind, discountValue, selected);
   const validity = dateOrNull(clip(input.validityUntil, 10)) ?? addDays(todayNairobi(), c.company.defaultValidityDays);
   const template = Boolean(input.asTemplate);
   let number = existing?.number ?? "";
@@ -1679,7 +1682,7 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
   ) values (
     ${quoteId}, ${c.companyId}, ${rootId}, ${template ? "" : number}, ${revision}, ${divisionOf(input.division)},
     ${input.clientId}, ${clip(input.contactId, 80) || null}, ${clip(input.projectTitle, 200)}, ${clip(input.clientRef, 80)},
-    ${template ? "draft" : existing?.status ?? "draft"}, ${vatMode}, ${discountKind}, ${Math.max(0, int(input.discountValue))},
+    ${template ? "draft" : existing?.status ?? "draft"}, ${vatMode}, ${discountKind}, ${discountValue},
     ${selected.join(",")}, ${validity}, ${clip(input.terms, 4000) || c.company.defaultTerms}, ${clip(input.internalNotes, 4000)},
     ${costNotes}, ${c.userName || "Touchline"}, ${JSON.stringify(linesToStore)}, ${JSON.stringify(totals)},
     ${template}, ${clip(input.templateName, 120)}, ${Boolean(input.tender)}, ${c.userId}, ${input.breakdownDisplayMode ?? existing?.breakdownDisplayMode ?? "summary"},
@@ -1687,7 +1690,7 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
   ) on conflict (id) do update set division = ${divisionOf(input.division)}, client_id = ${input.clientId},
     contact_id = ${clip(input.contactId, 80) || null}, project_title = ${clip(input.projectTitle, 200)},
     client_ref = ${clip(input.clientRef, 80)}, vat_mode = ${vatMode}, discount_kind = ${discountKind},
-    discount_value = ${Math.max(0, int(input.discountValue))}, selected_options = ${selected.join(",")},
+    discount_value = ${discountValue}, selected_options = ${selected.join(",")},
     validity_until = ${validity}, terms = ${clip(input.terms, 4000) || c.company.defaultTerms},
     internal_notes = ${clip(input.internalNotes, 4000)}, cost_notes = ${costNotes},
     lines_json = ${JSON.stringify(linesToStore)}, totals_json = ${JSON.stringify(totals)},

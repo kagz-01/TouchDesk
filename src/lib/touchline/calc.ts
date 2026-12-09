@@ -78,6 +78,14 @@ function assertInt(n: number, label: string): number {
   return n;
 }
 
+function assertPercentBps(value: number, label: string): number {
+  const bps = assertInt(value, label);
+  if (bps < 0 || bps > 10_000) {
+    throw new Error(`${label} must be between 0% and 100%`);
+  }
+  return bps;
+}
+
 export function measureMilli(line: CalcLine): number {
   const qty = assertInt(line.qtyMilli, "qty");
   switch (line.pricingType) {
@@ -108,7 +116,7 @@ function lineRawCents(line: CalcLine, measure: number): number {
 
 function applyLineDiscount(raw: number, line: CalcLine): number {
   if (line.lineDiscountKind === "percent") {
-    return mulDivRound(raw, assertInt(line.lineDiscountValue, "line discount"), 10_000);
+    return mulDivRound(raw, assertPercentBps(line.lineDiscountValue, "line discount"), 10_000);
   }
   if (line.lineDiscountKind === "fixed") {
     return Math.min(raw, Math.max(0, assertInt(line.lineDiscountValue, "line discount")));
@@ -157,7 +165,7 @@ export function calculate(input: CalcInput): CalcResult {
   const subtotal = included.reduce((a, p) => a + p.amount, 0);
   let docDiscount = 0;
   if (input.discountKind === "percent") {
-    docDiscount = mulDivRound(subtotal, assertInt(input.discountValue, "discount"), 10_000);
+    docDiscount = mulDivRound(subtotal, assertPercentBps(input.discountValue, "discount"), 10_000);
   } else if (input.discountKind === "fixed") {
     docDiscount = Math.min(subtotal, Math.max(0, assertInt(input.discountValue, "discount")));
   }
