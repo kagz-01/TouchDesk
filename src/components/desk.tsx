@@ -10896,7 +10896,7 @@ export function ReportsPage() {
                 <p className="font-display text-lg font-black text-red-600 mt-1"><Money cents={data.aging.d90} /></p>
               </div>
               <div className="rounded-2xl border border-red-500/40 bg-red-500/10 p-4">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-red-700 font-extrabold">Over 90 Days</span>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-red-700">Over 90 Days</span>
                 <p className="font-display text-lg font-black text-red-700 mt-1"><Money cents={data.aging.d90plus} /></p>
               </div>
             </div>

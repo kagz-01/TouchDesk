@@ -1,6 +1,6 @@
 name: Touchline Encrypted Database Backup
 
-on:
+"on":
   schedule:
     # 05:29 Nairobi time daily.
     - cron: "29 2 * * *"
