@@ -545,6 +545,29 @@ export function OperationsGuide({ workspace }: { workspace: Workspace | null }) 
           </span>
         </div>
       </Panel>
+
+      <Panel title="Support, feedback, and exceptions" action={<BellRing className="size-5 text-action" />}>
+        <ul className="grid gap-2 text-sm leading-relaxed text-muted sm:grid-cols-2">
+          <li>
+            <strong className="text-ink">Operations owner:</strong> escalate missing records,
+            customer corrections, delivery exceptions, or quoted work to the designated
+            Boss or delegated Admin.
+          </li>
+          <li>
+            <strong className="text-ink">Technical owner:</strong> send sign-in, database,
+            deployment, or recovery problems to the authorized IT/release operator.
+          </li>
+          <li>
+            <strong className="text-ink">Feedback channel:</strong> use the Touchline-approved
+            internal support channel. State the staff role, page, record type, browser,
+            device, and time observed.
+          </li>
+          <li>
+            <strong className="text-ink">Never send:</strong> passwords, recovery codes,
+            database URLs, private keys, or backup credentials in support messages.
+          </li>
+        </ul>
+      </Panel>
     </div>
   );
 }

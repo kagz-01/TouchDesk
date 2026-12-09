@@ -1,0 +1,107 @@
+# TouchDesk Operating Procedures
+
+**Scope:** Touchline's current single-company production workspace.
+
+These procedures complement the in-app Operations Guide and the recovery
+runbook. Named staff owners and private contact details must be maintained in
+Touchline's approved internal operations record, not in this public repository.
+
+## New staff
+
+1. The Boss confirms the person's name, work email, role, and start date.
+2. Add the work email under Team & Access and assign the lowest role that can
+   perform the person's approved duties.
+3. Confirm the person's sign-in, active company, permitted screens, and ability
+   to view or edit the records assigned to their role.
+4. Show the person the Operations Guide and the job/quotation/delivery/payment
+   procedures relevant to their role.
+5. For someone who is leaving or changing duties, remove or change access
+   immediately and revoke active sessions.
+
+## Customer or document correction
+
+1. Stop after identifying the wrong or disputed field.
+2. Check the source record, relevant public link, and audit history.
+3. Use a revision or correction flow rather than silently changing an approved,
+   accepted, issued, signed, or paid record.
+4. Preserve the original document and record the reason for the correction.
+5. Notify only the contacts who need the corrected document and send the
+   latest active public link when a replacement link is issued.
+
+## Quotation revision
+
+1. Confirm whether the customer approved or accepted the existing quotation.
+2. Create a revision for changed scope, price, terms, quantity, or validity.
+3. Keep the prior revision traceable. Do not downgrade an approved/accepted
+   quotation to unlock editing.
+4. Obtain internal approval and record customer acceptance for the revised
+   terms before opening or changing work.
+
+## Payment correction
+
+1. Verify the amount and source against the bank, M-Pesa, or customer record.
+2. Confirm whether the payment was recorded against the correct invoice and
+   whether it was independently verified.
+3. Use the normal correction or voiding process. Do not edit an invoice or
+   receipt merely to make a balance appear correct.
+4. Preserve a correction reason and affected receipt/payment references.
+5. Reconcile the client balance and retain proof of the independent verification.
+
+## Delivery or installation exception
+
+1. Keep the original delivery record and mark the actual lifecycle state.
+2. Record the driver, recipient, goods condition, inaccessible item, damage,
+   missing scope, or failed installation in the relevant fields and notes.
+3. Schedule a return visit or follow-up and assign a responsible owner.
+4. Keep uncompleted quantities visible. Do not close the job or mark the full
+   quantity delivered before the remaining work is complete.
+5. Capture customer acknowledgment where appropriate and retain supporting
+   photos or notes.
+
+## System outage
+
+1. Stop retries that could create duplicate records.
+2. Record the discovery time, affected staff, workflows, and whether the
+   problem is sign-in, network, application, or database related.
+3. Use only the approved recovery runbook and escalation channel.
+4. After service returns, verify sign-in, core records, and any queued or
+   retried actions before continuing normal work.
+5. Reconcile any changes made during the outage and record the final go/no-go
+   decision.
+
+## Staff feedback and support
+
+Recommended support routing:
+
+- **Primary support owner:** the designated Boss or delegated Admin.
+- **Technical owner:** IT support or the authorized release operator.
+- **Feedback channel:** the Touchline-approved internal channel that is
+  monitored during working hours.
+- **Urgency:** security, suspected account compromise, database outage, wrong
+  financial data, or lost public access should be escalated immediately.
+
+The operational owner must record names and private contact details outside
+this repository. Feedback should include the staff role, screen, record type,
+time observed, and browser/device; never include passwords or private database
+credentials.
+
+## Release checklist
+
+Before a production release:
+
+1. Run `npm run release:check`.
+2. Review the diff and migration plan.
+3. Verify the production database and environment are available.
+4. Use real read-only examples to verify client, quotation, job, delivery,
+   invoice, payment, and attachment views.
+5. Record the deployment and migration identifiers.
+6. Do not release if the migration, auth, typecheck, tests, or build is failing.
+
+After a production release:
+
+1. Check `/api/health`.
+2. Verify sign-in and representative authorized/denied role paths.
+3. Verify one complete quotation-to-job/delivery/invoice workflow.
+4. Verify desktop and mobile public/document and staff pages.
+5. Record the result and rollback decision. If a compatibility issue appears,
+   follow `TOUCHLINE_RECOVERY_RUNBOOK.md` before making ad hoc database changes.

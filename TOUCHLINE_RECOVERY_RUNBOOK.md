@@ -203,6 +203,21 @@ exports in this repository.
 4. Review available access and deployment records, restore the intended owner
    access, and verify sign-in and company data access before closing.
 
+## Release verification and rollback
+
+Run `npm run release:check` before production deployment. This verifies
+TypeScript, ESLint, the complete test suite, and the production build.
+
+Before release, record the commit, Vercel deployment target, migration plan,
+and the database schema already available. After release, verify `/api/health`,
+staff sign-in and role access, plus representative client, quotation, job,
+delivery, invoice, payment, and attachment workflows on desktop and mobile.
+
+Preserve the last known-compatible Vercel deployment and do not reverse SQL
+migrations ad hoc. Restore an application deployment only if its database
+compatibility is confirmed. Otherwise keep the faulty release blocked and
+prepare a forward fix or rehearsed database recovery.
+
 ## Failed or faulty release
 
 1. The release operator records the deployment and migration identifiers and

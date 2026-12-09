@@ -165,6 +165,15 @@ The internal first-customer backlog is in
 focuses on validating and improving Touchline's branding and signage
 operations, then preparing reusable company configuration for later customers.
 
+## Operating documentation
+
+- [TouchDesk Operating Procedures](./TOUCHLINE_OPERATING_PROCEDURES.md) covers
+  staff onboarding/offboarding, customer and document corrections, revisions,
+  payment and delivery exceptions, outage handling, support routing, and
+  release checks.
+- [TouchDesk Recovery Runbook](./TOUCHLINE_RECOVERY_RUNBOOK.md) covers production
+  recovery, database and account incidents, faulty releases, and rollback.
+
 ## Architecture
 
 TouchDesk is a TypeScript modular monolith: one web application with server

@@ -965,6 +965,10 @@ needs attention, and important figures reconcile to source records.
 - [ ] Test key tasks on the phones and browsers Touchline staff actually use:
   client lookup, quote review, artwork approval, job updates, delivery
   sign-off, and payment lookup.
+  - [x] The in-app operations guide includes role-aware entry points and
+    end-to-end workflow guidance for all key task areas.
+  - [ ] Record observations from named Touchline staff on their actual phone
+    and browser models.
 - [x] Keep the PWA install shell and service-worker offline fallback, but
   explicitly limit offline replay to queued delivery signatures and expense
   entries. Regular records and untested generic actions require connectivity.
@@ -972,12 +976,23 @@ needs attention, and important figures reconcile to source records.
   overdue, approval, compliance, cost, and delivery exceptions. No external
   notification service or duplicate channel is added.
 - [ ] Train staff by role using short instructions for the agreed workflows.
+  - [x] The Operations Guide now provides role, workflow, permission, handover,
+    support, and mobile boundaries for short role-based staff sessions.
 - [ ] Write procedures for new staff, customer/document correction, quotation
   revision, payment correction, delivery exception, and system outage.
+  - [x] Add
+    `TOUCHLINE_OPERATING_PROCEDURES.md` with the six procedures and release
+    responsibilities.
 - [ ] Define a channel and owner for staff feedback, data corrections, and
   support issues.
+  - [x] Define operational and technical ownership plus a feedback format in
+    the guide and operating procedures. Assign private names and channel details
+    in the approved internal operations record.
 - [ ] Run complete regression checks on real Touchline examples before each
   release and preserve a safe rollback path.
+  - [x] Add `npm run release:check` for typecheck, lint, tests, and build.
+    Document deployment verification and rollback constraints in the recovery
+    runbook and operating procedures.
 
 **Done when:** The team can complete its common tasks without relying on
 informal workarounds, and an identified person can handle common exceptions.
