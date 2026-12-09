@@ -1006,6 +1006,9 @@ product that can safely serve other companies.
   switch between them.
 - [ ] Ensure every company-owned record, report, attachment, public link,
   export, background action, and mutation is scoped to the selected company.
+  - [x] Compliance document mutations now reject supplied IDs that belong to
+    another company instead of allowing an insert conflict to overwrite tenant
+    data.
 - [ ] Add automated tests with at least two companies and users with different
   memberships; prove cross-company reads and writes are rejected.
 - [ ] Add company creation, owner confirmation, invitations, acceptance,

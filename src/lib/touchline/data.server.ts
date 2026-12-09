@@ -39,6 +39,7 @@ import {
 } from "./job-artwork.ts";
 import { resolveJobStage } from "./job-stages.ts";
 import { parseDeliveryStatus } from "./delivery-status.ts";
+import { complianceWriteMode } from "./compliance.ts";
 import {
   assertCanApproveQuotation,
   assertCanCreateFieldLead,
@@ -4716,10 +4717,19 @@ export async function saveCompliance(userId: string, input: Partial<ComplianceDo
   assertOperationsWrite(c.effectivePermissions);
   const docId = clip(input.id, 80) || id();
   const name = must(input.name, "Document name");
-  await c.sql`insert into compliance_docs (id, company_id, name, reference, expires_on, notes)
-    values (${docId}, ${c.companyId}, ${name}, ${clip(input.reference, 80)}, ${dateOrNull(clip(input.expiresOn, 10))}, ${clip(input.notes, 500)})
-    on conflict (id) do update set name = ${name}, reference = ${clip(input.reference, 80)},
-      expires_on = ${dateOrNull(clip(input.expiresOn, 10))}, notes = ${clip(input.notes, 500)}`;
+  const existing = (await c.sql<Row>`select company_id from compliance_docs where id = ${docId}`)[0];
+  const mode = complianceWriteMode(existing ? s(existing, "company_id") : null, c.companyId);
+  const reference = clip(input.reference, 80);
+  const expiresOn = dateOrNull(clip(input.expiresOn, 10));
+  const notes = clip(input.notes, 500);
+  if (mode === "insert") {
+    await c.sql`insert into compliance_docs (id, company_id, name, reference, expires_on, notes)
+      values (${docId}, ${c.companyId}, ${name}, ${reference}, ${expiresOn}, ${notes})`;
+  } else {
+    await c.sql`update compliance_docs set name = ${name}, reference = ${reference},
+      expires_on = ${expiresOn}, notes = ${notes}
+      where id = ${docId} and company_id = ${c.companyId}`;
+  }
   await audit(c, "update", "compliance", docId, name);
   return listCompliance(userId);
 }
