@@ -67,6 +67,11 @@ export function mergeAppEnv(dotEnv, processEnv) {
   return { ...dotEnv, ...processEnv };
 }
 
+export function resolveLocalAuthBaseURL(processEnv) {
+  if (processEnv.BETTER_AUTH_URL) return processEnv.BETTER_AUTH_URL;
+  return "http://127.0.0.1:8080";
+}
+
 /**
  * Translate a child's `exit` `(code, signal)` into this process's exit status.
  *
@@ -113,6 +118,10 @@ function main(argv) {
     process.exit(2);
   }
   const env = mergeAppEnv(readDotEnv(projectRoot()), process.env);
+  const isViteDev = command === "vite" && args[0] === "dev";
+  if (isViteDev) {
+    env.BETTER_AUTH_URL = resolveLocalAuthBaseURL(process.env);
+  }
   const child = spawn(command, args, { stdio: "inherit", env });
   // The dev server is long-running and is stopped by signalling this wrapper.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {

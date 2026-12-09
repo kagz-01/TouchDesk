@@ -11,6 +11,7 @@ import {
   parseDotEnv,
   projectRoot,
   readDotEnv,
+  resolveLocalAuthBaseURL,
 } from "./with-app-env.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -66,6 +67,15 @@ test("an explicit process-env override wins over .env", () => {
   );
   assert.equal(merged.VITE_AUTH_ENABLED, "true");
   assert.equal(merged.PATH, "/usr/bin");
+});
+
+test("local Vite dev resolves to the active local Better Auth origin", () => {
+  assert.equal(resolveLocalAuthBaseURL({ PORT: "8080" }), "http://127.0.0.1:8080");
+  assert.equal(resolveLocalAuthBaseURL({ PORT: "8083" }), "http://127.0.0.1:8080");
+  assert.equal(
+    resolveLocalAuthBaseURL({ BETTER_AUTH_URL: "https://desk.example.test" }),
+    "https://desk.example.test",
+  );
 });
 
 test("vite loadEnv resolves the wrapped value", () => {
