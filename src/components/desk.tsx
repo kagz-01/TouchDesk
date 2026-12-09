@@ -11711,7 +11711,7 @@ export function SettingsPage() {
     }
     if (canViewAudit) listAudit().then(setAudit).catch(() => undefined);
     if (!canManageCompany) {
-      setActiveTab(canViewAudit ? "audit" : "security");
+      setActiveTab(canManageTeam ? "team" : canViewAudit ? "audit" : "security");
     }
   }, [ws, canManageCompany, canManageTeam, canViewAudit]);
 
@@ -11839,8 +11839,7 @@ export function SettingsPage() {
       {/* ── 1. Company Profile ────────────────────────────────────────────── */}
       {canManageCompany && activeTab === "company" && (
         <div className="grid gap-4">
-          {ws.role === "boss" ? (
-            <Panel title="Company Information">
+          <Panel title="Company Information">
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <Field label="Legal name">
                   <TextInput value={form.legalName} onChange={(e) => set("legalName", e.target.value)} />
@@ -11927,7 +11926,7 @@ export function SettingsPage() {
                 </Field>
               </div>
 
-              <div className="mt-6 max-w-sm">
+              {ws.role === "boss" && <div className="mt-6 max-w-sm">
                 <Field label="Admin quotation approval limit (KES)">
                   <TextInput
                     type="number"
@@ -11940,26 +11939,23 @@ export function SettingsPage() {
                 <p className="mt-1 text-xs text-muted">
                   Admins may approve quotations up to this amount. Set to 0 for no limit; higher-value approvals remain with the Boss.
                 </p>
-              </div>
+              </div>}
 
               <Button className="mt-5" onClick={() => void run("Settings saved", () => {
-                const limitKes = Number(adminApprovalLimit);
-                const limitCents = Math.round(limitKes * 100);
-                if (!Number.isFinite(limitKes) || limitKes < 0 || !Number.isSafeInteger(limitCents)) {
-                  throw new Error("Enter a valid non-negative approval limit in KES.");
+                const companyPatch = { ...form };
+                if (ws.role === "boss") {
+                  const limitKes = Number(adminApprovalLimit);
+                  const limitCents = Math.round(limitKes * 100);
+                  if (!Number.isFinite(limitKes) || limitKes < 0 || !Number.isSafeInteger(limitCents)) {
+                    throw new Error("Enter a valid non-negative approval limit in KES.");
+                  }
+                  companyPatch.adminApprovalLimitCents = limitCents;
                 }
-                return saveCompany({ data: { ...form, adminApprovalLimitCents: limitCents } });
+                return saveCompany({ data: companyPatch });
               })}>
                 Save Company Settings
               </Button>
-            </Panel>
-          ) : (
-            <Panel title="Company Settings">
-              <p className="text-sm text-muted">
-                You have <strong>{ws.role}</strong> access. Only the boss can edit official company details and bank accounts.
-              </p>
-            </Panel>
-          )}
+          </Panel>
           {ws.role === "boss" ? (
             <Panel title="Company Data Export">
               <p className="text-sm text-muted">
@@ -12006,7 +12002,7 @@ export function SettingsPage() {
                   <Pill tone={m.role === "boss" ? "gold" : m.role === "admin" ? "ok" : "muted"}>
                     {TEAM_ROLE_LABELS[m.role as keyof typeof TEAM_ROLE_LABELS] ?? m.role}
                   </Pill>
-                  {ws.role === "boss" && m.email && m.email.toLowerCase() !== ws.email.toLowerCase() ? (
+                  {canManageTeam && m.email && m.email.toLowerCase() !== ws.email.toLowerCase() ? (
                     <Button
                       variant="danger"
                       className="min-h-10 px-3 text-xs"
@@ -12019,7 +12015,7 @@ export function SettingsPage() {
               ))}
             </div>
 
-            {ws.role === "boss" && pendingTeamEmails.length > 0 ? (
+            {canManageTeam && pendingTeamEmails.length > 0 ? (
               <div className="mt-5 grid gap-2">
                 <h4 className="font-display text-sm font-bold text-ink">Allowed, not yet signed in</h4>
                 {pendingTeamEmails.map((member) => (
@@ -12045,7 +12041,7 @@ export function SettingsPage() {
               </div>
             ) : null}
 
-            {ws.role === "boss" ? (
+            {canManageTeam ? (
               <div className="mt-6 rounded-2xl border border-line bg-background/50 p-4">
                 <h4 className="font-display text-sm font-bold text-ink">Custom Roles</h4>
                 <p className="mt-0.5 text-xs text-muted">
@@ -12116,7 +12112,7 @@ export function SettingsPage() {
               </div>
             ) : null}
 
-            {ws.role === "boss" ? (
+            {canManageTeam ? (
               <div className="mt-6 rounded-2xl border border-line bg-background/50 p-4">
                 <h4 className="font-display text-sm font-bold text-ink">Add Staff Member</h4>
                 <p className="mt-0.5 text-xs text-muted">
@@ -12159,7 +12155,7 @@ export function SettingsPage() {
           <ConfirmDeleteDialog
             isOpen={Boolean(teamMemberToRemove)}
             title="Remove staff access?"
-            message={`${teamMemberToRemove?.name ?? "This account"} will lose company access and all active sessions will be revoked. The boss must add their email again before they can return.`}
+            message={`${teamMemberToRemove?.name ?? "This account"} will lose company access and all active sessions will be revoked. A team manager must add their email again before they can return.`}
             confirmWord="REMOVE"
             loading={removingTeamMember}
             onCancel={() => {

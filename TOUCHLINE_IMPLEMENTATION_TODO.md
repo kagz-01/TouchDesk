@@ -1023,6 +1023,8 @@ updates and support. Do not advertise a Play Store download before publication.
   `manageCompany`/`manageTeam`; audit reads require `viewAudit`. Sharing follows
   the target document's module. Custom roles use the same explicit grants and
   fail closed when a grant is absent. The client mirrors effective grants:
+  company/team controls follow `manageCompany`/`manageTeam` grants while
+  company export and admin approval-limit changes remain Boss-only;
   quotation mutation controls are hidden for read-only roles while permitted
   operational/finance follow-ups remain available; the quote editor uses
   effective grants for cost controls and mirrors server-authorized status
