@@ -150,8 +150,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const { user, isPending } = useCurrentUserState();
   const alarmCount = useGlobalAlarmCount();
 
-  // If user signed out, reset cached workspace
-  if (!user && globalWorkspace) {
+  // A null user while the session is pending is not a confirmed sign-out.
+  if (!user && !isPending && globalWorkspace) {
     resetWorkspaceCache();
   }
 
