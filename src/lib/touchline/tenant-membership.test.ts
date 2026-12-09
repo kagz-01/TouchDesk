@@ -24,3 +24,23 @@ test("tenant selection rejects unavailable companies", () => {
   );
   assert.throws(() => resolveActiveTenantMembership([], "", ""), /does not belong/);
 });
+
+test("two users remain isolated to their own company memberships", () => {
+  const alice = [
+    { companyId: "company-a", role: "boss" as const },
+  ];
+  const bob = [
+    { companyId: "company-b", role: "admin" as const },
+  ];
+
+  assert.equal(resolveActiveTenantMembership(alice, "company-a").companyId, "company-a");
+  assert.throws(
+    () => resolveActiveTenantMembership(alice, "company-b"),
+    /not a member/,
+  );
+  assert.equal(resolveActiveTenantMembership(bob, "company-b").companyId, "company-b");
+  assert.throws(
+    () => resolveActiveTenantMembership(bob, "company-a"),
+    /not a member/,
+  );
+});

@@ -792,6 +792,18 @@ export async function seed(sql: Sql, companyId: string, userName: string) {
     values (${companyId}, ${"seed"}, ${"seed"}, ${"company"}, ${companyId}, ${"Clean 1-of-each baseline data seeded."})`;
 }
 
+async function tenantSqlForCompany(controlSql: Sql, companyId: string): Promise<Sql> {
+  const mapping = (
+    await controlSql<Row>`select database_secret_ref, status
+      from company_databases where company_id = ${companyId}`
+  )[0];
+  if (!mapping) return controlSql;
+  if (s(mapping, "status") !== "active") {
+    throw new Error(`Tenant database is ${s(mapping, "status")}; routing is blocked.`);
+  }
+  return getTenantPostgresSql(s(mapping, "database_secret_ref"), process.env);
+}
+
 export async function contextFor(userId: string): Promise<Ctx> {
   const controlSql = await getSql();
   const people = await controlSql<Row>`select name, email from "user" where id = ${userId}`;
@@ -802,50 +814,54 @@ export async function contextFor(userId: string): Promise<Ctx> {
   let members = await controlSql<Row>`select company_id, role from memberships where user_id = ${userId} order by created_at, company_id`;
   let member = members[0];
   if (!member) {
-    let existing = (await controlSql<Row>`select id from companies limit 1`)[0];
-    if (!existing) {
+    const existingCompanies = await controlSql<Row>`select id from companies order by created_at, id`;
+    if (existingCompanies.length === 0) {
       if (!isBootstrapOwner) {
         throw new Error("Touchline is not initialized. Configure the designated owner's sign-in email before the first sign-in.");
       }
       const companyId = id();
       await insertCompany(controlSql, companyId);
-      existing = (await controlSql<Row>`select id from companies limit 1`)[0];
+      const existing = (await controlSql<Row>`select id from companies where id = ${companyId}`)[0];
       if (!existing) {
         throw new Error("Touchline company initialization failed.");
       }
       if (process.env.NODE_ENV !== "production") {
         await seed(controlSql, s(existing, "id"), userName);
       }
-    }
-    if (!existing) {
-      throw new Error("Company initialization failed.");
-    }
-
-    const companyId = s(existing, "id");
-    const allowed = (
-      await controlSql<Row>`select company_id, role from allowed_emails
-        where company_id = ${companyId} and lower(email) = ${email} limit 1`
-    )[0];
-    if (isBootstrapOwner) {
+      const companyIdSafe = s(existing, "id");
       await controlSql`insert into allowed_emails (id, company_id, email, role)
-        values (${id()}, ${companyId}, ${email}, ${"boss"})
+        values (${id()}, ${companyIdSafe}, ${email}, ${"boss"})
         on conflict (company_id, email) do update set role = ${"boss"}`;
+      await controlSql`insert into memberships (user_id, company_id, role)
+        values (${userId}, ${companyIdSafe}, ${"boss"})
+        on conflict (company_id, user_id) do update set role = ${"boss"}`;
+      members = await controlSql<Row>`select company_id, role from memberships where user_id = ${userId} order by created_at, company_id`;
+      member = members[0];
+    } else {
+      const allowed = (
+        await controlSql<Row>`select company_id, role from allowed_emails
+          where lower(email) = ${email}
+          order by created_at, company_id limit 1`
+      )[0];
+      if (!allowed) {
+        throw new Error("This account is not on the company team.");
+      }
+      const companyId = s(allowed, "company_id");
+      const customRoleRows = await controlSql<Row>`
+        select slug from company_roles
+        where company_id = ${companyId} and active = true
+      `;
+      const role = resolveWorkspaceRole(
+        s(allowed, "role"),
+        false,
+        customRoleRows.map((row) => s(row, "slug")),
+      );
+      await controlSql`insert into memberships (user_id, company_id, role)
+        values (${userId}, ${companyId}, ${role})
+        on conflict (company_id, user_id) do update set role = ${role}`;
+      members = await controlSql<Row>`select company_id, role from memberships where user_id = ${userId} order by created_at, company_id`;
+      member = members[0];
     }
-    const customRoleRows = await controlSql<Row>`
-      select slug from company_roles
-      where company_id = ${companyId} and active = true
-    `;
-    const role = resolveWorkspaceRole(
-      allowed ? s(allowed, "role") : undefined,
-      isBootstrapOwner,
-      customRoleRows.map((row) => s(row, "slug")),
-    );
-    await controlSql`insert into memberships (user_id, company_id, role)
-      values (${userId}, ${companyId}, ${role})
-      on conflict (company_id, user_id) do update set role = ${role}`;
-
-    members = await controlSql<Row>`select company_id, role from memberships where user_id = ${userId} order by created_at, company_id`;
-    member = members[0];
   }
   if (!member) {
     throw new Error("This account is not on the Touchline team. Ask the boss to add your email in Settings.");
@@ -3010,12 +3026,13 @@ export async function updateDeliveryDispatch(
 }
 
 export async function publicSignDelivery(shareToken: string, signedName: string, signatureData: string, receiverTitle?: string, stampData?: string, goodsCondition?: string) {
-  const sql = await getSql();
-  const link = await findActiveShareLink(sql, shareToken);
+  const controlSql = await getSql();
+  const link = await findActiveShareLink(controlSql, shareToken);
   if (!link) throw new Error("This link is not valid or has expired.");
   if (s(link, "kind") !== "delivery") throw new Error("This link is not a delivery note.");
   const docId = s(link, "doc_id");
   const companyId = s(link, "company_id");
+  const sql = await tenantSqlForCompany(controlSql, companyId);
   const row = (await sql<Row>`select * from delivery_notes where id = ${docId} and company_id = ${companyId}`)[0];
   if (!row) throw new Error("Delivery note not found.");
   if (s(row, "status") === "signed") throw new Error("This delivery note has already been signed.");
@@ -3043,12 +3060,13 @@ export async function publicAcceptQuote(
   lpoNumber?: string,
   notes?: string,
 ) {
-  const sql = await getSql();
-  const link = await findActiveShareLink(sql, shareToken);
+  const controlSql = await getSql();
+  const link = await findActiveShareLink(controlSql, shareToken);
   if (!link) throw new Error("This link is not valid or has expired.");
   if (s(link, "kind") !== "quote") throw new Error("This link is not a quotation.");
   const docId = s(link, "doc_id");
   const companyId = s(link, "company_id");
+  const sql = await tenantSqlForCompany(controlSql, companyId);
   const row = (await sql<Row>`select * from quotations where id = ${docId} and company_id = ${companyId}`)[0];
   if (!row) throw new Error("Quotation not found.");
 
@@ -3694,12 +3712,13 @@ export async function publicSignJobCard(
   signatureData?: string,
   stampData?: string,
 ) {
-  const sql = await getSql();
-  const link = await findActiveShareLink(sql, shareToken);
+  const controlSql = await getSql();
+  const link = await findActiveShareLink(controlSql, shareToken);
   if (!link) throw new Error("This link is not valid or has expired.");
   if (s(link, "kind") !== "jobcard") throw new Error("This link is not a job card.");
   const docId = s(link, "doc_id");
   const companyId = s(link, "company_id");
+  const sql = await tenantSqlForCompany(controlSql, companyId);
   const row = (await sql<Row>`select * from job_cards where id = ${docId} and company_id = ${companyId}`)[0];
   if (!row) throw new Error("Job card not found.");
   if (s(row, "status") === "signed") throw new Error("This job card has already been signed.");
@@ -4591,11 +4610,22 @@ export async function setRequestStatus(userId: string, requestId: string, status
 const requestHits = new Map<string, number[]>();
 
 export async function ingestRequest(headerToken: string, body: Record<string, unknown>, ip: string) {
-  const sql = await getSql();
-  const companies = await sql<Row>`select id, public_request_token from companies limit 1`;
-  const company = companies[0];
+  const controlSql = await getSql();
+  const companies = await controlSql<Row>`select id, public_request_token from companies`;
+  const company = companies.find((candidate) => s(candidate, "public_request_token") === headerToken);
   if (!company || headerToken !== s(company, "public_request_token")) {
     throw new Error("Unauthorized");
+  }
+  let sql = controlSql;
+  const tenantMapping = (
+    await controlSql<Row>`select database_secret_ref, status
+      from company_databases where company_id = ${s(company, "id")}`
+  )[0];
+  if (tenantMapping) {
+    if (s(tenantMapping, "status") !== "active") {
+      throw new Error(`Tenant database is ${s(tenantMapping, "status")}; routing is blocked.`);
+    }
+    sql = await getTenantPostgresSql(s(tenantMapping, "database_secret_ref"), process.env);
   }
   const now = Date.now();
   const stamps = (requestHits.get(ip) ?? []).filter((t) => now - t < 60 * 60 * 1000);
@@ -4815,7 +4845,8 @@ export async function createShareLink(userId: string, kind: string, docId: strin
   const safeDocId = must(docId, "Document", 100);
   await assertShareTarget(c.sql, c.companyId, kind, safeDocId);
   const link = token();
-  const { expiresAt, replacedTokens } = await createShareLinkRecord(c.sql, link, c.companyId, kind, safeDocId);
+  const controlSql = await getSql();
+  const { expiresAt, replacedTokens } = await createShareLinkRecord(controlSql, link, c.companyId, kind, safeDocId);
   if (replacedTokens.length) {
     await audit(c, "revoke", "share_link", `${kind}:${safeDocId}`, "Previous active link replaced.");
   }
@@ -4906,12 +4937,13 @@ export async function logSend(userId: string, entity: string, entityId: string, 
 
 export async function lookupShareMeta(shareToken: string): Promise<{ title: string; description: string; image: string } | null> {
   try {
-    const sql = await getSql();
-    const link = await findActiveShareLink(sql, shareToken);
+    const controlSql = await getSql();
+    const link = await findActiveShareLink(controlSql, shareToken);
     if (!link) return null;
     const kind = s(link, "kind");
     const docId = s(link, "doc_id");
     const companyId = s(link, "company_id");
+    const sql = await tenantSqlForCompany(controlSql, companyId);
 
     if (kind === "delivery") {
       const row = (await sql<Row>`select d.number, d.division, cl.name as client_name from delivery_notes d left join clients cl on cl.id = d.client_id and cl.company_id = ${companyId} where d.id = ${docId} and d.company_id = ${companyId}`)[0];
@@ -5019,11 +5051,12 @@ export async function lookupShareMeta(shareToken: string): Promise<{ title: stri
 }
 
 export async function loadPublic(shareToken: string) {
-  const sql = await getSql();
-  const link = await findActiveShareLink(sql, shareToken);
+  const controlSql = await getSql();
+  const link = await findActiveShareLink(controlSql, shareToken);
   if (!link) throw new Error("This link is invalid, expired, or revoked.");
-  await recordShareLinkAccess(sql, shareToken);
+  await recordShareLinkAccess(controlSql, shareToken);
   const companyId = s(link, "company_id");
+  const sql = await tenantSqlForCompany(controlSql, companyId);
   const companyRow = (await sql<Row>`select * from companies where id = ${companyId}`)[0];
   if (!companyRow) throw new Error("Company not found.");
   const company = publicCompany(mapCompany(companyRow));

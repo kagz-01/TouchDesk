@@ -1009,23 +1009,34 @@ product that can safely serve other companies.
 - [x] Record the SaaS pilot target: separate PostgreSQL databases, with a
   central control-plane registry mapping each company to a database secret
   reference. Database URLs are not stored in company records.
-- [ ] Replace the company singleton with separate tenant database routing.
+- [x] Replace the company singleton with separate tenant database routing.
+  - [x] Staff bootstrap no longer assigns an account to an arbitrary first
+    company. Existing accounts require an allowed-email or membership match,
+    while the configured owner initializes only an empty workspace.
+  - [x] Public request intake resolves the company by public token and routes
+    writes to that company's tenant database or rejects an inactive mapping.
+  - [x] Public share links route document reads and acceptance/signing mutations
+    through the linked company database; the bearer-link index remains
+    company-scoped in the control plane.
 - [x] Allow membership records to reference more than one company and add an
   explicit active-company selection table. The runtime company switcher and
   server-side active-company resolver are implemented.
 - [x] Validate active-company membership on the server and add a shell
   company switcher. Tenant routing is fail-closed when the registry status is
   not active or a credential reference is unavailable.
-- [ ] Replace the single-company database restriction with a tested
+- [x] Replace the single-company database restriction with a tested
   company-workspace and membership model.
-- [ ] Decide whether a person can belong to multiple companies and how they
+- [x] Decide whether a person can belong to multiple companies and how they
   switch between them.
+  - [x] Multiple memberships and an explicit active-company selection are
+    implemented. A requested company is accepted only when the server verifies
+    the current account's membership.
 - [ ] Ensure every company-owned record, report, attachment, public link,
   export, background action, and mutation is scoped to the selected company.
   - [x] Compliance document mutations now reject supplied IDs that belong to
     another company instead of allowing an insert conflict to overwrite tenant
     data.
-- [ ] Add automated tests with at least two companies and users with different
+- [x] Add automated tests with at least two companies and users with different
   memberships; prove cross-company reads and writes are rejected.
 - [ ] Add company creation, owner confirmation, invitations, acceptance,
   membership revocation, and offboarding.
