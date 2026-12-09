@@ -700,10 +700,11 @@ still needs verification):**
 **Owner clarifications:** Prices and costs can vary by customer and job; add
 approved catalog entries incrementally and keep per-quotation pricing
 available. Real quote examples will be captured once staff use the ready
-platform. The owner wants matching KRA PINs blocked, permits one accepted quote
-to result in multiple linked jobs/deliveries, and wants designated roles to
-control discounts; the specific roles and split allocation rules still need
-confirmation.
+platform. Matching KRA PINs are blocked. Boss, Admin, and Sales may edit
+negotiated quote prices and discounts; Boss remains the only role that can
+edit internal costs. An accepted quote may result in multiple linked jobs;
+delivery conversion now validates and limits quantities against previously
+dispatched quote lines.
 
 - [ ] Review client records for accurate names, contacts, sites, tax details,
   payment terms, and credit flags. Decide how duplicate clients are detected
@@ -723,6 +724,8 @@ confirmation.
     at calculation/save time; show an inline validation message and block
     exports while the editor contains an invalid percentage. This is a
     mathematical safety check, not approval of any Touchline discount policy.
+  - [x] Allow Boss, Admin, and Sales to edit negotiated prices and discounts.
+    Keep internal floor costs and cost breakdowns restricted to the Boss.
 - [ ] Verify quote numbering, revisions, tender handling, validity dates,
   deposit terms, withholding-tax cases, and required purchase-order references.
 - [ ] Test the lifecycle from draft to sent/viewed to approved/rejected/expired
@@ -738,10 +741,10 @@ confirmation.
   notes, including delivery notes created from linked jobs or the direct
   delivery form.
 - [x] Confirm one accepted quotation may need multiple linked jobs or
-  deliveries. The current quote-to-job action returns the existing job for a
-  quote, while quote-to-delivery copies all quoted quantities; define safe
-  line/quantity allocation before enabling split conversion to avoid duplicate
-  production or over-delivery.
+  deliveries. Quote-to-job now creates a distinct linked job instead of
+  returning the existing job. Quote-to-delivery validates explicit or remaining
+  quantities against all non-void delivery notes so a split delivery cannot
+  exceed its accepted quote line.
 - [ ] Review printed and shared quote documents for Touchline's approved logo,
   contact information, terms, tax details, line descriptions, and customer
   visibility of cost/BOM information.

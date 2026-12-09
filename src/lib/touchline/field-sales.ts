@@ -35,6 +35,33 @@ export function assertQuotationStatusMutable(status: string): void {
   }
 }
 
+export function assertQuoteSplitAllocation(
+  quoteLines: Array<{ id: string; description: string; qtyMilli: number }>,
+  allocated: Record<string, number>,
+  requested: Array<{ sourceLineId: string; qtyMilli: number }>,
+): void {
+  const quoteById = new Map(quoteLines.map((line) => [line.id, line]));
+  const requestedByLine = new Map<string, number>();
+  for (const item of requested) {
+    if (!quoteById.has(item.sourceLineId)) {
+      throw new Error("A delivery item is not billable on this quotation.");
+    }
+    if (item.qtyMilli <= 0) continue;
+    requestedByLine.set(
+      item.sourceLineId,
+      (requestedByLine.get(item.sourceLineId) ?? 0) + item.qtyMilli,
+    );
+  }
+  for (const [lineId, qtyMilli] of requestedByLine) {
+    const line = quoteById.get(lineId);
+    if (!line) continue;
+    const remaining = Math.max(0, line.qtyMilli - Math.max(0, allocated[lineId] ?? 0));
+    if (qtyMilli > remaining) {
+      throw new Error(`Delivery quantity exceeds the remaining quantity for "${line.description}".`);
+    }
+  }
+}
+
 export function assertRequestConvertible(quoteId: string | null | undefined): void {
   if (quoteId) {
     throw new Error("This request is already linked to a quotation. Open that quotation instead.");

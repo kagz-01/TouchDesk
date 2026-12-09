@@ -46,6 +46,7 @@ import {
   assertQuotationApprover,
   assertQuotationStatusMutable,
   canSetQuotationStatus,
+  assertQuoteSplitAllocation,
 } from "./field-sales.ts";
 import { parsePermissionMap, presetPermissions, normalizeRoleSlug } from "./dynamic-roles.ts";
 import type { EffectivePermissions } from "./dynamic-roles.ts";
@@ -1733,7 +1734,7 @@ export async function getQuote(userId: string, quoteId: string) {
 
 export async function saveQuote(userId: string, input: QuoteInput) {
   const c = await contextFor(userId);
-  assertModuleWrite(c.effectivePermissions, "viewCommercialPricing");
+  assertPricingWrite(c.effectivePermissions);
   if (input.id) {
     const current = await quoteById(c, input.id);
     if (!current.isTemplate && !["draft", "rejected"].includes(current.status)) {
@@ -2165,19 +2166,17 @@ async function remainingForJob(c: Ctx, jobId: string): Promise<DeliveryLine[]> {
     }));
 }
 
-export async function openJob(userId: string, quoteId: string, lpoNumber: string) {
+export async function openJob(userId: string, quoteId: string, lpoNumber: string, title?: string) {
   const c = await contextFor(userId);
   assertOperationsWrite(c.effectivePermissions);
   const quote = await quoteById(c, quoteId);
   if (quote.status !== "approved" && quote.status !== "accepted") {
     throw new Error("Approve or have the client accept the quotation before opening a job.");
   }
-  const existing = (await c.sql<Row>`select id from jobs where company_id = ${c.companyId} and quote_id = ${quoteId}`)[0];
-  if (existing) return getJob(userId, s(existing, "id"));
   const jobId = id();
   const number = await nextNumber(c.sql, c.companyId, c.company.jobPrefix);
   await c.sql`insert into jobs (id, company_id, number, quote_id, client_id, division, title, lpo_number, stage, priority, assignee, notes)
-    values (${jobId}, ${c.companyId}, ${number}, ${quoteId}, ${quote.clientId}, ${quote.division}, ${quote.projectTitle || quote.number},
+    values (${jobId}, ${c.companyId}, ${number}, ${quoteId}, ${quote.clientId}, ${quote.division}, ${clip(title, 200) || quote.projectTitle || quote.number},
       ${clip(lpoNumber, 80)}, ${"Approved"}, ${"normal"}, ${c.userName}, ${""})`;
   await audit(c, "create", "job", jobId, number);
   return getJob(userId, jobId);
@@ -2672,6 +2671,7 @@ export async function createDeliveryFromQuote(
     driverName?: string;
     driverPhone?: string;
     vehicleReg?: string;
+    lines?: { sourceLineId: string; qtyMilli: number }[];
   }
 ) {
   const c = await contextFor(userId);
@@ -2680,28 +2680,79 @@ export async function createDeliveryFromQuote(
   const clientRow = (await c.sql<Row>`select * from clients where id = ${quote.clientId} and company_id = ${c.companyId}`)[0];
   const client = clientRow ? mapClient(clientRow) : null;
 
-  const lines: DeliveryLine[] = quote.lines
-    .filter((l) => {
-      const summaryLine = quote.totals.lines.find((t) => t.id === l.id);
-      return summaryLine ? summaryLine.included : true;
-    })
-    .map((l) => {
-      let desc = l.description;
-      if (l.pricingType === "sqm" && l.widthMm && l.heightMm) {
-        desc += ` [${l.widthMm}×${l.heightMm} mm]`;
-      } else if (l.pricingType === "linear" && l.lengthMm) {
-        desc += ` [${l.lengthMm} mm]`;
+  const includedIds = new Set(
+    quote.lines
+      .filter((line) => {
+        const summaryLine = quote.totals.lines.find((t) => t.id === line.id);
+        return summaryLine ? summaryLine.included : true;
+      })
+      .map((line) => line.id),
+  );
+  const deliveryRows = await c.sql<Row>`select lines_json from delivery_notes
+    where company_id = ${c.companyId}
+      and source_quote_id = ${quote.id}
+      and status <> 'void'`;
+  const allocated = new Map<string, number>();
+  for (const row of deliveryRows) {
+    for (const line of j<DeliveryLine[]>(s(row, "lines_json"), [])) {
+      const sourceLineId = clip(line.sourceLineId, 80);
+      if (sourceLineId) {
+        allocated.set(sourceLineId, (allocated.get(sourceLineId) ?? 0) + Math.max(0, int(line.qtyMilli)));
       }
-      if (l.spec) desc += ` — ${l.spec}`;
-      return {
-        id: id(),
-        sourceLineId: l.id,
-        description: desc,
-        qtyMilli: l.qtyMilli,
-        orderedMilli: l.qtyMilli,
-        sectionTitle: l.sectionTitle || undefined,
-      };
+    }
+  }
+
+  const requested = input.lines?.length
+    ? input.lines
+    : quote.lines
+        .filter((line) => includedIds.has(line.id))
+        .map((line) => ({
+          sourceLineId: line.id,
+          qtyMilli: Math.max(0, line.qtyMilli - (allocated.get(line.id) ?? 0)),
+        }));
+  assertQuoteSplitAllocation(
+    quote.lines.filter((line) => includedIds.has(line.id)).map((line) => ({
+      id: line.id,
+      description: line.description,
+      qtyMilli: line.qtyMilli,
+    })),
+    Object.fromEntries(allocated.entries()),
+    requested,
+  );
+  const requestedByLine = new Map<string, number>();
+  for (const item of requested) {
+    const sourceLineId = clip(item.sourceLineId, 80);
+    const qtyMilli = Math.max(0, int(item.qtyMilli));
+    if (!includedIds.has(sourceLineId)) throw new Error("A delivery item is not billable on this quotation.");
+    if (qtyMilli <= 0) continue;
+    requestedByLine.set(sourceLineId, (requestedByLine.get(sourceLineId) ?? 0) + qtyMilli);
+  }
+
+  const lines: DeliveryLine[] = [];
+  for (const line of quote.lines) {
+    if (!includedIds.has(line.id)) continue;
+    const qtyMilli = requestedByLine.get(line.id) ?? 0;
+    if (qtyMilli <= 0) continue;
+    const remaining = Math.max(0, line.qtyMilli - (allocated.get(line.id) ?? 0));
+    if (qtyMilli > remaining) {
+      throw new Error(`Delivery quantity exceeds the remaining quantity for "${line.description}".`);
+    }
+    let desc = line.description;
+    if (line.pricingType === "sqm" && line.widthMm && line.heightMm) {
+      desc += ` [${line.widthMm}×${line.heightMm} mm]`;
+    } else if (line.pricingType === "linear" && line.lengthMm) {
+      desc += ` [${line.lengthMm} mm]`;
+    }
+    if (line.spec) desc += ` — ${line.spec}`;
+    lines.push({
+      id: id(),
+      sourceLineId: line.id,
+      description: desc,
+      qtyMilli,
+      orderedMilli: qtyMilli,
+      sectionTitle: line.sectionTitle || undefined,
     });
+  }
 
   if (lines.length === 0) {
     throw new Error("This quotation has no billable items to deliver.");

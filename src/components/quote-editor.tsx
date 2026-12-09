@@ -977,6 +977,8 @@ export function QuoteEditor({
   const [showLpoModal, setShowLpoModal] = useState(false);
   const [pendingLpoResolve, setPendingLpoResolve] = useState<((v: string) => void) | null>(null);
   const [lpoInput, setLpoInput] = useState("");
+  const [showDeliveryModal, setShowDeliveryModal] = useState(false);
+  const [deliveryAllocationDraft, setDeliveryAllocationDraft] = useState<Record<string, string>>({});
 
   // ── Dirty / save tracking ─────────────────────────────────────────────────
   // loadedRef becomes true after the initial server data populates the form,
@@ -1751,18 +1753,15 @@ export function QuoteEditor({
                         icon: "🚚",
                         label: "Delivery Note",
                         description: "Dispatch sheet from quoted items",
-                        onClick: () =>
-                          void run("Creating delivery note", async () => {
-                            const curClient = clients.find((c) => c.id === clientId);
-                            const del = await createDeliveryFromQuote({
-                              data: {
-                                quoteId,
-                                recipientName: curClient?.primaryContactName || curClient?.name || "",
-                                deliveryAddress: curClient?.physicalAddress || curClient?.town || "",
-                              },
-                            });
-                            navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: del.id } });
-                          }),
+                        onClick: () => {
+                          const allocations = Object.fromEntries(
+                            lines
+                              .filter((line) => !line.optional)
+                              .map((line) => [line.id, String(Number(line.qty) || 0)]),
+                          );
+                          setDeliveryAllocationDraft(allocations);
+                          setShowDeliveryModal(true);
+                        },
                       }] : []),
                       ...(canWriteOperations ? [{
                         id: "jobcard",
@@ -2690,6 +2689,75 @@ export function QuoteEditor({
           ) : null}
         </div>
       </div>
+      {/* Split delivery allocation modal */}
+      {showDeliveryModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
+          onClick={(e) => { if (e.target === e.currentTarget) setShowDeliveryModal(false); }}
+        >
+          <div className="relative bg-card rounded-2xl shadow-2xl max-w-2xl w-full mx-4 p-6">
+            <h2 className="text-lg font-black text-ink mb-1">🚚 Split Delivery</h2>
+            <p className="text-sm text-muted mb-4">
+              Choose quantities for this delivery. Previously delivered quantities are deducted automatically.
+            </p>
+            <div className="max-h-72 overflow-y-auto space-y-2 mb-5">
+              {lines.filter((line) => !line.optional).map((line) => (
+                <div key={line.id} className="grid grid-cols-[1fr_120px] items-center gap-3 rounded-xl border border-line px-3 py-2">
+                  <span className="text-sm font-semibold text-ink">{line.description || "Quotation item"}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.001"
+                    value={deliveryAllocationDraft[line.id] ?? "0"}
+                    onChange={(e) => setDeliveryAllocationDraft((current) => ({
+                      ...current,
+                      [line.id]: e.target.value,
+                    }))}
+                    className="w-full rounded-lg border border-line bg-background px-2 py-1.5 text-sm font-mono text-ink"
+                    aria-label={`Delivery quantity for ${line.description || "quotation item"}`}
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDeliveryModal(false)}
+                className="rounded-xl border border-line px-4 py-2 text-sm font-semibold text-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDeliveryModal(false);
+                  void run("Creating delivery note", async () => {
+                    const curClient = clients.find((c) => c.id === clientId);
+                    const del = await createDeliveryFromQuote({
+                      data: {
+                        quoteId,
+                        recipientName: curClient?.primaryContactName || curClient?.name || "",
+                        deliveryAddress: curClient?.physicalAddress || curClient?.town || "",
+                        lines: lines
+                          .filter((line) => !line.optional)
+                          .map((line) => ({
+                            sourceLineId: line.id,
+                            qtyMilli: Math.max(0, Math.round((Number(deliveryAllocationDraft[line.id]) || 0) * 1000)),
+                          })),
+                      },
+                    });
+                    navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: del.id } });
+                  });
+                }}
+                className="rounded-xl bg-action px-4 py-2 text-sm font-bold text-white"
+              >
+                Create Delivery
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* LPO Modal */}
       {showLpoModal && (
         <div

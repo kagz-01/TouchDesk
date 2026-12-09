@@ -6,6 +6,7 @@ import {
   assertQuotationApprover,
   assertQuotationStatusMutable,
   assertRequestConvertible,
+  assertQuoteSplitAllocation,
   canSetQuotationStatus,
 } from "./field-sales.ts";
 import { presetPermissions } from "./dynamic-roles.ts";
@@ -64,5 +65,28 @@ test("converted requests cannot create duplicate quotations", () => {
   assert.throws(
     () => assertRequestConvertible("quote-123"),
     /already linked to a quotation/,
+  );
+});
+
+test("quote split deliveries cannot exceed remaining line quantities", () => {
+  const lines = [{ id: "line-1", description: "Fabrication", qtyMilli: 10_000 }];
+
+  assert.doesNotThrow(() =>
+    assertQuoteSplitAllocation(lines, { "line-1": 4_000 }, [
+      { sourceLineId: "line-1", qtyMilli: 6_000 },
+    ]),
+  );
+  assert.throws(
+    () =>
+      assertQuoteSplitAllocation(lines, { "line-1": 4_000 }, [
+        { sourceLineId: "line-1", qtyMilli: 6_001 },
+      ]),
+    /remaining quantity/,
+  );
+  assert.throws(
+    () => assertQuoteSplitAllocation(lines, {}, [
+      { sourceLineId: "unknown", qtyMilli: 1_000 },
+    ]),
+    /not billable/,
   );
 });
