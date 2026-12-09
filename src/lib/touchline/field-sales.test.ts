@@ -5,6 +5,7 @@ import {
   assertCanCreateFieldLead,
   assertQuotationApprover,
   assertQuotationStatusMutable,
+  assertRequestConvertible,
 } from "./field-sales.ts";
 import { presetPermissions } from "./dynamic-roles.ts";
 
@@ -44,4 +45,13 @@ test("admin approval can be capped while boss approval remains unrestricted", ()
 test("accepted quotations cannot be reclassified outside a revision", () => {
   assert.doesNotThrow(() => assertQuotationStatusMutable("sent"));
   assert.throws(() => assertQuotationStatusMutable("accepted"), /Create a revision/);
+});
+
+test("converted requests cannot create duplicate quotations", () => {
+  assert.doesNotThrow(() => assertRequestConvertible(""));
+  assert.doesNotThrow(() => assertRequestConvertible(null));
+  assert.throws(
+    () => assertRequestConvertible("quote-123"),
+    /already linked to a quotation/,
+  );
 });

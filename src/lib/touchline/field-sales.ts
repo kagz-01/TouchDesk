@@ -22,6 +22,12 @@ export function assertQuotationStatusMutable(status: string): void {
   }
 }
 
+export function assertRequestConvertible(quoteId: string | null | undefined): void {
+  if (quoteId) {
+    throw new Error("This request is already linked to a quotation. Open that quotation instead.");
+  }
+}
+
 export function assertQuotationApprover(
   role: Role,
   grandCents: number,

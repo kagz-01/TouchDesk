@@ -504,8 +504,14 @@ policy):**
   photographs, health/safety checks, or customer sign-off.
 - [x] Confirm the external website sends quotation requests only; do not
   duplicate its intake form in TouchDesk.
-- [ ] Document how staff receive each website quotation request and create or
-  update its client/quotation in TouchDesk; no automated hand-off was confirmed.
+- [x] Document how staff receive each website quotation request and create or
+  update its client/quotation in TouchDesk; no automated hand-off is confirmed.
+  - [x] The public endpoint ingests website requests into the authenticated
+    Requests queue and records public source attribution.
+  - [x] The Operations Guide now defines the daily queue check, client/contact
+    verification, conversion, quotation completion, and follow-up procedure.
+  - [x] Server conversion fails closed when a request is already linked to a
+    quotation, preventing duplicate quotations from repeated actions.
 - [ ] Capture baseline measures: quote turnaround, time to find job
   information, on-time completion, rework, job-cost completeness, invoice
   aging, and time spent on administration.

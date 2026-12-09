@@ -103,19 +103,29 @@ const GUIDE_SECTIONS: GuideSection[] = [
     icon: <Users className="size-5 text-action" aria-hidden />,
     topics: [
       {
-        title: "Capture every enquiry.",
+        title: "Website requests arrive in the staff queue.",
         detail:
-          "Requests can include enquiries from the configured website flow and staff-recorded street or walk-in leads. Record the contact, requirement, division, quantity, and useful follow-up notes; collect only customer information needed to serve the enquiry.",
+          "The public Touchline website remains the customer intake. A submitted request appears in TouchDesk → Requests; the intake does not create a client or quotation and this release does not send a staff notification. A designated team member should check the queue as part of the agreed daily handover. Do not direct customers to a staff sign-in or duplicate the website form in TouchDesk.",
       },
       {
-        title: "Follow up and convert.",
+        title: "Verify the client before making a quotation.",
         detail:
-          "Use the request status to show whether the customer has been contacted or the request closed. Where permitted, turn a request into a quotation so the source and staff attribution stay linked.",
+          "Review the contact, company, phone/email, product, division, quantity, deadline, and message. Contact the customer to confirm missing scope. Search Clients before creating a record; make sure the client name matches the request's company name (or contact name when no company was supplied), because conversion reuses a matching name and otherwise creates a client. Add or correct client contacts before conversion; an existing client's contacts are not automatically updated from the request.",
       },
       {
-        title: "Keep client records usable.",
+        title: "Convert the request and complete the draft.",
         detail:
-          "Check for an existing client before adding another. Keep contacts, phone numbers, delivery sites, and tax details current; confirm spelling and the correct customer before issuing documents.",
+          "After confirming the customer and scope, use Make quotation. TouchDesk links the request to a new draft and marks it quoted; the initial line has a zero selling rate. Complete the client, specifications, dimensions, quantities, units, tax, validity, delivery scope, and terms, then follow the internal approval process before sending. If the record is already linked to a quotation, open that quotation rather than converting it again.",
+      },
+      {
+        title: "Record staff-collected leads separately.",
+        detail:
+          "For a walk-in or street enquiry, use Record a Street / Walk-in Lead in Requests. Record the contact, requirement, division, quantity, and useful follow-up notes. Do not represent a staff-entered lead as a website submission.",
+      },
+      {
+        title: "Follow up and keep the request status accurate.",
+        detail:
+          "Use Mark contacted after reaching the customer. Conversion updates the request to quoted and retains its quotation link. Close a request when no quotation will proceed; preserve the reason in the appropriate client or business record when needed.",
       },
     ],
   },
@@ -344,6 +354,8 @@ export function OperationsGuide({ workspace }: { workspace: Workspace | null }) 
   const [guideSearch, setGuideSearch] = useState("");
   const permissions = workspace?.effectivePermissions ?? workspace?.role;
   const canViewCommercialPricing = hasPermission(permissions, "viewCommercialPricing");
+  const canWriteQuotes =
+    hasPermission(permissions, "write") && canViewCommercialPricing;
   const canViewRequests = hasPermission(permissions, "viewRequests");
   const canViewOperations = hasPermission(permissions, "viewOperations");
   const query = guideSearch.trim().toLowerCase();
@@ -375,7 +387,7 @@ export function OperationsGuide({ workspace }: { workspace: Workspace | null }) 
             </Button>
           </Link>
         )}
-        {canViewCommercialPricing && (
+        {canWriteQuotes && (
           <Link to="/quotes/new">
             <Button variant="gold" className="font-bold shadow-xs">
               <FileText className="size-4" /> New quotation

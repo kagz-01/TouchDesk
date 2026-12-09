@@ -41,6 +41,7 @@ import { parseDeliveryStatus } from "./delivery-status.ts";
 import {
   assertCanApproveQuotation,
   assertCanCreateFieldLead,
+  assertRequestConvertible,
   assertQuotationApprover,
   assertQuotationStatusMutable,
 } from "./field-sales.ts";
@@ -4254,6 +4255,7 @@ export async function convertRequest(userId: string, requestId: string) {
   assertPermission(c.effectivePermissions, "viewCommercialPricing");
   const row = (await c.sql<Row>`select * from requests where id = ${requestId} and company_id = ${c.companyId}`)[0];
   if (!row) throw new Error("Request not found.");
+  assertRequestConvertible(s(row, "quote_id"));
   const companyName = s(row, "company_name") || s(row, "contact_name") || "Walk-in client";
   const client = (await c.sql<Row>`select id from clients where company_id = ${c.companyId} and lower(name) = ${companyName.toLowerCase()}`)[0];
   let clientId = s(client ?? {}, "id");
