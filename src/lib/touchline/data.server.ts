@@ -47,6 +47,7 @@ import {
   assertQuotationStatusMutable,
   canTransitionQuotationStatus,
   assertQuoteSplitAllocation,
+  remainingJobLineQuantity,
 } from "./field-sales.ts";
 import { parsePermissionMap, presetPermissions, normalizeRoleSlug } from "./dynamic-roles.ts";
 import type { EffectivePermissions } from "./dynamic-roles.ts";
@@ -2233,6 +2234,15 @@ async function remainingForJob(c: Ctx, jobId: string): Promise<DeliveryLine[]> {
   const quote = await quoteById(c, s(job, "quote_id")).catch(() => null);
   if (!quote) return [];
   const included = new Set(quote.totals.lines.filter((line) => line.included).map((line) => line.id));
+  const allocationRows = await c.sql<Row>`select source_line_id, qty_milli
+    from quote_allocations
+    where company_id = ${c.companyId} and quote_id = ${quote.id}
+      and child_type = 'job' and child_id = ${jobId}`;
+  const jobAllocations = new Map<string, number>();
+  for (const row of allocationRows) {
+    const sourceLineId = s(row, "source_line_id");
+    jobAllocations.set(sourceLineId, (jobAllocations.get(sourceLineId) ?? 0) + n(row, "qty_milli"));
+  }
   const notes = await c.sql<Row>`select lines_json from delivery_notes where job_id = ${jobId} and company_id = ${c.companyId} and status <> 'void'`;
   const used = new Map<string, number>();
   for (const note of notes) {
@@ -2241,13 +2251,44 @@ async function remainingForJob(c: Ctx, jobId: string): Promise<DeliveryLine[]> {
   }
   return quote.lines
     .filter((line) => included.has(line.id))
-    .map((line) => ({
-      id: line.id,
-      sourceLineId: line.id,
-      description: [line.description, line.spec].filter(Boolean).join(" — "),
-      orderedMilli: line.qtyMilli,
-      qtyMilli: Math.max(0, line.qtyMilli - (used.get(line.id) ?? 0)),
-    }));
+    .map((line) => {
+      const quantities = remainingJobLineQuantity(
+        line.qtyMilli,
+        allocationRows.length > 0 ? jobAllocations.get(line.id) ?? 0 : undefined,
+        used.get(line.id) ?? 0,
+      );
+      return {
+        id: line.id,
+        sourceLineId: line.id,
+        description: [line.description, line.spec].filter(Boolean).join(" — "),
+        orderedMilli: quantities.orderedMilli,
+        qtyMilli: quantities.qtyMilli,
+        sectionTitle: line.sectionTitle || undefined,
+      };
+    });
+}
+
+async function quoteCommittedQuantities(c: Ctx, quoteId: string): Promise<Map<string, number>> {
+  const committed = new Map<string, number>();
+  const allocations = await c.sql<Row>`select source_line_id, qty_milli
+    from quote_allocations
+    where company_id = ${c.companyId} and quote_id = ${quoteId} and child_type = 'job'`;
+  for (const row of allocations) {
+    const sourceLineId = s(row, "source_line_id");
+    committed.set(sourceLineId, (committed.get(sourceLineId) ?? 0) + n(row, "qty_milli"));
+  }
+  const directDeliveries = await c.sql<Row>`select lines_json from delivery_notes
+    where company_id = ${c.companyId} and source_quote_id = ${quoteId}
+      and coalesce(job_id, '') = '' and status <> 'void'`;
+  for (const row of directDeliveries) {
+    for (const line of j<DeliveryLine[]>(s(row, "lines_json"), [])) {
+      const sourceLineId = clip(line.sourceLineId, 80);
+      if (sourceLineId) {
+        committed.set(sourceLineId, (committed.get(sourceLineId) ?? 0) + Math.max(0, int(line.qtyMilli)));
+      }
+    }
+  }
+  return committed;
 }
 
 export async function openJob(
@@ -2267,14 +2308,7 @@ export async function openJob(
     const summaryLine = quote.totals.lines.find((totalLine) => totalLine.id === line.id);
     return summaryLine ? summaryLine.included : true;
   });
-  const allocatedRows = await c.sql<Row>`select source_line_id, qty_milli
-    from quote_allocations
-    where company_id = ${c.companyId} and quote_id = ${quote.id} and child_type = 'job'`;
-  const allocated = new Map<string, number>();
-  for (const row of allocatedRows) {
-    const sourceLineId = s(row, "source_line_id");
-    allocated.set(sourceLineId, (allocated.get(sourceLineId) ?? 0) + n(row, "qty_milli"));
-  }
+  const allocated = await quoteCommittedQuantities(c, quote.id);
   const requested = allocations?.length
     ? allocations
     : includedLines.map((line) => ({
@@ -2741,31 +2775,56 @@ export async function createDirectDelivery(
     driverName?: string;
     driverPhone?: string;
     vehicleReg?: string;
-    lines: { description: string; qtyMilli: number; sectionTitle?: string }[];
+    lines: { sourceLineId?: string; description: string; qtyMilli: number; sectionTitle?: string }[];
   }
 ) {
   const c = await contextFor(userId);
   assertOperationsWrite(c.effectivePermissions);
   if (!input.clientId) throw new Error("Select a client first.");
-  let sourceQuoteId: string | null = null;
-  if (input.sourceQuoteId) {
-    const sourceQuote = await quoteById(c, input.sourceQuoteId);
-    if (sourceQuote.clientId !== input.clientId) {
-      throw new Error("The source quotation must belong to the selected client.");
-    }
-    sourceQuoteId = sourceQuote.id;
+  if (input.sourceQuoteId && !input.jobId) {
+    throw new Error("Create quotation-based delivery notes from the quotation so remaining quantities are checked.");
+  }
+  const linkedJob = input.jobId ? await getJobForContext(userId, c, input.jobId) : null;
+  if (linkedJob && linkedJob.job.clientId !== input.clientId) {
+    throw new Error("The selected job must belong to the selected client.");
+  }
+  if (input.sourceQuoteId && linkedJob?.job.quoteId !== input.sourceQuoteId) {
+    throw new Error("The source quotation must match the selected job.");
+  }
+  const sourceQuoteId = linkedJob?.job.quoteId || null;
+  const remainingByLine = new Map((linkedJob?.remaining ?? []).map((line) => [line.sourceLineId, line]));
+  const requested = (input.lines || []).map((line) => ({
+    sourceLineId: clip(line.sourceLineId, 80),
+    qtyMilli: Math.max(0, int(line.qtyMilli)),
+  }));
+  if (linkedJob?.job.quoteId) {
+    assertQuoteSplitAllocation(
+      linkedJob.remaining.map((line) => ({
+        id: line.sourceLineId,
+        description: line.description,
+        qtyMilli: line.qtyMilli,
+      })),
+      {},
+      requested,
+    );
+  } else if (requested.some((line) => line.sourceLineId)) {
+    throw new Error("A delivery line can only reference a quotation line through its linked job.");
   }
   const deliveryId = id();
   const number = await nextNumber(c.sql, c.companyId, c.company.dnPrefix);
-  const division = input.division ?? "branding";
-  const lines: DeliveryLine[] = (input.lines || []).map((l) => ({
-    id: id(),
-    sourceLineId: "",
-    description: clip(l.description, 400),
-    qtyMilli: Math.max(0, int(l.qtyMilli)),
-    orderedMilli: Math.max(0, int(l.qtyMilli)),
-    sectionTitle: l.sectionTitle ? clip(l.sectionTitle, 120) : undefined,
-  }));
+  const division = linkedJob?.job.division ?? input.division ?? "branding";
+  const lines: DeliveryLine[] = (input.lines || []).map((line, index) => {
+    const sourceLineId = requested[index]?.sourceLineId ?? "";
+    const qtyMilli = requested[index]?.qtyMilli ?? 0;
+    return {
+      id: id(),
+      sourceLineId,
+      description: clip(line.description, 400),
+      qtyMilli,
+      orderedMilli: remainingByLine.get(sourceLineId)?.orderedMilli ?? qtyMilli,
+      sectionTitle: line.sectionTitle ? clip(line.sectionTitle, 120) : undefined,
+    };
+  });
 
   if (lines.length === 0) {
     throw new Error("Add at least one item to deliver.");
@@ -2781,8 +2840,8 @@ export async function createDirectDelivery(
     id, company_id, number, job_id, source_quote_id, client_id, division, status, doc_date, lpo_number, recipient_name, delivery_address,
     driver_name, driver_phone, vehicle_reg, dispatched_at, lines_json
   ) values (
-    ${deliveryId}, ${c.companyId}, ${number}, ${input.jobId || ""}, ${sourceQuoteId}, ${input.clientId}, ${division}, ${status}, ${todayNairobi()},
-    ${clip(input.lpoNumber, 80)}, ${clip(input.recipientName, 160)}, ${clip(input.deliveryAddress, 300)},
+    ${deliveryId}, ${c.companyId}, ${number}, ${linkedJob?.job.id || ""}, ${sourceQuoteId}, ${input.clientId}, ${division}, ${status}, ${todayNairobi()},
+    ${clip(input.lpoNumber || linkedJob?.job.lpoNumber, 80)}, ${clip(input.recipientName, 160)}, ${clip(input.deliveryAddress, 300)},
     ${driverName}, ${driverPhone}, ${vehicleReg}, ${dispatchedAt}, ${JSON.stringify(lines)}
   )`;
   await audit(c, "create", "delivery", deliveryId, number);
@@ -2798,6 +2857,7 @@ export async function createDeliveryFromQuote(
     driverName?: string;
     driverPhone?: string;
     vehicleReg?: string;
+    lpoNumber?: string;
     lines?: { sourceLineId: string; qtyMilli: number }[];
   }
 ) {
@@ -2815,19 +2875,7 @@ export async function createDeliveryFromQuote(
       })
       .map((line) => line.id),
   );
-  const deliveryRows = await c.sql<Row>`select lines_json from delivery_notes
-    where company_id = ${c.companyId}
-      and source_quote_id = ${quote.id}
-      and status <> 'void'`;
-  const allocated = new Map<string, number>();
-  for (const row of deliveryRows) {
-    for (const line of j<DeliveryLine[]>(s(row, "lines_json"), [])) {
-      const sourceLineId = clip(line.sourceLineId, 80);
-      if (sourceLineId) {
-        allocated.set(sourceLineId, (allocated.get(sourceLineId) ?? 0) + Math.max(0, int(line.qtyMilli)));
-      }
-    }
-  }
+  const allocated = await quoteCommittedQuantities(c, quote.id);
 
   const requested = input.lines?.length
     ? input.lines
@@ -2900,7 +2948,7 @@ export async function createDeliveryFromQuote(
     recipient_name, delivery_address, driver_name, driver_phone, vehicle_reg, dispatched_at, lines_json
   ) values (
     ${deliveryId}, ${c.companyId}, ${number}, ${""}, ${quote.id}, ${quote.clientId}, ${quote.division}, ${status}, ${todayNairobi()},
-    ${clip(quote.clientRef, 80)}, ${clip(recipient, 160)}, ${clip(address, 300)},
+    ${clip(input.lpoNumber !== undefined ? input.lpoNumber : quote.clientRef, 80)}, ${clip(recipient, 160)}, ${clip(address, 300)},
     ${driverName}, ${driverPhone}, ${vehicleReg}, ${dispatchedAt}, ${JSON.stringify(lines)}
   )`;
 

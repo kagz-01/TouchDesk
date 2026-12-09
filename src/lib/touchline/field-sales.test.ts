@@ -7,6 +7,7 @@ import {
   assertQuotationStatusMutable,
   assertRequestConvertible,
   assertQuoteSplitAllocation,
+  remainingJobLineQuantity,
   canSetQuotationStatus,
   canTransitionQuotationStatus,
 } from "./field-sales.ts";
@@ -100,4 +101,19 @@ test("quote split deliveries cannot exceed remaining line quantities", () => {
     ]),
     /not billable/,
   );
+});
+
+test("job remaining quantities respect split allocations and prior deliveries", () => {
+  assert.deepEqual(remainingJobLineQuantity(10_000, 6_000, 2_500), {
+    orderedMilli: 6_000,
+    qtyMilli: 3_500,
+  });
+  assert.deepEqual(remainingJobLineQuantity(10_000, 4_000, 5_000), {
+    orderedMilli: 4_000,
+    qtyMilli: 0,
+  });
+  assert.deepEqual(remainingJobLineQuantity(10_000, undefined, 2_500), {
+    orderedMilli: 10_000,
+    qtyMilli: 7_500,
+  });
 });

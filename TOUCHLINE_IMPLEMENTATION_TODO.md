@@ -877,6 +877,12 @@ from simple purchase records.
   follow-up from the delivery workflow.
 - [ ] Validate partial delivery quantities and remaining work against the job
   and invoice process.
+  - [x] Enforce quote-line quantities across split jobs and standalone
+    quote-derived deliveries. Job-based direct deliveries retain their job and
+    source-quote links, prefill only that job's remaining quantities, and reject
+    quantities above the remaining allocation.
+  - [ ] Walk through partial delivery, void/reissue, and resulting invoice
+    quantities using representative company records.
 - [x] Existing delivery records capture recipient, address, driver/vehicle,
   dispatched and signed timestamps, signature, and goods-condition notes.
   Job attachments provide supporting evidence, including site and completion

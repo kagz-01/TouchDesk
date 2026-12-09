@@ -3694,6 +3694,7 @@ function DispatchModal({
 
 type EditableDeliveryLine = {
   id: string;
+  sourceLineId?: string;
   description: string;
   qty: string;
   sectionId?: string;
@@ -3756,6 +3757,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
         })
         .map((l) => ({
           id: crypto.randomUUID(),
+          sourceLineId: l.id,
           description: l.spec ? `${l.description} (${l.spec})` : l.description,
           qty: String(l.qtyMilli / 1000),
           sectionId: l.sectionTitle ? `sec-${l.sectionTitle}` : undefined,
@@ -3788,24 +3790,18 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
         setDeliveryAddress(cl.physicalAddress || cl.town || "");
       }
       if (j.quoteId) {
-        const qRes = await getQuote({ data: j.quoteId });
-        const q = qRes.quote;
-        const quoteLines = q.lines
-          .filter((l) => {
-            const summaryLine = q.totals.lines.find((t) => t.id === l.id);
-            return summaryLine ? summaryLine.included : true;
-          })
-          .map((l) => ({
+        const remainingLines = res.remaining
+          .filter((line) => line.qtyMilli > 0)
+          .map((line) => ({
             id: crypto.randomUUID(),
-            description: l.spec ? `${l.description} (${l.spec})` : l.description,
-            qty: String(l.qtyMilli / 1000),
-            sectionId: l.sectionTitle ? `sec-${l.sectionTitle}` : undefined,
-            sectionTitle: l.sectionTitle || undefined,
+            sourceLineId: line.sourceLineId,
+            description: line.description,
+            qty: String(line.qtyMilli / 1000),
+            sectionId: line.sectionTitle ? `sec-${line.sectionTitle}` : undefined,
+            sectionTitle: line.sectionTitle || undefined,
           }));
-        if (quoteLines.length > 0) {
-          setNewLines(quoteLines);
-          return;
-        }
+        setNewLines(remainingLines);
+        return;
       }
       setNewLines([{ id: crypto.randomUUID(), description: j.title, qty: "1" }]);
     } catch {
@@ -3821,6 +3817,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
     const validLines = newLines
       .filter((l) => l.description.trim())
       .map((l) => ({
+        sourceLineId: l.sourceLineId,
         description: l.description.trim(),
         qtyMilli: Math.round((Number(l.qty) || 1) * 1000),
         sectionTitle: l.sectionTitle?.trim() || undefined,
@@ -3832,20 +3829,39 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
     setCreating(true);
     try {
       await run("Delivery note created", async () => {
-        const created = await createDirectDelivery({
-          data: {
-            clientId: selectedClientId,
-            division: newDivision,
-            sourceQuoteId: selectedQuoteId || undefined,
-            recipientName: recipientName.trim(),
-            deliveryAddress: deliveryAddress.trim(),
-            lpoNumber: lpoNumber.trim(),
-            driverName: driverName.trim(),
-            driverPhone: driverPhone.trim(),
-            vehicleReg: vehicleReg.trim().toUpperCase(),
-            lines: validLines,
-          },
-        });
+        const deliveryData = {
+          recipientName: recipientName.trim(),
+          deliveryAddress: deliveryAddress.trim(),
+          driverName: driverName.trim(),
+          driverPhone: driverPhone.trim(),
+          vehicleReg: vehicleReg.trim().toUpperCase(),
+        };
+        const created = selectedQuoteId
+          ? await createDeliveryFromQuote({
+              data: {
+                quoteId: selectedQuoteId,
+                lpoNumber: lpoNumber.trim(),
+                ...deliveryData,
+                lines: validLines.map((line) => ({
+                  sourceLineId: line.sourceLineId ?? "",
+                  qtyMilli: line.qtyMilli,
+                })),
+              },
+            })
+          : await createDirectDelivery({
+              data: {
+                clientId: selectedClientId,
+                division: newDivision,
+                jobId: selectedJobId || undefined,
+                recipientName: recipientName.trim(),
+                deliveryAddress: deliveryAddress.trim(),
+                lpoNumber: lpoNumber.trim(),
+                driverName: driverName.trim(),
+                driverPhone: driverPhone.trim(),
+                vehicleReg: vehicleReg.trim().toUpperCase(),
+                lines: validLines,
+              },
+            });
         navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: created.id } });
       });
     } finally {

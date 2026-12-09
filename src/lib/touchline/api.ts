@@ -296,7 +296,7 @@ export const createDirectDelivery = createServerFn({ method: "POST" })
       driverName?: string;
       driverPhone?: string;
       vehicleReg?: string;
-      lines: { description: string; qtyMilli: number; sectionTitle?: string }[];
+      lines: { sourceLineId?: string; description: string; qtyMilli: number; sectionTitle?: string }[];
     }) => input,
   )
   .handler(async ({ context, data: input }) => (await data()).createDirectDelivery(context.userId, input));
@@ -311,6 +311,7 @@ export const createDeliveryFromQuote = createServerFn({ method: "POST" })
       driverName?: string;
       driverPhone?: string;
       vehicleReg?: string;
+      lpoNumber?: string;
       lines?: { sourceLineId: string; qtyMilli: number }[];
     }) => input,
   )

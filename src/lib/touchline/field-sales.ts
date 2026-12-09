@@ -72,6 +72,18 @@ export function assertQuoteSplitAllocation(
   }
 }
 
+export function remainingJobLineQuantity(
+  quoteQtyMilli: number,
+  allocatedQtyMilli: number | undefined,
+  deliveredQtyMilli: number,
+): { orderedMilli: number; qtyMilli: number } {
+  const orderedMilli = Math.max(0, allocatedQtyMilli ?? quoteQtyMilli);
+  return {
+    orderedMilli,
+    qtyMilli: Math.max(0, orderedMilli - Math.max(0, deliveredQtyMilli)),
+  };
+}
+
 export function assertRequestConvertible(quoteId: string | null | undefined): void {
   if (quoteId) {
     throw new Error("This request is already linked to a quotation. Open that quotation instead.");
