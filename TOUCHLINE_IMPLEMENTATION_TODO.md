@@ -566,6 +566,23 @@ onboarding any unrelated company.
   and IT support roles, configure alerts, and complete an isolated restore
   rehearsal. Until then this is an approved direction and prepared automation,
   not an installed or proven backup.
+  - [x] Add a daily schedule and manual trigger with read-only repository
+    permissions and a dedicated GitHub Actions environment; keep the workflow
+    paused until setup is complete.
+  - [x] Validate required backup settings, PostgreSQL URL format, age
+    recipient, and rclone remote name before running tools.
+  - [x] Reject rclone configurations whose selected remote is not Google
+    Drive.
+  - [x] Create a custom-format `pg_dump` without source ownership or ACLs.
+  - [x] Encrypt the dump with age and remove the plaintext before upload.
+  - [x] Upload the encrypted snapshot to the dedicated Drive backup folder.
+  - [x] Verify the uploaded snapshot before retention, ignoring older remote
+    snapshots during the one-way comparison.
+  - [x] Apply 30-day retention only after the new upload verifies successfully.
+  - [x] Test encrypted upload, absence of secret values in output, and
+    verification-before-retention order.
+  - [x] Test that failed verification prevents retention and non-Drive remotes
+    are rejected.
 - [x] Add regression checks that recent schema and session migrations are
   repeatable and preserve existing delivery/session records.
 - [x] Make hosted releases fail when the migration database is unreachable;
