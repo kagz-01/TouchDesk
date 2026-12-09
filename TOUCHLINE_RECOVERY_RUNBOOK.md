@@ -4,11 +4,13 @@
 **Status:** Recovery actions are documented, but production backup settings,
 retention, responders, and restore capability have not yet been verified. The
 user selected Google Drive for daily encrypted off-site dumps on the Free plan
-with 30-day retention. Automation files are prepared, but the Touchline-owned
-Drive account, credentials, active schedule, notification route, and restore
-capability have not been configured or verified. No production data has been
-backed up. Do not treat this runbook as evidence that a recoverable backup
-exists.
+with 30-day retention and reports that a dedicated Google account has now
+been created for backups. Automation files are prepared, but account security,
+Drive folder and access, OAuth credentials, active schedule, notification
+route, and restore capability have not been configured or verified. This
+repository is public, so the account email is intentionally kept out of its
+files. No production data has been backed up. Do not treat this runbook as
+evidence that a recoverable backup exists.
 
 ## Recovery objectives
 
@@ -28,9 +30,15 @@ The Supabase dashboard was inspected on 2026-12-07. The organization is on the
 Free plan, and the scheduled-backups page reports no backups. No plan or backup
 setting was changed. On 2026-12-07 the user selected the Free plan with daily
 encrypted off-site dumps and 30-day retention. That approves the direction
-only: no company-controlled destination, automation, credentials, or restore
-process has been configured. The current setup does not meet the selected
-recovery targets.
+only: no verified company-controlled Drive destination, automation,
+credentials, or restore process has been configured. The current setup does
+not meet the selected recovery targets.
+
+On 2026-12-09 the user reported creating and designating a dedicated Google
+account for backups. This confirms account creation only; account security,
+Drive folder ownership and permissions, OAuth authorization, and workflow
+credentials remain to be configured and verified. Keep the account email in
+private operational records rather than this public repository.
 
 ### Options reviewed
 
@@ -67,8 +75,9 @@ model once Touchline provisions and secures the destination:
 
 - Store backups in the Touchline-controlled Google Drive account, in the
   dedicated `TouchDesk-Production-Backups` folder, independent of production
-  Supabase. Confirm account ownership, folder access, and retention permissions
-  before transferring any production dump.
+  Supabase. Verify account ownership, MFA and recovery access, folder
+  permissions, and retention permissions before transferring any production
+  dump.
 - Create one encrypted database dump every 24 hours at 05:29 Nairobi time.
   The prepared workflow is designed to use `pg_dump` with a supplied
   maintenance connection (not the app's transaction-pooler URL), encrypt
@@ -210,9 +219,9 @@ must record and verify:
 
 - The production backup method, schedule, retention period, encryption, and
   who can access backups. Google Drive and shared responsibility across the
-  Boss, Admin, and IT support roles were selected; the account, automation
-  credentials, named operators, access restrictions, and alerts remain to be
-  set up and verified.
+  Boss, Admin, and IT support roles were selected, and the user reports the
+  dedicated account has been created. Verify account security, folder access,
+  automation credentials, named operators, access restrictions, and alerts.
 - The named incident lead, database operator, and release operator, with an
   escalation route.
 - Monitoring and alert ownership for database connectivity and failed

@@ -46,9 +46,11 @@ PGLite storage when the database is missing or unreachable. The user selected
 daily encrypted off-site dumps on the Free plan with 30-day retention and
 selected Google Drive on 2026-12-09. A backup script and scheduled workflow
 have been prepared but not configured or run: the Touchline-owned Drive
-account, credentials, access restrictions, notifications, and restore
-rehearsal remain outstanding. The Boss, Admin, and IT support roles share
-responsibility; named operators still need to be assigned. On 2026-12-07,
+account has been created but its security, folder, credentials, access
+restrictions, notifications, and restore rehearsal remain outstanding. The
+repository is public, so keep the account email in private operations records.
+The Boss, Admin, and IT support roles share responsibility; named operators
+still need to be assigned. On 2026-12-07,
 after a dependency check and explicit approval, production cleanup removed
 the three QA-labelled draft quotations,
 both QA clients and their contacts, the synthetic client rate card and its
@@ -549,9 +551,10 @@ onboarding any unrelated company.
   has no backups, and Pro's included scheduled backups cover up to seven days.
   The user approved staying on Free and using encrypted daily off-site dumps
   with 30-day retention, and selected Google Drive on 2026-12-09. The backup
-  script and 05:29 Nairobi-time workflow are prepared but not configured or
-  run. Configure the Touchline-owned Drive account and the protected GitHub
-  Actions `touchline-backup` environment; use a maintenance/session-pooler
+  account has been created, but its security and Drive access are unverified.
+  The script and 05:29 Nairobi-time workflow are prepared but not configured
+  or run. Configure the protected GitHub Actions `touchline-backup`
+  environment; use a maintenance/session-pooler
   database connection, age recipient, and rclone config held only in its
   environment secrets/variables. Assign named people from the Boss, Admin,
   and IT support roles, configure alerts, and complete an isolated restore
