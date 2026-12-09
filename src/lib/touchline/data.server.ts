@@ -2058,20 +2058,20 @@ async function getJobForContext(userId: string, c: Ctx, jobId: string) {
   const purchases = await c.sql<Row>`select p.*, s.name as supplier_name from purchases p left join suppliers s on s.id = p.supplier_id
     where p.company_id = ${c.companyId} and p.job_id = ${jobId}`;
   const qualityChecks = (
-    await c.sql<Row>`select check.*, coalesce(nullif(actor.name, ''), '') as recorded_by_name
-      from job_quality_checks check
-      left join "user" actor on actor.id = check.recorded_by
-      where check.company_id = ${c.companyId} and check.job_id = ${jobId}
-      order by check.recorded_at, check.id`
-  ).map((check): JobQualityCheck => ({
-    id: s(check, "id"),
+    await c.sql<Row>`select qc.*, coalesce(nullif(actor.name, ''), '') as recorded_by_name
+      from job_quality_checks qc
+      left join "user" actor on actor.id = qc.recorded_by
+      where qc.company_id = ${c.companyId} and qc.job_id = ${jobId}
+      order by qc.recorded_at, qc.id`
+  ).map((qualityCheck): JobQualityCheck => ({
+    id: s(qualityCheck, "id"),
     jobId,
-    checkPoint: s(check, "check_point"),
-    outcome: parseJobQualityOutcome(s(check, "outcome")),
-    notes: s(check, "notes"),
-    recordedByName: s(check, "recorded_by_name"),
-    recordedAt: s(check, "recorded_at"),
-    updatedAt: s(check, "updated_at"),
+    checkPoint: s(qualityCheck, "check_point"),
+    outcome: parseJobQualityOutcome(s(qualityCheck, "outcome")),
+    notes: s(qualityCheck, "notes"),
+    recordedByName: s(qualityCheck, "recorded_by_name"),
+    recordedAt: s(qualityCheck, "recorded_at"),
+    updatedAt: s(qualityCheck, "updated_at"),
   }));
   let profit: {
     revenueCents: number;
