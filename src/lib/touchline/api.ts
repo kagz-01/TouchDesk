@@ -172,8 +172,15 @@ export const getJob = createServerFn({ method: "GET" })
 
 export const openJob = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { quoteId: string; lpoNumber: string; title?: string }) => input)
-  .handler(async ({ context, data: input }) => (await data()).openJob(context.userId, input.quoteId, input.lpoNumber, input.title));
+  .validator((input: {
+    quoteId: string;
+    lpoNumber: string;
+    title?: string;
+    lines?: { sourceLineId: string; qtyMilli: number }[];
+  }) => input)
+  .handler(async ({ context, data: input }) => (
+    await data()
+  ).openJob(context.userId, input.quoteId, input.lpoNumber, input.title, input.lines));
 
 export const createDirectJob = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

@@ -2166,18 +2166,61 @@ async function remainingForJob(c: Ctx, jobId: string): Promise<DeliveryLine[]> {
     }));
 }
 
-export async function openJob(userId: string, quoteId: string, lpoNumber: string, title?: string) {
+export async function openJob(
+  userId: string,
+  quoteId: string,
+  lpoNumber: string,
+  title?: string,
+  allocations?: { sourceLineId: string; qtyMilli: number }[],
+) {
   const c = await contextFor(userId);
   assertOperationsWrite(c.effectivePermissions);
   const quote = await quoteById(c, quoteId);
   if (quote.status !== "approved" && quote.status !== "accepted") {
     throw new Error("Approve or have the client accept the quotation before opening a job.");
   }
+  const includedLines = quote.lines.filter((line) => {
+    const summaryLine = quote.totals.lines.find((totalLine) => totalLine.id === line.id);
+    return summaryLine ? summaryLine.included : true;
+  });
+  const allocatedRows = await c.sql<Row>`select source_line_id, qty_milli
+    from quote_allocations
+    where company_id = ${c.companyId} and quote_id = ${quote.id} and child_type = 'job'`;
+  const allocated = new Map<string, number>();
+  for (const row of allocatedRows) {
+    const sourceLineId = s(row, "source_line_id");
+    allocated.set(sourceLineId, (allocated.get(sourceLineId) ?? 0) + n(row, "qty_milli"));
+  }
+  const requested = allocations?.length
+    ? allocations
+    : includedLines.map((line) => ({
+        sourceLineId: line.id,
+        qtyMilli: Math.max(0, line.qtyMilli - (allocated.get(line.id) ?? 0)),
+      }));
+  assertQuoteSplitAllocation(
+    includedLines.map((line) => ({
+      id: line.id,
+      description: line.description,
+      qtyMilli: line.qtyMilli,
+    })),
+    Object.fromEntries(allocated.entries()),
+    requested,
+  );
   const jobId = id();
   const number = await nextNumber(c.sql, c.companyId, c.company.jobPrefix);
   await c.sql`insert into jobs (id, company_id, number, quote_id, client_id, division, title, lpo_number, stage, priority, assignee, notes)
     values (${jobId}, ${c.companyId}, ${number}, ${quoteId}, ${quote.clientId}, ${quote.division}, ${clip(title, 200) || quote.projectTitle || quote.number},
       ${clip(lpoNumber, 80)}, ${"Approved"}, ${"normal"}, ${c.userName}, ${""})`;
+  for (const item of requested) {
+    const sourceLineId = clip(item.sourceLineId, 80);
+    const qtyMilli = Math.max(0, int(item.qtyMilli));
+    if (!sourceLineId || qtyMilli <= 0) continue;
+    await c.sql`insert into quote_allocations (
+      id, company_id, quote_id, child_type, child_id, source_line_id, qty_milli
+    ) values (
+      ${id()}, ${c.companyId}, ${quote.id}, ${"job"}, ${jobId}, ${sourceLineId}, ${qtyMilli}
+    )`;
+  }
   await audit(c, "create", "job", jobId, number);
   return getJob(userId, jobId);
 }
@@ -2776,6 +2819,14 @@ export async function createDeliveryFromQuote(
     ${clip(quote.clientRef, 80)}, ${clip(recipient, 160)}, ${clip(address, 300)},
     ${driverName}, ${driverPhone}, ${vehicleReg}, ${dispatchedAt}, ${JSON.stringify(lines)}
   )`;
+
+  for (const line of lines) {
+    await c.sql`insert into quote_allocations (
+      id, company_id, quote_id, child_type, child_id, source_line_id, qty_milli
+    ) values (
+      ${id()}, ${c.companyId}, ${quote.id}, ${"delivery"}, ${deliveryId}, ${line.sourceLineId}, ${line.qtyMilli}
+    )`;
+  }
 
   await audit(c, "create", "delivery", deliveryId, number);
   return getDelivery(userId, deliveryId);

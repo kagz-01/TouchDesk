@@ -975,8 +975,9 @@ export function QuoteEditor({
 
   // ── LPO Modal ─────────────────────────────────────────────────────────────
   const [showLpoModal, setShowLpoModal] = useState(false);
-  const [pendingLpoResolve, setPendingLpoResolve] = useState<((v: string) => void) | null>(null);
+  const [pendingLpoResolve, setPendingLpoResolve] = useState<((v: { lpoNumber: string; lines: { sourceLineId: string; qtyMilli: number }[] }) => void) | null>(null);
   const [lpoInput, setLpoInput] = useState("");
+  const [jobAllocationDraft, setJobAllocationDraft] = useState<Record<string, string>>({});
   const [showDeliveryModal, setShowDeliveryModal] = useState(false);
   const [deliveryAllocationDraft, setDeliveryAllocationDraft] = useState<Record<string, string>>({});
 
@@ -2607,12 +2608,23 @@ export function QuoteEditor({
                       {canWriteOperations && <Button
                         onClick={() =>
                           void run("Job opened", async () => {
-                            const lpo = await new Promise<string>((resolve) => {
+                            const allocation = await new Promise<{ lpoNumber: string; lines: { sourceLineId: string; qtyMilli: number }[] }>((resolve) => {
                               setLpoInput("");
+                              setJobAllocationDraft(Object.fromEntries(
+                                lines
+                                  .filter((line) => !line.optional)
+                                  .map((line) => [line.id, String(Number(line.qty) || 0)]),
+                              ));
                               setPendingLpoResolve(() => resolve);
                               setShowLpoModal(true);
                             });
-                            const job = await openJob({ data: { quoteId, lpoNumber: lpo } });
+                            const job = await openJob({
+                              data: {
+                                quoteId,
+                                lpoNumber: allocation.lpoNumber,
+                                lines: allocation.lines,
+                              },
+                            });
                             navigate({ to: "/jobs/$jobId", params: { jobId: job.job.id } });
                           })
                         }
@@ -2762,13 +2774,35 @@ export function QuoteEditor({
       {showLpoModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
-          onClick={(e) => { if (e.target === e.currentTarget) { pendingLpoResolve?.(""); setPendingLpoResolve(null); setShowLpoModal(false); } }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              pendingLpoResolve?.({ lpoNumber: "", lines: [] });
+              setPendingLpoResolve(null);
+              setShowLpoModal(false);
+            }
+          }}
         >
           <div
             className="relative bg-card rounded-2xl shadow-2xl max-w-lg w-full mx-4 p-6"
             onKeyDown={(e) => {
-              if (e.key === "Escape") { pendingLpoResolve?.(""); setPendingLpoResolve(null); setShowLpoModal(false); }
-              if (e.key === "Enter") { pendingLpoResolve?.(lpoInput.trim()); setPendingLpoResolve(null); setShowLpoModal(false); }
+              if (e.key === "Escape") {
+                pendingLpoResolve?.({ lpoNumber: "", lines: [] });
+                setPendingLpoResolve(null);
+                setShowLpoModal(false);
+              }
+              if (e.key === "Enter") {
+                pendingLpoResolve?.({
+                  lpoNumber: lpoInput.trim(),
+                  lines: lines
+                    .filter((line) => !line.optional)
+                    .map((line) => ({
+                      sourceLineId: line.id,
+                      qtyMilli: Math.max(0, Math.round((Number(jobAllocationDraft[line.id]) || 0) * 1000)),
+                    })),
+                });
+                setPendingLpoResolve(null);
+                setShowLpoModal(false);
+              }
             }}
           >
             <h2 className="text-lg font-black text-ink mb-1">🗂 Open Production Job</h2>
@@ -2783,17 +2817,55 @@ export function QuoteEditor({
               placeholder="e.g. LPO-8821 or Tender #104"
               className="w-full rounded-xl border border-line bg-background px-3 py-2.5 text-sm font-semibold text-ink placeholder:text-muted/50 focus:outline-none focus:ring-2 focus:ring-action/40 mb-4"
             />
+            <p className="text-xs font-bold uppercase tracking-wider text-muted mb-2">
+              Split quantities for this production job
+            </p>
+            <div className="max-h-60 overflow-y-auto space-y-2 mb-4">
+              {lines.filter((line) => !line.optional).map((line) => (
+                <div key={line.id} className="grid grid-cols-[1fr_120px] items-center gap-3 rounded-xl border border-line px-3 py-2">
+                  <span className="text-sm font-semibold text-ink">{line.description || "Quotation item"}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.001"
+                    value={jobAllocationDraft[line.id] ?? "0"}
+                    onChange={(e) => setJobAllocationDraft((current) => ({
+                      ...current,
+                      [line.id]: e.target.value,
+                    }))}
+                    className="w-full rounded-lg border border-line bg-background px-2 py-1.5 text-sm font-mono text-ink"
+                    aria-label={`Production quantity for ${line.description || "quotation item"}`}
+                  />
+                </div>
+              ))}
+            </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => { pendingLpoResolve?.(""); setPendingLpoResolve(null); setShowLpoModal(false); }}
+                onClick={() => {
+                  pendingLpoResolve?.({ lpoNumber: "", lines: [] });
+                  setPendingLpoResolve(null);
+                  setShowLpoModal(false);
+                }}
                 className="rounded-xl border border-line px-4 py-2 text-sm font-semibold text-muted hover:bg-background/80 transition-colors cursor-pointer"
               >
                 Skip (No LPO)
               </button>
               <button
                 type="button"
-                onClick={() => { pendingLpoResolve?.(lpoInput.trim()); setPendingLpoResolve(null); setShowLpoModal(false); }}
+                onClick={() => {
+                  pendingLpoResolve?.({
+                    lpoNumber: lpoInput.trim(),
+                    lines: lines
+                      .filter((line) => !line.optional)
+                      .map((line) => ({
+                        sourceLineId: line.id,
+                        qtyMilli: Math.max(0, Math.round((Number(jobAllocationDraft[line.id]) || 0) * 1000)),
+                      })),
+                  });
+                  setPendingLpoResolve(null);
+                  setShowLpoModal(false);
+                }}
                 className="rounded-xl bg-action px-4 py-2 text-sm font-bold text-white hover:bg-action/90 transition-colors cursor-pointer"
               >
                 Open Job

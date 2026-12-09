@@ -742,9 +742,11 @@ dispatched quote lines.
   delivery form.
 - [x] Confirm one accepted quotation may need multiple linked jobs or
   deliveries. Quote-to-job now creates a distinct linked job instead of
-  returning the existing job. Quote-to-delivery validates explicit or remaining
-  quantities against all non-void delivery notes so a split delivery cannot
-  exceed its accepted quote line.
+  returning the existing job, and accepts explicit line quantities for each
+  split job. Quote-to-delivery validates explicit or remaining quantities
+  against all non-void delivery notes so a split delivery cannot exceed its
+  accepted quote line. A quote allocation ledger records job and delivery
+  quantity splits and validates repeated allocations against the quote.
 - [ ] Review printed and shared quote documents for Touchline's approved logo,
   contact information, terms, tax details, line descriptions, and customer
   visibility of cost/BOM information.

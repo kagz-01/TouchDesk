@@ -576,6 +576,39 @@ test("quotation approval attribution migration preserves legacy fields", async (
   }
 });
 
+test("quote allocation migration is repeatable and constrained", async () => {
+  const db = new PGlite();
+  try {
+    const migration = await readFile(
+      migrationPath("zz_20261209_quote_allocations.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.exec(`
+      INSERT INTO quote_allocations
+        (id, company_id, quote_id, child_type, child_id, source_line_id, qty_milli)
+      VALUES
+        ('alloc-1', 'company-1', 'quote-1', 'job', 'job-1', 'line-1', 5000),
+        ('alloc-2', 'company-1', 'quote-1', 'delivery', 'delivery-1', 'line-1', 3000);
+    `);
+    assert.deepEqual(
+      (await db.query(`
+        SELECT child_type, source_line_id, qty_milli
+        FROM quote_allocations
+        WHERE quote_id = 'quote-1'
+        ORDER BY child_type
+      `)).rows,
+      [
+        { child_type: "delivery", source_line_id: "line-1", qty_milli: 3000 },
+        { child_type: "job", source_line_id: "line-1", qty_milli: 5000 },
+      ],
+    );
+  } finally {
+    await db.close();
+  }
+});
+
 test("dynamic roles migration creates repeatable custom-role definitions", async () => {
   const db = new PGlite();
   try {
