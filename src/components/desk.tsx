@@ -476,7 +476,11 @@ function OperationsAlarmCenter({
 export function DashboardPage() {
   const navigate = useNavigate();
   const { ws } = useWs();
+  const permissions = ws?.effectivePermissions ?? ws?.role;
   const canViewFinancials = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewFinancials");
+  const canViewCommercialPricing = hasPermission(permissions, "viewCommercialPricing");
+  const canWriteQuote =
+    hasPermission(permissions, "write") && hasPermission(permissions, "viewCommercialPricing");
   const [data, setData] = useState<Awaited<ReturnType<typeof dashboard>> | null>(null);
   const [error, setError] = useState("");
   const [divisionFilter, setDivisionFilter] = useState<"all" | "branding" | "signage">("all");
@@ -527,8 +531,8 @@ export function DashboardPage() {
 
   // ⌘/Ctrl+N → New Quotation
   useKeyboardShortcut("n", true, useCallback(() => {
-    if (canViewFinancials) void navigate({ to: "/quotes/new" });
-  }, [navigate, canViewFinancials]));
+    if (canWriteQuote) void navigate({ to: "/quotes/new" });
+  }, [navigate, canWriteQuote]));
   // "/" → Focus search
   useKeyboardShortcut("/", false, useCallback(() => { searchRef.current?.focus(); }, []));
 
@@ -586,13 +590,17 @@ export function DashboardPage() {
     <div className="grid gap-5">
       {/* Focused Header: 1 Primary CTA + 1 Utility Action (Sidebar already holds navigation) */}
       <PageTitle title="Operations Hub">
-        {canViewFinancials && (
+        {canViewCommercialPricing && (
           <>
             <Link to="/rate-cards" title="Rate Cards & Estimator">
               <Button variant="ghost" className="font-semibold">
                 <Tag className="size-4 text-muted" /> Estimator
               </Button>
             </Link>
+          </>
+        )}
+        {canWriteQuote && (
+          <>
             <Link to="/quotes/new" title="New Quotation (⌘N)">
               <Button variant="gold" className="shadow-xs font-bold">
                 <Plus className="size-4" /> New Quotation
@@ -1156,8 +1164,12 @@ export function RequestsPage() {
 
 export function ClientsPage() {
   const { ws } = useWs();
-  const canViewFinancials = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewFinancials");
-  const canWrite = hasPermission(ws?.effectivePermissions ?? ws?.role, "write");
+  const permissions = ws?.effectivePermissions ?? ws?.role;
+  const canViewFinancials = hasPermission(permissions, "viewFinancials");
+  const canManageClients =
+    hasPermission(permissions, "write") && hasPermission(permissions, "viewRequests");
+  const canWriteQuote =
+    hasPermission(permissions, "write") && hasPermission(permissions, "viewCommercialPricing");
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listClients>> | null>(null);
   const [error, setError] = useState("");
@@ -1176,7 +1188,7 @@ export function ClientsPage() {
   return (
     <div className="grid gap-6">
       <PageTitle title="Clients" onRefresh={() => load(q)}>
-        {canWrite && (
+        {canManageClients && (
           <Button variant="gold" onClick={() => navigate({ to: "/clients/$clientId", params: { clientId: "new" } })}>
             <Plus className="size-4" /> Add Client
           </Button>
@@ -1268,7 +1280,7 @@ export function ClientsPage() {
                     <p className="text-xs font-bold text-danger"><Money cents={client.outstandingCents ?? 0} /></p>
                   )}
                 </div>
-                {canViewFinancials && canWrite && (
+                {canWriteQuote && (
                   <Link to="/quotes/new" search={{ clientId: client.id }}>
                     <Button variant="gold" className="min-h-7 px-2.5 py-1 text-xs shadow-2xs">
                       <Plus className="size-3" /> Quote
@@ -1287,8 +1299,15 @@ export function ClientsPage() {
 export function ClientPage({ clientId }: { clientId: string }) {
   const navigate = useNavigate();
   const { ws } = useWs();
-  const canViewFinancials = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewFinancials");
-  const canWrite = hasPermission(ws?.effectivePermissions ?? ws?.role, "write");
+  const permissions = ws?.effectivePermissions ?? ws?.role;
+  const canViewFinancials = hasPermission(permissions, "viewFinancials");
+  const canManageClients =
+    hasPermission(permissions, "write") && hasPermission(permissions, "viewRequests");
+  const canWriteQuote =
+    hasPermission(permissions, "write") && hasPermission(permissions, "viewCommercialPricing");
+  const canViewCommercialPricing = hasPermission(permissions, "viewCommercialPricing");
+  const canManagePricing =
+    canWriteQuote && hasPermission(permissions, "editPricing");
   const isNew = clientId === "new";
   const [data, setData] = useState<Awaited<ReturnType<typeof getClient>> | null>(null);
   const [error, setError] = useState("");
@@ -1365,6 +1384,10 @@ export function ClientPage({ clientId }: { clientId: string }) {
     }
   };
 
+  if (isNew && !canManageClients) {
+    return <Wait error="Client maintenance is not available for this role." text="Access restricted" />;
+  }
+
   if (isNew) {
     return (
       <div className="grid gap-4 pb-16">
@@ -1375,7 +1398,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
           title={newForm.name.trim() || "New Client"}
           subtitle={`${newForm.clientType} · ${newForm.town.trim() || "Nairobi"}`}
         >
-          {canWrite && <Button
+          {canManageClients && <Button
             variant="gold"
             disabled={savingNew || !newForm.name.trim()}
             onClick={() => void handleCreateClient()}
@@ -1533,7 +1556,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
   return (
     <div className="grid gap-6">
       <PageTitle title={client.name}>
-        {canViewFinancials && canWrite && (
+        {canWriteQuote && (
           <Link to="/quotes/new" search={{ clientId }}>
             <Button variant="gold" className="shadow-xs">
               <Plus className="size-4" /> New Quotation
@@ -1541,7 +1564,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
           </Link>
         )}
         {canViewFinancials && <StatementButton clientId={clientId} />}
-        {ws?.role !== "viewer" && (
+        {canManageClients && (
           <Button
             variant="ghost"
             className="text-red-600 hover:text-red-700 hover:bg-red-500/10"
@@ -1600,17 +1623,19 @@ export function ClientPage({ clientId }: { clientId: string }) {
             <p className="mt-1 text-[11px] text-muted">
               A KRA PIN is required only if the client requests an official eTIMS VAT invoice. Walk-in customers and individuals can remain blank.
             </p>
-            <div className="mt-3 flex gap-2">
-              <TextInput
-                value={kraPinInput}
-                onChange={(e) => setKraPinInput(e.target.value.toUpperCase())}
-                placeholder="e.g. P051549952X"
-                className="font-mono text-xs"
-              />
-              <Button variant="ghost" disabled={savingPin} onClick={() => void handleSavePin()} className="text-xs min-h-9">
-                {savingPin ? "Saving…" : "Update PIN"}
-              </Button>
-            </div>
+            {canManageClients && (
+              <div className="mt-3 flex gap-2">
+                <TextInput
+                  value={kraPinInput}
+                  onChange={(e) => setKraPinInput(e.target.value.toUpperCase())}
+                  placeholder="e.g. P051549952X"
+                  className="font-mono text-xs"
+                />
+                <Button variant="ghost" disabled={savingPin} onClick={() => void handleSavePin()} className="text-xs min-h-9">
+                  {savingPin ? "Saving…" : "Update PIN"}
+                </Button>
+              </div>
+            )}
           </div>
 
           {/* Corporate Logo Section */}
@@ -1622,12 +1647,14 @@ export function ClientPage({ clientId }: { clientId: string }) {
             <p className="text-[11px] text-muted mb-3">
               Appears on Quotations, Invoices, Delivery Notes and Job Cards for this client.
             </p>
-            <StampUploadField
-              value={logoUrl}
-              onChange={(url) => { setLogoUrl(url); void handleSaveLogo(url); }}
-              label=""
-              hint="Upload from device or snap a photo of their letterhead."
-            />
+            {canManageClients && (
+              <StampUploadField
+                value={logoUrl}
+                onChange={(url) => { setLogoUrl(url); void handleSaveLogo(url); }}
+                label=""
+                hint="Upload from device or snap a photo of their letterhead."
+              />
+            )}
           </div>
         </Panel>
 
@@ -1663,44 +1690,46 @@ export function ClientPage({ clientId }: { clientId: string }) {
             <p className="text-sm text-muted">No contacts recorded yet.</p>
           )}
 
-          <div className="mt-4 border-t border-line pt-3">
-            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">+ Add Another Contact</h4>
-            <div className="grid gap-2 sm:grid-cols-3">
-              <TextInput
-                placeholder="Contact Name"
-                value={contact.name}
-                onChange={(e) => setContact({ ...contact, name: e.target.value })}
-              />
-              <TextInput
-                placeholder="Phone / WhatsApp"
-                value={contact.phone}
-                onChange={(e) => setContact({ ...contact, phone: e.target.value })}
-              />
-              <TextInput
-                placeholder="Email"
-                type="email"
-                value={contact.email}
-                onChange={(e) => setContact({ ...contact, email: e.target.value })}
-              />
+          {canManageClients && (
+            <div className="mt-4 border-t border-line pt-3">
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">+ Add Another Contact</h4>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <TextInput
+                  placeholder="Contact Name"
+                  value={contact.name}
+                  onChange={(e) => setContact({ ...contact, name: e.target.value })}
+                />
+                <TextInput
+                  placeholder="Phone / WhatsApp"
+                  value={contact.phone}
+                  onChange={(e) => setContact({ ...contact, phone: e.target.value })}
+                />
+                <TextInput
+                  placeholder="Email"
+                  type="email"
+                  value={contact.email}
+                  onChange={(e) => setContact({ ...contact, email: e.target.value })}
+                />
+              </div>
+              <Button
+                variant="ghost"
+                className="mt-2 text-xs"
+                disabled={!contact.name.trim()}
+                onClick={() =>
+                  void run("Contact saved", () =>
+                    saveContact({
+                      data: { clientId, ...contact, whatsapp: contact.phone, primaryQuotes: !client.contacts?.length },
+                    }).then((next) => {
+                      setData(next);
+                      setContact({ name: "", phone: "", email: "" });
+                    }),
+                  )
+                }
+              >
+                Add Contact
+              </Button>
             </div>
-            <Button
-              variant="ghost"
-              className="mt-2 text-xs"
-              disabled={!contact.name.trim()}
-              onClick={() =>
-                void run("Contact saved", () =>
-                  saveContact({
-                    data: { clientId, ...contact, whatsapp: contact.phone, primaryQuotes: !client.contacts?.length },
-                  }).then((next) => {
-                    setData(next);
-                    setContact({ name: "", phone: "", email: "" });
-                  }),
-                )
-              }
-            >
-              Add Contact
-            </Button>
-          </div>
+          )}
         </Panel>
       </div>
 
@@ -1721,37 +1750,41 @@ export function ClientPage({ clientId }: { clientId: string }) {
         ) : (
           <p className="text-sm text-muted">No installation sites recorded. Helpful for multi-branch signage contracts.</p>
         )}
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          <TextInput
-            placeholder="Site / Branch name (e.g. Westlands Branch)"
-            value={site.name}
-            onChange={(e) => setSite({ ...site, name: e.target.value })}
-          />
-          <TextInput
-            placeholder="Physical Address / Landmark"
-            value={site.address}
-            onChange={(e) => setSite({ ...site, address: e.target.value })}
-          />
-        </div>
-        <Button
-          className="mt-2 text-xs"
-          variant="ghost"
-          disabled={!site.name.trim()}
-          onClick={() =>
-            void run("Site saved", () =>
-              saveSite({ data: { clientId, ...site } }).then((next) => {
-                setData(next);
-                setSite({ name: "", address: "" });
-              }),
-            )
-          }
-        >
-          Add Site
-        </Button>
+        {canManageClients && (
+          <>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <TextInput
+                placeholder="Site / Branch name (e.g. Westlands Branch)"
+                value={site.name}
+                onChange={(e) => setSite({ ...site, name: e.target.value })}
+              />
+              <TextInput
+                placeholder="Physical Address / Landmark"
+                value={site.address}
+                onChange={(e) => setSite({ ...site, address: e.target.value })}
+              />
+            </div>
+            <Button
+              className="mt-2 text-xs"
+              variant="ghost"
+              disabled={!site.name.trim()}
+              onClick={() =>
+                void run("Site saved", () =>
+                  saveSite({ data: { clientId, ...site } }).then((next) => {
+                    setData(next);
+                    setSite({ name: "", address: "" });
+                  }),
+                )
+              }
+            >
+              Add Site
+            </Button>
+          </>
+        )}
       </Panel>
 
       {/* Contract Rate Card & Framework SLA */}
-      {canViewFinancials && <Panel
+      {canViewCommercialPricing && <Panel
         title="Contracted Rate Card &amp; Volume SLA"
         action={
           activeRateCard ? (
@@ -1797,23 +1830,24 @@ export function ClientPage({ clientId }: { clientId: string }) {
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs text-muted">
             <span>No specific SLA framework attached. Standard Master Tariff rates apply to this client.</span>
-            <Link to="/rate-cards">
+            {canManagePricing && <Link to="/rate-cards">
               <span className="font-semibold text-action hover:underline cursor-pointer">Set up Client Rate Card →</span>
-            </Link>
+            </Link>}
           </div>
         )}
       </Panel>}
 
       {/* History */}
-      {canViewFinancials && <div className="grid gap-5 lg:grid-cols-2">
+      {(canViewCommercialPricing || canViewFinancials) && <div className="grid gap-5 lg:grid-cols-2">
+        {canViewCommercialPricing && (
         <Panel
           title="Quotations"
           action={
-            <Link to="/quotes/new" search={{ clientId }}>
+            canWriteQuote ? <Link to="/quotes/new" search={{ clientId }}>
               <Button variant="ghost" className="min-h-8 text-xs">
                 + New Quote
               </Button>
-            </Link>
+            </Link> : undefined
           }
         >
           {data.quotes.length === 0 ? (
@@ -1843,7 +1877,9 @@ export function ClientPage({ clientId }: { clientId: string }) {
             </div>
           )}
         </Panel>
+        )}
 
+        {canViewFinancials && (
         <Panel title="Invoices">
           {data.invoices.length === 0 ? (
             <Empty text="No invoices issued for this client yet." />
@@ -1872,6 +1908,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
             </div>
           )}
         </Panel>
+        )}
       </div>}
 
       {/* Confirmation modal for client deletion */}
@@ -6004,6 +6041,8 @@ const INVOICE_STATUS_CFG: Record<string, { label: string; tone: "ok" | "warn" | 
 // ─── Create Invoice Modal ───────────────────────────────────────────────────────
 
 export function InvoicesPage() {
+  const { ws } = useWs();
+  const canManageFinance = hasPermission(ws?.effectivePermissions ?? ws?.role, "manageFinance");
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listInvoices>> | null>(null);
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState("unpaid");
@@ -6033,14 +6072,14 @@ export function InvoicesPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <Button
+          {canManageFinance && <Button
             variant="gold"
             onClick={() => navigate({ to: "/invoices/$invoiceId", params: { invoiceId: "new" } })}
             className="flex items-center gap-1.5 shadow-xs font-bold text-xs"
           >
             <Plus className="size-4" />
             <span>New Invoice</span>
-          </Button>
+          </Button>}
         </div>
       </div>
 
@@ -6183,6 +6222,8 @@ type EditableInvoiceLine = {
 
 export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   const { ws, error } = useWs();
+  const permissions = ws?.effectivePermissions ?? ws?.role;
+  const canManageFinance = hasPermission(permissions, "manageFinance");
   const isNew = invoiceId === "new";
   const [data, setData] = useState<Awaited<ReturnType<typeof getInvoice>> | null>(null);
   const [err, setErr] = useState("");
@@ -6220,6 +6261,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
 
   useEffect(() => {
     if (isNew) {
+      if (!canManageFinance) return;
       listClients({ data: "" }).then(setClients).catch(() => undefined);
       listQuotes().then(setQuotes).catch(() => undefined);
       listJobs().then(setJobs).catch(() => undefined);
@@ -6234,7 +6276,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
         setDraftTerms(invData.invoice.terms || "");
       })
       .catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found"));
-  }, [invoiceId, isNew]);
+  }, [invoiceId, isNew, canManageFinance]);
 
   const handleImportQuote = async (qId: string) => {
     setSelectedQuoteId(qId);
@@ -6388,6 +6430,9 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   if (!ws) return <Wait error={error || err} text="Loading workspace…" />;
 
   if (isNew) {
+    if (!canManageFinance) {
+      return <Wait error="Finance management is not available for this role." text="Access restricted" />;
+    }
     const selectedClient = clients.find((c) => c.id === newClientId);
     const addGroup = () => {
       const sid = `sec-${crypto.randomUUID()}`;
@@ -6941,7 +6986,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           </div>
         }
       >
-        {invoice.status === "draft" && ws.role !== "viewer" ? (
+        {invoice.status === "draft" && canManageFinance ? (
           <Button onClick={() => void run("Invoice issued", () => issueInvoice({ data: invoice.id }).then(setData))}>
             🚀 Issue Official Invoice
           </Button>
@@ -6963,9 +7008,9 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
             options={printOptions}
             onChange={setPrintOptions}
             fields={["showItemSpecs", "showTerms", "showBankDetails", "showAuthorityStamp"]}
-            breakdownMode={ws.role !== "viewer" ? (invoice.breakdownDisplayMode ?? "summary") : undefined}
+            breakdownMode={canManageFinance ? (invoice.breakdownDisplayMode ?? "summary") : undefined}
             onBreakdownChange={
-              ws.role !== "viewer"
+              canManageFinance
                 ? (mode) => {
                     setData((prev) =>
                       prev ? { ...prev, invoice: { ...prev.invoice, breakdownDisplayMode: mode } } : prev
@@ -7008,7 +7053,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           />
           <GenerateDropdown
             options={
-              hasBalance && ws.role !== "viewer"
+              hasBalance && canManageFinance
                 ? [
                     {
                       id: "receipt",
@@ -7024,19 +7069,23 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                 : []
             }
           />
-          <CopyLinkButton kind="invoice" docId={invoice.id} title={`Invoice ${invoice.number}`} />
-          <SendDialog
-            kind="invoice"
-            entity="invoice"
-            docId={invoice.id}
-            title={`Invoice ${invoice.number}`}
-            clientId={invoice.clientId}
-          />
+          {canManageFinance && (
+            <>
+              <CopyLinkButton kind="invoice" docId={invoice.id} title={`Invoice ${invoice.number}`} />
+              <SendDialog
+                kind="invoice"
+                entity="invoice"
+                docId={invoice.id}
+                title={`Invoice ${invoice.number}`}
+                clientId={invoice.clientId}
+              />
+            </>
+          )}
         </div>
       </div>
 
       {/* Draft Settings & Custom Payment Date (Tenders & Corporate Credit) */}
-      {invoice.status === "draft" && ws.role !== "viewer" && (
+      {invoice.status === "draft" && canManageFinance && (
         <Panel title="Draft Invoice Terms & Payment Due Date">
           <p className="text-xs text-muted mb-3">
             Customize agreed payment date and tender terms before issuing the official invoice
@@ -7238,7 +7287,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
       )}
 
       {/* Record Payment Section */}
-      {invoice.status !== "draft" && invoice.status !== "void" && ws.role !== "viewer" ? (
+      {invoice.status !== "draft" && invoice.status !== "void" && canManageFinance ? (
         <div id="invoice-record-payment">
         <Panel
           title="Record Payment & Issue Receipt"
@@ -7428,6 +7477,8 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
 // ─── Payments / Receipts list page ─────────────────────────────────────────────
 
 export function PaymentsPage() {
+  const { ws } = useWs();
+  const canManageFinance = hasPermission(ws?.effectivePermissions ?? ws?.role, "manageFinance");
   const navigate = useNavigate();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listPayments>> | null>(null);
   const [error, setError] = useState("");
@@ -7455,9 +7506,9 @@ export function PaymentsPage() {
   return (
     <div className="grid gap-4">
       <PageTitle title="Payments & Receipts" onRefresh={load}>
-        <Button variant="gold" onClick={() => navigate({ to: "/payments/$receiptId", params: { receiptId: "new" } })}>
+        {canManageFinance && <Button variant="gold" onClick={() => navigate({ to: "/payments/$receiptId", params: { receiptId: "new" } })}>
           <Plus className="size-4" /> Record Payment
-        </Button>
+        </Button>}
       </PageTitle>
 
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -7601,6 +7652,7 @@ export function PaymentsPage() {
 
 export function ReceiptPage({ receiptId }: { receiptId: string }) {
   const { ws, error } = useWs();
+  const canManageFinance = hasPermission(ws?.effectivePermissions ?? ws?.role, "manageFinance");
   const navigate = useNavigate();
   const isNew = receiptId === "new";
   const [receipt, setReceipt] = useState<Awaited<ReturnType<typeof getReceipt>> | null>(null);
@@ -7621,13 +7673,14 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
 
   useEffect(() => {
     if (isNew) {
+      if (!canManageFinance) return;
       listClients({ data: "" }).then(setClients).catch(() => undefined);
       return;
     }
     getReceipt({ data: receiptId })
       .then(setReceipt)
       .catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found"));
-  }, [receiptId, isNew]);
+  }, [receiptId, isNew, canManageFinance]);
 
   const handleClientChange = async (newClientId: string) => {
     setClientId(newClientId);
@@ -7696,6 +7749,9 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
   if (!ws) return <Wait error={error || err} text="Loading workspace…" />;
 
   if (isNew) {
+    if (!canManageFinance) {
+      return <Wait error="Finance management is not available for this role." text="Access restricted" />;
+    }
     const selectedClient = clients.find((c) => c.id === clientId);
     const chosenInvoice = unpaidInvoices.find((i) => i.id === selectedInvoiceId);
     const enteredCents = parseKes(amountShillings) ?? 0;
@@ -7934,7 +7990,7 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
         subtitle={receipt.clientName}
         badge={<Pill tone={statusTone(receipt.status)}>{receipt.status}</Pill>}
       >
-        {receipt.status !== "void" && ws.role !== "viewer" ? (
+        {receipt.status !== "void" && canManageFinance ? (
           <div className="flex flex-wrap items-center gap-2">
             {receipt.verificationStatus !== "verified" && (
               <Button
@@ -8019,14 +8075,18 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
               })
             }
           />
-          <CopyLinkButton kind="receipt" docId={receipt.id} title={`Receipt ${receipt.number}`} />
-          <SendDialog
-            kind="receipt"
-            entity="receipt"
-            docId={receipt.id}
-            title={`Receipt ${receipt.number}`}
-            clientId={receipt.clientId}
-          />
+          {canManageFinance && (
+            <>
+              <CopyLinkButton kind="receipt" docId={receipt.id} title={`Receipt ${receipt.number}`} />
+              <SendDialog
+                kind="receipt"
+                entity="receipt"
+                docId={receipt.id}
+                title={`Receipt ${receipt.number}`}
+                clientId={receipt.clientId}
+              />
+            </>
+          )}
         </div>
       </div>
 
@@ -12842,17 +12902,21 @@ export function StatementButton({ clientId }: { clientId: string }) {
   const [copied, setCopied] = useState(false);
   const [range, setRange] = useState<"all" | "year" | "90d" | "30d">("all");
   const { ws } = useWs();
+  const canManageFinance = hasPermission(ws?.effectivePermissions ?? ws?.role, "manageFinance");
 
   const handleOpen = async () => {
     setIsOpen(true);
     setLoading(true);
+    setShareLink("");
     try {
-      const [stmt, link] = await Promise.all([
-        clientStatement({ data: clientId }),
-        createShareLink({ data: { kind: "statement", docId: clientId } }),
-      ]);
+      const stmt = await clientStatement({ data: clientId });
       setData(stmt);
-      setShareLink(link.path);
+      if (canManageFinance) {
+        const link = await createShareLink({ data: { kind: "statement", docId: clientId } });
+        setShareLink(link.path);
+      } else {
+        setShareLink("");
+      }
     } catch (e: unknown) {
       alert(e instanceof Error ? e.message : "Failed to load statement");
     } finally {
@@ -12932,17 +12996,21 @@ export function StatementButton({ clientId }: { clientId: string }) {
 
                 <div className="flex gap-2 items-center">
                   <PrintButton variant="ghost" label="Print / PDF" />
-                  <a
-                    href={waUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400 transition-all"
-                  >
-                    💬 WhatsApp
-                  </a>
-                  <Button variant="ghost" onClick={copyUrl}>
-                    {copied ? "✓ Copied" : "🔗 Copy Link"}
-                  </Button>
+                  {canManageFinance && (
+                    <>
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400 transition-all"
+                      >
+                        💬 WhatsApp
+                      </a>
+                      <Button variant="ghost" onClick={copyUrl}>
+                        {copied ? "✓ Copied" : "🔗 Copy Link"}
+                      </Button>
+                    </>
+                  )}
                 </div>
               </div>
 
