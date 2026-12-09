@@ -37,7 +37,7 @@ import {
 } from "@/lib/touchline/api";
 import type { CatalogItem, Client, Company, DocLine, Quotation, RateCard, Role } from "@/lib/touchline/types";
 import { hasPermission, type Permission } from "@/lib/touchline/permissions";
-import { canSetQuotationStatus } from "@/lib/touchline/field-sales";
+import { canTransitionQuotationStatus } from "@/lib/touchline/field-sales";
 import { QuotePaper, type DocumentPrintOptions } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { DEFAULT_DOC_PRINT_OPTIONS, GenerateDropdown, PrintOptionsDropdown, SaveDropdown, triggerSavePdf } from "./print-dialog";
@@ -975,8 +975,11 @@ export function QuoteEditor({
 
   // ── LPO Modal ─────────────────────────────────────────────────────────────
   const [showLpoModal, setShowLpoModal] = useState(false);
-  const [pendingLpoResolve, setPendingLpoResolve] = useState<((v: string) => void) | null>(null);
+  const [pendingLpoResolve, setPendingLpoResolve] = useState<((v: { lpoNumber: string; lines: { sourceLineId: string; qtyMilli: number }[] }) => void) | null>(null);
   const [lpoInput, setLpoInput] = useState("");
+  const [jobAllocationDraft, setJobAllocationDraft] = useState<Record<string, string>>({});
+  const [showDeliveryModal, setShowDeliveryModal] = useState(false);
+  const [deliveryAllocationDraft, setDeliveryAllocationDraft] = useState<Record<string, string>>({});
 
   // ── Dirty / save tracking ─────────────────────────────────────────────────
   // loadedRef becomes true after the initial server data populates the form,
@@ -1153,21 +1156,30 @@ export function QuoteEditor({
     discountKind === "percent"
       ? Math.round((Number(discountValue) || 0) * 100)
       : (parseKes(discountValue) ?? 0);
+  const invalidDiscountPercent =
+    discountKind === "percent" &&
+    discountValue.trim() !== "" &&
+    (!Number.isFinite(Number(discountValue)) || Number(discountValue) < 0 || Number(discountValue) > 100);
+  const discountError = invalidDiscountPercent
+    ? "Discount must be a number from 0% to 100%. Correct it before saving or exporting."
+    : "";
+  const previewDiscountKind = invalidDiscountPercent ? "none" : discountKind;
+  const previewDiscountValue = invalidDiscountPercent ? 0 : discount;
   const totals = useMemo(
     () =>
       calculate({
         lines: docs,
         vatMode,
         vatRateBps: company.vatRateBps,
-        discountKind,
-        discountValue: discount,
+        discountKind: previewDiscountKind,
+        discountValue: previewDiscountValue,
         selectedOptions: ["A", "B", "C"],
         withholdingBps: 0,
         withholdingVatBps: 0,
         paymentsCents: 0,
         creditsCents: 0,
       }),
-    [docs, vatMode, company.vatRateBps, discountKind, discount],
+    [docs, vatMode, company.vatRateBps, previewDiscountKind, previewDiscountValue],
   );
 
   const quoteView: Quotation = {
@@ -1182,8 +1194,8 @@ export function QuoteEditor({
     clientRef,
     status,
     vatMode,
-    discountKind,
-    discountValue: discount,
+    discountKind: previewDiscountKind,
+    discountValue: previewDiscountValue,
     selectedOptions: ["A"],
     validityUntil: validity,
     terms,
@@ -1417,6 +1429,7 @@ export function QuoteEditor({
 
   const save = () =>
     run("Quotation saved", async () => {
+      if (discountError) throw new Error(discountError);
       const saved = await saveQuote({
         data: {
           id: fresh ? undefined : quoteId,
@@ -1695,25 +1708,28 @@ export function QuoteEditor({
                     ? (mode) => {
                         setBreakdownDisplayMode(mode);
                         if (canWriteQuote && !fresh && !locked) {
-                          void saveQuote({
-                            data: {
-                              id: quoteId,
-                              division,
-                              clientId,
-                              projectTitle,
-                              clientRef,
-                              vatMode,
-                              discountKind,
-                              discountValue: discount,
-                              selectedOptions: ["A"],
-                              validityUntil: validity,
-                              terms,
-                              internalNotes: notes,
-                              costNotes,
-                              tender,
-                              lines: docs,
-                              breakdownDisplayMode: mode,
-                            },
+                          void run("", async () => {
+                            if (discountError) throw new Error(discountError);
+                            await saveQuote({
+                              data: {
+                                id: quoteId,
+                                division,
+                                clientId,
+                                projectTitle,
+                                clientRef,
+                                vatMode,
+                                discountKind,
+                                discountValue: discount,
+                                selectedOptions: ["A"],
+                                validityUntil: validity,
+                                terms,
+                                internalNotes: notes,
+                                costNotes,
+                                tender,
+                                lines: docs,
+                                breakdownDisplayMode: mode,
+                              },
+                            });
                           });
                         }
                       }
@@ -1722,6 +1738,7 @@ export function QuoteEditor({
               />
               {/* ── Unified Save dropdown: PDF or Word ── */}
               <SaveDropdown
+                disabled={Boolean(discountError)}
                 onSavePdf={() => triggerSavePdf()}
                 onSaveWord={() => {
                   const clientName = clients.find((c) => c.id === clientId)?.name || "Client";
@@ -1737,18 +1754,15 @@ export function QuoteEditor({
                         icon: "🚚",
                         label: "Delivery Note",
                         description: "Dispatch sheet from quoted items",
-                        onClick: () =>
-                          void run("Creating delivery note", async () => {
-                            const curClient = clients.find((c) => c.id === clientId);
-                            const del = await createDeliveryFromQuote({
-                              data: {
-                                quoteId,
-                                recipientName: curClient?.primaryContactName || curClient?.name || "",
-                                deliveryAddress: curClient?.physicalAddress || curClient?.town || "",
-                              },
-                            });
-                            navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: del.id } });
-                          }),
+                        onClick: () => {
+                          const allocations = Object.fromEntries(
+                            lines
+                              .filter((line) => !line.optional)
+                              .map((line) => [line.id, String(Number(line.qty) || 0)]),
+                          );
+                          setDeliveryAllocationDraft(allocations);
+                          setShowDeliveryModal(true);
+                        },
                       }] : []),
                       ...(canWriteOperations ? [{
                         id: "jobcard",
@@ -2294,12 +2308,23 @@ export function QuoteEditor({
                     {discountKind === "percent" ? "Percent off (%)" : "Discount amount (KES)"}
                   </label>
                   <TextInput
+                    type={discountKind === "percent" ? "number" : "text"}
+                    min={discountKind === "percent" ? 0 : undefined}
+                    max={discountKind === "percent" ? 100 : undefined}
+                    step={discountKind === "percent" ? 0.01 : undefined}
                     value={discountValue}
                     inputMode="decimal"
+                    aria-invalid={Boolean(discountError)}
+                    aria-describedby={discountError ? "quote-discount-error" : undefined}
                     onChange={(e) => setDiscountValue(e.target.value)}
                   />
                 </div>
               ) : null}
+              {discountError && (
+                <p id="quote-discount-error" role="alert" className="w-full text-xs font-medium text-danger">
+                  {discountError} Preview totals exclude this discount.
+                </p>
+              )}
             </div>
 
             {/* Totals breakdown */}
@@ -2542,12 +2567,12 @@ export function QuoteEditor({
                         <span
                           className={[
                             "rounded-full border px-2.5 py-0.5 font-semibold capitalize transition-all",
-                            canWriteQuote && canSetQuotationStatus(role, s) ? "cursor-pointer" : "cursor-default",
+                            canWriteQuote && canTransitionQuotationStatus(role, status, s) ? "cursor-pointer" : "cursor-default",
                             status === s
                               ? (STATUS_CONFIG[s]?.color ?? "") + " ring-2 ring-action/40 ring-offset-1"
                               : (STATUS_CONFIG[s]?.color ?? "") + " opacity-60 hover:opacity-100",
                           ].join(" ")}
-                          onClick={!canWriteQuote || !canSetQuotationStatus(role, s) ? undefined : () =>
+                          onClick={!canWriteQuote || !canTransitionQuotationStatus(role, status, s) ? undefined : () =>
                             void run("Status updated", () =>
                               setQuoteStatus({ data: { id: quoteId, status: s } }).then(() =>
                                 setStatus(s),
@@ -2583,12 +2608,23 @@ export function QuoteEditor({
                       {canWriteOperations && <Button
                         onClick={() =>
                           void run("Job opened", async () => {
-                            const lpo = await new Promise<string>((resolve) => {
+                            const allocation = await new Promise<{ lpoNumber: string; lines: { sourceLineId: string; qtyMilli: number }[] }>((resolve) => {
                               setLpoInput("");
+                              setJobAllocationDraft(Object.fromEntries(
+                                lines
+                                  .filter((line) => !line.optional)
+                                  .map((line) => [line.id, String(Number(line.qty) || 0)]),
+                              ));
                               setPendingLpoResolve(() => resolve);
                               setShowLpoModal(true);
                             });
-                            const job = await openJob({ data: { quoteId, lpoNumber: lpo } });
+                            const job = await openJob({
+                              data: {
+                                quoteId,
+                                lpoNumber: allocation.lpoNumber,
+                                lines: allocation.lines,
+                              },
+                            });
                             navigate({ to: "/jobs/$jobId", params: { jobId: job.job.id } });
                           })
                         }
@@ -2665,17 +2701,108 @@ export function QuoteEditor({
           ) : null}
         </div>
       </div>
+      {/* Split delivery allocation modal */}
+      {showDeliveryModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
+          onClick={(e) => { if (e.target === e.currentTarget) setShowDeliveryModal(false); }}
+        >
+          <div className="relative bg-card rounded-2xl shadow-2xl max-w-2xl w-full mx-4 p-6">
+            <h2 className="text-lg font-black text-ink mb-1">🚚 Split Delivery</h2>
+            <p className="text-sm text-muted mb-4">
+              Choose quantities for this delivery. Previously delivered quantities are deducted automatically.
+            </p>
+            <div className="max-h-72 overflow-y-auto space-y-2 mb-5">
+              {lines.filter((line) => !line.optional).map((line) => (
+                <div key={line.id} className="grid grid-cols-[1fr_120px] items-center gap-3 rounded-xl border border-line px-3 py-2">
+                  <span className="text-sm font-semibold text-ink">{line.description || "Quotation item"}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.001"
+                    value={deliveryAllocationDraft[line.id] ?? "0"}
+                    onChange={(e) => setDeliveryAllocationDraft((current) => ({
+                      ...current,
+                      [line.id]: e.target.value,
+                    }))}
+                    className="w-full rounded-lg border border-line bg-background px-2 py-1.5 text-sm font-mono text-ink"
+                    aria-label={`Delivery quantity for ${line.description || "quotation item"}`}
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDeliveryModal(false)}
+                className="rounded-xl border border-line px-4 py-2 text-sm font-semibold text-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDeliveryModal(false);
+                  void run("Creating delivery note", async () => {
+                    const curClient = clients.find((c) => c.id === clientId);
+                    const del = await createDeliveryFromQuote({
+                      data: {
+                        quoteId,
+                        recipientName: curClient?.primaryContactName || curClient?.name || "",
+                        deliveryAddress: curClient?.physicalAddress || curClient?.town || "",
+                        lines: lines
+                          .filter((line) => !line.optional)
+                          .map((line) => ({
+                            sourceLineId: line.id,
+                            qtyMilli: Math.max(0, Math.round((Number(deliveryAllocationDraft[line.id]) || 0) * 1000)),
+                          })),
+                      },
+                    });
+                    navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: del.id } });
+                  });
+                }}
+                className="rounded-xl bg-action px-4 py-2 text-sm font-bold text-white"
+              >
+                Create Delivery
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* LPO Modal */}
       {showLpoModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
-          onClick={(e) => { if (e.target === e.currentTarget) { pendingLpoResolve?.(""); setPendingLpoResolve(null); setShowLpoModal(false); } }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              pendingLpoResolve?.({ lpoNumber: "", lines: [] });
+              setPendingLpoResolve(null);
+              setShowLpoModal(false);
+            }
+          }}
         >
           <div
             className="relative bg-card rounded-2xl shadow-2xl max-w-lg w-full mx-4 p-6"
             onKeyDown={(e) => {
-              if (e.key === "Escape") { pendingLpoResolve?.(""); setPendingLpoResolve(null); setShowLpoModal(false); }
-              if (e.key === "Enter") { pendingLpoResolve?.(lpoInput.trim()); setPendingLpoResolve(null); setShowLpoModal(false); }
+              if (e.key === "Escape") {
+                pendingLpoResolve?.({ lpoNumber: "", lines: [] });
+                setPendingLpoResolve(null);
+                setShowLpoModal(false);
+              }
+              if (e.key === "Enter") {
+                pendingLpoResolve?.({
+                  lpoNumber: lpoInput.trim(),
+                  lines: lines
+                    .filter((line) => !line.optional)
+                    .map((line) => ({
+                      sourceLineId: line.id,
+                      qtyMilli: Math.max(0, Math.round((Number(jobAllocationDraft[line.id]) || 0) * 1000)),
+                    })),
+                });
+                setPendingLpoResolve(null);
+                setShowLpoModal(false);
+              }
             }}
           >
             <h2 className="text-lg font-black text-ink mb-1">🗂 Open Production Job</h2>
@@ -2690,17 +2817,55 @@ export function QuoteEditor({
               placeholder="e.g. LPO-8821 or Tender #104"
               className="w-full rounded-xl border border-line bg-background px-3 py-2.5 text-sm font-semibold text-ink placeholder:text-muted/50 focus:outline-none focus:ring-2 focus:ring-action/40 mb-4"
             />
+            <p className="text-xs font-bold uppercase tracking-wider text-muted mb-2">
+              Split quantities for this production job
+            </p>
+            <div className="max-h-60 overflow-y-auto space-y-2 mb-4">
+              {lines.filter((line) => !line.optional).map((line) => (
+                <div key={line.id} className="grid grid-cols-[1fr_120px] items-center gap-3 rounded-xl border border-line px-3 py-2">
+                  <span className="text-sm font-semibold text-ink">{line.description || "Quotation item"}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.001"
+                    value={jobAllocationDraft[line.id] ?? "0"}
+                    onChange={(e) => setJobAllocationDraft((current) => ({
+                      ...current,
+                      [line.id]: e.target.value,
+                    }))}
+                    className="w-full rounded-lg border border-line bg-background px-2 py-1.5 text-sm font-mono text-ink"
+                    aria-label={`Production quantity for ${line.description || "quotation item"}`}
+                  />
+                </div>
+              ))}
+            </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => { pendingLpoResolve?.(""); setPendingLpoResolve(null); setShowLpoModal(false); }}
+                onClick={() => {
+                  pendingLpoResolve?.({ lpoNumber: "", lines: [] });
+                  setPendingLpoResolve(null);
+                  setShowLpoModal(false);
+                }}
                 className="rounded-xl border border-line px-4 py-2 text-sm font-semibold text-muted hover:bg-background/80 transition-colors cursor-pointer"
               >
                 Skip (No LPO)
               </button>
               <button
                 type="button"
-                onClick={() => { pendingLpoResolve?.(lpoInput.trim()); setPendingLpoResolve(null); setShowLpoModal(false); }}
+                onClick={() => {
+                  pendingLpoResolve?.({
+                    lpoNumber: lpoInput.trim(),
+                    lines: lines
+                      .filter((line) => !line.optional)
+                      .map((line) => ({
+                        sourceLineId: line.id,
+                        qtyMilli: Math.max(0, Math.round((Number(jobAllocationDraft[line.id]) || 0) * 1000)),
+                      })),
+                  });
+                  setPendingLpoResolve(null);
+                  setShowLpoModal(false);
+                }}
                 className="rounded-xl bg-action px-4 py-2 text-sm font-bold text-white hover:bg-action/90 transition-colors cursor-pointer"
               >
                 Open Job

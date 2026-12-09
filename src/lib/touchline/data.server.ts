@@ -23,6 +23,7 @@ import {
 } from "./permissions.ts";
 import { buildCompanyExport } from "./company-export.server.ts";
 import { clientDeletionBlockers, quoteDeletionBlockers } from "./deletion-guards.ts";
+import { normalizeKraPin } from "./client-identity.ts";
 import { requireInvoicePercent } from "./invoice-terms.ts";
 import {
   assertCanRecordJobReadinessProgress,
@@ -44,7 +45,8 @@ import {
   assertRequestConvertible,
   assertQuotationApprover,
   assertQuotationStatusMutable,
-  canSetQuotationStatus,
+  canTransitionQuotationStatus,
+  assertQuoteSplitAllocation,
 } from "./field-sales.ts";
 import { parsePermissionMap, presetPermissions, normalizeRoleSlug } from "./dynamic-roles.ts";
 import type { EffectivePermissions } from "./dynamic-roles.ts";
@@ -245,7 +247,8 @@ function asLines(value: unknown): DocLine[] {
       unit: clip(o.unit, 24) || "pcs",
       vatCategory: vat,
       lineDiscountKind: kind,
-      lineDiscountValue: Math.max(0, int(o.lineDiscountValue)),
+      lineDiscountValue:
+        kind === "percent" ? int(o.lineDiscountValue) : Math.max(0, int(o.lineDiscountValue)),
       optional: Boolean(o.optional),
       optionGroup: clip(o.optionGroup, 12).toUpperCase(),
       setupFeeCents: Math.max(0, int(o.setupFeeCents)),
@@ -1306,8 +1309,11 @@ export async function saveClient(
   const c = await contextFor(userId);
   assertModuleWrite(c.effectivePermissions, "viewRequests");
   const name = must(input.name, "Company name");
-  const clientIdInput = clip(input.id, 80);
-  if (!clientIdInput) {
+  let clientId = clip(input.id, 80);
+  if (clientId) {
+    const owned = await c.sql`select id from clients where id = ${clientId} and company_id = ${c.companyId}`;
+    if (!owned[0]) throw new Error("Client not found.");
+  } else {
     const duplicate = await c.sql<Row>`select id from clients
       where company_id = ${c.companyId} and lower(trim(name)) = ${name.trim().toLowerCase()}
       limit 1`;
@@ -1315,11 +1321,23 @@ export async function saveClient(
       throw new Error("A client with this company name already exists.");
     }
   }
+  const kraPin = clip(input.kraPin, 40).trim();
+  const normalizedKraPin = normalizeKraPin(kraPin);
+  if (normalizedKraPin) {
+    const duplicate = await c.sql<Row>`select id from clients
+      where company_id = ${c.companyId}
+        and id <> ${clientId || ""}
+        and regexp_replace(upper(kra_pin), '[^A-Z0-9]', '', 'g') = ${normalizedKraPin}
+      limit 1`;
+    if (duplicate[0]) {
+      throw new Error("A client with this KRA PIN already exists.");
+    }
+  }
   const flag = input.flag === "slow" || input.flag === "hold" ? input.flag : "active";
   const payload = {
     tradingName: clip(input.tradingName, 200),
-    kraPin: clip(input.kraPin, 40),
-    vatStatus: clip(input.vatStatus, 40) || (input.kraPin ? "registered" : "unknown"),
+    kraPin,
+    vatStatus: clip(input.vatStatus, 40) || (normalizedKraPin ? "registered" : "unknown"),
     clientType: clip(input.clientType, 80) || "Corporate",
     physicalAddress: clip(input.physicalAddress, 300),
     postalAddress: clip(input.postalAddress, 300),
@@ -1335,10 +1353,7 @@ export async function saveClient(
     logoUrl: input.logoUrl ? String(input.logoUrl) : "",
     flag,
   };
-  let clientId = clip(input.id, 80);
   if (clientId) {
-    const owned = await c.sql`select id from clients where id = ${clientId} and company_id = ${c.companyId}`;
-    if (!owned[0]) throw new Error("Client not found.");
     await c.sql`update clients set name = ${name}, trading_name = ${payload.tradingName}, kra_pin = ${payload.kraPin},
       vat_status = ${payload.vatStatus}, client_type = ${payload.clientType}, physical_address = ${payload.physicalAddress},
       postal_address = ${payload.postalAddress}, town = ${payload.town}, industry = ${payload.industry}, notes = ${payload.notes},
@@ -1654,13 +1669,15 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
   if (!lines.length) throw new Error("Add at least one line.");
   const vatMode: VatMode = input.vatMode === "inclusive" ? "inclusive" : input.vatMode === "exempt" ? "exempt" : "exclusive";
   const discountKind: DiscountKind = input.discountKind === "percent" || input.discountKind === "fixed" ? input.discountKind : "none";
+  const submittedDiscountValue = int(input.discountValue);
+  const discountValue = discountKind === "percent" ? submittedDiscountValue : Math.max(0, submittedDiscountValue);
   const selected = (input.selectedOptions ?? ["A"]).map((x) => clip(x, 12).toUpperCase()).filter(Boolean);
   const canEditCosts = hasPermission(c.effectivePermissions, "editCosts");
   const linesToStore = lines.map((line) => {
     const previous = existing?.lines.find((old) => old.id === line.id);
     return protectQuoteLineCosts(c.effectivePermissions, line, previous);
   });
-  const totals = quoteCalc(c.company, linesToStore, vatMode, discountKind, Math.max(0, int(input.discountValue)), selected);
+  const totals = quoteCalc(c.company, linesToStore, vatMode, discountKind, discountValue, selected);
   const validity = dateOrNull(clip(input.validityUntil, 10)) ?? addDays(todayNairobi(), c.company.defaultValidityDays);
   const template = Boolean(input.asTemplate);
   let number = existing?.number ?? "";
@@ -1679,7 +1696,7 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
   ) values (
     ${quoteId}, ${c.companyId}, ${rootId}, ${template ? "" : number}, ${revision}, ${divisionOf(input.division)},
     ${input.clientId}, ${clip(input.contactId, 80) || null}, ${clip(input.projectTitle, 200)}, ${clip(input.clientRef, 80)},
-    ${template ? "draft" : existing?.status ?? "draft"}, ${vatMode}, ${discountKind}, ${Math.max(0, int(input.discountValue))},
+    ${template ? "draft" : existing?.status ?? "draft"}, ${vatMode}, ${discountKind}, ${discountValue},
     ${selected.join(",")}, ${validity}, ${clip(input.terms, 4000) || c.company.defaultTerms}, ${clip(input.internalNotes, 4000)},
     ${costNotes}, ${c.userName || "Touchline"}, ${JSON.stringify(linesToStore)}, ${JSON.stringify(totals)},
     ${template}, ${clip(input.templateName, 120)}, ${Boolean(input.tender)}, ${c.userId}, ${input.breakdownDisplayMode ?? existing?.breakdownDisplayMode ?? "summary"},
@@ -1687,7 +1704,7 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
   ) on conflict (id) do update set division = ${divisionOf(input.division)}, client_id = ${input.clientId},
     contact_id = ${clip(input.contactId, 80) || null}, project_title = ${clip(input.projectTitle, 200)},
     client_ref = ${clip(input.clientRef, 80)}, vat_mode = ${vatMode}, discount_kind = ${discountKind},
-    discount_value = ${Math.max(0, int(input.discountValue))}, selected_options = ${selected.join(",")},
+    discount_value = ${discountValue}, selected_options = ${selected.join(",")},
     validity_until = ${validity}, terms = ${clip(input.terms, 4000) || c.company.defaultTerms},
     internal_notes = ${clip(input.internalNotes, 4000)}, cost_notes = ${costNotes},
     lines_json = ${JSON.stringify(linesToStore)}, totals_json = ${JSON.stringify(totals)},
@@ -1717,7 +1734,7 @@ export async function getQuote(userId: string, quoteId: string) {
 
 export async function saveQuote(userId: string, input: QuoteInput) {
   const c = await contextFor(userId);
-  assertModuleWrite(c.effectivePermissions, "viewCommercialPricing");
+  assertPricingWrite(c.effectivePermissions);
   if (input.id) {
     const current = await quoteById(c, input.id);
     if (!current.isTemplate && !["draft", "rejected"].includes(current.status)) {
@@ -1738,14 +1755,21 @@ export async function setQuoteStatus(userId: string, quoteId: string, status: st
   assertModuleWrite(c.effectivePermissions, "viewCommercialPricing");
   const allowed = ["draft", "sent", "viewed", "approved", "rejected", "expired"];
   if (!allowed.includes(status)) throw new Error("Unknown status.");
-  if (!canSetQuotationStatus(c.role, status)) {
+  const current = await quoteById(c, quoteId);
+  if (current.status === status) return getQuote(userId, quoteId);
+  if (!canTransitionQuotationStatus(c.role, current.status, status)) {
     if (["approved", "rejected"].includes(status)) assertCanApproveQuotation(c.role);
     if (c.role === "sales") {
       throw new Error("Sales staff can save drafts or submit quotations for approval.");
     }
+    if (["approved", "accepted"].includes(current.status)) {
+      assertQuotationStatusMutable(current.status);
+    }
+    if (current.status === "revised") {
+      assertQuotationStatusMutable(current.status);
+    }
     throw new Error("This role cannot change the quotation status.");
   }
-  const current = await quoteById(c, quoteId);
   assertQuotationStatusMutable(current.status);
   if (["approved", "rejected"].includes(status)) {
     if (status === "approved" && c.role === "admin") {
@@ -1756,7 +1780,6 @@ export async function setQuoteStatus(userId: string, quoteId: string, status: st
       );
     }
   }
-  if (current.status === "revised") throw new Error("This revision has been replaced.");
   await c.sql`update quotations set
       status = ${status},
       submitted_by = ${status === "sent" ? c.userId : current.submittedBy},
@@ -2149,20 +2172,61 @@ async function remainingForJob(c: Ctx, jobId: string): Promise<DeliveryLine[]> {
     }));
 }
 
-export async function openJob(userId: string, quoteId: string, lpoNumber: string) {
+export async function openJob(
+  userId: string,
+  quoteId: string,
+  lpoNumber: string,
+  title?: string,
+  allocations?: { sourceLineId: string; qtyMilli: number }[],
+) {
   const c = await contextFor(userId);
   assertOperationsWrite(c.effectivePermissions);
   const quote = await quoteById(c, quoteId);
   if (quote.status !== "approved" && quote.status !== "accepted") {
     throw new Error("Approve or have the client accept the quotation before opening a job.");
   }
-  const existing = (await c.sql<Row>`select id from jobs where company_id = ${c.companyId} and quote_id = ${quoteId}`)[0];
-  if (existing) return getJob(userId, s(existing, "id"));
+  const includedLines = quote.lines.filter((line) => {
+    const summaryLine = quote.totals.lines.find((totalLine) => totalLine.id === line.id);
+    return summaryLine ? summaryLine.included : true;
+  });
+  const allocatedRows = await c.sql<Row>`select source_line_id, qty_milli
+    from quote_allocations
+    where company_id = ${c.companyId} and quote_id = ${quote.id} and child_type = 'job'`;
+  const allocated = new Map<string, number>();
+  for (const row of allocatedRows) {
+    const sourceLineId = s(row, "source_line_id");
+    allocated.set(sourceLineId, (allocated.get(sourceLineId) ?? 0) + n(row, "qty_milli"));
+  }
+  const requested = allocations?.length
+    ? allocations
+    : includedLines.map((line) => ({
+        sourceLineId: line.id,
+        qtyMilli: Math.max(0, line.qtyMilli - (allocated.get(line.id) ?? 0)),
+      }));
+  assertQuoteSplitAllocation(
+    includedLines.map((line) => ({
+      id: line.id,
+      description: line.description,
+      qtyMilli: line.qtyMilli,
+    })),
+    Object.fromEntries(allocated.entries()),
+    requested,
+  );
   const jobId = id();
   const number = await nextNumber(c.sql, c.companyId, c.company.jobPrefix);
   await c.sql`insert into jobs (id, company_id, number, quote_id, client_id, division, title, lpo_number, stage, priority, assignee, notes)
-    values (${jobId}, ${c.companyId}, ${number}, ${quoteId}, ${quote.clientId}, ${quote.division}, ${quote.projectTitle || quote.number},
+    values (${jobId}, ${c.companyId}, ${number}, ${quoteId}, ${quote.clientId}, ${quote.division}, ${clip(title, 200) || quote.projectTitle || quote.number},
       ${clip(lpoNumber, 80)}, ${"Approved"}, ${"normal"}, ${c.userName}, ${""})`;
+  for (const item of requested) {
+    const sourceLineId = clip(item.sourceLineId, 80);
+    const qtyMilli = Math.max(0, int(item.qtyMilli));
+    if (!sourceLineId || qtyMilli <= 0) continue;
+    await c.sql`insert into quote_allocations (
+      id, company_id, quote_id, child_type, child_id, source_line_id, qty_milli
+    ) values (
+      ${id()}, ${c.companyId}, ${quote.id}, ${"job"}, ${jobId}, ${sourceLineId}, ${qtyMilli}
+    )`;
+  }
   await audit(c, "create", "job", jobId, number);
   return getJob(userId, jobId);
 }
@@ -2656,6 +2720,7 @@ export async function createDeliveryFromQuote(
     driverName?: string;
     driverPhone?: string;
     vehicleReg?: string;
+    lines?: { sourceLineId: string; qtyMilli: number }[];
   }
 ) {
   const c = await contextFor(userId);
@@ -2664,28 +2729,79 @@ export async function createDeliveryFromQuote(
   const clientRow = (await c.sql<Row>`select * from clients where id = ${quote.clientId} and company_id = ${c.companyId}`)[0];
   const client = clientRow ? mapClient(clientRow) : null;
 
-  const lines: DeliveryLine[] = quote.lines
-    .filter((l) => {
-      const summaryLine = quote.totals.lines.find((t) => t.id === l.id);
-      return summaryLine ? summaryLine.included : true;
-    })
-    .map((l) => {
-      let desc = l.description;
-      if (l.pricingType === "sqm" && l.widthMm && l.heightMm) {
-        desc += ` [${l.widthMm}×${l.heightMm} mm]`;
-      } else if (l.pricingType === "linear" && l.lengthMm) {
-        desc += ` [${l.lengthMm} mm]`;
+  const includedIds = new Set(
+    quote.lines
+      .filter((line) => {
+        const summaryLine = quote.totals.lines.find((t) => t.id === line.id);
+        return summaryLine ? summaryLine.included : true;
+      })
+      .map((line) => line.id),
+  );
+  const deliveryRows = await c.sql<Row>`select lines_json from delivery_notes
+    where company_id = ${c.companyId}
+      and source_quote_id = ${quote.id}
+      and status <> 'void'`;
+  const allocated = new Map<string, number>();
+  for (const row of deliveryRows) {
+    for (const line of j<DeliveryLine[]>(s(row, "lines_json"), [])) {
+      const sourceLineId = clip(line.sourceLineId, 80);
+      if (sourceLineId) {
+        allocated.set(sourceLineId, (allocated.get(sourceLineId) ?? 0) + Math.max(0, int(line.qtyMilli)));
       }
-      if (l.spec) desc += ` — ${l.spec}`;
-      return {
-        id: id(),
-        sourceLineId: l.id,
-        description: desc,
-        qtyMilli: l.qtyMilli,
-        orderedMilli: l.qtyMilli,
-        sectionTitle: l.sectionTitle || undefined,
-      };
+    }
+  }
+
+  const requested = input.lines?.length
+    ? input.lines
+    : quote.lines
+        .filter((line) => includedIds.has(line.id))
+        .map((line) => ({
+          sourceLineId: line.id,
+          qtyMilli: Math.max(0, line.qtyMilli - (allocated.get(line.id) ?? 0)),
+        }));
+  assertQuoteSplitAllocation(
+    quote.lines.filter((line) => includedIds.has(line.id)).map((line) => ({
+      id: line.id,
+      description: line.description,
+      qtyMilli: line.qtyMilli,
+    })),
+    Object.fromEntries(allocated.entries()),
+    requested,
+  );
+  const requestedByLine = new Map<string, number>();
+  for (const item of requested) {
+    const sourceLineId = clip(item.sourceLineId, 80);
+    const qtyMilli = Math.max(0, int(item.qtyMilli));
+    if (!includedIds.has(sourceLineId)) throw new Error("A delivery item is not billable on this quotation.");
+    if (qtyMilli <= 0) continue;
+    requestedByLine.set(sourceLineId, (requestedByLine.get(sourceLineId) ?? 0) + qtyMilli);
+  }
+
+  const lines: DeliveryLine[] = [];
+  for (const line of quote.lines) {
+    if (!includedIds.has(line.id)) continue;
+    const qtyMilli = requestedByLine.get(line.id) ?? 0;
+    if (qtyMilli <= 0) continue;
+    const remaining = Math.max(0, line.qtyMilli - (allocated.get(line.id) ?? 0));
+    if (qtyMilli > remaining) {
+      throw new Error(`Delivery quantity exceeds the remaining quantity for "${line.description}".`);
+    }
+    let desc = line.description;
+    if (line.pricingType === "sqm" && line.widthMm && line.heightMm) {
+      desc += ` [${line.widthMm}×${line.heightMm} mm]`;
+    } else if (line.pricingType === "linear" && line.lengthMm) {
+      desc += ` [${line.lengthMm} mm]`;
+    }
+    if (line.spec) desc += ` — ${line.spec}`;
+    lines.push({
+      id: id(),
+      sourceLineId: line.id,
+      description: desc,
+      qtyMilli,
+      orderedMilli: qtyMilli,
+      sectionTitle: line.sectionTitle || undefined,
     });
+  }
 
   if (lines.length === 0) {
     throw new Error("This quotation has no billable items to deliver.");
@@ -2709,6 +2825,14 @@ export async function createDeliveryFromQuote(
     ${clip(quote.clientRef, 80)}, ${clip(recipient, 160)}, ${clip(address, 300)},
     ${driverName}, ${driverPhone}, ${vehicleReg}, ${dispatchedAt}, ${JSON.stringify(lines)}
   )`;
+
+  for (const line of lines) {
+    await c.sql`insert into quote_allocations (
+      id, company_id, quote_id, child_type, child_id, source_line_id, qty_milli
+    ) values (
+      ${id()}, ${c.companyId}, ${quote.id}, ${"delivery"}, ${deliveryId}, ${line.sourceLineId}, ${line.qtyMilli}
+    )`;
+  }
 
   await audit(c, "create", "delivery", deliveryId, number);
   return getDelivery(userId, deliveryId);

@@ -6,7 +6,9 @@ import {
   assertQuotationApprover,
   assertQuotationStatusMutable,
   assertRequestConvertible,
+  assertQuoteSplitAllocation,
   canSetQuotationStatus,
+  canTransitionQuotationStatus,
 } from "./field-sales.ts";
 import { presetPermissions } from "./dynamic-roles.ts";
 
@@ -45,6 +47,16 @@ test("quotation status choices match server approval and sales rules", () => {
   assert.equal(canSetQuotationStatus("boss", "accepted"), false);
 });
 
+test("approved and accepted quotations cannot be downgraded to reopen edits", () => {
+  assert.equal(canTransitionQuotationStatus("boss", "approved", "approved"), true);
+  assert.equal(canTransitionQuotationStatus("boss", "approved", "draft"), false);
+  assert.equal(canTransitionQuotationStatus("admin", "approved", "sent"), false);
+  assert.equal(canTransitionQuotationStatus("boss", "accepted", "draft"), false);
+  assert.equal(canTransitionQuotationStatus("boss", "draft", "sent"), true);
+  assert.equal(canTransitionQuotationStatus("sales", "draft", "approved"), false);
+  assert.throws(() => assertQuotationStatusMutable("approved"), /Create a revision/);
+});
+
 test("admin approval can be capped while boss approval remains unrestricted", () => {
   assert.doesNotThrow(() => assertQuotationApprover("admin", 50000, 100000));
   assert.doesNotThrow(() => assertQuotationApprover("admin", 100000, 100000));
@@ -64,5 +76,28 @@ test("converted requests cannot create duplicate quotations", () => {
   assert.throws(
     () => assertRequestConvertible("quote-123"),
     /already linked to a quotation/,
+  );
+});
+
+test("quote split deliveries cannot exceed remaining line quantities", () => {
+  const lines = [{ id: "line-1", description: "Fabrication", qtyMilli: 10_000 }];
+
+  assert.doesNotThrow(() =>
+    assertQuoteSplitAllocation(lines, { "line-1": 4_000 }, [
+      { sourceLineId: "line-1", qtyMilli: 6_000 },
+    ]),
+  );
+  assert.throws(
+    () =>
+      assertQuoteSplitAllocation(lines, { "line-1": 4_000 }, [
+        { sourceLineId: "line-1", qtyMilli: 6_001 },
+      ]),
+    /remaining quantity/,
+  );
+  assert.throws(
+    () => assertQuoteSplitAllocation(lines, {}, [
+      { sourceLineId: "unknown", qtyMilli: 1_000 },
+    ]),
+    /not billable/,
   );
 });

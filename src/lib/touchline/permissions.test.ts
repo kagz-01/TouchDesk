@@ -42,9 +42,10 @@ const PRESET_ROLE_GRANTS: Record<Role, readonly Permission[]> = {
     "viewFinancials",
     "manageFinance",
     "viewCosts",
+    "editPricing",
     "viewAudit",
   ],
-  sales: ["write", "viewRequests", "viewCommercialPricing"],
+  sales: ["write", "viewRequests", "viewCommercialPricing", "editPricing"],
   operations: ["write", "viewOperations"],
   finance: ["viewCommercialPricing", "viewFinancials", "manageFinance", "viewAudit"],
   viewer: ["viewOperations"],
@@ -108,7 +109,8 @@ test("catalog read access supports commercial, finance, and operational modules"
 
 test("pricing edits require general write, commercial access, and pricing authority", () => {
   assert.doesNotThrow(() => assertPricingWrite(presetPermissions("boss")));
-  assert.throws(() => assertPricingWrite(presetPermissions("admin")), /Only the boss can manage base pricing/);
+  assert.doesNotThrow(() => assertPricingWrite(presetPermissions("admin")));
+  assert.doesNotThrow(() => assertPricingWrite(presetPermissions("sales")));
   assert.throws(
     () => assertPricingWrite({ ...presetPermissions("boss"), write: false }),
     /read-only access/,
@@ -167,12 +169,12 @@ test("operational quote reads omit commercial amounts while preserving authorize
   assert.equal(safe.totals.lines[0]?.costCents, 500);
 });
 
-test("admin can manage finance and view costs without editing pricing or costs", () => {
+test("admin can manage finance and view costs while editing negotiated pricing", () => {
   assert.equal(hasPermission("admin", "viewFinancials"), true);
   assert.equal(hasPermission("admin", "manageFinance"), true);
   assert.equal(hasPermission("admin", "viewCosts"), true);
   assert.equal(hasPermission("admin", "editCosts"), false);
-  assert.equal(hasPermission("admin", "editPricing"), false);
+  assert.equal(hasPermission("admin", "editPricing"), true);
   assert.equal(hasPermission("admin", "manageTeam"), false);
   assert.equal(hasPermission("admin", "viewAudit"), true);
 });
@@ -197,7 +199,7 @@ test("field sales has commercial access without financial or cost access", () =>
   assert.equal(hasPermission("sales", "viewFinancials"), false);
   assert.equal(hasPermission("sales", "manageFinance"), false);
   assert.equal(hasPermission("sales", "viewCosts"), false);
-  assert.equal(hasPermission("sales", "editPricing"), false);
+  assert.equal(hasPermission("sales", "editPricing"), true);
   assert.equal(hasPermission("sales", "viewCommercialPricing"), true);
 });
 

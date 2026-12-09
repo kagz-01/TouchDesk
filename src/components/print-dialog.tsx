@@ -243,12 +243,14 @@ export function SaveDropdown({
   onPrint,
   label = "Save PDF",
   className = "",
+  disabled = false,
 }: {
   onSavePdf?: () => void;
   onSaveWord?: () => void;
   onPrint?: () => void;
   label?: string;
   className?: string;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [alignLeft, setAlignLeft] = useState(false);
@@ -264,6 +266,7 @@ export function SaveDropdown({
   }, [open]);
 
   const toggleOpen = () => {
+    if (disabled) return;
     if (!open && ref.current) {
       const rect = ref.current.getBoundingClientRect();
       setAlignLeft(rect.right < 180);
@@ -289,8 +292,9 @@ export function SaveDropdown({
         {/* Primary action: PDF */}
         <button
           type="button"
+          disabled={disabled}
           onClick={handlePdf}
-          className="inline-flex items-center gap-1.5 bg-[#c4962c] px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs font-extrabold text-[#1c1914] hover:bg-[#b08422] transition-colors active:scale-95 cursor-pointer"
+          className="inline-flex items-center gap-1.5 bg-[#c4962c] px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs font-extrabold text-[#1c1914] hover:bg-[#b08422] transition-colors active:scale-95 cursor-pointer disabled:pointer-events-none disabled:opacity-50"
           title="Save clean 1-page PDF directly to device"
         >
           <span>⬇️</span>
@@ -299,9 +303,10 @@ export function SaveDropdown({
         {/* Chevron to open dropdown */}
         <button
           type="button"
+          disabled={disabled}
           onClick={toggleOpen}
           aria-expanded={open}
-          className="inline-flex items-center border-l border-[#b08422] bg-[#c4962c] px-2.5 py-1.5 sm:px-2 sm:py-2 text-[#1c1914] hover:bg-[#b08422] transition-colors active:scale-95 cursor-pointer"
+          className="inline-flex items-center border-l border-[#b08422] bg-[#c4962c] px-2.5 py-1.5 sm:px-2 sm:py-2 text-[#1c1914] hover:bg-[#b08422] transition-colors active:scale-95 cursor-pointer disabled:pointer-events-none disabled:opacity-50"
           title="More export options"
           aria-label="Save options"
         >
@@ -320,8 +325,9 @@ export function SaveDropdown({
         >
           <button
             type="button"
+            disabled={disabled}
             onClick={handlePdf}
-            className="flex w-full items-center gap-2.5 px-4 py-2.5 text-xs font-bold text-ink hover:bg-action/10 transition-colors cursor-pointer text-left"
+            className="flex w-full items-center gap-2.5 px-4 py-2.5 text-xs font-bold text-ink hover:bg-action/10 transition-colors cursor-pointer text-left disabled:pointer-events-none disabled:opacity-50"
           >
             <span>📄</span>
             <span>Save as PDF</span>
@@ -329,11 +335,12 @@ export function SaveDropdown({
           {onSaveWord && (
             <button
               type="button"
+              disabled={disabled}
               onClick={() => {
                 setOpen(false);
                 onSaveWord();
               }}
-              className="flex w-full items-center gap-2.5 border-t border-line/60 px-4 py-2.5 text-xs font-bold text-ink hover:bg-action/10 transition-colors cursor-pointer text-left"
+              className="flex w-full items-center gap-2.5 border-t border-line/60 px-4 py-2.5 text-xs font-bold text-ink hover:bg-action/10 transition-colors cursor-pointer text-left disabled:pointer-events-none disabled:opacity-50"
             >
               <span>📝</span>
               <span>Save as Word (.docx)</span>
@@ -341,8 +348,9 @@ export function SaveDropdown({
           )}
           <button
             type="button"
+            disabled={disabled}
             onClick={handlePrint}
-            className="flex w-full items-center gap-2.5 border-t border-line/60 px-4 py-2.5 text-xs font-bold text-ink hover:bg-action/10 transition-colors cursor-pointer text-left"
+            className="flex w-full items-center gap-2.5 border-t border-line/60 px-4 py-2.5 text-xs font-bold text-ink hover:bg-action/10 transition-colors cursor-pointer text-left disabled:pointer-events-none disabled:opacity-50"
           >
             <span>🖨️</span>
             <span>Print directly</span>

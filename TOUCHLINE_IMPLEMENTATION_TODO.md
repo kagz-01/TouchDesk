@@ -720,22 +720,46 @@ still needs verification):**
 
 ### Phase 2 — Make client, quote, and pricing work dependable for Touchline
 
+**Owner clarifications:** Prices and costs can vary by customer and job; add
+approved catalog entries incrementally and keep per-quotation pricing
+available. Real quote examples will be captured once staff use the ready
+platform. Matching KRA PINs are blocked. Boss, Admin, and Sales may edit
+negotiated quote prices and discounts; Boss remains the only role that can
+edit internal costs. An accepted quote may result in multiple linked jobs;
+delivery conversion now validates and limits quantities against previously
+dispatched quote lines.
+
 - [ ] Review client records for accurate names, contacts, sites, tax details,
   payment terms, and credit flags. Decide how duplicate clients are detected
   before importing or editing records.
+  - [x] Block client creation or update when another company-scoped client has
+    the same normalized KRA PIN. This does not merge or clean up existing
+    duplicate records.
 - [ ] Confirm branding and signage catalogs, units, price breaks, setup fees,
   tax categories, default costs, and client-specific rate cards against
   Touchline's current approved pricing.
 - [ ] Validate supported pricing calculations against representative real
   quotes: area, piece, linear, letter, apparel, lump sum, discounts, options,
   and component/BOM breakdowns as applicable.
+  - [x] Add calculator regression tests for all six pricing types, selected
+    alternatives, optional lines, line/document discounts, setup fees, and VAT
+    ordering. Verification against real Touchline quote examples is still
+    outstanding.
 - [ ] Set a controlled process for who can edit base price, floor cost,
   negotiated customer rates, and quotation discounts.
+  - [x] Reject quote-level and line-level percentage discounts outside 0–100%
+    at calculation/save time; show an inline validation message and block
+    exports while the editor contains an invalid percentage. This is a
+    mathematical safety check, not approval of any Touchline discount policy.
+  - [x] Allow Boss, Admin, and Sales to edit negotiated prices and discounts.
+    Keep internal floor costs and cost breakdowns restricted to the Boss.
 - [ ] Verify quote numbering, revisions, tender handling, validity dates,
   deposit terms, withholding-tax cases, and required purchase-order references.
 - [ ] Test the lifecycle from draft to sent/viewed to approved/rejected/expired
   and then to job creation. Confirm revisions cannot silently alter an
   already-approved quote.
+  - [x] Prevent approved/accepted quotations from being downgraded to draft or
+    another status to unlock editing; use a new revision for changes.
 - [x] Fix the quote-save SQL conflict-update error and save/navigation race
   found during isolated local testing; verify an explicit save creates only one
   draft.
@@ -745,12 +769,22 @@ still needs verification):**
 - [x] Preserve and display the source-quote link on quote-derived delivery
   notes, including delivery notes created from linked jobs or the direct
   delivery form.
-- [ ] Confirm whether one accepted quotation may need to create multiple jobs
-  or deliveries for Touchline. Add split conversion only if the real workflow
-  needs it, keeping each resulting record traceable to the source quote.
+- [x] Confirm one accepted quotation may need multiple linked jobs or
+  deliveries. Quote-to-job now creates a distinct linked job instead of
+  returning the existing job, and accepts explicit line quantities for each
+  split job. Quote-to-delivery validates explicit or remaining quantities
+  against all non-void delivery notes so a split delivery cannot exceed its
+  accepted quote line. A quote allocation ledger records job and delivery
+  quantity splits and validates repeated allocations against the quote.
 - [ ] Review printed and shared quote documents for Touchline's approved logo,
   contact information, terms, tax details, line descriptions, and customer
   visibility of cost/BOM information.
+  - [x] Remove internal BOM unit costs and totals from detailed customer-facing
+    print and Word quote exports. Word exports now use the configured VAT rate
+    and omit fabricated Touchline tax, payment, and default-term details when
+    those company settings are empty.
+  - [ ] Add/verify the approved company logo in Word exports and complete a
+    visual review of all quote document variants.
 - [ ] Confirm every approved quote can be traced to its resulting job,
   invoices, deliveries, and payments.
 
