@@ -45,7 +45,7 @@ import {
   assertRequestConvertible,
   assertQuotationApprover,
   assertQuotationStatusMutable,
-  canSetQuotationStatus,
+  canTransitionQuotationStatus,
   assertQuoteSplitAllocation,
 } from "./field-sales.ts";
 import { parsePermissionMap, presetPermissions, normalizeRoleSlug } from "./dynamic-roles.ts";
@@ -1755,14 +1755,21 @@ export async function setQuoteStatus(userId: string, quoteId: string, status: st
   assertModuleWrite(c.effectivePermissions, "viewCommercialPricing");
   const allowed = ["draft", "sent", "viewed", "approved", "rejected", "expired"];
   if (!allowed.includes(status)) throw new Error("Unknown status.");
-  if (!canSetQuotationStatus(c.role, status)) {
+  const current = await quoteById(c, quoteId);
+  if (current.status === status) return getQuote(userId, quoteId);
+  if (!canTransitionQuotationStatus(c.role, current.status, status)) {
     if (["approved", "rejected"].includes(status)) assertCanApproveQuotation(c.role);
     if (c.role === "sales") {
       throw new Error("Sales staff can save drafts or submit quotations for approval.");
     }
+    if (["approved", "accepted"].includes(current.status)) {
+      assertQuotationStatusMutable(current.status);
+    }
+    if (current.status === "revised") {
+      assertQuotationStatusMutable(current.status);
+    }
     throw new Error("This role cannot change the quotation status.");
   }
-  const current = await quoteById(c, quoteId);
   assertQuotationStatusMutable(current.status);
   if (["approved", "rejected"].includes(status)) {
     if (status === "approved" && c.role === "admin") {
@@ -1773,7 +1780,6 @@ export async function setQuoteStatus(userId: string, quoteId: string, status: st
       );
     }
   }
-  if (current.status === "revised") throw new Error("This revision has been replaced.");
   await c.sql`update quotations set
       status = ${status},
       submitted_by = ${status === "sent" ? c.userId : current.submittedBy},

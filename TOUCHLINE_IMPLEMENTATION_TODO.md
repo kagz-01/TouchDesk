@@ -735,6 +735,8 @@ dispatched quote lines.
 - [ ] Test the lifecycle from draft to sent/viewed to approved/rejected/expired
   and then to job creation. Confirm revisions cannot silently alter an
   already-approved quote.
+  - [x] Prevent approved/accepted quotations from being downgraded to draft or
+    another status to unlock editing; use a new revision for changes.
 - [x] Fix the quote-save SQL conflict-update error and save/navigation race
   found during isolated local testing; verify an explicit save creates only one
   draft.

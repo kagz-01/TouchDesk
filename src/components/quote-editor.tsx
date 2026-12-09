@@ -37,7 +37,7 @@ import {
 } from "@/lib/touchline/api";
 import type { CatalogItem, Client, Company, DocLine, Quotation, RateCard, Role } from "@/lib/touchline/types";
 import { hasPermission, type Permission } from "@/lib/touchline/permissions";
-import { canSetQuotationStatus } from "@/lib/touchline/field-sales";
+import { canTransitionQuotationStatus } from "@/lib/touchline/field-sales";
 import { QuotePaper, type DocumentPrintOptions } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { DEFAULT_DOC_PRINT_OPTIONS, GenerateDropdown, PrintOptionsDropdown, SaveDropdown, triggerSavePdf } from "./print-dialog";
@@ -2567,12 +2567,12 @@ export function QuoteEditor({
                         <span
                           className={[
                             "rounded-full border px-2.5 py-0.5 font-semibold capitalize transition-all",
-                            canWriteQuote && canSetQuotationStatus(role, s) ? "cursor-pointer" : "cursor-default",
+                            canWriteQuote && canTransitionQuotationStatus(role, status, s) ? "cursor-pointer" : "cursor-default",
                             status === s
                               ? (STATUS_CONFIG[s]?.color ?? "") + " ring-2 ring-action/40 ring-offset-1"
                               : (STATUS_CONFIG[s]?.color ?? "") + " opacity-60 hover:opacity-100",
                           ].join(" ")}
-                          onClick={!canWriteQuote || !canSetQuotationStatus(role, s) ? undefined : () =>
+                          onClick={!canWriteQuote || !canTransitionQuotationStatus(role, status, s) ? undefined : () =>
                             void run("Status updated", () =>
                               setQuoteStatus({ data: { id: quoteId, status: s } }).then(() =>
                                 setStatus(s),

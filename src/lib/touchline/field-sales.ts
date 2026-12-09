@@ -29,9 +29,19 @@ export function canSetQuotationStatus(role: string, status: string): boolean {
   return true;
 }
 
+export function canTransitionQuotationStatus(role: string, currentStatus: string, nextStatus: string): boolean {
+  if (!canSetQuotationStatus(role, nextStatus)) return false;
+  if (currentStatus === "revised") return false;
+  if (["approved", "accepted"].includes(currentStatus) && nextStatus !== currentStatus) return false;
+  return true;
+}
+
 export function assertQuotationStatusMutable(status: string): void {
-  if (status === "accepted") {
-    throw new Error("An accepted quotation cannot be reclassified. Create a revision to change its terms.");
+  if (status === "approved" || status === "accepted") {
+    throw new Error("An approved or accepted quotation cannot be reclassified. Create a revision to change its terms.");
+  }
+  if (status === "revised") {
+    throw new Error("This revision has been replaced.");
   }
 }
 

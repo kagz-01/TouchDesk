@@ -8,6 +8,7 @@ import {
   assertRequestConvertible,
   assertQuoteSplitAllocation,
   canSetQuotationStatus,
+  canTransitionQuotationStatus,
 } from "./field-sales.ts";
 import { presetPermissions } from "./dynamic-roles.ts";
 
@@ -44,6 +45,16 @@ test("quotation status choices match server approval and sales rules", () => {
   assert.equal(canSetQuotationStatus("operations-lead", "viewed"), true);
   assert.equal(canSetQuotationStatus("operations-lead", "approved"), false);
   assert.equal(canSetQuotationStatus("boss", "accepted"), false);
+});
+
+test("approved and accepted quotations cannot be downgraded to reopen edits", () => {
+  assert.equal(canTransitionQuotationStatus("boss", "approved", "approved"), true);
+  assert.equal(canTransitionQuotationStatus("boss", "approved", "draft"), false);
+  assert.equal(canTransitionQuotationStatus("admin", "approved", "sent"), false);
+  assert.equal(canTransitionQuotationStatus("boss", "accepted", "draft"), false);
+  assert.equal(canTransitionQuotationStatus("boss", "draft", "sent"), true);
+  assert.equal(canTransitionQuotationStatus("sales", "draft", "approved"), false);
+  assert.throws(() => assertQuotationStatusMutable("approved"), /Create a revision/);
 });
 
 test("admin approval can be capped while boss approval remains unrestricted", () => {
