@@ -5,9 +5,9 @@
 }
 
 @theme {
-  --font-sans: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Archivo", "Source Sans 3", sans-serif;
-  --font-script: "Great Vibes", cursive;
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-display: ui-sans-serif, system-ui, sans-serif;
+  --font-script: cursive;
   --color-ink: #1c1914;
   --color-gold: #c4962c;
   --color-gold-deep: #8d6916;

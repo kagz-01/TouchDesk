@@ -49,9 +49,7 @@ self.addEventListener("fetch", (event) => {
   if (
     url.pathname.startsWith("/_build/") ||
     url.pathname.startsWith("/brand/") ||
-    url.pathname.startsWith("/__app/") ||
-    url.hostname.includes("fonts.gstatic.com") ||
-    url.hostname.includes("fonts.googleapis.com")
+    url.pathname.startsWith("/__app/")
   ) {
     event.respondWith(
       caches.open(CACHE_NAME).then((cache) => {

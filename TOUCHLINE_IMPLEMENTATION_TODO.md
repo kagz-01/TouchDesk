@@ -787,6 +787,10 @@ dispatched quote lines.
     visual review of all quote document variants.
 - [ ] Confirm every approved quote can be traced to its resulting job,
   invoices, deliveries, and payments.
+  - [x] Add company-scoped links from the quote to linked jobs, deliveries,
+    invoices, and invoice-linked receipts, gated by operations/financial
+    permissions. Verify against real role-specific records before closing this
+    item.
 
 **Done when:** Sales staff can prepare and revise representative branding and
 signage quotes using verified prices, authorized discounts, accurate

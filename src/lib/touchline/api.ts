@@ -136,6 +136,11 @@ export const getQuote = createServerFn({ method: "GET" })
   .validator((id: string) => id)
   .handler(async ({ context, data: id }) => (await data()).getQuote(context.userId, id));
 
+export const getQuoteTraceability = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((id: string) => id)
+  .handler(async ({ context, data: id }) => (await data()).getQuoteTraceability(context.userId, id));
+
 export const saveQuote = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)

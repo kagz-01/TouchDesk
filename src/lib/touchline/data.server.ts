@@ -1732,6 +1732,84 @@ export async function getQuote(userId: string, quoteId: string) {
   };
 }
 
+export async function getQuoteTraceability(userId: string, quoteId: string) {
+  const c = await contextFor(userId);
+  assertQuoteRead(c.effectivePermissions);
+  const quote = await quoteById(c, quoteId);
+  const canViewOperations = hasPermission(c.effectivePermissions, "viewOperations");
+  const canViewFinancials = hasPermission(c.effectivePermissions, "viewFinancials");
+
+  const jobs = canViewOperations
+    ? await c.sql<Row>`select id, number, title, stage from jobs
+        where company_id = ${c.companyId} and quote_id = ${quote.id}
+        order by created_at`
+    : [];
+  const deliveries = canViewOperations
+    ? await c.sql<Row>`select d.id, d.number, d.status, d.doc_date, j.number as job_number
+        from delivery_notes d
+        left join jobs j on j.id = d.job_id and j.company_id = d.company_id
+        where d.company_id = ${c.companyId}
+          and (d.source_quote_id = ${quote.id} or j.quote_id = ${quote.id})
+        order by d.created_at`
+    : [];
+  const invoices = canViewFinancials
+    ? await c.sql<Row>`select i.id, i.number, i.status, i.due_date
+        from invoices i
+        where i.company_id = ${c.companyId}
+          and (i.quote_id = ${quote.id} or exists (
+            select 1 from jobs j
+            where j.company_id = i.company_id and j.id = i.job_id and j.quote_id = ${quote.id}
+          ))
+        order by i.created_at`
+    : [];
+  const payments = canViewFinancials
+    ? await c.sql<Row>`select p.id, p.amount_cents, p.method, p.paid_on, p.verification_status,
+          p.invoice_id, i.number as invoice_number, r.id as receipt_id, r.number as receipt_number
+        from payments p
+        join invoices i on i.id = p.invoice_id and i.company_id = p.company_id
+        left join receipts r on r.payment_id = p.id and r.company_id = p.company_id
+        where p.company_id = ${c.companyId}
+          and (i.quote_id = ${quote.id} or exists (
+            select 1 from jobs j
+            where j.company_id = i.company_id and j.id = i.job_id and j.quote_id = ${quote.id}
+          ))
+        order by p.paid_on desc, p.created_at desc`
+    : [];
+
+  return {
+    jobs: jobs.map((row) => ({
+      id: s(row, "id"),
+      number: s(row, "number"),
+      title: s(row, "title"),
+      stage: s(row, "stage"),
+    })),
+    deliveries: deliveries.map((row) => ({
+      id: s(row, "id"),
+      number: s(row, "number"),
+      status: s(row, "status"),
+      docDate: s(row, "doc_date"),
+      jobNumber: s(row, "job_number"),
+    })),
+    invoices: invoices.map((row) => ({
+      id: s(row, "id"),
+      number: s(row, "number") || "Draft",
+      status: s(row, "status"),
+      dueDate: s(row, "due_date"),
+    })),
+    payments: payments.map((row) => ({
+      id: s(row, "id"),
+      receiptId: s(row, "receipt_id"),
+      receiptNumber: s(row, "receipt_number"),
+      invoiceId: s(row, "invoice_id"),
+      invoiceNumber: s(row, "invoice_number"),
+      amountCents: n(row, "amount_cents"),
+      method: s(row, "method"),
+      paidOn: s(row, "paid_on"),
+      verificationStatus: s(row, "verification_status") === "verified" ? "verified" as const : "recorded" as const,
+    })),
+  };
+}
+
 export async function saveQuote(userId: string, input: QuoteInput) {
   const c = await contextFor(userId);
   assertPricingWrite(c.effectivePermissions);

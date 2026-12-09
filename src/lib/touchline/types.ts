@@ -196,6 +196,23 @@ export type Quotation = {
   updatedAt?: string;
 };
 
+export type QuoteTraceability = {
+  jobs: { id: string; number: string; title: string; stage: string }[];
+  deliveries: { id: string; number: string; status: string; docDate: string; jobNumber: string }[];
+  invoices: { id: string; number: string; status: string; dueDate: string }[];
+  payments: {
+    id: string;
+    receiptId: string;
+    receiptNumber: string;
+    invoiceId: string;
+    invoiceNumber: string;
+    amountCents: number;
+    method: string;
+    paidOn: string;
+    verificationStatus: "recorded" | "verified";
+  }[];
+};
+
 export type Job = {
   id: string;
   number: string;

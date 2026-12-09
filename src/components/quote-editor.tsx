@@ -24,6 +24,7 @@ import {
   getClientActiveRateCard,
   getJobCard,
   getQuote,
+  getQuoteTraceability,
   listCatalog,
   listClients,
   listJobCards,
@@ -35,7 +36,7 @@ import {
   saveQuote,
   setQuoteStatus,
 } from "@/lib/touchline/api";
-import type { CatalogItem, Client, Company, DocLine, Quotation, RateCard, Role } from "@/lib/touchline/types";
+import type { CatalogItem, Client, Company, DocLine, Quotation, QuoteTraceability, RateCard, Role } from "@/lib/touchline/types";
 import { hasPermission, type Permission } from "@/lib/touchline/permissions";
 import { canTransitionQuotationStatus } from "@/lib/touchline/field-sales";
 import { QuotePaper, type DocumentPrintOptions } from "./paper";
@@ -966,6 +967,8 @@ export function QuoteEditor({
   const [quickClientSaving, setQuickClientSaving] = useState(false);
   const [pastQuotes, setPastQuotes] = useState<Awaited<ReturnType<typeof listQuotes>>>([]);
   const [jobCards, setJobCards] = useState<Awaited<ReturnType<typeof listJobCards>>>([]);
+  const [traceability, setTraceability] = useState<QuoteTraceability | null>(null);
+  const [traceabilityLoadFailed, setTraceabilityLoadFailed] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [breakdownDisplayMode, setBreakdownDisplayMode] = useState<"detailed" | "summary">("summary");
@@ -1084,6 +1087,23 @@ export function QuoteEditor({
         if (quote.showClientLogo !== undefined) setShowClientLogo(quote.showClientLogo);
       })
       .catch(() => undefined);
+  }, [fresh, quoteId]);
+
+  useEffect(() => {
+    if (fresh) return;
+    let active = true;
+    setTraceability(null);
+    setTraceabilityLoadFailed(false);
+    getQuoteTraceability({ data: quoteId })
+      .then((records) => {
+        if (active) setTraceability(records);
+      })
+      .catch(() => {
+        if (active) setTraceabilityLoadFailed(true);
+      });
+    return () => {
+      active = false;
+    };
   }, [fresh, quoteId]);
 
   useEffect(() => {
@@ -2682,6 +2702,83 @@ export function QuoteEditor({
           ) : null}
         </>
       )}
+
+      {!fresh && traceabilityLoadFailed ? (
+        <p role="alert" className="rounded-xl border border-red-300/50 bg-red-50/60 px-4 py-3 text-sm text-red-700">
+          Could not load linked jobs, deliveries, invoices, and receipts. Refresh this quotation to try again.
+        </p>
+      ) : null}
+
+      {!fresh && traceability && (
+        traceability.jobs.length > 0 ||
+        traceability.deliveries.length > 0 ||
+        traceability.invoices.length > 0 ||
+        traceability.payments.length > 0
+      ) ? (
+        <Panel title="Downstream records">
+          <div className="space-y-4">
+            {traceability.jobs.length > 0 ? (
+              <section>
+                <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">Jobs</h3>
+                <div className="space-y-1.5">
+                  {traceability.jobs.map((job) => (
+                    <Link key={job.id} to="/jobs/$jobId" params={{ jobId: job.id }} className="flex flex-wrap justify-between gap-2 rounded-lg border border-line px-3 py-2 text-sm hover:bg-background">
+                      <span className="font-semibold text-action">{job.number} · {job.title}</span>
+                      <span className="capitalize text-muted">{job.stage}</span>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+            {traceability.deliveries.length > 0 ? (
+              <section>
+                <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">Deliveries</h3>
+                <div className="space-y-1.5">
+                  {traceability.deliveries.map((delivery) => (
+                    <Link key={delivery.id} to="/deliveries/$deliveryId" params={{ deliveryId: delivery.id }} className="flex flex-wrap justify-between gap-2 rounded-lg border border-line px-3 py-2 text-sm hover:bg-background">
+                      <span className="font-semibold text-action">{delivery.number}{delivery.jobNumber ? ` · ${delivery.jobNumber}` : ""}</span>
+                      <span className="capitalize text-muted">{delivery.status} · {delivery.docDate}</span>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+            {traceability.invoices.length > 0 ? (
+              <section>
+                <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">Invoices</h3>
+                <div className="space-y-1.5">
+                  {traceability.invoices.map((invoice) => (
+                    <Link key={invoice.id} to="/invoices/$invoiceId" params={{ invoiceId: invoice.id }} className="flex flex-wrap justify-between gap-2 rounded-lg border border-line px-3 py-2 text-sm hover:bg-background">
+                      <span className="font-semibold text-action">{invoice.number}</span>
+                      <span className="capitalize text-muted">{invoice.status}{invoice.dueDate ? ` · Due ${invoice.dueDate}` : ""}</span>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+            {traceability.payments.length > 0 ? (
+              <section>
+                <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">Payments &amp; receipts</h3>
+                <div className="space-y-1.5">
+                  {traceability.payments.map((payment) => (
+                    payment.receiptId ? (
+                      <Link key={payment.id} to="/payments/$receiptId" params={{ receiptId: payment.receiptId }} className="flex flex-wrap justify-between gap-2 rounded-lg border border-line px-3 py-2 text-sm hover:bg-background">
+                        <span className="font-semibold text-action">{payment.receiptNumber || "Receipt"} · {payment.invoiceNumber}</span>
+                        <span className="text-muted">{formatKes(payment.amountCents)} · {payment.method} · {payment.paidOn} · {payment.verificationStatus}</span>
+                      </Link>
+                    ) : (
+                      <Link key={payment.id} to="/invoices/$invoiceId" params={{ invoiceId: payment.invoiceId }} className="flex flex-wrap justify-between gap-2 rounded-lg border border-line px-3 py-2 text-sm hover:bg-background">
+                        <span className="font-semibold text-action">Payment · {payment.invoiceNumber}</span>
+                        <span className="text-muted">{formatKes(payment.amountCents)} · {payment.method} · {payment.paidOn} · {payment.verificationStatus}</span>
+                      </Link>
+                    )
+                  ))}
+                </div>
+              </section>
+            ) : null}
+          </div>
+        </Panel>
+      ) : null}
 
       {/* ════════════════════════════════════════
           Sticky mobile action bar
