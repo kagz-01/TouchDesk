@@ -2549,7 +2549,9 @@ export function JobsPage() {
 
 export function JobPage({ jobId }: { jobId: string }) {
   const { ws } = useWs();
-  const canWrite = hasPermission(ws?.effectivePermissions ?? ws?.role, "write");
+  const permissions = ws?.effectivePermissions ?? ws?.role;
+  const canWrite =
+    hasPermission(permissions, "write") && hasPermission(permissions, "viewOperations");
   const isBoss = ws?.role === "boss";
   const canViewFinancials = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewFinancials");
   const canManageFinance = hasPermission(ws?.effectivePermissions ?? ws?.role, "manageFinance");
@@ -4554,6 +4556,10 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
 
 export function JobCardsPage() {
   const navigate = useNavigate();
+  const { ws } = useWs();
+  const permissions = ws?.effectivePermissions ?? ws?.role;
+  const canWriteOperations =
+    hasPermission(permissions, "write") && hasPermission(permissions, "viewOperations");
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listJobCards>> | null>(null);
   const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -4591,9 +4597,9 @@ export function JobCardsPage() {
   return (
     <div className="grid gap-4">
       <PageTitle title="Job Cards" onRefresh={load}>
-        <Button variant="gold" onClick={() => navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: "new" } })}>
+        {canWriteOperations && <Button variant="gold" onClick={() => navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: "new" } })}>
           <Plus className="size-4" /> New Job Card
-        </Button>
+        </Button>}
       </PageTitle>
 
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -5280,6 +5286,9 @@ function JobCardLinesEditor({
 export function JobCardPage({ jobCardId }: { jobCardId: string }) {
   const navigate = useNavigate();
   const { ws, error } = useWs();
+  const permissions = ws?.effectivePermissions ?? ws?.role;
+  const canWriteOperations =
+    hasPermission(permissions, "write") && hasPermission(permissions, "viewOperations");
   const isNew = jobCardId === "new";
   const [card, setCard] = useState<Awaited<ReturnType<typeof getJobCard>> | null>(null);
   const [err, setErr] = useState("");
@@ -5312,6 +5321,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
 
   useEffect(() => {
     if (isNew) {
+      if (!canWriteOperations) return;
       listClients({ data: "" }).then(setClients).catch(() => undefined);
       listJobs().then(setJobs).catch(() => undefined);
       listQuotes().then(setQuotes).catch(() => undefined);
@@ -5320,7 +5330,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
     getJobCard({ data: jobCardId })
       .then(setCard)
       .catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found"));
-  }, [jobCardId, isNew]);
+  }, [jobCardId, isNew, canWriteOperations]);
 
   const handleExtractFromJob = async (jId: string) => {
     setNewJobId(jId);
@@ -5417,6 +5427,9 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
   if (!ws) return <Wait error={error || err} text="Loading workspace…" />;
 
   if (isNew) {
+    if (!canWriteOperations) {
+      return <Wait error="Job card creation is not available for this role." text="Access restricted" />;
+    }
     const selectedClient = clients.find((c) => c.id === newClientId);
     return (
       <div className="grid gap-4 pb-16">
@@ -5716,7 +5729,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
             <span>Quote {card.quoteNumber || ""}</span>
           </Link>
         ) : null}
-        {!isSigned && ws.role !== "viewer" && (
+        {!isSigned && canWriteOperations && (
           editing ? (
             <>
               <Button variant="ghost" onClick={() => setEditing(false)}>
@@ -5732,7 +5745,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
             </Button>
           )
         )}
-        {!editing && card.status === "draft" && (
+        {!editing && card.status === "draft" && canWriteOperations && (
           <Button
             variant="gold"
             onClick={() =>
@@ -9056,18 +9069,20 @@ export function CatalogPage() {
                   </div>
                   {newCatalogBreakdown.length > 0 && (
                     <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const sumCents = newCatalogBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0);
-                          updateCatalogField("price", (sumCents / 100).toString());
-                        }}
-                        className="rounded-lg bg-action px-2 py-1 text-2xs font-bold text-on-action hover:bg-action/90 shadow-2xs transition-transform active:scale-95 cursor-pointer"
-                        title="Sync selling price to component breakdown total"
-                      >
-                        ✨ Set Selling Price
-                      </button>
-                      {ws?.role === "boss" && (
+                      {canManagePricing && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const sumCents = newCatalogBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0);
+                            updateCatalogField("price", (sumCents / 100).toString());
+                          }}
+                          className="rounded-lg bg-action px-2 py-1 text-2xs font-bold text-on-action hover:bg-action/90 shadow-2xs transition-transform active:scale-95 cursor-pointer"
+                          title="Sync selling price to component breakdown total"
+                        >
+                          ✨ Set Selling Price
+                        </button>
+                      )}
+                      {canEditCatalog && canEditCosts && (
                         <button
                           type="button"
                           onClick={() => {
@@ -9375,7 +9390,11 @@ export function CatalogPage() {
 export function SuppliersPage() {
   const { ws } = useWs();
   const canViewCosts = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewCosts");
-  const canWrite = hasPermission(ws?.effectivePermissions ?? ws?.role, "write");
+  const permissions = ws?.effectivePermissions ?? ws?.role;
+  const canWriteOperations =
+    hasPermission(permissions, "write") && hasPermission(permissions, "viewOperations");
+  const canRecordPurchases =
+    canWriteOperations && hasPermission(permissions, "editCosts");
   const [data, setData] = useState<Awaited<ReturnType<typeof listSuppliers>> | null>(null);
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<"suppliers" | "purchases">("suppliers");
@@ -9470,7 +9489,7 @@ export function SuppliersPage() {
   if (!data) return <Wait text="Opening suppliers &amp; procurement…" />;
 
   // ── Full-page Layered View: Add / Edit Vendor ──
-  if (showAddSupplier) {
+  if (showAddSupplier && canWriteOperations) {
     const closeVendorForm = () => {
       setShowAddSupplier(false);
       setEditingSupplier(null);
@@ -9668,7 +9687,7 @@ export function SuppliersPage() {
   }
 
   // ── Full-page Layered View: Record Purchase Order ──
-  if (showAddPurchase) {
+  if (showAddPurchase && canRecordPurchases) {
     const selectedVendor = data.suppliers.find((s) => s.id === purchaseDraft.supplierId);
     const itemsTotalCents = purchaseLines.reduce(
       (sum, l) => sum + Math.max(1, Number(l.qty) || 1) * Math.round((Number(l.unitPrice) || 0) * 100),
@@ -9936,12 +9955,12 @@ export function SuppliersPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {canWrite && (
+          {canWriteOperations && (
             <Button onClick={() => setShowAddSupplier(true)}>
               <Plus className="size-4" /> Add Vendor
             </Button>
           )}
-          {ws?.role === "boss" && data.suppliers.length > 0 && (
+          {canRecordPurchases && data.suppliers.length > 0 && (
             <Button variant="ghost" onClick={() => setShowAddPurchase(true)}>
               + Record Purchase
             </Button>
@@ -10126,7 +10145,7 @@ export function SuppliersPage() {
                         </div>
                       )}
 
-                      {ws?.role !== "viewer" && (
+                      {canWriteOperations && (
                         <button
                           type="button"
                           onClick={() => {
@@ -10148,7 +10167,7 @@ export function SuppliersPage() {
                         </button>
                       )}
 
-                      {ws?.role === "boss" && (
+                      {canRecordPurchases && (
                         <button
                           type="button"
                           onClick={() => {
@@ -10161,7 +10180,7 @@ export function SuppliersPage() {
                         </button>
                       )}
 
-                      {ws?.role !== "viewer" && (
+                      {canWriteOperations && (
                         <button
                           type="button"
                           onClick={() => setDeletingSupplier(s)}
@@ -10253,7 +10272,7 @@ export function SuppliersPage() {
                       </div>}
 
                       <div className="flex items-center gap-1.5">
-                        {ws?.role !== "viewer" && (
+                        {canWriteOperations && (
                           <button
                             type="button"
                             onClick={() => {
@@ -10274,7 +10293,7 @@ export function SuppliersPage() {
                             ✏️
                           </button>
                         )}
-                        {ws?.role === "boss" ? (
+                        {canRecordPurchases ? (
                           <button
                             type="button"
                             onClick={() => {
@@ -10286,7 +10305,7 @@ export function SuppliersPage() {
                             + PO
                           </button>
                         ) : null}
-                        {ws?.role !== "viewer" && (
+                        {canWriteOperations && (
                           <button
                             type="button"
                             onClick={() => setDeletingSupplier(s)}
@@ -10387,6 +10406,7 @@ export function SuppliersPage() {
 
 export function ReportsPage() {
   const { ws } = useWs();
+  const canViewAudit = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewAudit");
   const [data, setData] = useState<Awaited<ReturnType<typeof report>> | null>(null);
   const [auditRows, setAuditRows] = useState<Awaited<ReturnType<typeof listAudit>>>([]);
   const [error, setError] = useState("");
@@ -10425,10 +10445,10 @@ export function ReportsPage() {
   }, [fromDate, toDate, divisionFilter]);
 
   useEffect(() => {
-    if (ws?.role && ws.role !== "viewer") {
+    if (canViewAudit) {
       listAudit().then(setAuditRows).catch(() => undefined);
     }
-  }, [ws?.role]);
+  }, [canViewAudit]);
 
   if (!data) return <Wait error={error} text="Analyzing accounts and computing reports…" />;
 
@@ -10674,7 +10694,7 @@ export function ReportsPage() {
           { key: "aging", label: "⏳ Debt Aging (Who Owes)" },
           { key: "clients", label: "👥 Clients & Channels" },
           { key: "operations", label: "🛠️ Operations & Procurement" },
-          ...(ws?.role !== "viewer" ? [{ key: "audit", label: "🛡️ Internal Audit Log" }] : []),
+          ...(canViewAudit ? [{ key: "audit", label: "🛡️ Internal Audit Log" }] : []),
         ].map((t) => (
           <button
             key={t.key}
@@ -11052,7 +11072,7 @@ export function ReportsPage() {
       )}
 
       {/* ── Tab 5: Internal Activity Audit Log ── */}
-      {reportTab === "audit" && (
+      {reportTab === "audit" && canViewAudit && (
         <Panel title="🛡️ Internal Activity Audit Trail">
           <div className="mb-3">
             <TextInput
@@ -12165,7 +12185,7 @@ export function SettingsPage() {
       )}
 
       {/* ── 3. Categorized Activity Log ──────────────────────────────────── */}
-      {activeTab === "audit" && ws.role !== "viewer" && (
+      {activeTab === "audit" && canViewAudit && (
         <div className="grid gap-4">
           <Panel title="Audit Trail &amp; Activity Log">
             {/* Filter Pills */}

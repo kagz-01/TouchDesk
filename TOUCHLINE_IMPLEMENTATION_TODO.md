@@ -1026,10 +1026,12 @@ updates and support. Do not advertise a Play Store download before publication.
   quotation mutation controls are hidden for read-only roles while permitted
   operational/finance follow-ups remain available; the quote editor uses
   effective grants for cost controls and mirrors server-authorized status
-  changes; client maintenance requires request-module write access; invoice,
-  payment, receipt, and finance-document sharing controls require
-  `manageFinance`; catalog and rate-card controls do not infer access from
-  preset role names. Cost writes preserve
+  changes; client maintenance requires request-module write access; job and
+  job-card changes and supplier maintenance require operations-module write
+  access; purchase entry additionally requires `editCosts`; invoice, payment,
+  receipt, and finance-document sharing controls require `manageFinance`;
+  audit controls use `viewAudit`; catalog and rate-card controls do not infer
+  access from preset role names. Cost writes preserve
   existing values or zero new costs without `editCosts`; replacing rate-card
   items requires cost-edit access because it removes existing cost data. The
   preset screen matrix is regression-tested in
