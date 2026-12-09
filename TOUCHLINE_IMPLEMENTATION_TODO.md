@@ -43,10 +43,14 @@ after the stated acceptance condition is met.
 Phase 1 has started. Supabase PostgreSQL via the transaction pooler is now the
 documented production backend, and Vercel no longer falls back to temporary
 PGLite storage when the database is missing or unreachable. The user selected
-daily encrypted off-site dumps on the Free plan with 30-day retention, but the
-company-controlled destination, schedule, named operator, and restore rehearsal
-are not configured. On 2026-12-07, after a dependency check and explicit
-approval, production cleanup removed the three QA-labelled draft quotations,
+daily encrypted off-site dumps on the Free plan with 30-day retention and
+selected Google Drive on 2026-12-09. A backup script and scheduled workflow
+have been prepared but not configured or run: the Touchline-owned Drive
+account, credentials, access restrictions, notifications, and restore
+rehearsal remain outstanding. The Boss, Admin, and IT support roles share
+responsibility; named operators still need to be assigned. On 2026-12-07,
+after a dependency check and explicit approval, production cleanup removed
+the three QA-labelled draft quotations,
 both QA clients and their contacts, the synthetic client rate card and its
 single item, and revoked the clients' active statement link. The revoked link
 record and seven audit entries were retained; the separate customer-linked QA
@@ -544,9 +548,15 @@ onboarding any unrelated company.
   Supabase was checked on 2026-12-07: the production organization is on Free,
   has no backups, and Pro's included scheduled backups cover up to seven days.
   The user approved staying on Free and using encrypted daily off-site dumps
-  with 30-day retention. This is an approved direction, not an installed
-  backup: no company-controlled destination, schedule, named operator, or
-  restore rehearsal has been configured.
+  with 30-day retention, and selected Google Drive on 2026-12-09. The backup
+  script and 05:29 Nairobi-time workflow are prepared but not configured or
+  run. Configure the Touchline-owned Drive account and the protected GitHub
+  Actions `touchline-backup` environment; use a maintenance/session-pooler
+  database connection, age recipient, and rclone config held only in its
+  environment secrets/variables. Assign named people from the Boss, Admin,
+  and IT support roles, configure alerts, and complete an isolated restore
+  rehearsal. Until then this is an approved direction and prepared automation,
+  not an installed or proven backup.
 - [x] Add regression checks that recent schema and session migrations are
   repeatable and preserve existing delivery/session records.
 - [x] Make hosted releases fail when the migration database is unreachable;

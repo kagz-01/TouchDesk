@@ -3,9 +3,12 @@
 **Scope:** Touchline's production TouchDesk deployment.
 **Status:** Recovery actions are documented, but production backup settings,
 retention, responders, and restore capability have not yet been verified. The
-user approved daily encrypted off-site dumps on the Free plan with 30-day
-retention, but no destination or schedule has been configured. Do not treat
-this runbook as evidence that a recoverable backup exists.
+user selected Google Drive for daily encrypted off-site dumps on the Free plan
+with 30-day retention. Automation files are prepared, but the Touchline-owned
+Drive account, credentials, active schedule, notification route, and restore
+capability have not been configured or verified. No production data has been
+backed up. Do not treat this runbook as evidence that a recoverable backup
+exists.
 
 ## Recovery objectives
 
@@ -44,52 +47,69 @@ reviewed on 2026-12-07:
 | PITR add-on | USD 100/month per 7 days of retention; 28 days is approximately USD 400/month, in addition to the plan. Supabase documents an approximately two-minute RPO. | Better RPO, but the published 28-day maximum is short of the 30-day target. It replaces daily backups while enabled. |
 
 Supabase recommends `supabase db dump` with off-site storage for Free projects.
-The user-selected path is Free plus automated daily encrypted dumps to a
-Touchline-controlled destination. It still requires a monitored schedule,
-protected credentials, a 30-day retention policy, and a successful restore
-rehearsal. Storage and automation costs depend on database size and the
-selected destination; they have not been estimated. Pro plus independent
-30-day dumps remains an alternative, but was not selected. For a managed-only
-solution, request Enterprise pricing and confirm that the recovery targets
-are contractually supported.
+The user-selected path is Free plus daily encrypted dumps to a
+Touchline-controlled Google Drive account. The prepared workflow targets a
+dedicated `TouchDesk-Production-Backups` folder, runs at 05:29 Nairobi time,
+and verifies the encrypted upload before applying 30-day retention. This is
+not yet an active backup: it still requires the account, protected
+credentials, access restrictions, a monitored schedule, a notification
+route, and a successful restore rehearsal. Storage and automation costs
+depend on database size and the selected destination; they have not been
+estimated. Pro plus independent 30-day dumps remains an alternative, but was
+not selected. For a managed-only solution, request Enterprise pricing and
+confirm that the recovery targets are contractually supported.
 
 ## Approved backup model (not configured)
 
 The user approved daily encrypted off-site dumps and 30-day retention while
-remaining on Free. Use this operating model once Touchline has selected and
-provisioned the destination:
+remaining on Free, and selected Google Drive on 2026-12-09. Use this operating
+model once Touchline provisions and secures the destination:
 
-- Store backups in a Touchline-controlled destination that is independent of
-  the production Supabase project. Do not transfer a production dump until
-  that destination and its access controls are confirmed.
-- Create one encrypted database dump every 24 hours, during a low-traffic
-  window. Retain the latest 30 daily recovery points and remove older points
-  automatically, except while an incident or legal hold requires preservation.
+- Store backups in the Touchline-controlled Google Drive account, in the
+  dedicated `TouchDesk-Production-Backups` folder, independent of production
+  Supabase. Confirm account ownership, folder access, and retention permissions
+  before transferring any production dump.
+- Create one encrypted database dump every 24 hours at 05:29 Nairobi time.
+  The prepared workflow is designed to use `pg_dump` with a supplied
+  maintenance connection (not the app's transaction-pooler URL), encrypt
+  with age before upload, verify the uploaded encrypted file, then remove
+  backups older than 30 days. Preserve older copies during an incident or
+  legal hold.
 - Encrypt before transfer. Keep encryption keys in the approved secret manager,
   separate from the backup destination; do not put credentials, keys, or dumps
   in this repository, chat, or application logs.
-- Limit access to the Boss and one named database operator; require MFA and
-  retain access/audit logs. Send daily success/failure status to both
-  operational owners, with an explicit alert for a missed or invalid backup.
+- The user selected the Boss, Admin, and IT support as the responsible roles.
+  Record named individuals and their specific duties; require MFA, separate
+  accounts, least privilege, and access/audit logs. Configure the GitHub
+  Actions `touchline-backup` environment with its secrets and variables, and
+  restrict deployment branches to the protected default branch. Do not expose
+  these credentials as repository-wide secrets. Set the
+  `TOUCHLINE_BACKUP_DATABASE_URL` and `TOUCHLINE_BACKUP_RCLONE_CONFIG`
+  environment secrets, plus the `TOUCHLINE_BACKUP_RCLONE_REMOTE` and
+  `TOUCHLINE_BACKUP_AGE_RECIPIENT` environment variables. Use a
+  maintenance/session-pooler database URL compatible with the production
+  PostgreSQL version; never use the app's transaction-pooler URL.
+- Send daily success/failure status and missed-run alerts to all three
+  responsible roles. The notification route is not configured.
 - Before relying on the process, restore a backup to an isolated environment
   and verify the database and attached files. Repeat the restore rehearsal
   quarterly and securely remove temporary recovery copies afterward.
 
 Recommended accountability (people still need to be named): the Boss owns
-business approval, retention, access, and recovery go/no-go; the database
-operator owns the schedule, monitoring, encryption workflow, and restore
-rehearsals. Do not assume one role is assigned just because the user reports
-that the Boss currently covers all functions.
+business approval and recovery go/no-go; the Admin coordinates operational
+monitoring and incident communications; IT support maintains the workflow,
+encryption, and restore rehearsals. Agree backups and recovery decisions
+jointly, and do not share accounts or encryption private keys.
 
 TouchDesk currently stores uploaded file contents in the PostgreSQL `files`
 table (`data_base64`), so database backups include those application
 attachments. Reassess this if files move to Supabase Storage or another object
 store, since Supabase database backups do not include Storage object contents.
 
-The user approved daily encrypted dumps as the backup approach. A specific
-provider/account, destination access configuration, and any paid upgrade or
-add-on still require Touchline owner approval. No plan, backup setting, or
-external destination has been changed.
+The user selected Google Drive as the backup provider. A specific
+Touchline-owned account, destination access configuration, credentials,
+notifications, and any paid upgrade or add-on still require Touchline owner
+approval. No plan, backup setting, or external destination has been changed.
 
 ## Service map
 
@@ -189,8 +209,10 @@ Before calling recovery operational, the Touchline owner and service owners
 must record and verify:
 
 - The production backup method, schedule, retention period, encryption, and
-  who can access backups. The user approved the method and retention target;
-  destination, automation, and named operators remain to be set up.
+  who can access backups. Google Drive and shared responsibility across the
+  Boss, Admin, and IT support roles were selected; the account, automation
+  credentials, named operators, access restrictions, and alerts remain to be
+  set up and verified.
 - The named incident lead, database operator, and release operator, with an
   escalation route.
 - Monitoring and alert ownership for database connectivity and failed

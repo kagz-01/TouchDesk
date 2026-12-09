@@ -1,0 +1,37 @@
+name: Touchline Encrypted Database Backup
+
+on:
+  schedule:
+    # 05:29 Nairobi time daily.
+    - cron: "29 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: touchline-database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Create and verify encrypted backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: touchline-backup
+    steps:
+      - name: Check out backup script
+        uses: actions/checkout@v4
+
+      - name: Install backup tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends age postgresql-client rclone
+
+      - name: Create, upload, verify, and retain encrypted backup
+        env:
+          TOUCHLINE_BACKUP_DATABASE_URL: ${{ secrets.TOUCHLINE_BACKUP_DATABASE_URL }}
+          TOUCHLINE_BACKUP_RCLONE_CONFIG: ${{ secrets.TOUCHLINE_BACKUP_RCLONE_CONFIG }}
+          TOUCHLINE_BACKUP_RCLONE_REMOTE: ${{ vars.TOUCHLINE_BACKUP_RCLONE_REMOTE }}
+          TOUCHLINE_BACKUP_AGE_RECIPIENT: ${{ vars.TOUCHLINE_BACKUP_AGE_RECIPIENT }}
+        run: bash scripts/backup-database.sh
