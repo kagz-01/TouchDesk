@@ -53,16 +53,22 @@ function isInviteOnlyAuthError(...values: unknown[]): boolean {
 }
 
 function authFailureMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message) return error.message;
-  if (
-    error
-    && typeof error === "object"
-    && "message" in error
-    && typeof error.message === "string"
-    && error.message
-  ) {
-    return error.message;
+  const rawMessage =
+    error instanceof Error
+      ? error.message
+      : error && typeof error === "object" && "message" in error && typeof error.message === "string"
+        ? error.message
+        : typeof error === "string"
+          ? error
+          : "";
+  const normalized = rawMessage.toLowerCase().replace(/[_-]+/g, " ");
+  if (normalized.includes("account not linked")) {
+    return "This invited email already has a TouchDesk account from another sign-in method. Google sign-in is being linked securely; please try again. If this continues, use your existing email sign-in or ask the Boss to check the account.";
   }
+  if (normalized.includes("account already linked to different user")) {
+    return "This Google account is already connected to another TouchDesk user. Ask the Boss to review the invited email before trying again.";
+  }
+  if (rawMessage) return rawMessage;
   return fallback;
 }
 
@@ -127,7 +133,10 @@ function Login() {
 
   const [error, setError] = useState(() => (
     authRedirectError && !isInviteOnlyAuthError(authRedirectError, authRedirectDescription)
-      ? "Google sign-in couldn't be completed. Please try again with the email your company invited."
+      ? authFailureMessage(
+          authRedirectError,
+          "Google sign-in couldn't be completed. Please try again with the email your company invited.",
+        )
       : ""
   ));
 
