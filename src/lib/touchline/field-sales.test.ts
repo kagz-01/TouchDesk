@@ -6,6 +6,7 @@ import {
   assertQuotationApprover,
   assertQuotationStatusMutable,
   assertRequestConvertible,
+  canSetQuotationStatus,
 } from "./field-sales.ts";
 import { presetPermissions } from "./dynamic-roles.ts";
 
@@ -32,6 +33,16 @@ test("only boss or admin can approve quotations", () => {
   assert.doesNotThrow(() => assertCanApproveQuotation("boss"));
   assert.doesNotThrow(() => assertCanApproveQuotation("admin"));
   assert.throws(() => assertCanApproveQuotation("sales"), /Only a boss or admin/);
+});
+
+test("quotation status choices match server approval and sales rules", () => {
+  assert.equal(canSetQuotationStatus("boss", "approved"), true);
+  assert.equal(canSetQuotationStatus("admin", "rejected"), true);
+  assert.equal(canSetQuotationStatus("sales", "sent"), true);
+  assert.equal(canSetQuotationStatus("sales", "viewed"), false);
+  assert.equal(canSetQuotationStatus("operations-lead", "viewed"), true);
+  assert.equal(canSetQuotationStatus("operations-lead", "approved"), false);
+  assert.equal(canSetQuotationStatus("boss", "accepted"), false);
 });
 
 test("admin approval can be capped while boss approval remains unrestricted", () => {

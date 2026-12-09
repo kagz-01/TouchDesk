@@ -11,9 +11,22 @@ export function assertCanCreateFieldLead(role: Role | Record<Permission, boolean
 }
 
 export function assertCanApproveQuotation(role: Role): void {
-  if (!["boss", "admin"].includes(role)) {
+  if (!canApproveQuotation(role)) {
     throw new Error("Only a boss or admin can approve or reject a quotation.");
   }
+}
+
+export function canApproveQuotation(role: string): boolean {
+  return role === "boss" || role === "admin";
+}
+
+export function canSetQuotationStatus(role: string, status: string): boolean {
+  if (!["draft", "sent", "viewed", "approved", "rejected", "expired"].includes(status)) {
+    return false;
+  }
+  if (role === "sales") return status === "draft" || status === "sent";
+  if (status === "approved" || status === "rejected") return canApproveQuotation(role);
+  return true;
 }
 
 export function assertQuotationStatusMutable(status: string): void {

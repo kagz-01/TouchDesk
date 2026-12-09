@@ -36,7 +36,8 @@ import {
   setQuoteStatus,
 } from "@/lib/touchline/api";
 import type { CatalogItem, Client, Company, DocLine, Quotation, RateCard, Role } from "@/lib/touchline/types";
-import { hasPermission } from "@/lib/touchline/permissions";
+import { hasPermission, type Permission } from "@/lib/touchline/permissions";
+import { canSetQuotationStatus } from "@/lib/touchline/field-sales";
 import { QuotePaper, type DocumentPrintOptions } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { DEFAULT_DOC_PRINT_OPTIONS, GenerateDropdown, PrintOptionsDropdown, SaveDropdown, triggerSavePdf } from "./print-dialog";
@@ -350,7 +351,7 @@ function LineCard({
   indexLabel,
   isPackageComponent,
   packageTitle,
-  role,
+  permissions,
   onChange,
   onRemove,
 }: {
@@ -359,14 +360,14 @@ function LineCard({
   indexLabel?: string;
   isPackageComponent?: boolean;
   packageTitle?: string;
-  role: Role;
+  permissions: Role | Record<Permission, boolean>;
   onChange: (patch: Partial<Draft>) => void;
   onRemove: () => void;
 }) {
 
   const [showBreakdown, setShowBreakdown] = useState(Boolean(line.breakdownItems && line.breakdownItems.length > 0));
-  const canViewCosts = hasPermission(role, "viewCosts");
-  const canEditCosts = hasPermission(role, "editCosts");
+  const canViewCosts = hasPermission(permissions, "viewCosts");
+  const canEditCosts = hasPermission(permissions, "editCosts");
 
   const pricingConfig = PRICING_TYPES.find((p) => p.value === line.pricingType) ?? PRICING_TYPES[0]!;
   const lineTotal = lineTotalCents(line);
@@ -754,7 +755,7 @@ function LineCard({
                     ✨ Set Selling Price: KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
                   </button>
                 )}
-                {breakdownSum > 0 && role === "boss" && (
+                {breakdownSum > 0 && canEditCosts && (
                   <button
                     type="button"
                     onClick={() => onChange({ cost: (breakdownSum / 100).toFixed(2) })}
@@ -911,6 +912,7 @@ export function QuoteEditor({
   initialCatalogItemId,
   company,
   role,
+  permissions,
   canWriteQuote,
   canWriteOperations,
   canManageFinance,
@@ -921,6 +923,7 @@ export function QuoteEditor({
   initialCatalogItemId?: string;
   company: Company;
   role: Role;
+  permissions: Role | Record<Permission, boolean>;
   canWriteQuote: boolean;
   canWriteOperations: boolean;
   canManageFinance: boolean;
@@ -2120,7 +2123,7 @@ export function QuoteEditor({
                             line={line}
                             index={originalIndex}
                             indexLabel={String(originalIndex + 1)}
-                            role={role}
+                            permissions={permissions}
                             onChange={(patch) => update(line.id, patch)}
                             onRemove={() => setLines((rows) => rows.filter((row) => row.id !== line.id))}
                           />
@@ -2220,7 +2223,7 @@ export function QuoteEditor({
                             indexLabel={`${groupIdx + 1}.${itemIdx + 1}`}
                             isPackageComponent={true}
                             packageTitle={group.title}
-                            role={role}
+                            permissions={permissions}
                             onChange={(patch) => update(line.id, patch)}
                             onRemove={() => setLines((rows) => rows.filter((row) => row.id !== line.id))}
                           />
@@ -2371,7 +2374,7 @@ export function QuoteEditor({
             </div>
 
             {/* Internal profitability */}
-            {hasPermission(role, "viewCosts") && (
+            {hasPermission(permissions, "viewCosts") && (
               <div className="mt-3 flex flex-wrap items-center gap-4 rounded-xl border border-amber-400/30 bg-amber-50/50 px-4 py-3 dark:bg-amber-900/10">
                 <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
                   🔒 Internal profitability
@@ -2507,15 +2510,15 @@ export function QuoteEditor({
                   placeholder="Notes for the team — not visible to the client"
                 />
               </div>
-              {hasPermission(role, "viewCosts") && (
+              {hasPermission(permissions, "viewCosts") && (
                 <div className="rounded-xl border border-amber-400/30 bg-amber-50/50 p-3 dark:bg-amber-900/10">
                   <label className="mb-1.5 block text-[11px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
-                    🔒 Internal cost build-up{hasPermission(role, "editCosts") ? "" : " (read only)"}
+                    🔒 Internal cost build-up{hasPermission(permissions, "editCosts") ? "" : " (read only)"}
                   </label>
                   <TextArea
                     value={costNotes}
                     onChange={(e) => setCostNotes(e.target.value)}
-                    disabled={!hasPermission(role, "editCosts")}
+                    disabled={!hasPermission(permissions, "editCosts")}
                     placeholder="Supplier costs, production notes, margins…"
                   />
                 </div>
@@ -2539,12 +2542,12 @@ export function QuoteEditor({
                         <span
                           className={[
                             "rounded-full border px-2.5 py-0.5 font-semibold capitalize transition-all",
-                            status === "accepted" || s === "accepted" ? "cursor-default" : "cursor-pointer",
+                            canWriteQuote && canSetQuotationStatus(role, s) ? "cursor-pointer" : "cursor-default",
                             status === s
                               ? (STATUS_CONFIG[s]?.color ?? "") + " ring-2 ring-action/40 ring-offset-1"
                               : (STATUS_CONFIG[s]?.color ?? "") + " opacity-60 hover:opacity-100",
                           ].join(" ")}
-                          onClick={!canWriteQuote || status === "accepted" ? undefined : () =>
+                          onClick={!canWriteQuote || !canSetQuotationStatus(role, s) ? undefined : () =>
                             void run("Status updated", () =>
                               setQuoteStatus({ data: { id: quoteId, status: s } }).then(() =>
                                 setStatus(s),

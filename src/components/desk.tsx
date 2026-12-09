@@ -2087,7 +2087,7 @@ export function QuotePage({ quoteId, initialClientId, initialCatalogItemId }: { 
   if (quoteId === "new" && !canWriteQuote) {
     return <Wait error="Quotation creation is not available for this role." text="Access restricted" />;
   }
-  return <QuoteEditor quoteId={quoteId} initialClientId={initialClientId} initialCatalogItemId={initialCatalogItemId} company={ws.company} role={ws.role} canWriteQuote={canWriteQuote} canWriteOperations={canWriteOperations} canManageFinance={canManageFinance} canManagePricing={canManagePricing} />;
+  return <QuoteEditor quoteId={quoteId} initialClientId={initialClientId} initialCatalogItemId={initialCatalogItemId} company={ws.company} role={ws.role} permissions={permissions} canWriteQuote={canWriteQuote} canWriteOperations={canWriteOperations} canManageFinance={canManageFinance} canManagePricing={canManagePricing} />;
 }
 
 // ─── Job stage config ─────────────────────────────────────────────────────────
