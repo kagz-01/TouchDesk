@@ -1,0 +1,86 @@
+import type { Division } from "./types.ts";
+
+type DashboardQuoteMetric = {
+  division: string;
+  status: string;
+  updatedAt: string;
+};
+
+type DashboardJobMetric = {
+  division: string;
+  stage: string;
+  deadline: string;
+};
+
+type DashboardInvoiceMetric = {
+  division: string;
+  kind: string;
+  status: string;
+  balanceCents: number;
+};
+
+export type DashboardDivisionStats = {
+  quotesThisMonth: number;
+  awaiting: number;
+  approved: number;
+  winRateBps: number;
+  jobsDue: number;
+  owedCents: number;
+  overdueCents: number;
+  collectedThisMonthCents: number;
+};
+
+export function filterDashboardAlarms<T extends { division?: Division }>(
+  alarms: readonly T[],
+  division: "all" | Division,
+): T[] {
+  return division === "all"
+    ? [...alarms]
+    : alarms.filter((alarm) => !alarm.division || alarm.division === division);
+}
+
+export function dashboardDivisionStats(
+  division: "all" | Division,
+  quotes: readonly DashboardQuoteMetric[],
+  jobs: readonly DashboardJobMetric[],
+  invoices: readonly DashboardInvoiceMetric[],
+  collectedThisMonthCents: number,
+  month: string,
+  dueBy: string,
+): DashboardDivisionStats {
+  const inDivision = (row: { division: string }) =>
+    division === "all" || row.division === division;
+  const divisionQuotes = quotes.filter(inDivision);
+  const divisionJobs = jobs.filter(inDivision);
+  const divisionInvoices = invoices.filter(inDivision);
+  const approved = divisionQuotes.filter((quote) =>
+    ["approved", "accepted"].includes(quote.status),
+  ).length;
+  const closed = divisionQuotes.filter((quote) =>
+    ["approved", "accepted", "rejected", "expired"].includes(quote.status),
+  ).length;
+
+  return {
+    quotesThisMonth: divisionQuotes.filter((quote) =>
+      quote.updatedAt.startsWith(month),
+    ).length,
+    awaiting: divisionQuotes.filter((quote) =>
+      ["sent", "viewed"].includes(quote.status),
+    ).length,
+    approved,
+    winRateBps: closed ? Math.round((approved / closed) * 10000) : 0,
+    jobsDue: divisionJobs.filter(
+      (job) =>
+        job.deadline &&
+        job.deadline <= dueBy &&
+        !["Completed", "Cancelled"].includes(job.stage),
+    ).length,
+    owedCents: divisionInvoices
+      .filter((invoice) => invoice.kind !== "proforma" && invoice.balanceCents > 0)
+      .reduce((sum, invoice) => sum + invoice.balanceCents, 0),
+    overdueCents: divisionInvoices
+      .filter((invoice) => invoice.status === "overdue")
+      .reduce((sum, invoice) => sum + invoice.balanceCents, 0),
+    collectedThisMonthCents,
+  };
+}

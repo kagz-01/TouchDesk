@@ -588,6 +588,7 @@ export type AlarmItem = {
   id: string;
   severity: AlarmSeverity;
   category: AlarmCategory;
+  division?: Division;
   title: string;
   detail: string;
   href: string;

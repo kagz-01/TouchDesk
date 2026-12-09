@@ -42,6 +42,7 @@ import { PageTitle, setGlobalAlarmCount } from "./shell";
 import { OperationsGuide } from "./operations-guide";
 import { QuoteEditor } from "./quote-editor";
 import { AttachmentsPanel } from "./attachments-panel";
+import { filterDashboardAlarms } from "@/lib/touchline/dashboard-metrics";
 import { DeliveryPaper, InvoicePaper, JobCardPaper, QuotePaper, RateCardPaper, ReceiptPaper, StatementPaper, type DocumentPrintOptions } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { DEFAULT_DOC_PRINT_OPTIONS, DocumentActionsBar, GenerateDropdown, PrintButton, PrintOptionsDropdown, SaveDropdown, touchlineWhatsAppUrl, triggerSavePdf } from "./print-dialog";
@@ -539,13 +540,24 @@ export function DashboardPage() {
   if (!data && !error) return <DashboardSkeleton />;
   if (!data) return <Wait error={error} text="Opening TouchDesk operations hub…" />;
 
-  const winRate = Math.round(data.winRateBps / 100);
+  const selectedStats = divisionFilter === "all" ? data : data.divisionStats[divisionFilter];
+  const winRate = Math.round(selectedStats.winRateBps / 100);
+  const recentQuotes =
+    divisionFilter === "all" ? data.recentQuotes : data.recentQuotesByDivision[divisionFilter];
+  const recentJobs =
+    divisionFilter === "all" ? data.recentJobs : data.recentJobsByDivision[divisionFilter];
+  const pendingInvoices =
+    divisionFilter === "all" ? data.pendingInvoices : data.pendingInvoicesByDivision[divisionFilter];
+  const filteredAlarms = filterDashboardAlarms(data.alarms, divisionFilter);
+  const signedDeliveries = data.recentSignedDeliveries.filter(
+    (delivery) => divisionFilter === "all" || delivery.division === divisionFilter,
+  );
+  const signedJobCards = data.recentSignedJobCards.filter(
+    (jobCard) => divisionFilter === "all" || jobCard.division === divisionFilter,
+  );
 
-  // Filter queues by division and search query
-  const filteredQuotes = (data.recentQuotes || []).filter((q) => {
-    if (divisionFilter !== "all" && (q as { division?: string }).division && (q as { division?: string }).division !== divisionFilter) {
-      return false;
-    }
+  // Filter the selected division's recent queues by the search query.
+  const filteredQuotes = recentQuotes.filter((q) => {
     if (search.trim()) {
       const qLower = search.toLowerCase();
       const match =
@@ -557,10 +569,7 @@ export function DashboardPage() {
     return true;
   });
 
-  const filteredJobs = (data.recentJobs || []).filter((j) => {
-    if (divisionFilter !== "all" && (j as { division?: string }).division && (j as { division?: string }).division !== divisionFilter) {
-      return false;
-    }
+  const filteredJobs = recentJobs.filter((j) => {
     if (search.trim()) {
       const qLower = search.toLowerCase();
       const match =
@@ -572,10 +581,7 @@ export function DashboardPage() {
     return true;
   });
 
-  const filteredInvoices = (data.pendingInvoices || []).filter((inv) => {
-    if (divisionFilter !== "all" && (inv as { division?: string }).division && (inv as { division?: string }).division !== divisionFilter) {
-      return false;
-    }
+  const filteredInvoices = pendingInvoices.filter((inv) => {
     if (search.trim()) {
       const qLower = search.toLowerCase();
       const match =
@@ -687,7 +693,7 @@ export function DashboardPage() {
           </div>
           <div className="mt-2.5">
             <span className="font-display text-2xl font-black text-ink tabular-nums tracking-tight">
-              <Money cents={(data as any).collectedThisMonthCents ?? 0} />
+              <Money cents={selectedStats.collectedThisMonthCents} />
             </span>
           </div>
           <div className="mt-2 flex items-center gap-1.5 text-xs text-muted">
@@ -708,13 +714,13 @@ export function DashboardPage() {
           </div>
           <div className="mt-2.5">
             <span className="font-display text-2xl font-black text-ink tabular-nums tracking-tight">
-              <Money cents={data.owedCents} />
+              <Money cents={selectedStats.owedCents} />
             </span>
           </div>
           <div className="mt-2 flex items-center gap-1.5 text-xs">
-            {data.overdueCents > 0 ? (
+            {selectedStats.overdueCents > 0 ? (
               <span className="inline-flex items-center gap-1 font-semibold text-rose-600 dark:text-rose-400 truncate tabular-nums">
-                <AlertTriangle className="size-3 shrink-0" /> Overdue <Money cents={data.overdueCents} />
+                <AlertTriangle className="size-3 shrink-0" /> Overdue <Money cents={selectedStats.overdueCents} />
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 text-muted">
@@ -736,12 +742,12 @@ export function DashboardPage() {
             <FileText className="size-4 text-muted group-hover:text-ink transition-colors" />
           </div>
           <div className="mt-2.5 flex items-baseline gap-2">
-            <span className="font-display text-2xl font-black text-ink tabular-nums">{data.quotesThisMonth}</span>
+            <span className="font-display text-2xl font-black text-ink tabular-nums">{selectedStats.quotesThisMonth}</span>
             <span className="text-xs text-muted">quotes this month</span>
           </div>
           <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted">
             <span className="truncate">
-              {data.awaiting > 0 ? `${data.awaiting} awaiting decision` : "All proposals cleared"}
+              {selectedStats.awaiting > 0 ? `${selectedStats.awaiting} awaiting decision` : "All proposals cleared"}
             </span>
             <div className="shrink-0">
               <WinRateGauge pct={winRate} />
@@ -762,15 +768,15 @@ export function DashboardPage() {
             <Briefcase className="size-4 text-muted group-hover:text-ink transition-colors" />
           </div>
           <div className="mt-2.5 flex items-baseline gap-2">
-            <span className={`font-display text-2xl font-black tabular-nums ${data.jobsDue > 0 ? "text-rose-600 dark:text-rose-400" : "text-ink"}`}>
-              {data.jobsDue}
+            <span className={`font-display text-2xl font-black tabular-nums ${selectedStats.jobsDue > 0 ? "text-rose-600 dark:text-rose-400" : "text-ink"}`}>
+              {selectedStats.jobsDue}
             </span>
-            <span className="text-xs text-muted">{data.jobsDue === 1 ? "job due this week" : "jobs due this week"}</span>
+            <span className="text-xs text-muted">{selectedStats.jobsDue === 1 ? "job due this week" : "jobs due this week"}</span>
           </div>
           <div className="mt-2 flex items-center gap-1.5 text-xs">
-            <span className={`size-1.5 rounded-full ${data.jobsDue > 0 ? "bg-rose-500" : "bg-emerald-500"}`} />
-            <span className={data.jobsDue > 0 ? "font-semibold text-rose-600 dark:text-rose-400" : "text-muted"}>
-              {data.jobsDue > 0 ? "Requires schedule check" : "Schedule on track"}
+            <span className={`size-1.5 rounded-full ${selectedStats.jobsDue > 0 ? "bg-rose-500" : "bg-emerald-500"}`} />
+            <span className={selectedStats.jobsDue > 0 ? "font-semibold text-rose-600 dark:text-rose-400" : "text-muted"}>
+              {selectedStats.jobsDue > 0 ? "Requires schedule check" : "Schedule on track"}
             </span>
           </div>
         </Link>
@@ -778,7 +784,7 @@ export function DashboardPage() {
 
       {/* Calm Actionable Attention Strip */}
       <OperationsAlarmCenter
-        alarms={(data as any).alarms || []}
+        alarms={filteredAlarms}
         dismissedIds={dismissedAlarms}
         onDismiss={handleDismissAlarm}
         onRestore={handleRestoreAlarms}
@@ -947,9 +953,9 @@ export function DashboardPage() {
       </div>
 
       {/* Quiet Sign-Offs Feed (Deliveries & Job Cards) */}
-      {((data as any).recentSignedDeliveries?.length > 0 || (data as any).recentSignedJobCards?.length > 0) && (
+      {(signedDeliveries.length > 0 || signedJobCards.length > 0) && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {(data as any).recentSignedDeliveries?.length > 0 && (
+          {signedDeliveries.length > 0 && (
             <section className="rounded-2xl border border-line bg-card overflow-hidden">
               <div className="flex items-center justify-between border-b border-line/70 px-4 py-3">
                 <div className="flex items-center gap-2">
@@ -961,7 +967,7 @@ export function DashboardPage() {
                 </Link>
               </div>
               <div className="divide-y divide-line/60">
-                {(data as any).recentSignedDeliveries.map((del: any) => (
+                {signedDeliveries.map((del) => (
                   <Link
                     key={del.id}
                     to="/deliveries/$deliveryId"
@@ -991,7 +997,7 @@ export function DashboardPage() {
             </section>
           )}
 
-          {(data as any).recentSignedJobCards?.length > 0 && (
+          {signedJobCards.length > 0 && (
             <section className="rounded-2xl border border-line bg-card overflow-hidden">
               <div className="flex items-center justify-between border-b border-line/70 px-4 py-3">
                 <div className="flex items-center gap-2">
@@ -1003,7 +1009,7 @@ export function DashboardPage() {
                 </Link>
               </div>
               <div className="divide-y divide-line/60">
-                {(data as any).recentSignedJobCards.map((jc: any) => (
+                {signedJobCards.map((jc) => (
                   <Link
                     key={jc.id}
                     to="/job-cards/$jobCardId"

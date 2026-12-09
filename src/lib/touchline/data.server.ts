@@ -49,6 +49,7 @@ import {
 import { parsePermissionMap, presetPermissions, normalizeRoleSlug } from "./dynamic-roles.ts";
 import type { EffectivePermissions } from "./dynamic-roles.ts";
 import { selectedTenantCompanyId } from "./tenant-membership.ts";
+import { dashboardDivisionStats } from "./dashboard-metrics.ts";
 import {
   preparePublicAcceptance,
   recordPublicAcceptance,
@@ -78,6 +79,7 @@ import type {
   DocLine,
   Expense,
   FileMeta,
+  AlarmItem,
   Invoice,
   Job,
   JobArtworkDecision,
@@ -107,6 +109,10 @@ type Row = Record<string, unknown>;
 function s(row: Row, key: string): string {
   const v = row[key];
   return v == null ? "" : String(v);
+}
+
+function dashboardDivision(value: string): Division | undefined {
+  return value === "branding" || value === "signage" ? value : undefined;
 }
 function n(row: Row, key: string): number {
   const v = row[key];
@@ -4984,6 +4990,7 @@ export async function dashboard(userId: string) {
   const today = todayNairobi();
   const month = today.slice(0, 7);
   const quotes = canViewFinancials ? await c.sql<Row>`select q.status, q.totals_json, q.validity_until, q.project_title, q.number, q.id, q.updated_at,
+      q.division,
       cl.name as client_name
     from quotations q
     left join clients cl on cl.id = q.client_id
@@ -4998,10 +5005,6 @@ export async function dashboard(userId: string) {
     order by j.updated_at desc`;
   const invoices = canViewFinancials ? await listInvoices(userId) : [];
   const sentish = quotes.filter((q) => ["sent", "viewed", "approved", "accepted", "rejected", "expired"].includes(s(q, "status")));
-  const approved = quotes.filter((q) => ["approved", "accepted"].includes(s(q, "status"))).length;
-  const closed = quotes.filter((q) => ["approved", "accepted", "rejected", "expired"].includes(s(q, "status"))).length;
-  const owed = invoices.filter((i) => i.kind !== "proforma" && i.balanceCents > 0).reduce((sum, i) => sum + i.balanceCents, 0);
-  const overdue = invoices.filter((i) => i.status === "overdue").reduce((sum, i) => sum + i.balanceCents, 0);
   const compliance = await listCompliance(userId);
   const soon = addDays(today, 30);
 
@@ -5015,6 +5018,42 @@ export async function dashboard(userId: string) {
     await c.sql<Row>`select coalesce(sum(amount_cents), 0) as total_cents from payments where company_id = ${c.companyId} and status = 'posted' and paid_on::text like ${`${month}%`}`
   )[0] : undefined;
   const collectedThisMonthCents = paymentsThisMonth ? n(paymentsThisMonth, "total_cents") : 0;
+  const collectedByDivision = canViewFinancials
+    ? await c.sql<Row>`select i.division, coalesce(sum(p.amount_cents), 0) as total_cents
+        from payments p
+        join invoices i on i.id = p.invoice_id and i.company_id = p.company_id
+        where p.company_id = ${c.companyId} and p.status = 'posted' and p.paid_on::text like ${`${month}%`}
+        group by i.division`
+    : [];
+  const collectedFor = (division: Division) =>
+    n(collectedByDivision.find((row) => s(row, "division") === division) ?? {}, "total_cents");
+
+  const jobsDueBy = addDays(today, 7);
+  const quoteMetrics = quotes.map((quote) => ({
+    division: s(quote, "division"),
+    status: s(quote, "status"),
+    updatedAt: s(quote, "updated_at"),
+  }));
+  const jobMetrics = jobs.map((job) => ({
+    division: s(job, "division"),
+    stage: s(job, "stage"),
+    deadline: s(job, "deadline"),
+  }));
+  const invoiceMetrics = invoices.map((invoice) => ({
+    division: invoice.division,
+    kind: invoice.kind,
+    status: invoice.status,
+    balanceCents: invoice.balanceCents,
+  }));
+  const allStats = dashboardDivisionStats(
+    "all", quoteMetrics, jobMetrics, invoiceMetrics, collectedThisMonthCents, month, jobsDueBy,
+  );
+  const brandingDivisionStats = dashboardDivisionStats(
+    "branding", quoteMetrics, jobMetrics, invoiceMetrics, collectedFor("branding"), month, jobsDueBy,
+  );
+  const signageDivisionStats = dashboardDivisionStats(
+    "signage", quoteMetrics, jobMetrics, invoiceMetrics, collectedFor("signage"), month, jobsDueBy,
+  );
 
   const brandingQuotesCount = quotes.filter((q) => s(q, "division") === "branding").length;
   const signageQuotesCount = quotes.filter((q) => s(q, "division") === "signage").length;
@@ -5022,15 +5061,22 @@ export async function dashboard(userId: string) {
   const signageJobsCount = jobs.filter((j) => s(j, "division") === "signage").length;
 
   const signedDeliveries = (
-    await c.sql<Row>`select d.id, d.number, d.signed_name, d.signed_at, d.receiver_title, cl.name as client_name
-      from delivery_notes d
-      left join clients cl on cl.id = d.client_id
-      where d.company_id = ${c.companyId} and d.status = 'signed' and d.signed_at != ''
-      order by d.signed_at desc
-      limit 6`
+    await c.sql<Row>`select recent.id, recent.number, recent.division, recent.signed_name,
+        recent.signed_at, recent.receiver_title, recent.client_name
+      from (
+        select d.id, d.number, d.division, d.signed_name, d.signed_at, d.receiver_title,
+          cl.name as client_name,
+          row_number() over (partition by d.division order by d.signed_at desc) as division_rank
+        from delivery_notes d
+        left join clients cl on cl.id = d.client_id
+        where d.company_id = ${c.companyId} and d.status = 'signed' and d.signed_at != ''
+      ) recent
+      where recent.division_rank <= 6
+      order by recent.signed_at desc`
   ).map((r) => ({
     id: s(r, "id"),
     number: s(r, "number"),
+    division: dashboardDivision(s(r, "division")),
     signedName: s(r, "signed_name"),
     signedAt: s(r, "signed_at"),
     receiverTitle: s(r, "receiver_title"),
@@ -5038,15 +5084,22 @@ export async function dashboard(userId: string) {
   }));
 
   const signedJobCards = (
-    await c.sql<Row>`select jc.id, jc.number, jc.client_name, jc.client_signed_at, jc.client_designation, cl.name as client_title
-      from job_cards jc
-      left join clients cl on cl.id = jc.client_id
-      where jc.company_id = ${c.companyId} and jc.status = 'signed' and jc.client_signed_at != ''
-      order by jc.client_signed_at desc
-      limit 6`
+    await c.sql<Row>`select recent.id, recent.number, recent.division, recent.client_name,
+        recent.client_signed_at, recent.client_designation, recent.client_title
+      from (
+        select jc.id, jc.number, jc.division, jc.client_name, jc.client_signed_at,
+          jc.client_designation, cl.name as client_title,
+          row_number() over (partition by jc.division order by jc.client_signed_at desc) as division_rank
+        from job_cards jc
+        left join clients cl on cl.id = jc.client_id
+        where jc.company_id = ${c.companyId} and jc.status = 'signed' and jc.client_signed_at != ''
+      ) recent
+      where recent.division_rank <= 6
+      order by recent.client_signed_at desc`
   ).map((r) => ({
     id: s(r, "id"),
     number: s(r, "number"),
+    division: dashboardDivision(s(r, "division")),
     clientName: s(r, "client_name"),
     clientSignedAt: s(r, "client_signed_at"),
     clientDesignation: s(r, "client_designation"),
@@ -5055,16 +5108,6 @@ export async function dashboard(userId: string) {
 
   // ─── Structured alarm engine ───────────────────────────────────────────────
   // severity: "critical" = act now | "warning" = act soon | "info" = good news
-  type AlarmItem = {
-    id: string;             // stable key for session-dismiss
-    severity: "critical" | "warning" | "info";
-    category: "invoice" | "job" | "quote" | "compliance" | "delivery" | "job_card";
-    title: string;
-    detail: string;
-    href: string;
-    amountCents?: number;   // for financial alarms
-    daysOverdue?: number;   // for deadline alarms
-  };
   const alarms: AlarmItem[] = [];
 
   // CRITICAL – overdue invoices
@@ -5076,6 +5119,7 @@ export async function dashboard(userId: string) {
         id: `inv-overdue-${invoice.id}`,
         severity: "critical",
         category: "invoice",
+        division: invoice.division,
         title: `Overdue Invoice – ${invoice.number}`,
         detail: `${invoice.clientName} · ${daysOverdue > 0 ? `${daysOverdue}d overdue` : "overdue"}`,
         href: `/invoices/${invoice.id}`,
@@ -5094,6 +5138,7 @@ export async function dashboard(userId: string) {
         id: `job-overdue-${s(job, "id")}`,
         severity: "critical",
         category: "job",
+        division: dashboardDivision(s(job, "division")),
         title: `Overdue Job – ${s(job, "number")}`,
         detail: `${s(job, "title")} · ${s(job, "client_name") || "Client"} · ${daysOverdue}d overdue`,
         href: `/jobs/${s(job, "id")}`,
@@ -5111,6 +5156,7 @@ export async function dashboard(userId: string) {
           id: `job-artwork-pending-${s(job, "id")}`,
           severity: "warning",
           category: "job",
+          division: dashboardDivision(s(job, "division")),
           title: `Artwork Approval Pending – ${s(job, "number")}`,
           detail: `${s(job, "title")} · ${s(job, "client_name") || "Client"}`,
           href: `/jobs/${s(job, "id")}`,
@@ -5121,6 +5167,7 @@ export async function dashboard(userId: string) {
           id: `job-measurements-missing-${s(job, "id")}`,
           severity: "warning",
           category: "job",
+          division: "signage",
           title: `Site Measurements Missing – ${s(job, "number")}`,
           detail: `${s(job, "title")} · ${s(job, "client_name") || "Client"}`,
           href: `/jobs/${s(job, "id")}`,
@@ -5129,21 +5176,27 @@ export async function dashboard(userId: string) {
     }
   }
 
-  const readinessPending = await c.sql<Row>`select item.id, item.job_id, item.label,
-      j.number as job_number, j.title as job_title
-    from job_readiness_items item
-    left join jobs j on j.id = item.job_id and j.company_id = item.company_id
-    where item.company_id = ${c.companyId}
-      and item.archived_at is null
-      and item.applicability = 'required'
-      and item.progress = 'pending'
-    order by item.updated_at desc
-    limit 20`;
+  const readinessPending = await c.sql<Row>`select recent.id, recent.job_id, recent.label,
+      recent.job_number, recent.job_title, recent.division
+    from (
+      select item.id, item.job_id, item.label, item.updated_at,
+        j.number as job_number, j.title as job_title, j.division,
+        row_number() over (partition by j.division order by item.updated_at desc) as division_rank
+      from job_readiness_items item
+      left join jobs j on j.id = item.job_id and j.company_id = item.company_id
+      where item.company_id = ${c.companyId}
+        and item.archived_at is null
+        and item.applicability = 'required'
+        and item.progress = 'pending'
+    ) recent
+    where recent.division_rank <= 20
+    order by recent.updated_at desc`;
   for (const item of readinessPending) {
     alarms.push({
       id: `job-readiness-${s(item, "id")}`,
       severity: "warning",
       category: "job",
+      division: dashboardDivision(s(item, "division")),
       title: `Job Requirement Pending – ${s(item, "job_number")}`,
       detail: s(item, "label"),
       href: `/jobs/${s(item, "job_id")}`,
@@ -5173,6 +5226,7 @@ export async function dashboard(userId: string) {
         id: `job-due-soon-${s(job, "id")}`,
         severity: "warning",
         category: "job",
+        division: dashboardDivision(s(job, "division")),
         title: `Job Due ${daysLeft === 0 ? "Today" : `in ${daysLeft}d`} – ${s(job, "number")}`,
         detail: `${s(job, "title")} · ${s(job, "client_name") || "Client"}`,
         href: `/jobs/${s(job, "id")}`,
@@ -5205,6 +5259,7 @@ export async function dashboard(userId: string) {
           id: `quote-stale-${s(quote, "id")}`,
           severity: "warning",
           category: "quote",
+          division: dashboardDivision(s(quote, "division")),
           title: `Quote Opened – No Decision – ${s(quote, "number")}`,
           detail: `${s(quote, "client_name") || "Client"} viewed ${staleDays}d ago`,
           href: `/quotes/${s(quote, "id")}`,
@@ -5221,6 +5276,7 @@ export async function dashboard(userId: string) {
         id: `quote-accepted-${s(quote, "id")}`,
         severity: "info",
         category: "quote",
+        division: dashboardDivision(s(quote, "division")),
         title: `Quote Accepted – ${s(quote, "number")}`,
         detail: `${s(quote, "client_name") || "Client"} accepted online`,
         href: `/quotes/${s(quote, "id")}`,
@@ -5235,6 +5291,7 @@ export async function dashboard(userId: string) {
       id: `jc-signed-${jc.id}`,
       severity: "info",
       category: "job_card",
+      division: jc.division,
       title: `Job Card Signed – ${jc.number}`,
       detail: `${jc.clientTitle} · signed by ${jc.clientName}`,
       href: `/job-cards/${jc.id}`,
@@ -5247,26 +5304,33 @@ export async function dashboard(userId: string) {
       id: `del-signed-${del.id}`,
       severity: "info",
       category: "delivery",
+      division: del.division,
       title: `Delivery Signed – ${del.number}`,
       detail: `${del.clientName} · received by ${del.signedName}`,
       href: `/deliveries/${del.id}`,
     });
   }
 
-  const deliveryExceptions = await c.sql<Row>`select d.id, d.number, d.status, d.delivery_address,
-      cl.name as client_name
-    from delivery_notes d
-    left join clients cl on cl.id = d.client_id
-    where d.company_id = ${c.companyId}
-      and d.status in ('delivered', 'failed', 'return_visit')
-    order by d.created_at desc
-    limit 20`;
+  const deliveryExceptions = await c.sql<Row>`select recent.id, recent.number, recent.status, recent.division,
+      recent.delivery_address, recent.client_name
+    from (
+      select d.id, d.number, d.status, d.division, d.delivery_address, d.created_at,
+        cl.name as client_name,
+        row_number() over (partition by d.division order by d.created_at desc) as division_rank
+      from delivery_notes d
+      left join clients cl on cl.id = d.client_id
+      where d.company_id = ${c.companyId}
+        and d.status in ('delivered', 'failed', 'return_visit')
+    ) recent
+    where recent.division_rank <= 20
+    order by recent.created_at desc`;
   for (const delivery of deliveryExceptions) {
     const status = s(delivery, "status");
     alarms.push({
       id: `delivery-exception-${s(delivery, "id")}`,
       severity: status === "failed" ? "critical" : "warning",
       category: "delivery",
+      division: dashboardDivision(s(delivery, "division")),
       title: status === "delivered"
         ? `Delivery Awaiting Sign-off – ${s(delivery, "number")}`
         : status === "failed"
@@ -5329,13 +5393,7 @@ export async function dashboard(userId: string) {
     return order[a.severity] - order[b.severity];
   });
   return {
-    quotesThisMonth: quotes.filter((q) => s(q, "updated_at").startsWith(month)).length,
-    awaiting: quotes.filter((q) => ["sent", "viewed"].includes(s(q, "status"))).length,
-    approved,
-    winRateBps: closed ? Math.round((approved / closed) * 10000) : 0,
-    jobsDue: jobs.filter((j) => s(j, "deadline") && s(j, "deadline") <= addDays(today, 7) && !["Completed", "Cancelled"].includes(s(j, "stage"))).length,
-    owedCents: owed,
-    overdueCents: overdue,
+    ...allStats,
     sentCount: sentish.length,
     collectedThisMonthCents,
     masterRateCardsCount,
@@ -5348,31 +5406,78 @@ export async function dashboard(userId: string) {
       quotes: signageQuotesCount,
       jobs: signageJobsCount,
     },
+    divisionStats: {
+      branding: brandingDivisionStats,
+      signage: signageDivisionStats,
+    },
     reminders: reminders.slice(0, 8),
     alarms,
     recentSignedDeliveries: signedDeliveries,
     recentSignedJobCards: signedJobCards,
     recentQuotes: quotes.slice(0, 5).map((q) => ({
       id: s(q, "id"),
+      division: s(q, "division"),
       number: s(q, "number") || "Draft",
       projectTitle: s(q, "project_title"),
       clientName: s(q, "client_name") || "Client",
       status: s(q, "status"),
       grandCents: asTotals(s(q, "totals_json")).grandCents,
     })),
+    recentQuotesByDivision: {
+      branding: quotes.filter((q) => s(q, "division") === "branding").slice(0, 5).map((q) => ({
+        id: s(q, "id"),
+        division: s(q, "division"),
+        number: s(q, "number") || "Draft",
+        projectTitle: s(q, "project_title"),
+        clientName: s(q, "client_name") || "Client",
+        status: s(q, "status"),
+        grandCents: asTotals(s(q, "totals_json")).grandCents,
+      })),
+      signage: quotes.filter((q) => s(q, "division") === "signage").slice(0, 5).map((q) => ({
+        id: s(q, "id"),
+        division: s(q, "division"),
+        number: s(q, "number") || "Draft",
+        projectTitle: s(q, "project_title"),
+        clientName: s(q, "client_name") || "Client",
+        status: s(q, "status"),
+        grandCents: asTotals(s(q, "totals_json")).grandCents,
+      })),
+    },
     recentJobs: jobs.slice(0, 5).map((j) => ({
       id: s(j, "id"),
+      division: s(j, "division"),
       number: s(j, "number"),
       title: s(j, "title"),
       clientName: s(j, "client_name") || "Client",
       stage: s(j, "stage"),
       deadline: s(j, "deadline"),
     })),
+    recentJobsByDivision: {
+      branding: jobs.filter((j) => s(j, "division") === "branding").slice(0, 5).map((j) => ({
+        id: s(j, "id"),
+        division: s(j, "division"),
+        number: s(j, "number"),
+        title: s(j, "title"),
+        clientName: s(j, "client_name") || "Client",
+        stage: s(j, "stage"),
+        deadline: s(j, "deadline"),
+      })),
+      signage: jobs.filter((j) => s(j, "division") === "signage").slice(0, 5).map((j) => ({
+        id: s(j, "id"),
+        division: s(j, "division"),
+        number: s(j, "number"),
+        title: s(j, "title"),
+        clientName: s(j, "client_name") || "Client",
+        stage: s(j, "stage"),
+        deadline: s(j, "deadline"),
+      })),
+    },
     pendingInvoices: invoices
       .filter((i) => i.kind !== "proforma" && i.balanceCents > 0)
       .slice(0, 5)
       .map((i) => ({
         id: i.id,
+        division: i.division,
         number: i.number,
         clientName: i.clientName,
         grandCents: i.grandCents,
@@ -5380,6 +5485,16 @@ export async function dashboard(userId: string) {
         dueDate: i.dueDate,
         status: i.status,
       })),
+    pendingInvoicesByDivision: {
+      branding: invoices.filter((i) => i.division === "branding" && i.kind !== "proforma" && i.balanceCents > 0).slice(0, 5).map((i) => ({
+        id: i.id, division: i.division, number: i.number, clientName: i.clientName,
+        grandCents: i.grandCents, balanceCents: i.balanceCents, dueDate: i.dueDate, status: i.status,
+      })),
+      signage: invoices.filter((i) => i.division === "signage" && i.kind !== "proforma" && i.balanceCents > 0).slice(0, 5).map((i) => ({
+        id: i.id, division: i.division, number: i.number, clientName: i.clientName,
+        grandCents: i.grandCents, balanceCents: i.balanceCents, dueDate: i.dueDate, status: i.status,
+      })),
+    },
   };
 }
 
