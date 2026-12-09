@@ -7,10 +7,13 @@ user selected Google Drive for daily encrypted off-site dumps on the Free plan
 with 30-day retention and reports that a dedicated Google account has now
 been created for backups. Automation files are prepared, but account security,
 Drive folder and access, OAuth credentials, active schedule, notification
-route, and restore capability have not been configured or verified. This
-repository is public, so the account email is intentionally kept out of its
-files. No production data has been backed up. Do not treat this runbook as
-evidence that a recoverable backup exists.
+route, and restore capability have not been configured or verified. The
+workflow is published but disabled; its GitHub Actions environment is limited
+to `main`, and has no secrets or variables. Since `main` is not protected,
+do not add backup credentials until the branch review policy is agreed and
+configured. This repository is public, so the account email is intentionally
+kept out of its files. No production data has been backed up. Do not treat
+this runbook as evidence that a recoverable backup exists.
 
 ## Recovery objectives
 
@@ -38,7 +41,10 @@ On 2026-12-09 the user reported creating and designating a dedicated Google
 account for backups. This confirms account creation only; account security,
 Drive folder ownership and permissions, OAuth authorization, and workflow
 credentials remain to be configured and verified. Keep the account email in
-private operational records rather than this public repository.
+private operational records rather than this public repository. The backup
+workflow has since been published to GitHub and disabled pending credentials.
+The `touchline-backup` environment exists and is restricted to `main`, but
+the branch has no protection rule. No GitHub secrets or variables are set.
 
 ### Options reviewed
 
@@ -90,9 +96,10 @@ model once Touchline provisions and secures the destination:
 - The user selected the Boss, Admin, and IT support as the responsible roles.
   Record named individuals and their specific duties; require MFA, separate
   accounts, least privilege, and access/audit logs. Configure the GitHub
-  Actions `touchline-backup` environment with its secrets and variables, and
-  restrict deployment branches to the protected default branch. Do not expose
-  these credentials as repository-wide secrets. Set the
+  Actions `touchline-backup` environment, which currently allows `main` only.
+  Protect `main` with the agreed review policy before adding secrets; the
+  branch is currently unprotected. Do not expose backup credentials as
+  repository-wide secrets. Then set the
   `TOUCHLINE_BACKUP_DATABASE_URL` and `TOUCHLINE_BACKUP_RCLONE_CONFIG`
   environment secrets, plus the `TOUCHLINE_BACKUP_RCLONE_REMOTE` and
   `TOUCHLINE_BACKUP_AGE_RECIPIENT` environment variables. Use a
@@ -222,6 +229,8 @@ must record and verify:
   Boss, Admin, and IT support roles were selected, and the user reports the
   dedicated account has been created. Verify account security, folder access,
   automation credentials, named operators, access restrictions, and alerts.
+  The workflow is published but disabled; its environment is `main`-only with
+  no secrets or variables. Protect `main` before configuring credentials.
 - The named incident lead, database operator, and release operator, with an
   escalation route.
 - Monitoring and alert ownership for database connectivity and failed
