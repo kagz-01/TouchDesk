@@ -9,11 +9,13 @@ been created for backups. Automation files are prepared, but account security,
 Drive folder and access, OAuth credentials, active schedule, notification
 route, and restore capability have not been configured or verified. The
 workflow is published but disabled; its GitHub Actions environment is limited
-to `main`, and has no secrets or variables. Since `main` is not protected,
-do not add backup credentials until the branch review policy is agreed and
-configured. This repository is public, so the account email is intentionally
-kept out of its files. No production data has been backed up. Do not treat
-this runbook as evidence that a recoverable backup exists.
+to `main`, and has no secrets or variables. `main` now requires one
+independent approval for PRs, dismisses stale reviews, requires approval after
+the last push, and prevents admin bypass. The designated reviewer's write
+invitation is pending acceptance. This repository is public, so the account
+email and reviewer identity are intentionally kept out of its files. No
+production data has been backed up. Do not treat this runbook as evidence
+that a recoverable backup exists.
 
 ## Recovery objectives
 
@@ -44,7 +46,9 @@ credentials remain to be configured and verified. Keep the account email in
 private operational records rather than this public repository. The backup
 workflow has since been published to GitHub and disabled pending credentials.
 The `touchline-backup` environment exists and is restricted to `main`, but
-the branch has no protection rule. No GitHub secrets or variables are set.
+`main` now requires an independent PR approval with admin bypass disabled.
+The designated reviewer's write invitation is pending acceptance. No GitHub
+secrets or variables are set.
 
 ### Options reviewed
 
@@ -97,8 +101,9 @@ model once Touchline provisions and secures the destination:
   Record named individuals and their specific duties; require MFA, separate
   accounts, least privilege, and access/audit logs. Configure the GitHub
   Actions `touchline-backup` environment, which currently allows `main` only.
-  Protect `main` with the agreed review policy before adding secrets; the
-  branch is currently unprotected. Do not expose backup credentials as
+  `main` now requires one independent PR approval with admin bypass disabled;
+  wait for the designated reviewer's write invitation to be accepted before
+  merging reviewed changes. Do not expose backup credentials as
   repository-wide secrets. Then set the
   `TOUCHLINE_BACKUP_DATABASE_URL` and `TOUCHLINE_BACKUP_RCLONE_CONFIG`
   environment secrets, plus the `TOUCHLINE_BACKUP_RCLONE_REMOTE` and
@@ -230,7 +235,8 @@ must record and verify:
   dedicated account has been created. Verify account security, folder access,
   automation credentials, named operators, access restrictions, and alerts.
   The workflow is published but disabled; its environment is `main`-only with
-  no secrets or variables. Protect `main` before configuring credentials.
+  no secrets or variables. `main` now requires one independent PR approval;
+  the reviewer write invitation is pending acceptance.
 - The named incident lead, database operator, and release operator, with an
   escalation route.
 - Monitoring and alert ownership for database connectivity and failed
