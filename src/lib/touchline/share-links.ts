@@ -1,4 +1,5 @@
 import type { Sql } from "@/lib/db";
+import { assertModuleWrite, assertPermission, type Permission } from "./permissions.ts";
 
 export const SHARE_DOCUMENT_KINDS = [
   "quote",
@@ -17,6 +18,19 @@ const SHARE_DOCUMENT_KIND_SET = new Set<string>(SHARE_DOCUMENT_KINDS);
 
 export function isShareDocumentKind(kind: string): kind is ShareDocumentKind {
   return SHARE_DOCUMENT_KIND_SET.has(kind);
+}
+
+export function assertCanManageShareLink(
+  permissions: Record<Permission, boolean>,
+  kind: ShareDocumentKind,
+): void {
+  if (kind === "quote" || kind === "ratecard") {
+    assertModuleWrite(permissions, "viewCommercialPricing");
+  } else if (kind === "invoice" || kind === "receipt" || kind === "statement") {
+    assertPermission(permissions, "manageFinance");
+  } else {
+    assertModuleWrite(permissions, "viewOperations");
+  }
 }
 
 export async function findActiveShareLink(

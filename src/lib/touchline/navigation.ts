@@ -31,7 +31,11 @@ export function visibleNavigationGroups<TItem extends NavigableItem, TGroup exte
         ? items.filter((item) => OPERATIONS_ROLE_PATHS.has(item.href))
         : [];
     } else if (role === "finance") {
-      items = group.id === "finance" ? items : [];
+      items = group.id === "finance"
+        ? items
+        : group.id === "company" && permissions.viewAudit
+          ? items.filter((item) => item.href === "/settings")
+          : [];
     } else if (role === "viewer") {
       items = items.filter((item) => VIEWER_PATHS.has(item.href));
     } else if (isCustomRole) {

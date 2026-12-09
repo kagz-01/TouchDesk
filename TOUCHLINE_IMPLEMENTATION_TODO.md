@@ -560,6 +560,16 @@ onboarding any unrelated company.
 - [x] Enforce the approved role rules on server operations and the matching
   interface, including quote costs, rate cards, catalog data, financial
   documents, and Viewer redaction.
+  - [x] Require client and catalog endpoints to check the relevant module
+    grants; preserve client lookup for Operations and Finance workflows.
+  - [x] Require commercial module access for quote mutations, and redact quote
+    amounts from operational reads while preserving permitted internal costs.
+  - [x] Require write, commercial-access, and pricing-edit grants before catalog
+    or rate-card pricing mutations.
+  - [x] Use effective custom-role permissions for catalog and document cost
+    visibility rather than relying on preset role names.
+  - [x] Route catalog writes and active client rate cards through commercial
+    access while keeping read-only catalog access available to Operations.
 - [ ] Complete authenticated Boss/Admin/Viewer verification for all sensitive
   API routes, team management, data exports, and public-share separation.
   - [x] Add a regression invariant requiring `authMiddleware` on each
@@ -984,8 +994,38 @@ updates and support. Do not advertise a Play Store download before publication.
   server-authoritative permission maps. Preset roles remain available as
   starting templates; custom roles fail closed for unknown permissions.
 - [x] Allow the Boss to assign preset or custom roles from Team & Access.
-- [ ] Define the boss, admin, sales, operations, finance, and viewer role
-  matrix across every staff screen and mutation.
+- [x] Centralize preset-role permissions so workspace resolution and permission
+  checks share one matrix; test every preset role against every permission.
+- [x] Require operations access for job, delivery, and job-card reads and for
+  their staff mutations, in addition to general write access.
+- [x] Define the boss, admin, sales, operations, finance, and viewer role
+  matrix across staff screens and mutation categories:
+  | Role | Screens and read access | Permitted staff changes |
+  | --- | --- | --- |
+  | Boss | All staff screens and company records | All actions, including company/team administration, pricing, costs, approvals, operations, and finance |
+  | Admin | All staff screens and company records | General sales/operations changes, finance, audit, and approvals within the Boss-set limit; no company/team administration or pricing/cost edits |
+  | Sales | Clients, requests, quotations, and rate cards; catalog/pricing lookup for quote preparation | Client/request maintenance, field leads, draft quotations, and submission for approval; no operations, finance, approval, or base-pricing edits |
+  | Operations | Jobs, job cards, deliveries, catalog, suppliers, compliance, and guide | Operational records and files; client/quote lookups only for hand-offs, with quote amounts redacted; no client maintenance, finance, or pricing changes |
+  | Finance | Invoices, payments, reports, and audit-only Settings; client, quote, and commercial-price reads for finance work | Finance documents, payments, credits, receipts, and finance-document sharing; no operations, team, company, cost, or pricing changes |
+  | Viewer | Read-only jobs, job cards, deliveries, catalog, compliance, and guide | No mutations, financial amounts, commercial prices, or costs |
+  |
+  Mutations are enforced server-side: client/request writes require `write` +
+  `viewRequests`; quotation writes require `write` + `viewCommercialPricing`;
+  operational writes require `write` + `viewOperations`; finance mutations
+  require `manageFinance`; pricing edits additionally require `editPricing`;
+  internal cost edits require `editCosts`; company/team changes require
+  `manageCompany`/`manageTeam`; audit reads require `viewAudit`. Sharing follows
+  the target document's module. Custom roles use the same explicit grants and
+  fail closed when a grant is absent. The client mirrors effective grants:
+  quotation mutation controls are hidden for read-only roles while permitted
+  operational/finance follow-ups remain available; catalog and rate-card
+  controls do not infer access from preset role names. Cost writes preserve
+  existing values or zero new costs without `editCosts`; replacing rate-card
+  items requires cost-edit access because it removes existing cost data. The
+  preset screen matrix is regression-tested in
+  `src/lib/touchline/navigation.test.ts`, and cost-preservation helpers in
+  `src/lib/touchline/permissions.test.ts`; live user-by-user checks remain open
+  below.
 - [x] Add sales, operations, and finance roles to the tenant role catalog and
   server permission map. Boss/Admin/Viewer compatibility remains.
 - [x] Add role-aware navigation so field sales sees clients, requests,
@@ -1003,9 +1043,9 @@ updates and support. Do not advertise a Play Store download before publication.
 - [x] Add an invite-only staff field-lead flow: Sales, Admin, Boss, and custom
   roles granted write and request access can record walk-in/street leads with
   contact, requirement, quantity, division, and notes, with creator attribution.
-- [ ] Add a public website lead/request flow for invite-only staff: a field staff
-  member collects a lead and creates a shareable draft/approved quotation
-  without exposing internal documents or other clients.
+- [x] Keep the external company website as the public quotation-request intake;
+  invite-only staff use the authenticated field-lead flow for leads collected
+  in person. Do not duplicate the website form or expose internal records.
 - [x] Keep public customer interfaces account-free and scoped by active share
   link to one company document. Public quotes, invoices, statements, job cards,
   and rate cards omit internal staff notes, cost/margin data, and BOM details;

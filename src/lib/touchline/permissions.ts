@@ -102,6 +102,10 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
   },
 };
 
+export function presetPermissions(role: Role): Record<Permission, boolean> {
+  return { ...ROLE_PERMISSIONS[role] };
+}
+
 const PERMISSION_ERRORS: Record<Permission, string> = {
   write: "You have read-only access.",
   viewOperations: "Operations records are not available for this role.",
@@ -127,7 +131,7 @@ export function hasPermission(
 }
 
 export function hideCosts<T extends { lines?: DocLine[]; totals?: CalcResult; costNotes?: string }>(
-  role: Role,
+  role: Role | Record<Permission, boolean>,
   doc: T,
 ): T {
   if (hasPermission(role, "viewCosts")) return doc;
@@ -151,6 +155,44 @@ export function hideCosts<T extends { lines?: DocLine[]; totals?: CalcResult; co
   };
 }
 
+type CommercialLine = Pick<
+  DocLine,
+  "unitPriceCents" | "setupFeeCents" | "lineDiscountValue" | "breakdownItems"
+>;
+
+export function hideCommercialPrices<T extends {
+  discountValue: number;
+  lines: CommercialLine[];
+  totals: CalcResult;
+}>(doc: T): T {
+  const zeroBucket = { netCents: 0, vatCents: 0, grossCents: 0 };
+  return {
+    ...doc,
+    discountValue: 0,
+    lines: doc.lines.map((line) => ({
+      ...line,
+      unitPriceCents: 0,
+      setupFeeCents: 0,
+      lineDiscountValue: 0,
+    })),
+    totals: {
+      ...doc.totals,
+      lines: doc.totals.lines.map((line) => ({ ...line, netCents: 0, grossCents: 0 })),
+      subtotalCents: 0,
+      discountCents: 0,
+      byVat: { standard: { ...zeroBucket }, zero: { ...zeroBucket }, exempt: { ...zeroBucket } },
+      taxableNetCents: 0,
+      vatCents: 0,
+      grandCents: 0,
+      withholdingCents: 0,
+      withholdingVatCents: 0,
+      paymentsCents: 0,
+      creditsCents: 0,
+      balanceCents: 0,
+    },
+  };
+}
+
 export function protectQuoteLineCosts<T extends Pick<DocLine, "unitCostCents" | "breakdownItems">>(
   role: Role | Record<Permission, boolean>,
   line: T,
@@ -164,8 +206,77 @@ export function protectQuoteLineCosts<T extends Pick<DocLine, "unitCostCents" | 
   };
 }
 
+export function protectCatalogItemCosts<
+  T extends { defaultCostCents: number; breakdownItems?: { unitPriceCents: number }[] },
+>(permissions: Record<Permission, boolean>, item: T, previous?: T): T {
+  if (hasPermission(permissions, "editCosts")) return item;
+  return {
+    ...item,
+    defaultCostCents: previous?.defaultCostCents ?? 0,
+    breakdownItems:
+      previous?.breakdownItems ?? item.breakdownItems?.map((part) => ({ ...part, unitPriceCents: 0 })),
+  };
+}
+
+export function protectRateCardItemCosts<
+  T extends { floorCostCents: number; breakdownItems?: { unitPriceCents: number }[] },
+>(permissions: Record<Permission, boolean>, item: T, previous?: T): T {
+  if (hasPermission(permissions, "editCosts")) return item;
+  return {
+    ...item,
+    floorCostCents: previous?.floorCostCents ?? 0,
+    breakdownItems:
+      previous?.breakdownItems ?? item.breakdownItems?.map((part) => ({ ...part, unitPriceCents: 0 })),
+  };
+}
+
 export function assertPermission(role: Role | Record<Permission, boolean>, permission: Permission): void {
   if (!hasPermission(role, permission)) {
     throw new Error(PERMISSION_ERRORS[permission]);
   }
+}
+
+export function assertModuleWrite(
+  permissions: Record<Permission, boolean>,
+  modulePermission: Permission,
+): void {
+  assertPermission(permissions, "write");
+  assertPermission(permissions, modulePermission);
+}
+
+export function assertPricingWrite(permissions: Record<Permission, boolean>): void {
+  assertModuleWrite(permissions, "viewCommercialPricing");
+  assertPermission(permissions, "editPricing");
+}
+
+export function assertCatalogRead(permissions: Record<Permission, boolean>): void {
+  if (
+    hasPermission(permissions, "viewCommercialPricing") ||
+    hasPermission(permissions, "viewOperations")
+  ) return;
+  throw new Error("Catalog records are not available for this role.");
+}
+
+const FILE_MODULE_PERMISSIONS = {
+  catalog: "viewCommercialPricing",
+  job: "viewOperations",
+  delivery: "viewOperations",
+  job_card: "viewOperations",
+} as const satisfies Record<string, Permission>;
+
+function isFileEntity(entity: string): entity is keyof typeof FILE_MODULE_PERMISSIONS {
+  return Object.prototype.hasOwnProperty.call(FILE_MODULE_PERMISSIONS, entity);
+}
+
+export function assertFilePermission(
+  permissions: Record<Permission, boolean>,
+  entity: string,
+  write = false,
+): keyof typeof FILE_MODULE_PERMISSIONS {
+  if (!isFileEntity(entity)) throw new Error("Unsupported file group.");
+  const modulePermission = FILE_MODULE_PERMISSIONS[entity];
+  if (write) assertModuleWrite(permissions, modulePermission);
+  else if (entity === "catalog") assertCatalogRead(permissions);
+  else assertPermission(permissions, modulePermission);
+  return entity;
 }

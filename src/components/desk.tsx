@@ -1904,6 +1904,12 @@ export function ClientPage({ clientId }: { clientId: string }) {
 
 export function QuotesPage() {
   const navigate = useNavigate();
+  const { ws } = useWs();
+  const permissions = ws?.effectivePermissions ?? ws?.role;
+  const canWriteQuotes =
+    hasPermission(permissions, "write") && hasPermission(permissions, "viewCommercialPricing");
+  const canWriteOperations =
+    hasPermission(permissions, "write") && hasPermission(permissions, "viewOperations");
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listQuotes>> | null>(null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<"all" | "accepted" | "viewed" | "sent" | "draft">("all");
@@ -1927,7 +1933,7 @@ export function QuotesPage() {
   return (
     <div className="grid gap-4">
       <PageTitle title="Quotations" onRefresh={refreshQuotes}>
-        <Link to="/quotes/new"><Button>New quotation</Button></Link>
+        {canWriteQuotes && <Link to="/quotes/new"><Button>New quotation</Button></Link>}
       </PageTitle>
 
       <div className="flex gap-1.5 flex-wrap items-center">
@@ -1963,7 +1969,7 @@ export function QuotesPage() {
       {!rows ? (
         <Wait error={error} text="Loading quotations…" />
       ) : filtered.length === 0 ? (
-        <Empty text={filter === "all" ? "No quotations yet. Start one for the next job." : `No quotations matching filter "${filter}".`} />
+        <Empty text={filter === "all" ? canWriteQuotes ? "No quotations yet. Start one for the next job." : "No quotations available." : `No quotations matching filter "${filter}".`} />
       ) : viewMode === "linear" ? (
         <div className="grid gap-1.5">
           {filtered.map((quote) => (
@@ -2007,26 +2013,26 @@ export function QuotesPage() {
                 </div>
               </Link>
               <div className="mt-3 flex items-center gap-2 border-t border-line/40 pt-2.5">
-                <button
+                {canWriteOperations && <button
                   type="button"
                   onClick={() => void run("Creating delivery note", async () => {
                     const del = await createDeliveryFromQuote({ data: { quoteId: quote.id } });
                     navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: del.id } });
                   })}
                   className="inline-flex items-center gap-1 rounded-lg border border-line bg-background px-2 py-1 text-xs font-bold text-action hover:border-action/40 transition-colors"
-                >🚚 Delivery</button>
-                <CopyLinkButton kind="quote" docId={quote.id} title={`Quotation ${quote.number || "Draft"}`} />
-                <button
+                >🚚 Delivery</button>}
+                {canWriteQuotes && <CopyLinkButton kind="quote" docId={quote.id} title={`Quotation ${quote.number || "Draft"}`} />}
+                {canWriteQuotes && <button
                   type="button"
                   onClick={() => void run("Creating draft", () => duplicateQuote({ data: quote.id }).then((res) => navigate({ to: "/quotes/$quoteId", params: { quoteId: res.quote.id } })))}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-action px-1"
-                >📄 Clone</button>
-                <button
+                >📄 Clone</button>}
+                {canWriteQuotes && <button
                   type="button"
                   onClick={() => setDeletingQuote(quote)}
                   className="ml-auto p-1 text-muted hover:text-danger transition-colors"
                   title="Delete"
-                ><Trash2 className="size-3.5" /></button>
+                ><Trash2 className="size-3.5" /></button>}
               </div>
             </div>
           ))}
@@ -2070,7 +2076,18 @@ export function QuotesPage() {
 export function QuotePage({ quoteId, initialClientId, initialCatalogItemId }: { quoteId: string; initialClientId?: string; initialCatalogItemId?: string }) {
   const { ws, error } = useWs();
   if (!ws) return <Wait error={error} text="Opening the quotation…" />;
-  return <QuoteEditor quoteId={quoteId} initialClientId={initialClientId} initialCatalogItemId={initialCatalogItemId} company={ws.company} role={ws.role} />;
+  const permissions = ws.effectivePermissions ?? ws.role;
+  const canWriteQuote =
+    hasPermission(permissions, "write") && hasPermission(permissions, "viewCommercialPricing");
+  const canWriteOperations =
+    hasPermission(permissions, "write") && hasPermission(permissions, "viewOperations");
+  const canManageFinance = hasPermission(permissions, "manageFinance");
+  const canManagePricing =
+    canWriteQuote && hasPermission(permissions, "editPricing");
+  if (quoteId === "new" && !canWriteQuote) {
+    return <Wait error="Quotation creation is not available for this role." text="Access restricted" />;
+  }
+  return <QuoteEditor quoteId={quoteId} initialClientId={initialClientId} initialCatalogItemId={initialCatalogItemId} company={ws.company} role={ws.role} canWriteQuote={canWriteQuote} canWriteOperations={canWriteOperations} canManageFinance={canManageFinance} canManagePricing={canManagePricing} />;
 }
 
 // ─── Job stage config ─────────────────────────────────────────────────────────
@@ -8243,9 +8260,12 @@ function ItemPhotos({ itemId, canEdit }: { itemId: string; canEdit: boolean }) {
 
 export function CatalogPage() {
   const { ws } = useWs();
-  const canViewFinancials = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewFinancials");
+  const permissions = ws?.effectivePermissions ?? ws?.role;
+  const canViewCommercialPricing = hasPermission(permissions, "viewCommercialPricing");
   const canViewCosts = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewCosts");
-  const canEditPricing = hasPermission(ws?.effectivePermissions ?? ws?.role, "editPricing");
+  const canEditCatalog = hasPermission(permissions, "write") && canViewCommercialPricing;
+  const canManagePricing =
+    canEditCatalog && hasPermission(permissions, "editPricing");
   const canEditCosts = hasPermission(ws?.effectivePermissions ?? ws?.role, "editCosts");
   const navigate = useNavigate();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listCatalog>> | null>(null);
@@ -8436,7 +8456,7 @@ export function CatalogPage() {
             </button>
           </div>
 
-          {ws?.role === "boss" && (
+          {canManagePricing && (
             <Button onClick={() => setShowAddModal(true)}>
               <Plus className="size-4" /> New Item
             </Button>
@@ -8579,7 +8599,7 @@ export function CatalogPage() {
 
                   <div className="mt-4 pt-3 border-t border-line/60 flex items-center justify-between">
                     <div>
-                      {canViewFinancials ? (
+                      {canViewCommercialPricing ? (
                         <>
                           <span className="text-[10px] uppercase font-bold tracking-wider text-muted">Price / {item.unit}</span>
                           <p className="font-display text-lg font-black text-ink">
@@ -8610,7 +8630,7 @@ export function CatalogPage() {
               <Th>Division</Th>
               <Th>Category</Th>
               <Th>Pricing Unit</Th>
-              <Th className="text-right">{canViewFinancials ? "Price" : "Access"}</Th>
+              <Th className="text-right">{canViewCommercialPricing ? "Price" : "Access"}</Th>
               <Th className="text-right">Action</Th>
             </tr>
           </thead>
@@ -8657,7 +8677,7 @@ export function CatalogPage() {
                     <span className="text-xs text-muted capitalize">{item.pricingType} · {item.unit}</span>
                   </Td>
                   <Td className="text-right font-bold text-ink">
-                    {canViewFinancials ? <Money cents={item.defaultPriceCents} /> : "Restricted"}
+                    {canViewCommercialPricing ? <Money cents={item.defaultPriceCents} /> : "Restricted"}
                   </Td>
                   <Td className="text-right">
                     <span className="text-xs font-semibold text-action">Inspect →</span>
@@ -8686,7 +8706,7 @@ export function CatalogPage() {
             )}
 
             {/* Product Photos Section */}
-            <ItemPhotos itemId={selectedItem.id} canEdit={ws?.role !== "viewer"} />
+            <ItemPhotos itemId={selectedItem.id} canEdit={canEditCatalog} />
 
             {/* Specs & Pricing Details */}
             <div className="grid gap-3 sm:grid-cols-2 rounded-2xl border border-line bg-background/30 p-4">
@@ -8705,10 +8725,10 @@ export function CatalogPage() {
 
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-muted">
-                  {canViewFinancials ? "Default Unit Price" : "Pricing"}
+                  {canViewCommercialPricing ? "Default Unit Price" : "Pricing"}
                 </span>
                 <p className="font-display text-xl font-black text-ink">
-                  {canViewFinancials ? <Money cents={selectedItem.defaultPriceCents} /> : "Restricted"}
+                  {canViewCommercialPricing ? <Money cents={selectedItem.defaultPriceCents} /> : "Restricted"}
                 </p>
               </div>
 
@@ -8721,7 +8741,7 @@ export function CatalogPage() {
                 </div>
               )}
 
-              {canViewFinancials && selectedItem.setupFeeCents > 0 && (
+              {canViewCommercialPricing && selectedItem.setupFeeCents > 0 && (
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Setup Fee</span>
                   <p className="font-semibold text-ink">
@@ -8774,7 +8794,7 @@ export function CatalogPage() {
                 <Button variant="ghost" type="button" onClick={() => setSelectedItem(null)} className="flex-1 sm:flex-none">
                   Close
                 </Button>
-                {hasPermission(ws?.effectivePermissions ?? ws?.role, "write") && (
+                {canEditCatalog && (
                   <Button
                     variant="ghost"
                     type="button"
@@ -8799,7 +8819,7 @@ export function CatalogPage() {
                     ✏️ Edit Item
                   </Button>
                 )}
-                {canEditPricing && (
+                {canManagePricing && (
                   <Button
                     variant="ghost"
                     type="button"
@@ -8810,7 +8830,7 @@ export function CatalogPage() {
                   </Button>
                 )}
               </div>
-              {canViewFinancials && (
+              {canEditCatalog && (
                 <Button
                   className="w-full sm:w-auto"
                   onClick={() => {
@@ -8928,7 +8948,7 @@ export function CatalogPage() {
                   value={catalogDraft.price}
                   inputMode="decimal"
                   onChange={(e) => updateCatalogField("price", e.target.value)}
-                  disabled={!canEditPricing}
+                  disabled={!canManagePricing}
                   placeholder="0.00"
                 />
               </Field>
@@ -13105,7 +13125,11 @@ function PublicRateCardEstimator({ card, company, currentHref }: { card: RateCar
 export function RateCardsPage() {
   const navigate = useNavigate();
   const { ws } = useWs();
-  const canEditPricing = hasPermission(ws?.effectivePermissions ?? ws?.role, "editPricing");
+  const permissions = ws?.effectivePermissions ?? ws?.role;
+  const canManagePricing =
+    hasPermission(permissions, "write") &&
+    hasPermission(permissions, "viewCommercialPricing") &&
+    hasPermission(permissions, "editPricing");
   const [cards, setCards] = useState<RateCard[] | null>(null);
   const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState("");
@@ -13316,7 +13340,7 @@ export function RateCardsPage() {
   return (
     <div className="grid gap-4">
       <PageTitle title="Rate Cards & Framework Agreements" onRefresh={refresh}>
-        {canEditPricing && (
+        {canManagePricing && (
           <div className="flex items-center gap-2">
             <Button variant="ghost" onClick={() => setImportModalOpen(true)}>
               <FileSpreadsheet className="size-4" />
@@ -13494,7 +13518,7 @@ export function RateCardsPage() {
                     <span>⚡ Open</span>
                   </Link>
                   <CopyLinkButton kind="ratecard" docId={card.id} title={card.title} />
-                  {canEditPricing && <button
+                  {canManagePricing && <button
                     type="button"
                     onClick={() => void handleDuplicate(card)}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-action px-1"
@@ -13502,7 +13526,7 @@ export function RateCardsPage() {
                     <Copy className="size-3.5" />
                     <span>Clone</span>
                   </button>}
-                  {canEditPricing && <button
+                  {canManagePricing && <button
                     type="button"
                     onClick={() => setDeletingCard(card)}
                     className="ml-auto p-1 text-muted hover:text-danger transition-colors"
@@ -13698,9 +13722,16 @@ export function RateCardsPage() {
               <Field label="Import Strategy">
                 <Select value={importMode} onChange={(e) => setImportMode(e.target.value as any)}>
                   <option value="merge">Merge &amp; Update (Add new items and update rates for existing items)</option>
-                  <option value="replace">Replace All (Delete existing items in target rate card first)</option>
+                  <option value="replace" disabled={!hasPermission(permissions, "editCosts")}>
+                    Replace All (Delete existing items in target rate card first)
+                  </option>
                 </Select>
               </Field>
+              {!hasPermission(permissions, "editCosts") && (
+                <p className="text-xs text-muted">
+                  Replace is restricted because it also removes saved internal cost data. Merge keeps existing costs unchanged.
+                </p>
+              )}
             </div>
           )}
 
@@ -13914,10 +13945,13 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   );
   const [savingCard, setSavingCard] = useState(false);
   const { ws } = useWs();
-  const canViewFinancials = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewFinancials");
-  const canViewCosts = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewCosts");
-  const canEditPricing = hasPermission(ws?.effectivePermissions ?? ws?.role, "editPricing");
-  const canEditCosts = hasPermission(ws?.effectivePermissions ?? ws?.role, "editCosts");
+  const permissions = ws?.effectivePermissions ?? ws?.role;
+  const canViewCommercialPricing = hasPermission(permissions, "viewCommercialPricing");
+  const canWriteQuotes =
+    hasPermission(permissions, "write") && canViewCommercialPricing;
+  const canViewCosts = hasPermission(permissions, "viewCosts");
+  const canManagePricing = canWriteQuotes && hasPermission(permissions, "editPricing");
+  const canEditCosts = hasPermission(permissions, "editCosts");
 
   // Estimator state
   const [estimatorQuantities, setEstimatorQuantities] = useState<Record<string, number>>({});
@@ -14065,10 +14099,10 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   if (loading || !card) {
     return <Wait error={error} text="Loading rate card..." />;
   }
-  if (!canViewFinancials) {
+  if (!canViewCommercialPricing) {
     return <Wait error="Rate cards are not available for this role." text="Access restricted" />;
   }
-  if (rateCardId === "new" && !canEditPricing) {
+  if (rateCardId === "new" && !canManagePricing) {
     return <Wait error="Only the Boss can create or change rate cards." text="Access restricted" />;
   }
 
@@ -14504,7 +14538,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
               { key: "matrix", label: `📋 Items (${cardItems.length})` },
               { key: "estimator", label: "⚡ Estimator" },
               { key: "details", label: "⚙️ Details" },
-            ].filter((tab) => canEditPricing || tab.key !== "details").map((tab) => (
+            ].filter((tab) => canManagePricing || tab.key !== "details").map((tab) => (
               <button
                 key={tab.key}
                 type="button"
@@ -14521,7 +14555,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
             ))}
           </div>
 
-          {canEditPricing && <Button
+          {canManagePricing && <Button
             variant="ghost"
             onClick={() => setImportModalOpen(true)}
             className="h-9 text-xs font-semibold text-action hover:border-action inline-flex items-center gap-1.5"
@@ -14531,7 +14565,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
             <span className="hidden sm:inline">Import (.xlsx)</span>
           </Button>}
 
-          {canEditPricing && rateCardId !== "new" && (
+          {canManagePricing && rateCardId !== "new" && (
             <Button
               variant="ghost"
               onClick={() =>
@@ -14548,7 +14582,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
             </Button>
           )}
 
-          {canEditPricing && (activeTab === "details" || rateCardId === "new") && (
+          {canManagePricing && (activeTab === "details" || rateCardId === "new") && (
             <Button
               variant="gold"
               className="h-9 text-xs px-3.5 font-bold shadow-xs"
@@ -14562,7 +14596,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
       </div>
 
       {/* ── PANEL 1: Header Details & SLA Scope (Shown on Details tab or New Rate Card setup) ── */}
-      {canEditPricing && (activeTab === "details" || rateCardId === "new") && (
+      {canManagePricing && (activeTab === "details" || rateCardId === "new") && (
       <Panel>
         <div className="grid gap-4 sm:grid-cols-2">
           {/* Division / Brand */}
@@ -14701,7 +14735,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 This rate card doesn&apos;t have any pricing items or volume tiers. Add items or import your Excel spreadsheet to enable the live price simulator and 1-click quote drafting.
               </p>
             </div>
-            {canEditPricing && <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+            {canManagePricing && <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
               <Button
                 variant="gold"
                 onClick={() => setImportModalOpen(true)}
@@ -15040,17 +15074,17 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                         )}
                       </div>
 
-                      <Button
+                      {canWriteQuotes && <Button
                         variant="gold"
                         onClick={() => void handleDraftQuote()}
                         disabled={draftingQuote}
                         className="w-full py-3 text-xs font-black shadow-md flex items-center justify-center gap-1.5"
                       >
                         <span>⚡ Draft Official Quotation from Rate Card</span>
-                      </Button>
-                      <p className="text-[11px] text-center text-muted">
+                      </Button>}
+                      {canWriteQuotes && <p className="text-[11px] text-center text-muted">
                         Creates a quote with these exact lines and locked tier rates.
-                      </p>
+                      </p>}
                     </div>
                   </div>
                 )}
@@ -15070,7 +15104,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 {cardItems.length} active{categories.length > 0 && cardItems.length > 0 ? ` · ${categories.length} ${categories.length === 1 ? "category" : "categories"}` : ""}
               </p>
             </div>
-            {canEditPricing && cardItems.length > 0 && (
+            {canManagePricing && cardItems.length > 0 && (
               <div className="flex items-center gap-2">
                 <Button variant="gold" onClick={() => startAddItem()} className="text-xs font-bold shadow-xs flex items-center gap-1.5">
                   <Plus className="size-4" />
@@ -15081,7 +15115,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
           </div>
 
           {/* Inline Add / Edit Tariff Item Form — Distinct UX for Category Group vs Solo Item */}
-          {canEditPricing && showInlineItemForm && (
+          {canManagePricing && showInlineItemForm && (
             <div
               ref={itemFormRef}
               className={[
@@ -16065,7 +16099,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                                   <span className="font-mono font-black text-action text-sm">{formatKes(item.baseRateCents)}</span>
                                 </div>
                               </div>
-                              {canEditPricing && <div className="flex items-center gap-1 shrink-0 mt-0.5">
+                              {canManagePricing && <div className="flex items-center gap-1 shrink-0 mt-0.5">
                                 <button
                                   type="button"
                                   onClick={() => startEditItem(item)}
@@ -16277,17 +16311,23 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                       />
                       <span>Merge (Keep existing, add new)</span>
                     </label>
-                    <label className="flex items-center gap-2 cursor-pointer font-medium text-ink">
+                    <label className={`flex items-center gap-2 font-medium ${canEditCosts ? "cursor-pointer text-ink" : "cursor-not-allowed text-muted"}`}>
                       <input
                         type="radio"
                         name="detailIngestMode"
                         checked={importMode === "replace"}
+                        disabled={!canEditCosts}
                         onChange={() => setImportMode("replace")}
                         className="accent-action"
                       />
                       <span>Replace (Overwrite all items in this card)</span>
                     </label>
                   </div>
+                  {!canEditCosts && (
+                    <p className="text-xs text-muted">
+                      Replace is restricted because it also removes saved internal cost data. Merge keeps existing costs unchanged.
+                    </p>
+                  )}
 
                   {/* Action Buttons */}
                   <div className="pt-2 flex justify-end gap-2 border-t border-line">

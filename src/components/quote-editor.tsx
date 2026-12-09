@@ -911,12 +911,20 @@ export function QuoteEditor({
   initialCatalogItemId,
   company,
   role,
+  canWriteQuote,
+  canWriteOperations,
+  canManageFinance,
+  canManagePricing,
 }: {
   quoteId: string;
   initialClientId?: string;
   initialCatalogItemId?: string;
   company: Company;
   role: Role;
+  canWriteQuote: boolean;
+  canWriteOperations: boolean;
+  canManageFinance: boolean;
+  canManagePricing: boolean;
 }) {
   const navigate = useNavigate();
   const fresh = quoteId === "new";
@@ -946,7 +954,7 @@ export function QuoteEditor({
   const [number, setNumber] = useState("");
   const [revision, setRevision] = useState(1);
   const [locked, setLocked] = useState(false);
-  const [preview, setPreview] = useState(false);
+  const [preview, setPreview] = useState(!canWriteQuote);
   const [contactPhone, setContactPhone] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [showQuickClient, setShowQuickClient] = useState(false);
@@ -1541,15 +1549,15 @@ export function QuoteEditor({
             </span>
           )}
 
-          <Button
+          {canWriteQuote && <Button
             variant="ghost"
             className="h-9 text-xs px-3 font-bold"
             onClick={() => setPreview((v) => !v)}
           >
             {preview ? "✏️ Edit" : "👁 Preview"}
-          </Button>
+          </Button>}
 
-          {!locked && role !== "viewer" ? (
+          {!locked && canWriteQuote ? (
             <Button className="h-9 text-xs px-3.5 font-bold" onClick={() => void save()}>
               💾 Save
             </Button>
@@ -1558,7 +1566,7 @@ export function QuoteEditor({
           {/* More actions for existing quote */}
           {!fresh && (
             <div className="flex items-center gap-1">
-              {locked && role !== "viewer" && (
+              {locked && canWriteQuote && (
                 <Button
                   variant="ghost"
                   className="h-9 text-xs px-2.5"
@@ -1573,7 +1581,7 @@ export function QuoteEditor({
                   🔄 Revise
                 </Button>
               )}
-              <Button
+              {canWriteQuote && <Button
                 variant="ghost"
                 className="h-9 text-xs px-2.5"
                 onClick={() =>
@@ -1586,8 +1594,8 @@ export function QuoteEditor({
                 title="Copy as new quote"
               >
                 📄 Copy
-              </Button>
-              {role !== "viewer" && (
+              </Button>}
+              {canWriteQuote && (
                 <Button
                   variant="ghost"
                   className="h-9 text-xs px-2.5 text-red-600 hover:text-red-700 hover:bg-red-500/10"
@@ -1678,12 +1686,12 @@ export function QuoteEditor({
               <PrintOptionsDropdown
                 options={printOptions}
                 onChange={setPrintOptions}
-                breakdownMode={role !== "viewer" ? breakdownDisplayMode : undefined}
+                breakdownMode={canWriteQuote ? breakdownDisplayMode : undefined}
                 onBreakdownChange={
-                  role !== "viewer"
+                  canWriteQuote
                     ? (mode) => {
                         setBreakdownDisplayMode(mode);
-                        if (!fresh && !locked) {
+                        if (canWriteQuote && !fresh && !locked) {
                           void saveQuote({
                             data: {
                               id: quoteId,
@@ -1719,9 +1727,9 @@ export function QuoteEditor({
               />
               {!fresh && (
                 <>
-                  <GenerateDropdown
+                  {(canWriteOperations || canManageFinance) && <GenerateDropdown
                     options={[
-                      {
+                      ...(canWriteOperations ? [{
                         id: "delivery",
                         icon: "🚚",
                         label: "Delivery Note",
@@ -1738,8 +1746,8 @@ export function QuoteEditor({
                             });
                             navigate({ to: "/deliveries/$deliveryId", params: { deliveryId: del.id } });
                           }),
-                      },
-                      {
+                      }] : []),
+                      ...(canWriteOperations ? [{
                         id: "jobcard",
                         icon: "🛠️",
                         label: "Workshop Job Card",
@@ -1749,8 +1757,8 @@ export function QuoteEditor({
                             const card = await createJobCardFromQuote({ data: quoteId });
                             navigate({ to: "/job-cards/$jobCardId", params: { jobCardId: card.id } });
                           }),
-                      },
-                      {
+                      }] : []),
+                      ...(canManageFinance ? [{
                         id: "invoice",
                         icon: "🧾",
                         label: "Invoice",
@@ -1768,15 +1776,15 @@ export function QuoteEditor({
                             });
                             navigate({ to: "/invoices/$invoiceId", params: { invoiceId: res.invoice.id } });
                           }),
-                      },
+                      }] : []),
                     ]}
-                  />
-                  <CopyLinkButton
+                  />}
+                  {canWriteQuote && <CopyLinkButton
                     kind="quote"
                     docId={quoteId}
                     title={`Quotation ${number || ""}`.trim()}
-                  />
-                  <SendDialog
+                  />}
+                  {canWriteQuote && <SendDialog
                     kind="quote"
                     entity="quotation"
                     docId={quoteId}
@@ -1785,7 +1793,7 @@ export function QuoteEditor({
                     defaultPhone={contactPhone}
                     defaultEmail={contactEmail}
                     clientId={clientId}
-                  />
+                  />}
                 </>
               )}
             </div>
@@ -2518,7 +2526,7 @@ export function QuoteEditor({
           {/* ════════════════════════════════════════
               PANEL 5: Status workflow (existing quotes)
               ════════════════════════════════════════ */}
-          {!fresh && role !== "viewer" ? (
+          {!fresh && (canWriteQuote || canWriteOperations || canManageFinance) ? (
             <Panel title="Quotation Status">
               <div className="grid gap-4">
                 {/* Status flow explanation */}
@@ -2536,7 +2544,7 @@ export function QuoteEditor({
                               ? (STATUS_CONFIG[s]?.color ?? "") + " ring-2 ring-action/40 ring-offset-1"
                               : (STATUS_CONFIG[s]?.color ?? "") + " opacity-60 hover:opacity-100",
                           ].join(" ")}
-                          onClick={status === "accepted" ? undefined : () =>
+                          onClick={!canWriteQuote || status === "accepted" ? undefined : () =>
                             void run("Status updated", () =>
                               setQuoteStatus({ data: { id: quoteId, status: s } }).then(() =>
                                 setStatus(s),
@@ -2569,7 +2577,7 @@ export function QuoteEditor({
                       </dl>
                     ) : null}
                     <div className="flex flex-wrap gap-2">
-                      <Button
+                      {canWriteOperations && <Button
                         onClick={() =>
                           void run("Job opened", async () => {
                             const lpo = await new Promise<string>((resolve) => {
@@ -2583,8 +2591,8 @@ export function QuoteEditor({
                         }
                       >
                         🗂 Open Production Job
-                      </Button>
-                      <Button
+                      </Button>}
+                      {canWriteOperations && <Button
                         variant="ghost"
                         onClick={() =>
                           void run("Job Card ready", async () => {
@@ -2594,8 +2602,8 @@ export function QuoteEditor({
                         }
                       >
                         🛠 Create Job Card
-                      </Button>
-                      <Button
+                      </Button>}
+                      {canManageFinance && <Button
                         variant="ghost"
                         onClick={() =>
                           void run("Invoice draft created", () =>
@@ -2609,8 +2617,8 @@ export function QuoteEditor({
                         }
                       >
                         🧾 Create Invoice
-                      </Button>
-                      <Button
+                      </Button>}
+                      {canManagePricing && <Button
                         variant="ghost"
                         onClick={() =>
                           void run("Promoting to Rate Card SLA", async () => {
@@ -2626,7 +2634,7 @@ export function QuoteEditor({
                         }
                       >
                         🏷️ Lock into Client Rate Card SLA
-                      </Button>
+                      </Button>}
                     </div>
                   </div>
                 )}
@@ -2647,7 +2655,7 @@ export function QuoteEditor({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {!locked && role !== "viewer" ? (
+          {!locked && canWriteQuote ? (
             <Button className="text-xs px-4 py-2 h-auto font-bold" onClick={() => void save()}>
               Save
             </Button>

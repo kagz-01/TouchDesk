@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import type { Sql } from "@/lib/db";
+import { presetPermissions } from "./dynamic-roles.ts";
 import {
+  assertCanManageShareLink,
   assertShareTarget,
   createShareLinkRecord,
   findActiveShareLink,
@@ -22,6 +24,25 @@ function createSql(db: PGlite): Sql {
     (await db.query(text, params)).rows as T[];
   return sql;
 }
+
+test("share-link permissions follow the document's staff module", () => {
+  assert.doesNotThrow(() => assertCanManageShareLink(presetPermissions("sales"), "quote"));
+  assert.doesNotThrow(() => assertCanManageShareLink(presetPermissions("sales"), "ratecard"));
+  assert.throws(
+    () => assertCanManageShareLink(presetPermissions("sales"), "invoice"),
+    /read-only access to financial records/,
+  );
+  assert.doesNotThrow(() => assertCanManageShareLink(presetPermissions("operations"), "delivery"));
+  assert.throws(
+    () => assertCanManageShareLink(presetPermissions("operations"), "quote"),
+    /Commercial prices are not available/,
+  );
+  assert.doesNotThrow(() => assertCanManageShareLink(presetPermissions("finance"), "statement"));
+  assert.throws(
+    () => assertCanManageShareLink(presetPermissions("finance"), "jobcard"),
+    /read-only access/,
+  );
+});
 
 test("share target kinds are recognized and company-scoped", async () => {
   const db = new PGlite();

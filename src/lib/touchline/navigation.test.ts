@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { presetPermissions } from "./permissions.ts";
 import { visibleNavigationGroups } from "./navigation.ts";
+import type { Role } from "./types.ts";
 
 const groups = [
   { id: "sales", items: ["/clients", "/requests", "/quotes", "/rate-cards"].map((href) => ({ href })) },
@@ -12,10 +14,29 @@ const groups = [
 const paths = (role: string, permissions: Record<string, boolean> = {}) =>
   visibleNavigationGroups(groups, role, permissions).flatMap((group) => group.items.map((item) => item.href));
 
-test("preset sales, operations, and finance roles see their intended navigation", () => {
-  assert.deepEqual(paths("sales"), ["/clients", "/requests", "/quotes", "/rate-cards"]);
-  assert.deepEqual(paths("operations"), ["/jobs", "/job-cards", "/deliveries", "/catalog"]);
-  assert.deepEqual(paths("finance"), ["/invoices", "/payments", "/reports"]);
+test("the six preset roles see only their intended navigation modules", () => {
+  const expected: Record<Role, string[]> = {
+    boss: [
+      "/clients", "/requests", "/quotes", "/rate-cards",
+      "/jobs", "/job-cards", "/deliveries", "/catalog", "/suppliers",
+      "/invoices", "/payments", "/reports",
+      "/stamps", "/compliance", "/guide", "/settings",
+    ],
+    admin: [
+      "/clients", "/requests", "/quotes", "/rate-cards",
+      "/jobs", "/job-cards", "/deliveries", "/catalog", "/suppliers",
+      "/invoices", "/payments", "/reports",
+      "/stamps", "/compliance", "/guide", "/settings",
+    ],
+    sales: ["/clients", "/requests", "/quotes", "/rate-cards"],
+    operations: ["/jobs", "/job-cards", "/deliveries", "/catalog"],
+    finance: ["/invoices", "/payments", "/reports", "/settings"],
+    viewer: ["/jobs", "/job-cards", "/deliveries", "/catalog", "/compliance", "/guide"],
+  };
+
+  for (const role of Object.keys(expected) as Role[]) {
+    assert.deepEqual(paths(role, presetPermissions(role)), expected[role], role);
+  }
 });
 
 test("custom roles see only modules granted by their permission map", () => {
