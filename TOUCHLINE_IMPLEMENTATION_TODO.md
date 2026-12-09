@@ -697,9 +697,20 @@ still needs verification):**
 
 ### Phase 2 — Make client, quote, and pricing work dependable for Touchline
 
+**Owner clarifications:** Prices and costs can vary by customer and job; add
+approved catalog entries incrementally and keep per-quotation pricing
+available. Real quote examples will be captured once staff use the ready
+platform. The owner wants matching KRA PINs blocked, permits one accepted quote
+to result in multiple linked jobs/deliveries, and wants designated roles to
+control discounts; the specific roles and split allocation rules still need
+confirmation.
+
 - [ ] Review client records for accurate names, contacts, sites, tax details,
   payment terms, and credit flags. Decide how duplicate clients are detected
   before importing or editing records.
+  - [x] Block client creation or update when another company-scoped client has
+    the same normalized KRA PIN. This does not merge or clean up existing
+    duplicate records.
 - [ ] Confirm branding and signage catalogs, units, price breaks, setup fees,
   tax categories, default costs, and client-specific rate cards against
   Touchline's current approved pricing.
@@ -726,9 +737,11 @@ still needs verification):**
 - [x] Preserve and display the source-quote link on quote-derived delivery
   notes, including delivery notes created from linked jobs or the direct
   delivery form.
-- [ ] Confirm whether one accepted quotation may need to create multiple jobs
-  or deliveries for Touchline. Add split conversion only if the real workflow
-  needs it, keeping each resulting record traceable to the source quote.
+- [x] Confirm one accepted quotation may need multiple linked jobs or
+  deliveries. The current quote-to-job action returns the existing job for a
+  quote, while quote-to-delivery copies all quoted quantities; define safe
+  line/quantity allocation before enabling split conversion to avoid duplicate
+  production or over-delivery.
 - [ ] Review printed and shared quote documents for Touchline's approved logo,
   contact information, terms, tax details, line descriptions, and customer
   visibility of cost/BOM information.

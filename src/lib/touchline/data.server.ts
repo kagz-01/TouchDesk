@@ -23,6 +23,7 @@ import {
 } from "./permissions.ts";
 import { buildCompanyExport } from "./company-export.server.ts";
 import { clientDeletionBlockers, quoteDeletionBlockers } from "./deletion-guards.ts";
+import { normalizeKraPin } from "./client-identity.ts";
 import { requireInvoicePercent } from "./invoice-terms.ts";
 import {
   assertCanRecordJobReadinessProgress,
@@ -1307,8 +1308,11 @@ export async function saveClient(
   const c = await contextFor(userId);
   assertModuleWrite(c.effectivePermissions, "viewRequests");
   const name = must(input.name, "Company name");
-  const clientIdInput = clip(input.id, 80);
-  if (!clientIdInput) {
+  let clientId = clip(input.id, 80);
+  if (clientId) {
+    const owned = await c.sql`select id from clients where id = ${clientId} and company_id = ${c.companyId}`;
+    if (!owned[0]) throw new Error("Client not found.");
+  } else {
     const duplicate = await c.sql<Row>`select id from clients
       where company_id = ${c.companyId} and lower(trim(name)) = ${name.trim().toLowerCase()}
       limit 1`;
@@ -1316,11 +1320,23 @@ export async function saveClient(
       throw new Error("A client with this company name already exists.");
     }
   }
+  const kraPin = clip(input.kraPin, 40).trim();
+  const normalizedKraPin = normalizeKraPin(kraPin);
+  if (normalizedKraPin) {
+    const duplicate = await c.sql<Row>`select id from clients
+      where company_id = ${c.companyId}
+        and id <> ${clientId || ""}
+        and regexp_replace(upper(kra_pin), '[^A-Z0-9]', '', 'g') = ${normalizedKraPin}
+      limit 1`;
+    if (duplicate[0]) {
+      throw new Error("A client with this KRA PIN already exists.");
+    }
+  }
   const flag = input.flag === "slow" || input.flag === "hold" ? input.flag : "active";
   const payload = {
     tradingName: clip(input.tradingName, 200),
-    kraPin: clip(input.kraPin, 40),
-    vatStatus: clip(input.vatStatus, 40) || (input.kraPin ? "registered" : "unknown"),
+    kraPin,
+    vatStatus: clip(input.vatStatus, 40) || (normalizedKraPin ? "registered" : "unknown"),
     clientType: clip(input.clientType, 80) || "Corporate",
     physicalAddress: clip(input.physicalAddress, 300),
     postalAddress: clip(input.postalAddress, 300),
@@ -1336,10 +1352,7 @@ export async function saveClient(
     logoUrl: input.logoUrl ? String(input.logoUrl) : "",
     flag,
   };
-  let clientId = clip(input.id, 80);
   if (clientId) {
-    const owned = await c.sql`select id from clients where id = ${clientId} and company_id = ${c.companyId}`;
-    if (!owned[0]) throw new Error("Client not found.");
     await c.sql`update clients set name = ${name}, trading_name = ${payload.tradingName}, kra_pin = ${payload.kraPin},
       vat_status = ${payload.vatStatus}, client_type = ${payload.clientType}, physical_address = ${payload.physicalAddress},
       postal_address = ${payload.postalAddress}, town = ${payload.town}, industry = ${payload.industry}, notes = ${payload.notes},
