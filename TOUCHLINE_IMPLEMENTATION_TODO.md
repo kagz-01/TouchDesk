@@ -718,6 +718,10 @@ dispatched quote lines.
 - [ ] Validate supported pricing calculations against representative real
   quotes: area, piece, linear, letter, apparel, lump sum, discounts, options,
   and component/BOM breakdowns as applicable.
+  - [x] Add calculator regression tests for all six pricing types, selected
+    alternatives, optional lines, line/document discounts, setup fees, and VAT
+    ordering. Verification against real Touchline quote examples is still
+    outstanding.
 - [ ] Set a controlled process for who can edit base price, floor cost,
   negotiated customer rates, and quotation discounts.
   - [x] Reject quote-level and line-level percentage discounts outside 0–100%

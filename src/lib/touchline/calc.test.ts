@@ -252,6 +252,83 @@ test("letter and linear pricing", () => {
   assert.equal(linear.subtotalCents, kes(2000));
 });
 
+test("each supported pricing type derives its chargeable quantity", () => {
+  const result = calculate({
+    ...base,
+    vatRateBps: 0,
+    lines: [
+      line({ id: "piece", pricingType: "piece", qtyMilli: 2500, unitPriceCents: 1000 }),
+      line({ id: "sqm", pricingType: "sqm", widthMm: 1000, heightMm: 1000, unitPriceCents: 1000 }),
+      line({ id: "letter", pricingType: "letter", letterCount: 4, unitPriceCents: 1000 }),
+      line({ id: "linear", pricingType: "linear", lengthMm: 2000, unitPriceCents: 1000 }),
+      line({ id: "apparel", pricingType: "apparel", qtyMilli: 3000, unitPriceCents: 1000 }),
+      line({ id: "lump", pricingType: "lump", unitPriceCents: 1000 }),
+    ],
+  });
+
+  assert.deepEqual(
+    result.lines.map(({ id, measureMilli, netCents }) => ({ id, measureMilli, netCents })),
+    [
+      { id: "piece", measureMilli: 2500, netCents: 2500 },
+      { id: "sqm", measureMilli: 1000, netCents: 1000 },
+      { id: "letter", measureMilli: 4000, netCents: 4000 },
+      { id: "linear", measureMilli: 2000, netCents: 2000 },
+      { id: "apparel", measureMilli: 3000, netCents: 3000 },
+      { id: "lump", measureMilli: 1000, netCents: 1000 },
+    ],
+  );
+  assert.equal(result.subtotalCents, 13_500);
+});
+
+test("line discounts, setup fees, and a document discount calculate in order", () => {
+  const result = calculate({
+    ...base,
+    discountKind: "fixed",
+    discountValue: 10_000,
+    lines: [
+      line({
+        id: "percent",
+        pricingType: "lump",
+        unitPriceCents: kes(1000),
+        lineDiscountKind: "percent",
+        lineDiscountValue: 1000,
+        setupFeeCents: kes(50),
+      }),
+      line({
+        id: "fixed",
+        pricingType: "lump",
+        unitPriceCents: kes(500),
+        lineDiscountKind: "fixed",
+        lineDiscountValue: kes(600),
+        setupFeeCents: kes(10),
+      }),
+    ],
+  });
+
+  assert.equal(result.subtotalCents, kes(960));
+  assert.equal(result.discountCents, kes(100));
+  assert.equal(result.taxableNetCents, kes(860));
+  assert.equal(result.vatCents, kes(137.6));
+  assert.equal(result.grandCents, kes(997.6));
+});
+
+test("option groups include only the selected alternative and exclude optional lines", () => {
+  const result = calculate({
+    ...base,
+    vatRateBps: 0,
+    selectedOptions: ["B"],
+    lines: [
+      line({ id: "option-a", pricingType: "lump", unitPriceCents: 10_000, optionGroup: "A" }),
+      line({ id: "option-b", pricingType: "lump", unitPriceCents: 20_000, optionGroup: "B" }),
+      line({ id: "optional", pricingType: "lump", unitPriceCents: 30_000, optional: true }),
+      line({ id: "base", pricingType: "lump", unitPriceCents: 5_000 }),
+    ],
+  });
+
+  assert.deepEqual(result.lines.map((item) => item.included), [false, true, false, true]);
+  assert.equal(result.subtotalCents, 25_000);
+});
+
 test("amount in words and shilling parsing", () => {
   assert.equal(parseKes("1,380.40"), 138040);
   assert.equal(parseKes("850"), 85000);
