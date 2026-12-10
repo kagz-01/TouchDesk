@@ -1039,6 +1039,13 @@ product that can safely serve other companies.
   - [x] Contact, site, catalog-item, and supplier saves reject foreign-company
     IDs and update only records owned by the selected company. Contact and site
     saves also verify that their parent client belongs to that company.
+  - [x] Quotation saves validate the selected contact against the same company
+    and client. Quote revisions, invoice status refresh, receipt voiding,
+    request conversion, and quotation-send updates now constrain writes to the
+    selected company; invoice client lookups are scoped as well.
+  - [x] Direct deliveries and job cards validate that the selected client
+    belongs to the selected company. Client-linked rate cards and duplicated
+    rate cards reject foreign client IDs.
 - [x] Add automated tests with at least two companies and users with different
   memberships; prove cross-company reads and writes are rejected.
 - [ ] Add company creation, owner confirmation, invitations, acceptance,

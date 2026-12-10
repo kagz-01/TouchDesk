@@ -1365,7 +1365,7 @@ export async function saveClient(
       wht_enabled = ${payload.whtEnabled}, wht_rate_bps = ${payload.whtRateBps},
       wht_vat_enabled = ${payload.whtVatEnabled}, wht_vat_rate_bps = ${payload.whtVatRateBps},
       logo_url = coalesce(${input.logoUrl !== undefined ? payload.logoUrl : null}, logo_url),
-      flag = ${payload.flag}, updated_at = now() where id = ${clientId}`;
+      flag = ${payload.flag}, updated_at = now() where id = ${clientId} and company_id = ${c.companyId}`;
     if (input.contactName || input.phone || input.email) {
       const existing = await c.sql<Row>`select id from contacts where client_id = ${clientId} and company_id = ${c.companyId} order by primary_quotes desc, id asc limit 1`;
       if (existing[0]) {
@@ -1374,7 +1374,7 @@ export async function saveClient(
           phone = coalesce(nullif(${clip(input.phone, 40)}, ''), phone),
           whatsapp = coalesce(nullif(${clip(input.phone, 40)}, ''), whatsapp),
           email = coalesce(nullif(${clip(input.email, 160)}, ''), email)
-          where id = ${s(existing[0], "id")}`;
+          where id = ${s(existing[0], "id")} and company_id = ${c.companyId} and client_id = ${clientId}`;
       } else {
         await c.sql`insert into contacts (id, company_id, client_id, name, job_title, phone, whatsapp, email, primary_quotes, primary_invoices)
           values (${id()}, ${c.companyId}, ${clientId}, ${clip(input.contactName, 160) || name}, '', ${clip(input.phone, 40)}, ${clip(input.phone, 40)}, ${clip(input.email, 160)}, true, true)`;
@@ -1703,6 +1703,14 @@ export type QuoteInput = {
 async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?: Quotation) {
   const client = (await c.sql<Row>`select id, name from clients where id = ${input.clientId} and company_id = ${c.companyId}`)[0];
   if (!client) throw new Error("Choose a client.");
+  const contactId = clip(input.contactId, 80);
+  if (contactId) {
+    const contact = (
+      await c.sql<Row>`select id from contacts
+        where id = ${contactId} and company_id = ${c.companyId} and client_id = ${input.clientId}`
+    )[0];
+    if (!contact) throw new Error("Contact not found for this client.");
+  }
   const lines = asLines(input.lines).filter((line) => line.description || line.unitPriceCents || line.qtyMilli);
   if (!lines.length) throw new Error("Add at least one line.");
   const vatMode: VatMode = input.vatMode === "inclusive" ? "inclusive" : input.vatMode === "exempt" ? "exempt" : "exclusive";
@@ -1733,14 +1741,14 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
     prepared_by, lines_json, totals_json, is_template, template_name, tender, created_by, breakdown_display_mode, show_client_logo
   ) values (
     ${quoteId}, ${c.companyId}, ${rootId}, ${template ? "" : number}, ${revision}, ${divisionOf(input.division)},
-    ${input.clientId}, ${clip(input.contactId, 80) || null}, ${clip(input.projectTitle, 200)}, ${clip(input.clientRef, 80)},
+    ${input.clientId}, ${contactId || null}, ${clip(input.projectTitle, 200)}, ${clip(input.clientRef, 80)},
     ${template ? "draft" : existing?.status ?? "draft"}, ${vatMode}, ${discountKind}, ${discountValue},
     ${selected.join(",")}, ${validity}, ${clip(input.terms, 4000) || c.company.defaultTerms}, ${clip(input.internalNotes, 4000)},
     ${costNotes}, ${c.userName || "Touchline"}, ${JSON.stringify(linesToStore)}, ${JSON.stringify(totals)},
     ${template}, ${clip(input.templateName, 120)}, ${Boolean(input.tender)}, ${c.userId}, ${input.breakdownDisplayMode ?? existing?.breakdownDisplayMode ?? "summary"},
     ${input.showClientLogo !== undefined ? input.showClientLogo : existing?.showClientLogo ?? true}
   ) on conflict (id) do update set division = ${divisionOf(input.division)}, client_id = ${input.clientId},
-    contact_id = ${clip(input.contactId, 80) || null}, project_title = ${clip(input.projectTitle, 200)},
+    contact_id = ${contactId || null}, project_title = ${clip(input.projectTitle, 200)},
     client_ref = ${clip(input.clientRef, 80)}, vat_mode = ${vatMode}, discount_kind = ${discountKind},
     discount_value = ${discountValue}, selected_options = ${selected.join(",")},
     validity_until = ${validity}, terms = ${clip(input.terms, 4000) || c.company.defaultTerms},
@@ -1951,7 +1959,8 @@ export async function reviseQuote(userId: string, quoteId: string) {
   if (current.isTemplate) throw new Error("Templates are edited directly.");
   const freshId = id();
   const revision = current.revision + 1;
-  await c.sql`update quotations set status = 'revised', updated_at = now() where id = ${quoteId}`;
+  await c.sql`update quotations set status = 'revised', updated_at = now()
+    where id = ${quoteId} and company_id = ${c.companyId}`;
   await c.sql`insert into quotations (
     id, company_id, root_id, number, revision, division, client_id, contact_id, project_title, client_ref, status,
     vat_mode, discount_kind, discount_value, selected_options, validity_until, terms, internal_notes, cost_notes,
@@ -2052,7 +2061,8 @@ async function refreshInvoiceStatus(c: Ctx, invoice: Invoice) {
   else if (invoice.dueDate && invoice.dueDate < today) status = "overdue";
   else if (paid > 0) status = "partial";
   if (status !== invoice.status) {
-    await c.sql`update invoices set status = ${status}, updated_at = now() where id = ${invoice.id}`;
+    await c.sql`update invoices set status = ${status}, updated_at = now()
+      where id = ${invoice.id} and company_id = ${c.companyId}`;
   }
   return status;
 }
@@ -2818,6 +2828,11 @@ export async function createDirectDelivery(
   const c = await contextFor(userId);
   assertOperationsWrite(c.effectivePermissions);
   if (!input.clientId) throw new Error("Select a client first.");
+  const selectedClient = (
+    await c.sql<Row>`select id from clients
+      where id = ${input.clientId} and company_id = ${c.companyId}`
+  )[0];
+  if (!selectedClient) throw new Error("Client not found.");
   if (input.sourceQuoteId && !input.jobId) {
     throw new Error("Create quotation-based delivery notes from the quotation so remaining quantities are checked.");
   }
@@ -3280,6 +3295,11 @@ export async function createDirectJobCard(
   const c = await contextFor(userId);
   assertOperationsWrite(c.effectivePermissions);
   if (!input.clientId) throw new Error("Select a client first.");
+  const selectedClient = (
+    await c.sql<Row>`select id from clients
+      where id = ${input.clientId} and company_id = ${c.companyId}`
+  )[0];
+  if (!selectedClient) throw new Error("Client not found.");
   const jobId = clip(input.jobId, 80);
   let artworkRevisionId = "";
   if (jobId) {
@@ -4085,7 +4105,10 @@ export async function saveInvoice(
   assertPermission(c.effectivePermissions, "manageFinance");
   const current = await invoiceById(c, must(input.id, "Invoice", 80));
   if (current.status !== "draft") throw new Error("Issued invoices are locked. Raise a credit note to correct one.");
-  const client = mapClient((await c.sql<Row>`select * from clients where id = ${current.clientId}`)[0]!);
+  const clientRow = (await c.sql<Row>`select * from clients
+    where id = ${current.clientId} and company_id = ${c.companyId}`)[0];
+  if (!clientRow) throw new Error("Client not found.");
+  const client = mapClient(clientRow);
   const lines = input.lines ? asLines(input.lines).filter((line) => line.description) : current.lines;
   const totals = invoiceCalc(c.company, client, lines, current.vatMode, current.discountKind, current.discountValue);
   await c.sql`update invoices set lines_json = ${JSON.stringify(lines)}, totals_json = ${JSON.stringify(totals)},
@@ -4105,7 +4128,10 @@ export async function issueInvoice(userId: string, invoiceId: string) {
   const current = await invoiceById(c, invoiceId);
   if (current.status !== "draft") throw new Error("Only a draft can be issued.");
   if (!current.lines.length) throw new Error("Add a line before issuing.");
-  const client = mapClient((await c.sql<Row>`select * from clients where id = ${current.clientId}`)[0]!);
+  const clientRow = (await c.sql<Row>`select * from clients
+    where id = ${current.clientId} and company_id = ${c.companyId}`)[0];
+  if (!clientRow) throw new Error("Client not found.");
+  const client = mapClient(clientRow);
   if (current.kind !== "proforma" && !client.kraPin) {
     await audit(c, "warn", "invoice", invoiceId, "Issued without a client KRA PIN");
   }
@@ -4214,9 +4240,14 @@ export async function voidReceipt(userId: string, receiptId: string, reason: str
   const row = (await c.sql<Row>`select * from receipts where id = ${receiptId} and company_id = ${c.companyId}`)[0];
   if (!row) throw new Error("Receipt not found.");
   if (s(row, "status") === "void") throw new Error("Already void.");
+  const paymentId = s(row, "payment_id");
+  const payment = (await c.sql<Row>`select id from payments
+    where id = ${paymentId} and company_id = ${c.companyId}`)[0];
+  if (!payment) throw new Error("Receipt payment not found.");
   const why = must(reason, "Reason", 400);
-  await c.sql`update receipts set status = 'void' where id = ${receiptId}`;
-  await c.sql`update payments set status = 'void', void_reason = ${why} where id = ${s(row, "payment_id")}`;
+  await c.sql`update receipts set status = 'void' where id = ${receiptId} and company_id = ${c.companyId}`;
+  await c.sql`update payments set status = 'void', void_reason = ${why}
+    where id = ${paymentId} and company_id = ${c.companyId}`;
   await audit(c, "void", "receipt", receiptId, why);
   return getReceipt(userId, receiptId);
 }
@@ -4612,7 +4643,8 @@ export async function convertRequest(userId: string, requestId: string) {
       },
     ],
   });
-  await c.sql`update requests set status = 'quoted', quote_id = ${quote.quote.id} where id = ${requestId}`;
+  await c.sql`update requests set status = 'quoted', quote_id = ${quote.quote.id}
+    where id = ${requestId} and company_id = ${c.companyId}`;
   await audit(c, "convert", "request", requestId, quote.quote.number);
   return quote;
 }
@@ -4958,7 +4990,8 @@ export async function logSend(userId: string, entity: string, entityId: string, 
   assertCanManageShareLink(c.effectivePermissions, kind);
   if (entity === "quotation") {
     const quote = await quoteById(c, entityId);
-    if (quote.status === "draft") await c.sql`update quotations set status = 'sent', updated_at = now() where id = ${entityId}`;
+    if (quote.status === "draft") await c.sql`update quotations set status = 'sent', updated_at = now()
+      where id = ${entityId} and company_id = ${c.companyId}`;
   }
   await audit(c, "send", entity, entityId, channel);
   return { ok: true };
@@ -6904,6 +6937,13 @@ export async function saveRateCard(
   const kind = isClient ? "client" : "master";
   const division = ["branding", "signage", "all"].includes(String(input.division)) ? String(input.division) : "all";
   const clientId = isClient ? clip(input.clientId, 80) : "";
+  if (clientId) {
+    const client = (
+      await c.sql<Row>`select id from clients
+        where id = ${clientId} and company_id = ${c.companyId}`
+    )[0];
+    if (!client) throw new Error("Client not found.");
+  }
   const status = ["draft", "active", "archived"].includes(String(input.status)) ? String(input.status) : "active";
   const validFrom = dateOrNull(clip(input.validFrom, 10));
   const validUntil = dateOrNull(clip(input.validUntil, 10));
@@ -6963,6 +7003,13 @@ export async function duplicateRateCard(
     typeof inputOrId === "object"
       ? inputOrId.clientId || (kind === "client_contract" ? source.clientId : "")
       : source.clientId;
+  if (clientId) {
+    const client = (
+      await c.sql<Row>`select id from clients
+        where id = ${clientId} and company_id = ${c.companyId}`
+    )[0];
+    if (!client) throw new Error("Client not found.");
+  }
 
   await c.sql`insert into rate_cards (
     id, company_id, title, kind, division, client_id, status, valid_from, valid_until, currency, vat_mode, terms, created_by
