@@ -43,6 +43,7 @@ import {
 import { resolveJobStage } from "./job-stages.ts";
 import { parseDeliveryStatus } from "./delivery-status.ts";
 import { complianceWriteMode } from "./compliance.ts";
+import { companyScopedWriteMode } from "./company-ownership.ts";
 import {
   assertCanApproveQuotation,
   assertCanCreateFieldLead,
@@ -1451,19 +1452,31 @@ export async function saveContact(userId: string, input: Partial<Contact> & { cl
   const clientId = must(input.clientId, "Client", 80);
   const name = must(input.name, "Contact name");
   const contactId = clip(input.id, 80) || id();
+  const client = (await c.sql<Row>`select id from clients where id = ${clientId} and company_id = ${c.companyId}`)[0];
+  if (!client) throw new Error("Client not found.");
+  const existing = (await c.sql<Row>`select company_id, client_id from contacts where id = ${contactId}`)[0];
+  const mode = companyScopedWriteMode(existing ? s(existing, "company_id") : null, c.companyId, "Contact");
+  if (mode === "update" && s(existing, "client_id") !== clientId) {
+    throw new Error("Contact not found.");
+  }
   if (input.primaryQuotes) {
     await c.sql`update contacts set primary_quotes = false where company_id = ${c.companyId} and client_id = ${clientId}`;
   }
   if (input.primaryInvoices) {
     await c.sql`update contacts set primary_invoices = false where company_id = ${c.companyId} and client_id = ${clientId}`;
   }
-  await c.sql`insert into contacts (id, company_id, client_id, name, job_title, phone, whatsapp, email, primary_quotes, primary_invoices)
-    values (${contactId}, ${c.companyId}, ${clientId}, ${name}, ${clip(input.jobTitle, 80)}, ${clip(input.phone, 40)},
-      ${clip(input.whatsapp, 40)}, ${clip(input.email, 160)}, ${Boolean(input.primaryQuotes)}, ${Boolean(input.primaryInvoices)})
-    on conflict (id) do update set name = ${name}, job_title = ${clip(input.jobTitle, 80)}, phone = ${clip(input.phone, 40)},
-      whatsapp = ${clip(input.whatsapp, 40)}, email = ${clip(input.email, 160)},
-      primary_quotes = ${Boolean(input.primaryQuotes)}, primary_invoices = ${Boolean(input.primaryInvoices)}`;
-  await audit(c, "update", "contact", contactId, name);
+  if (mode === "insert") {
+    await c.sql`insert into contacts (id, company_id, client_id, name, job_title, phone, whatsapp, email, primary_quotes, primary_invoices)
+      values (${contactId}, ${c.companyId}, ${clientId}, ${name}, ${clip(input.jobTitle, 80)}, ${clip(input.phone, 40)},
+        ${clip(input.whatsapp, 40)}, ${clip(input.email, 160)}, ${Boolean(input.primaryQuotes)}, ${Boolean(input.primaryInvoices)})`;
+  } else {
+    await c.sql`update contacts set name = ${name}, job_title = ${clip(input.jobTitle, 80)},
+      phone = ${clip(input.phone, 40)}, whatsapp = ${clip(input.whatsapp, 40)},
+      email = ${clip(input.email, 160)}, primary_quotes = ${Boolean(input.primaryQuotes)},
+      primary_invoices = ${Boolean(input.primaryInvoices)}
+      where id = ${contactId} and company_id = ${c.companyId} and client_id = ${clientId}`;
+  }
+  await audit(c, mode === "insert" ? "create" : "update", "contact", contactId, name);
   return getClient(userId, clientId);
 }
 
@@ -1472,7 +1485,7 @@ export async function deleteContact(userId: string, contactId: string) {
   assertModuleWrite(c.effectivePermissions, "viewRequests");
   const row = (await c.sql<Row>`select client_id, name from contacts where id = ${contactId} and company_id = ${c.companyId}`)[0];
   if (!row) throw new Error("Contact not found.");
-  await c.sql`delete from contacts where id = ${contactId}`;
+  await c.sql`delete from contacts where id = ${contactId} and company_id = ${c.companyId}`;
   await audit(c, "delete", "contact", contactId, s(row, "name"));
   return getClient(userId, s(row, "client_id"));
 }
@@ -1483,11 +1496,23 @@ export async function saveSite(userId: string, input: Partial<Site> & { clientId
   const clientId = must(input.clientId, "Client", 80);
   const name = must(input.name, "Site name");
   const siteId = clip(input.id, 80) || id();
-  await c.sql`insert into sites (id, company_id, client_id, name, address, contact_name, phone)
-    values (${siteId}, ${c.companyId}, ${clientId}, ${name}, ${clip(input.address, 300)}, ${clip(input.contactName, 120)}, ${clip(input.phone, 40)})
-    on conflict (id) do update set name = ${name}, address = ${clip(input.address, 300)},
-      contact_name = ${clip(input.contactName, 120)}, phone = ${clip(input.phone, 40)}`;
-  await audit(c, "update", "site", siteId, name);
+  const client = (await c.sql<Row>`select id from clients where id = ${clientId} and company_id = ${c.companyId}`)[0];
+  if (!client) throw new Error("Client not found.");
+  const existing = (await c.sql<Row>`select company_id, client_id from sites where id = ${siteId}`)[0];
+  const mode = companyScopedWriteMode(existing ? s(existing, "company_id") : null, c.companyId, "Site");
+  if (mode === "update" && s(existing, "client_id") !== clientId) {
+    throw new Error("Site not found.");
+  }
+  if (mode === "insert") {
+    await c.sql`insert into sites (id, company_id, client_id, name, address, contact_name, phone)
+      values (${siteId}, ${c.companyId}, ${clientId}, ${name}, ${clip(input.address, 300)},
+        ${clip(input.contactName, 120)}, ${clip(input.phone, 40)})`;
+  } else {
+    await c.sql`update sites set name = ${name}, address = ${clip(input.address, 300)},
+      contact_name = ${clip(input.contactName, 120)}, phone = ${clip(input.phone, 40)}
+      where id = ${siteId} and company_id = ${c.companyId} and client_id = ${clientId}`;
+  }
+  await audit(c, mode === "insert" ? "create" : "update", "site", siteId, name);
   return getClient(userId, clientId);
 }
 
@@ -1496,7 +1521,7 @@ export async function deleteSite(userId: string, siteId: string) {
   assertModuleWrite(c.effectivePermissions, "viewRequests");
   const row = (await c.sql<Row>`select client_id from sites where id = ${siteId} and company_id = ${c.companyId}`)[0];
   if (!row) throw new Error("Site not found.");
-  await c.sql`delete from sites where id = ${siteId}`;
+  await c.sql`delete from sites where id = ${siteId} and company_id = ${c.companyId}`;
   await audit(c, "delete", "site", siteId, "");
   return getClient(userId, s(row, "client_id"));
 }
@@ -1536,7 +1561,13 @@ export async function saveCatalogItem(userId: string, input: Partial<CatalogItem
   assertModuleWrite(c.effectivePermissions, "viewCommercialPricing");
   const name = must(input.name, "Item name");
   const itemId = clip(input.id, 80) || id();
-  const existing = (await c.sql<Row>`select * from catalog_items where id = ${itemId} and company_id = ${c.companyId}`)[0];
+  const existingRow = (await c.sql<Row>`select * from catalog_items where id = ${itemId}`)[0];
+  const mode = companyScopedWriteMode(
+    existingRow ? s(existingRow, "company_id") : null,
+    c.companyId,
+    "Catalog item",
+  );
+  const existing = mode === "update" ? existingRow : undefined;
   const canEditPricing = hasPermission(c.effectivePermissions, "editPricing");
   if (!existing && !canEditPricing) throw new Error("Only the boss can add priced catalog items.");
   const submittedBreakdownItems =
@@ -1576,21 +1607,25 @@ export async function saveCatalogItem(userId: string, input: Partial<CatalogItem
     ? costFields.breakdownItems ?? []
     : j(s(existing, "breakdown_items_json"), []);
   const active = canEditPricing || !existing ? input.active !== false : b(existing, "active");
-  await c.sql`insert into catalog_items (
-    id, company_id, division, name, description, category, pricing_type, unit, default_price_cents,
-    default_cost_cents, vat_category, setup_fee_cents, breaks_json, breakdown_items_json, active
-  ) values (
-    ${itemId}, ${c.companyId}, ${division}, ${name}, ${clip(input.description, 400)},
-    ${clip(input.category, 80)}, ${pricing}, ${unit}, ${price},
-    ${cost}, ${vat}, ${setupFee}, ${JSON.stringify(priceBreaks)},
-    ${JSON.stringify(breakdownItems)}, ${active}
-  ) on conflict (id) do update set division = ${division}, name = ${name},
-    description = ${clip(input.description, 400)}, category = ${clip(input.category, 80)}, pricing_type = ${pricing},
-    unit = ${unit}, default_price_cents = ${price},
-    default_cost_cents = ${cost}, vat_category = ${vat}, setup_fee_cents = ${setupFee},
-    breaks_json = ${JSON.stringify(priceBreaks)}, breakdown_items_json = ${JSON.stringify(breakdownItems)},
-    active = ${active}`;
-  await audit(c, "update", "catalog", itemId, name);
+  if (mode === "insert") {
+    await c.sql`insert into catalog_items (
+      id, company_id, division, name, description, category, pricing_type, unit, default_price_cents,
+      default_cost_cents, vat_category, setup_fee_cents, breaks_json, breakdown_items_json, active
+    ) values (
+      ${itemId}, ${c.companyId}, ${division}, ${name}, ${clip(input.description, 400)},
+      ${clip(input.category, 80)}, ${pricing}, ${unit}, ${price},
+      ${cost}, ${vat}, ${setupFee}, ${JSON.stringify(priceBreaks)},
+      ${JSON.stringify(breakdownItems)}, ${active}
+    )`;
+  } else {
+    await c.sql`update catalog_items set division = ${division}, name = ${name},
+      description = ${clip(input.description, 400)}, category = ${clip(input.category, 80)},
+      pricing_type = ${pricing}, unit = ${unit}, default_price_cents = ${price},
+      default_cost_cents = ${cost}, vat_category = ${vat}, setup_fee_cents = ${setupFee},
+      breaks_json = ${JSON.stringify(priceBreaks)}, breakdown_items_json = ${JSON.stringify(breakdownItems)},
+      active = ${active} where id = ${itemId} and company_id = ${c.companyId}`;
+  }
+  await audit(c, mode === "insert" ? "create" : "update", "catalog", itemId, name);
   return { items: await listCatalog(userId), id: itemId };
 }
 
@@ -4670,13 +4705,20 @@ export async function saveSupplier(userId: string, input: Partial<Supplier>) {
   const kraPin = clip(input.kraPin, 40);
   const address = clip(input.address, 200);
   const materials = Array.isArray(input.materials) ? input.materials : [];
-  await c.sql`insert into suppliers (id, company_id, name, phone, email, category, kra_pin, address, materials_json, notes, active)
-    values (${supplierId}, ${c.companyId}, ${name}, ${clip(input.phone, 40)}, ${clip(input.email, 160)},
-      ${category}, ${kraPin}, ${address}, ${JSON.stringify(materials)}, ${clip(input.notes, 500)}, ${input.active !== false})
-    on conflict (id) do update set name = ${name}, phone = ${clip(input.phone, 40)}, email = ${clip(input.email, 160)},
-      category = ${category}, kra_pin = ${kraPin}, address = ${address}, materials_json = ${JSON.stringify(materials)},
-      notes = ${clip(input.notes, 500)}, active = ${input.active !== false}`;
-  await audit(c, "update", "supplier", supplierId, name);
+  const existing = (await c.sql<Row>`select company_id from suppliers where id = ${supplierId}`)[0];
+  const mode = companyScopedWriteMode(existing ? s(existing, "company_id") : null, c.companyId, "Supplier");
+  if (mode === "insert") {
+    await c.sql`insert into suppliers (id, company_id, name, phone, email, category, kra_pin, address, materials_json, notes, active)
+      values (${supplierId}, ${c.companyId}, ${name}, ${clip(input.phone, 40)}, ${clip(input.email, 160)},
+        ${category}, ${kraPin}, ${address}, ${JSON.stringify(materials)}, ${clip(input.notes, 500)}, ${input.active !== false})`;
+  } else {
+    await c.sql`update suppliers set name = ${name}, phone = ${clip(input.phone, 40)},
+      email = ${clip(input.email, 160)}, category = ${category}, kra_pin = ${kraPin},
+      address = ${address}, materials_json = ${JSON.stringify(materials)},
+      notes = ${clip(input.notes, 500)}, active = ${input.active !== false}
+      where id = ${supplierId} and company_id = ${c.companyId}`;
+  }
+  await audit(c, mode === "insert" ? "create" : "update", "supplier", supplierId, name);
   return listSuppliers(userId);
 }
 
