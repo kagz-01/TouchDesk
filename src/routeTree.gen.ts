@@ -42,6 +42,7 @@ import { Route as RateCardsIndexRouteImport } from './routes/rate-cards/index'
 import { Route as RateCardsRateCardIdRouteImport } from './routes/rate-cards/$rateCardId'
 import { Route as RateCardsNewRouteImport } from './routes/rate-cards/new'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiCronPushDispatchRouteImport } from './routes/api/cron/push-dispatch'
 import { Route as ApiPublicRequestRouteImport } from './routes/api/public/request'
 
 const IndexRoute = IndexRouteImport.update({
@@ -209,6 +210,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronPushDispatchRoute = ApiCronPushDispatchRouteImport.update({
+  id: '/api/cron/push-dispatch',
+  path: '/api/cron/push-dispatch',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicRequestRoute = ApiPublicRequestRouteImport.update({
   id: '/api/public/request',
   path: '/api/public/request',
@@ -249,6 +255,7 @@ export interface FileRoutesByFullPath {
   '/quotes/': typeof QuotesIndexRoute
   '/rate-cards/': typeof RateCardsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/cron/push-dispatch': typeof ApiCronPushDispatchRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
 export interface FileRoutesByTo {
@@ -285,6 +292,7 @@ export interface FileRoutesByTo {
   '/quotes': typeof QuotesIndexRoute
   '/rate-cards': typeof RateCardsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/cron/push-dispatch': typeof ApiCronPushDispatchRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
 export interface FileRoutesById {
@@ -322,6 +330,7 @@ export interface FileRoutesById {
   '/quotes/': typeof QuotesIndexRoute
   '/rate-cards/': typeof RateCardsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/cron/push-dispatch': typeof ApiCronPushDispatchRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
 export interface FileRouteTypes {
@@ -360,6 +369,7 @@ export interface FileRouteTypes {
     | '/quotes/'
     | '/rate-cards/'
     | '/api/auth/$'
+    | '/api/cron/push-dispatch'
     | '/api/public/request'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -396,6 +406,7 @@ export interface FileRouteTypes {
     | '/quotes'
     | '/rate-cards'
     | '/api/auth/$'
+    | '/api/cron/push-dispatch'
     | '/api/public/request'
   id:
     | '__root__'
@@ -432,6 +443,7 @@ export interface FileRouteTypes {
     | '/quotes/'
     | '/rate-cards/'
     | '/api/auth/$'
+    | '/api/cron/push-dispatch'
     | '/api/public/request'
   fileRoutesById: FileRoutesById
 }
@@ -469,6 +481,7 @@ export interface RootRouteChildren {
   QuotesIndexRoute: typeof QuotesIndexRoute
   RateCardsIndexRoute: typeof RateCardsIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiCronPushDispatchRoute: typeof ApiCronPushDispatchRoute
   ApiPublicRequestRoute: typeof ApiPublicRequestRoute
 }
 
@@ -705,6 +718,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/push-dispatch': {
+      id: '/api/cron/push-dispatch'
+      path: '/api/cron/push-dispatch'
+      fullPath: '/api/cron/push-dispatch'
+      preLoaderRoute: typeof ApiCronPushDispatchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/request': {
       id: '/api/public/request'
       path: '/api/public/request'
@@ -749,6 +769,7 @@ const rootRouteChildren: RootRouteChildren = {
   QuotesIndexRoute: QuotesIndexRoute,
   RateCardsIndexRoute: RateCardsIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiCronPushDispatchRoute: ApiCronPushDispatchRoute,
   ApiPublicRequestRoute: ApiPublicRequestRoute,
 }
 export const routeTree = rootRouteImport

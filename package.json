@@ -17,7 +17,7 @@
     "typecheck": "tsc --noEmit",
     "check:auth": "node scripts/check-auth-invariant.mjs",
     "release:check": "npm run typecheck && npx eslint . && npm test && npm run build",
-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/auth/invitations.server.test.ts src/lib/csv-export.test.ts src/lib/db-config.test.ts src/lib/email.server.test.ts src/lib/touchline/calc.test.ts src/lib/touchline/client-identity.test.ts src/lib/touchline/compliance.test.ts src/lib/touchline/company-export.test.ts src/lib/touchline/dashboard-metrics.test.ts src/lib/touchline/deletion-guards.test.ts src/lib/touchline/delivery-status.test.ts src/lib/touchline/dynamic-roles.test.ts src/lib/touchline/enrollment.test.ts src/lib/touchline/field-sales.test.ts src/lib/touchline/import-parser.test.ts src/lib/touchline/invoice-terms.test.ts src/lib/touchline/job-artwork.test.ts src/lib/touchline/job-quality.test.ts src/lib/touchline/job-readiness.test.ts src/lib/touchline/job-stages.test.ts src/lib/touchline/navigation.test.ts src/lib/touchline/permissions.test.ts src/lib/touchline/public-acceptance.test.ts src/lib/touchline/quote-document.test.ts src/lib/touchline/share-links.test.ts src/lib/touchline/team-access.test.ts src/lib/touchline/tenant-membership.test.ts src/lib/touchline/tenant-routing.test.ts",
+    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/auth/invitations.server.test.ts src/lib/csv-export.test.ts src/lib/db-config.test.ts src/lib/email.server.test.ts src/lib/touchline/browser-notifications.test.ts src/lib/touchline/push-notifications.test.ts src/lib/touchline/calc.test.ts src/lib/touchline/client-identity.test.ts src/lib/touchline/compliance.test.ts src/lib/touchline/company-export.test.ts src/lib/touchline/dashboard-metrics.test.ts src/lib/touchline/deletion-guards.test.ts src/lib/touchline/delivery-status.test.ts src/lib/touchline/dynamic-roles.test.ts src/lib/touchline/enrollment.test.ts src/lib/touchline/field-sales.test.ts src/lib/touchline/import-parser.test.ts src/lib/touchline/invoice-terms.test.ts src/lib/touchline/job-artwork.test.ts src/lib/touchline/job-quality.test.ts src/lib/touchline/job-readiness.test.ts src/lib/touchline/job-stages.test.ts src/lib/touchline/navigation.test.ts src/lib/touchline/permissions.test.ts src/lib/touchline/public-acceptance.test.ts src/lib/touchline/quote-document.test.ts src/lib/touchline/share-links.test.ts src/lib/touchline/team-access.test.ts src/lib/touchline/tenant-membership.test.ts src/lib/touchline/tenant-routing.test.ts",
     "lint": "eslint .",
     "format": "prettier --write ."
   },
@@ -79,6 +79,7 @@
     "typescript": "^5.7.0",
     "vaul": "^1.1.2",
     "vite": "^8.2.0",
+    "web-push": "^4.0.0",
     "zod": "^4.4.0",
     "zustand": "^5.0.0"
   },
@@ -88,6 +89,7 @@
     "@types/pg": "^8.11.10",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@types/web-push": "^3.6.4",
     "eslint": "^9.20.0",
     "eslint-config-prettier": "^10.1.1",
     "eslint-plugin-prettier": "^5.2.6",

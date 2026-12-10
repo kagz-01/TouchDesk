@@ -34,6 +34,7 @@ import { NetworkBanner, Spinner } from "@/components/ui";
 import type { Workspace } from "@/lib/touchline/types";
 import { visibleNavigationGroups } from "@/lib/touchline/navigation";
 import { toast } from "sonner";
+import { notifyNewAlarms } from "@/lib/touchline/browser-notifications";
 
 /** Classified navigation structure with collapsible dropdown groups */
 type NavItem = {
@@ -245,37 +246,63 @@ export function Shell({ children }: { children: ReactNode }) {
     }
 
     let gone = false;
+    if (!sessionStorage.getItem("tl-login-noted")) {
+      sessionStorage.setItem("tl-login-noted", "1");
+      noteLogin().catch(() => undefined);
+    }
+
+    let alarmTimer: number | undefined;
+    const refreshAlarms = (email: string, companyId: string) => {
+      dashboard()
+        .then((d) => {
+          if (gone) return;
+          try {
+            const dismissed = new Set(
+              JSON.parse(sessionStorage.getItem("tl-dismissed-alarms") || "[]") as string[],
+            );
+            const active = d.alarms.filter((alarm) => alarm.severity !== "info" && !dismissed.has(alarm.id)).length;
+            setGlobalAlarmCount(active);
+          } catch {
+            // Existing alarm-count storage is best-effort.
+          }
+          void notifyNewAlarms({ email, companyId }, d.alarms).catch((notificationError: unknown) => {
+            console.error(
+              "Could not deliver a TouchDesk notification:",
+              notificationError instanceof Error ? notificationError.message : notificationError,
+            );
+          });
+        })
+        .catch((refreshError: unknown) => {
+          console.error(
+            "Could not refresh TouchDesk alerts:",
+            refreshError instanceof Error ? refreshError.message : refreshError,
+          );
+        });
+    };
+
     getWorkspace()
       .then((next) => {
+        if (gone) return;
         globalWorkspace = next;
         globalHasLoaded = true;
         globalWorkspaceUserId = user.id;
-        if (!gone) setWs(next);
+        setWs(next);
+        refreshAlarms(next.email, next.activeCompanyId);
+        alarmTimer = window.setInterval(
+          () => refreshAlarms(next.email, next.activeCompanyId),
+          5 * 60 * 1000,
+        );
       })
       .catch((err: unknown) => {
         if (!gone && !globalWorkspace) {
           setError(err instanceof Error ? err.message : "Could not open Touchline");
         }
       });
-    if (!sessionStorage.getItem("tl-login-noted")) {
-      sessionStorage.setItem("tl-login-noted", "1");
-      noteLogin().catch(() => undefined);
-    }
 
-    // Refresh global alarm count on boot for non-dashboard landing pages
-    dashboard()
-      .then((d) => {
-        try {
-          const dismissed = new Set(JSON.parse(sessionStorage.getItem("tl-dismissed-alarms") || "[]"));
-          const active = (d.alarms || []).filter((a: any) => a.severity !== "info" && !dismissed.has(a.id)).length;
-          setGlobalAlarmCount(active);
-        } catch {
-          // ignore
-        }
-      })
-      .catch(() => undefined);
-
-    return () => { gone = true; };
+    return () => {
+      gone = true;
+      if (alarmTimer !== undefined) window.clearInterval(alarmTimer);
+    };
   }, [user?.id]);
 
   useEffect(() => {

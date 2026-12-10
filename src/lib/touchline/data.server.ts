@@ -1,4 +1,5 @@
 import { getSql, getTenantPostgresSql, type Sql } from "@/lib/db";
+import { queuePushEvent } from "./push.server.ts";
 import {
   assertCanRemoveTeammate,
   isConfiguredInitialOwner,
@@ -2459,6 +2460,13 @@ export async function updateJob(userId: string, input: Partial<Job> & { id: stri
     updated_at = now()
     where id = ${jobId} and company_id = ${c.companyId}`;
   await audit(c, "update", "job", jobId, stage);
+  if (stage === "Completed" && s(current, "stage") !== "Completed") {
+    await queuePushEvent(c.companyId, {
+      type: "job_completed",
+      recordId: jobId,
+      targetPath: `/jobs/${encodeURIComponent(jobId)}`,
+    });
+  }
   return getJob(userId, jobId);
 }
 
@@ -3086,6 +3094,11 @@ export async function publicSignDelivery(shareToken: string, signedName: string,
     goods_condition = ${goodsCondition?.trim() ?? ""}
     where id = ${docId} and company_id = ${companyId}`;
 
+  await queuePushEvent(companyId, {
+    type: "delivery_accepted",
+    recordId: docId,
+    targetPath: `/deliveries/${encodeURIComponent(docId)}`,
+  });
   return loadPublic(shareToken);
 }
 
@@ -3114,6 +3127,11 @@ export async function publicAcceptQuote(
   const when = new Date().toISOString();
   await recordPublicAcceptance(sql, companyId, docId, acceptance, when);
 
+  await queuePushEvent(companyId, {
+    type: "quote_accepted",
+    recordId: docId,
+    targetPath: `/quotes/${encodeURIComponent(docId)}`,
+  });
   return loadPublic(shareToken);
 }
 
@@ -3146,6 +3164,7 @@ export async function signDelivery(userId: string, deliveryId: string, signedNam
   const c = await contextFor(userId);
   assertOperationsWrite(c.effectivePermissions);
   const current = await getDelivery(userId, deliveryId);
+  if (current.status === "signed") throw new Error("This delivery note has already been signed.");
   if (!signatureData.startsWith("data:image/")) throw new Error("Add a signature first.");
   if (signatureData.length > 1_500_000) throw new Error("Signature is too large.");
   if (stampData && !stampData.startsWith("data:image/")) throw new Error("Invalid stamp image.");
@@ -3160,6 +3179,11 @@ export async function signDelivery(userId: string, deliveryId: string, signedNam
     goods_condition = ${goodsCondition?.trim() ?? ""}
     where id = ${current.id} and company_id = ${c.companyId}`;
   await audit(c, "sign", "delivery", current.id, signedName);
+  await queuePushEvent(c.companyId, {
+    type: "delivery_accepted",
+    recordId: current.id,
+    targetPath: `/deliveries/${encodeURIComponent(current.id)}`,
+  });
   return getDelivery(userId, current.id);
 }
 
@@ -4270,6 +4294,11 @@ export async function recordPayment(userId: string, input: { invoiceId: string; 
       words: amountInWords(amount),
     })})`;
   await audit(c, "create", "payment", payId, receiptNo);
+  await queuePushEvent(c.companyId, {
+    type: "payment_recorded",
+    recordId: payId,
+    targetPath: `/payments/${encodeURIComponent(receiptId)}`,
+  });
   return { receiptId, invoice: fresh, overpaid: (fresh.balanceCents ?? 0) < 0 };
 }
 
@@ -4337,7 +4366,7 @@ export async function verifyPayment(
   const paymentId = must(input.paymentId, "Payment", 80);
   const verificationReference = must(input.verificationReference, "Verification reference", 160);
   const payment = (
-    await c.sql<Row>`select id, status from payments
+    await c.sql<Row>`select id, status, verification_status from payments
       where id = ${paymentId} and company_id = ${c.companyId}`
   )[0];
   if (!payment) throw new Error("Payment not found.");
@@ -4355,6 +4384,13 @@ export async function verifyPayment(
       where payment_id = ${paymentId} and company_id = ${c.companyId} limit 1`
   )[0];
   if (!receipt) throw new Error("Payment receipt not found.");
+  if (s(payment, "verification_status") !== "verified") {
+    await queuePushEvent(c.companyId, {
+      type: "payment_verified",
+      recordId: paymentId,
+      targetPath: `/payments/${encodeURIComponent(s(receipt, "id"))}`,
+    });
+  }
   return getReceipt(userId, s(receipt, "id"));
 }
 
@@ -4439,6 +4475,11 @@ export async function recordDirectPayment(
     values (${receiptId}, ${c.companyId}, ${receiptNo}, ${payId}, ${clientId}, ${invoice ? invoice.id : null}, ${amount}, ${JSON.stringify(snapshot)})`;
 
   await audit(c, "create", "payment", payId, receiptNo);
+  await queuePushEvent(c.companyId, {
+    type: "payment_recorded",
+    recordId: payId,
+    targetPath: `/payments/${encodeURIComponent(receiptId)}`,
+  });
   return {
     receiptId,
     receiptNumber: receiptNo,
@@ -4832,6 +4873,33 @@ export async function savePurchase(userId: string, input: { supplierId: string; 
     values (${purchaseId}, ${c.companyId}, ${number}, ${supplierId}, ${jobId},
       ${must(input.description, "Description", 300)}, ${Math.max(0, int(input.amountCents))})`;
   await audit(c, "create", "purchase", purchaseId, number);
+  return listSuppliers(userId);
+}
+
+export async function markPurchaseReceived(userId: string, purchaseId: string) {
+  const c = await contextFor(userId);
+  assertOperationsWrite(c.effectivePermissions);
+  assertPermission(c.effectivePermissions, "editCosts");
+  const row = (
+    await c.sql<Row>`select id, status from purchases
+      where id = ${purchaseId} and company_id = ${c.companyId}`
+  )[0];
+  if (!row) throw new Error("Purchase order not found.");
+  if (s(row, "status") === "received") return listSuppliers(userId);
+  if (s(row, "status") !== "issued") {
+    throw new Error("Only an issued purchase order can be marked received.");
+  }
+
+  const updated = await c.sql<Row>`update purchases set status = 'received'
+    where id = ${purchaseId} and company_id = ${c.companyId} and status = 'issued'
+    returning id`;
+  if (!updated.length) throw new Error("Purchase order status changed. Refresh and try again.");
+  await audit(c, "update", "purchase", purchaseId, "received");
+  await queuePushEvent(c.companyId, {
+    type: "goods_received",
+    recordId: purchaseId,
+    targetPath: "/suppliers",
+  });
   return listSuppliers(userId);
 }
 

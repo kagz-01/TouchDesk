@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Activity,
   AlertTriangle,
+  Bell,
   Briefcase,
   Building,
   Calendar,
@@ -42,6 +43,7 @@ import { PageTitle, setGlobalAlarmCount } from "./shell";
 import { OperationsGuide } from "./operations-guide";
 import { QuoteEditor } from "./quote-editor";
 import { AttachmentsPanel } from "./attachments-panel";
+import { NotificationSettings } from "./notification-settings";
 import { filterDashboardAlarms } from "@/lib/touchline/dashboard-metrics";
 import { DeliveryPaper, InvoicePaper, JobCardPaper, QuotePaper, RateCardPaper, ReceiptPaper, StatementPaper, type DocumentPrintOptions } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
@@ -118,6 +120,7 @@ import {
   listRequests,
   listSuppliers,
   listTeam,
+  markPurchaseReceived,
   removeTeammate,
   listCompanyRoles,
   saveCompanyRole,
@@ -9458,6 +9461,13 @@ export function SuppliersPage() {
     listSuppliers().then(setData).catch(() => undefined);
   };
 
+  const receivePurchase = (purchaseId: string) => {
+    void run("Purchase marked received", async () => {
+      await markPurchaseReceived({ data: purchaseId });
+      refresh();
+    });
+  };
+
   useEffect(() => {
     refresh();
     listJobs().then(setJobs).catch(() => undefined);
@@ -10359,6 +10369,15 @@ export function SuppliersPage() {
                   <span className="font-mono text-xs font-bold text-ink shrink-0">
                     <Money cents={p.amountCents} />
                   </span>
+                  {p.status === "received" ? (
+                    <Pill tone="ok">Received</Pill>
+                  ) : canRecordPurchases && p.status === "issued" ? (
+                    <Button className="min-h-9 px-3 text-xs" onClick={() => receivePurchase(p.id)}>
+                      Mark received
+                    </Button>
+                  ) : (
+                    <Pill tone="muted">{p.status || "Issued"}</Pill>
+                  )}
                 </div>
               ))}
             </div>
@@ -10378,6 +10397,18 @@ export function SuppliersPage() {
                     </div>
                     <p className="mt-1 font-semibold text-sm text-ink truncate">{p.supplierName}</p>
                     <p className="mt-0.5 text-xs text-muted line-clamp-2">{p.description}</p>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    {p.status === "received" ? (
+                      <Pill tone="ok">Received</Pill>
+                    ) : (
+                      <Pill tone="muted">{p.status || "Issued"}</Pill>
+                    )}
+                    {canRecordPurchases && p.status === "issued" ? (
+                      <Button className="min-h-9 px-3 text-xs" onClick={() => receivePurchase(p.id)}>
+                        Mark received
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
               ))}
@@ -11675,7 +11706,7 @@ function auditIcon(entity: string, action: string) {
   return <Activity className="size-4 text-muted" />;
 }
 
-type SettingsTab = "company" | "team" | "audit" | "security";
+type SettingsTab = "company" | "team" | "audit" | "security" | "notifications";
 type AuditCategory = "all" | "login" | "quotation" | "job" | "invoice" | "payment" | "delivery" | "client";
 
 export function SettingsPage() {
@@ -11806,6 +11837,16 @@ export function SettingsPage() {
 
       {/* Settings Navigation Tabs */}
       <div className="no-print flex flex-wrap gap-2 border-b border-line pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab("notifications")}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+            activeTab === "notifications" ? "bg-action text-on-action" : "text-muted hover:bg-paper hover:text-ink"
+          }`}
+        >
+          <Bell className="size-4" />
+          <span>Notifications</span>
+        </button>
         {canManageCompany && <button
           type="button"
           onClick={() => setActiveTab("company")}
@@ -12333,6 +12374,10 @@ export function SettingsPage() {
             </div>
           </Panel>
         </div>
+      )}
+
+      {activeTab === "notifications" && (
+        <NotificationSettings scope={{ email: ws.email, companyId: ws.activeCompanyId }} />
       )}
     </div>
   );

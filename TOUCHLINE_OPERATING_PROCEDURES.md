@@ -38,6 +38,7 @@ Touchline's approved internal operations record, not in this public repository.
    terms before opening or changing work.
 
 ## Payment correction
+
 1. Verify the amount and source against the bank, M-Pesa, or customer record.
 2. Confirm whether the payment was recorded against the correct invoice and
    whether it was independently verified.
@@ -68,7 +69,24 @@ Touchline's approved internal operations record, not in this public repository.
 6. Overdue invoice alarms and aging reports are internal prompts, not automated
    customer reminders. Any external reminder requires an approved recipient,
    message, escalation schedule, opt-out process, and audit record.
-7. Use TouchDesk for operational invoice/payment tracking and exports. It is
+   Staff may opt in to generic device notifications under Settings >
+   Notifications. Existing dashboard reminders are checked only while
+   TouchDesk is open; they do not send customer messages. When background push
+   is configured and a Boss/Admin has enabled it on a
+   device, TouchDesk sends a generic alert for accepted delivery notes,
+   recorded or verified payments, purchase orders marked received, completed
+   jobs, and accepted quotations. Recipients are restricted to Boss/Admin
+   members and subscriptions in the same company; each user controls alert
+   categories in Settings.
+7. Background push requires stable `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`,
+   `VAPID_SUBJECT`, and `CRON_SECRET` values in the production environment.
+   The production dispatcher runs every five minutes through the repository's
+   scheduled workflow; add the same `CRON_SECRET` as a GitHub Actions secret.
+   It must be at least 32 characters. Generate the VAPID pair once, keep the
+   private key and cron secret out of source control, and do not rotate the
+   VAPID pair without re-subscribing devices. Local `.env` settings do not
+   configure production.
+8. Use TouchDesk for operational invoice/payment tracking and exports. It is
    not a complete general ledger; the approved accountant process remains the
    source of financial close and statutory reporting.
 

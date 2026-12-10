@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import type {
+  AlarmCategory,
   JobArtworkDecision,
   JobQualityOutcome,
   JobReadinessApplicability,
@@ -11,6 +12,61 @@ import type {
 async function data() {
   return import("./data.server.ts");
 }
+
+async function notifications() {
+  return import("./notifications.server.ts");
+}
+
+export const getPushVapidPublicKey = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) =>
+    (await notifications()).getPushVapidPublicKey(context.userId),
+  );
+
+export const getPushBackgroundEligibility = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) =>
+    (await notifications()).getPushBackgroundEligibility(context.userId),
+  );
+
+export const getPushSubscriptionStatus = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((endpoint: string) => endpoint)
+  .handler(async ({ context, data: endpoint }) =>
+    (await notifications()).getPushSubscriptionStatus(context.userId, endpoint),
+  );
+
+export const savePushSubscription = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: {
+    endpoint: string;
+    keys: { p256dh: string; auth: string };
+    categories: AlarmCategory[];
+  }) => input)
+  .handler(async ({ context, data: input }) =>
+    (await notifications()).savePushSubscription(context.userId, input),
+  );
+
+export const updatePushPreferences = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { endpoint: string; categories: AlarmCategory[]; enabled: boolean }) => input)
+  .handler(async ({ context, data: input }) =>
+    (await notifications()).updatePushPreferences(context.userId, input),
+  );
+
+export const removePushSubscription = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((endpoint: string) => endpoint)
+  .handler(async ({ context, data: endpoint }) =>
+    (await notifications()).removePushSubscription(context.userId, endpoint),
+  );
+
+export const sendPushTestNotification = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((endpoint: string) => endpoint)
+  .handler(async ({ context, data: endpoint }) =>
+    (await notifications()).sendPushTestNotification(context.userId, endpoint),
+  );
 
 export const getWorkspace = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -599,6 +655,13 @@ export const savePurchase = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) => (await data()).savePurchase(context.userId, input as never));
+
+export const markPurchaseReceived = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((purchaseId: string) => purchaseId)
+  .handler(async ({ context, data: purchaseId }) =>
+    (await data()).markPurchaseReceived(context.userId, purchaseId),
+  );
 
 export const listCompliance = createServerFn({ method: "GET" })
   .middleware([authMiddleware])

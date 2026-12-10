@@ -1,0 +1,27 @@
+name: TouchDesk Push Notification Dispatch
+
+"on":
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: touchdesk-push-dispatch
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    name: Retry queued push notifications
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Trigger the protected dispatcher
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail --silent --show-error --max-time 30 --retry 2 --retry-delay 2 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "https://desk.touchlineltd.co.ke/api/cron/push-dispatch"

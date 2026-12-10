@@ -599,7 +599,7 @@ export type RateCard = {
 };
 
 export type AlarmSeverity = "critical" | "warning" | "info";
-export type AlarmCategory = "invoice" | "job" | "quote" | "compliance" | "delivery" | "job_card";
+export type AlarmCategory = "invoice" | "job" | "quote" | "compliance" | "delivery" | "job_card" | "purchase";
 
 export type AlarmItem = {
   id: string;

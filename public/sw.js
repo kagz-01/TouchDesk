@@ -36,6 +36,53 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+self.addEventListener("push", (event) => {
+  let payload;
+  try {
+    payload = event.data?.json();
+  } catch {
+    console.error("[SW] Ignoring an invalid push notification payload.");
+    return;
+  }
+  if (!payload || typeof payload.title !== "string" || typeof payload.body !== "string") {
+    console.error("[SW] Ignoring an incomplete push notification payload.");
+    return;
+  }
+
+  const target = new URL(typeof payload.url === "string" ? payload.url : "/", self.location.origin);
+  if (target.origin !== self.location.origin) {
+    console.error("[SW] Ignoring a push notification with an external link.");
+    return;
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title.slice(0, 100), {
+      body: payload.body.slice(0, 180),
+      icon: "/__app/icon-192.png",
+      badge: "/__app/icon-192.png",
+      tag: typeof payload.tag === "string" ? payload.tag.slice(0, 200) : "touchdesk-event",
+      data: { url: `${target.pathname}${target.search}${target.hash}` },
+      renotify: false,
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "/", self.location.origin);
+  if (target.origin !== self.location.origin) return;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      const existing = clients.find((client) => new URL(client.url).origin === self.location.origin);
+      if (existing) {
+        return existing.navigate(target.href).then(() => existing.focus());
+      }
+      return self.clients.openWindow(target.href);
+    }),
+  );
+});
+
 // Fetch: Network-first for dynamic navigation and API, cache-first for static assets
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
