@@ -2,9 +2,12 @@ import { getSql, getTenantPostgresSql, type Sql } from "@/lib/db";
 import {
   assertCanRemoveTeammate,
   isConfiguredInitialOwner,
-  resolveWorkspaceRole,
 } from "./enrollment.ts";
-import { revokeTeamAccess } from "./team-access.ts";
+import {
+  acceptPendingTeamInvitations,
+  grantTeamAccess,
+  revokeTeamAccess,
+} from "./team-access.ts";
 import { calculate, type CalcResult, type DiscountKind, type PricingType, type VatCategory, type VatMode } from "./calc.ts";
 import { submitToEtims, matchMpesaReference } from "./etims.ts";
 import { addDays, amountInWords, mulDivRound, nairobiYear, todayNairobi } from "./money.ts";
@@ -814,6 +817,11 @@ export async function contextFor(userId: string): Promise<Ctx> {
   let members = await controlSql<Row>`select company_id, role from memberships where user_id = ${userId} order by created_at, company_id`;
   let member = members[0];
   if (!member) {
+    await acceptPendingTeamInvitations(controlSql, email);
+    members = await controlSql<Row>`select company_id, role from memberships where user_id = ${userId} order by created_at, company_id`;
+    member = members[0];
+  }
+  if (!member) {
     const existingCompanies = await controlSql<Row>`select id from companies order by created_at, id`;
     if (existingCompanies.length === 0) {
       if (!isBootstrapOwner) {
@@ -835,30 +843,6 @@ export async function contextFor(userId: string): Promise<Ctx> {
       await controlSql`insert into memberships (user_id, company_id, role)
         values (${userId}, ${companyIdSafe}, ${"boss"})
         on conflict (company_id, user_id) do update set role = ${"boss"}`;
-      members = await controlSql<Row>`select company_id, role from memberships where user_id = ${userId} order by created_at, company_id`;
-      member = members[0];
-    } else {
-      const allowed = (
-        await controlSql<Row>`select company_id, role from allowed_emails
-          where lower(email) = ${email}
-          order by created_at, company_id limit 1`
-      )[0];
-      if (!allowed) {
-        throw new Error("This account is not on the company team.");
-      }
-      const companyId = s(allowed, "company_id");
-      const customRoleRows = await controlSql<Row>`
-        select slug from company_roles
-        where company_id = ${companyId} and active = true
-      `;
-      const role = resolveWorkspaceRole(
-        s(allowed, "role"),
-        false,
-        customRoleRows.map((row) => s(row, "slug")),
-      );
-      await controlSql`insert into memberships (user_id, company_id, role)
-        values (${userId}, ${companyId}, ${role})
-        on conflict (company_id, user_id) do update set role = ${role}`;
       members = await controlSql<Row>`select company_id, role from memberships where user_id = ${userId} order by created_at, company_id`;
       member = members[0];
     }
@@ -1174,11 +1158,12 @@ export async function addTeammate(userId: string, email: string, role: Role | st
     )[0];
     if (!customRole) throw new Error("Choose a valid preset or custom role.");
   }
-  await controlSql`insert into allowed_emails (id, company_id, email, role) values (${id()}, ${c.companyId}, ${clean}, ${safeRole})
-    on conflict (company_id, email) do update set role = ${safeRole}`;
-  await controlSql`update memberships set role = ${safeRole}
-    where company_id = ${c.companyId}
-      and user_id in (select id from "user" where lower(email) = ${clean})`;
+  await grantTeamAccess(controlSql, {
+    invitationId: id(),
+    companyId: c.companyId,
+    email: clean,
+    role: safeRole,
+  });
   await audit(c, "update", "team", clean, safeRole);
   return listTeam(userId);
 }
@@ -4611,8 +4596,10 @@ const requestHits = new Map<string, number[]>();
 
 export async function ingestRequest(headerToken: string, body: Record<string, unknown>, ip: string) {
   const controlSql = await getSql();
-  const companies = await controlSql<Row>`select id, public_request_token from companies`;
-  const company = companies.find((candidate) => s(candidate, "public_request_token") === headerToken);
+  const company = (
+    await controlSql<Row>`select id, public_request_token from companies
+      where public_request_token = ${headerToken} limit 1`
+  )[0];
   if (!company || headerToken !== s(company, "public_request_token")) {
     throw new Error("Unauthorized");
   }

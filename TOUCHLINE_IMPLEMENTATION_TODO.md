@@ -1040,6 +1040,14 @@ product that can safely serve other companies.
   memberships; prove cross-company reads and writes are rejected.
 - [ ] Add company creation, owner confirmation, invitations, acceptance,
   membership revocation, and offboarding.
+  - [x] Existing teammates added to another company's Team & Access receive
+    that company membership immediately. New accounts accept every explicit
+    company invitation at their first authenticated workspace resolution.
+  - [x] Company-specific access removal deletes only that company membership
+    and invitation; active sessions are revoked so stale authorization cannot
+    continue.
+  - [ ] Create a new company with verified owner confirmation and tenant
+    database provisioning; this still requires a controlled provisioning flow.
 - [ ] Make new-company setup explicit; do not assign unknown users to
   Touchline or grant them owner access.
 - [ ] Add company-level backup/restore and a tested export/deletion path.
