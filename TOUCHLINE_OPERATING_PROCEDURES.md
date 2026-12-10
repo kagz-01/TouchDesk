@@ -38,7 +38,6 @@ Touchline's approved internal operations record, not in this public repository.
    terms before opening or changing work.
 
 ## Payment correction
-
 1. Verify the amount and source against the bank, M-Pesa, or customer record.
 2. Confirm whether the payment was recorded against the correct invoice and
    whether it was independently verified.
@@ -46,6 +45,32 @@ Touchline's approved internal operations record, not in this public repository.
    receipt merely to make a balance appear correct.
 4. Preserve a correction reason and affected receipt/payment references.
 5. Reconcile the client balance and retain proof of the independent verification.
+
+## Finance setup and collections
+
+1. The Boss or finance owner defines when each customer or tender uses a
+   deposit, milestone, partial delivery, completed-work, proforma, or full
+   invoice. TouchDesk supports those document kinds; it does not infer the
+   customer agreement.
+2. The accountant reviews VAT mode, withholding fields, credit-note limits,
+   invoice numbering, client KRA PIN requirements, required invoice fields,
+   and accounting export fields before the policy is adopted.
+3. Live eTIMS remains disabled until the accountant confirms the current
+   KRA/provider requirement and an approved end-to-end test passes. Mock/off
+   mode must not be represented as a government submission.
+4. Record M-Pesa, bank, cheque, and cash payments with the real received date
+   and a traceable reference. “Recorded” does not mean independently
+   verified; a finance reviewer adds the verification reference after checking
+   the source statement or received message.
+5. For a misallocated or duplicate payment, preserve the original record,
+   use the documented void/correction workflow, and reconcile the client
+   balance. Do not silently edit an issued invoice or payment.
+6. Overdue invoice alarms and aging reports are internal prompts, not automated
+   customer reminders. Any external reminder requires an approved recipient,
+   message, escalation schedule, opt-out process, and audit record.
+7. Use TouchDesk for operational invoice/payment tracking and exports. It is
+   not a complete general ledger; the approved accountant process remains the
+   source of financial close and statutory reporting.
 
 ## Delivery or installation exception
 

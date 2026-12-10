@@ -907,24 +907,38 @@ remains, who confirmed completion, and what follow-up is still required.
 
 - [ ] Confirm invoice timing for deposits, milestones, partial deliveries,
   completed work, tenders, and customer-specific terms.
+  - [x] Deposit, progress, proforma, and full invoices are represented; partial
+    delivery quantities and due dates remain visible for finance follow-up.
+  - [ ] Record Touchline/owner-approved timing rules for real customer and
+    tender scenarios before marking this policy complete.
 - [x] Add invoice-balance overpayment guards and a recorded-versus-verified
   payment state with independent reference/audit attribution. Voiding a receipt
   voids its linked payment; representative accounting reconciliation remains
   open.
 - [ ] Define a finance review for tax/VAT, withholding, credit notes, and
   required invoice fields with Touchline's accountant.
+  - [x] VAT modes, withholding calculations, credit notes, invoice fields,
+    payment terms, and KRA PIN warnings are implemented for review.
 - [ ] Decide the appropriate eTIMS path with the accountant and check current
   KRA/provider requirements. Keep the current integration marked mock/off
   until provider-approved end-to-end testing succeeds.
+  - [x] The live path is fail-closed and mock mode is clearly identified.
 - [x] Keep M-Pesa/Daraja integration unconnected. The app records payment
   references as recorded data and requires a separate independent verification
   action before marking a payment verified.
 - [ ] Define how bank transfer, cash, card, and mobile payments are verified,
   allocated to invoices, and corrected if posted incorrectly.
+  - [x] Bank, cheque, cash, and M-Pesa payment methods, invoice allocation,
+    direct unallocated payments, independent verification, and receipt voiding
+    are available.
 - [ ] Add and test overdue follow-up reminders, with clear recipient,
   escalation, opt-out, and audit behavior.
+  - [x] Overdue invoice status, aging report, alarm center, and invoice-level
+    follow-up links are available. External automated reminders remain unbuilt.
 - [ ] Confirm hand-off/export to Touchline's accounting process; do not treat
   TouchDesk's invoice and payment tracking as a complete general ledger.
+  - [x] Company export and report CSV/PDF views provide operational data; final
+    accountant-approved field mappings and reconciliation remain open.
 
 **Done when:** Finance staff can issue correct documents, distinguish
 recorded from verified payments, follow balances, and explain which tax and
