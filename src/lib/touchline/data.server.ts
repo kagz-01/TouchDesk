@@ -3371,7 +3371,7 @@ export async function createDirectJobCard(
     date_work_ready, repairs_works, site_measurements, company_rep, company_rep_date, pricing_mode,
     lines_json, subtotal_cents, vat_cents, grand_cents, artwork_revision_id
   ) values (
-    ${cardId}, ${c.companyId}, ${number}, ${jobId}, ${input.quoteId || ""}, ${input.clientId}, ${division}, ${"draft"}, ${today},
+    ${cardId}, ${c.companyId}, ${number}, ${jobId}, ${quoteId}, ${input.clientId}, ${division}, ${"draft"}, ${today},
     ${clip(input.dateWorkReady, 80)}, ${clip(input.repairsWorks, 1000)}, ${clip(input.siteMeasurements, 4000)},
     ${clip(input.companyRep, 120)}, ${today}, ${pricingMode},
     ${JSON.stringify(lines)}, ${subtotalCents}, ${0}, ${grandCents}, ${artworkRevisionId}
@@ -4461,13 +4461,13 @@ export async function clientStatement(userId: string, clientId: string) {
   const paymentRows = await c.sql<Row>`select p.*, r.number as receipt_number, i.number as inv_number
     from payments p
     left join receipts r on r.payment_id = p.id
-    left join invoices i on i.id = p.invoice_id
+    left join invoices i on i.id = p.invoice_id and i.company_id = p.company_id
     where p.company_id = ${c.companyId} and p.client_id = ${clientId} and p.status = 'posted'
     order by p.paid_on asc, p.created_at asc`;
 
   const creditRows = await c.sql<Row>`select cn.*, i.number as inv_number
     from credit_notes cn
-    join invoices i on i.id = cn.invoice_id
+    join invoices i on i.id = cn.invoice_id and i.company_id = cn.company_id
     where cn.company_id = ${c.companyId} and i.client_id = ${clientId} and cn.status = 'issued'
     order by cn.created_at asc`;
 

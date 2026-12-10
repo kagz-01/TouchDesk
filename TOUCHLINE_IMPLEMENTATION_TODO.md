@@ -1050,6 +1050,9 @@ product that can safely serve other companies.
     job card belongs to the selected company before creating the attachment.
     Direct job cards and invoices validate quotation/job/client relationships
     within the selected company.
+  - [x] Direct job-card writes use only a verified quotation ID. Client
+    statement payment and credit joins now require matching company ownership
+    so report rows cannot combine records across tenants.
 - [x] Add automated tests with at least two companies and users with different
   memberships; prove cross-company reads and writes are rejected.
 - [ ] Add company creation, owner confirmation, invitations, acceptance,
