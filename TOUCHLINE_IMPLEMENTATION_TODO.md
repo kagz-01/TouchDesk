@@ -1046,6 +1046,10 @@ product that can safely serve other companies.
   - [x] Direct deliveries and job cards validate that the selected client
     belongs to the selected company. Client-linked rate cards and duplicated
     rate cards reject foreign client IDs.
+  - [x] File uploads validate that the target catalog item, job, delivery, or
+    job card belongs to the selected company before creating the attachment.
+    Direct job cards and invoices validate quotation/job/client relationships
+    within the selected company.
 - [x] Add automated tests with at least two companies and users with different
   memberships; prove cross-company reads and writes are rejected.
 - [ ] Add company creation, owner confirmation, invitations, acceptance,

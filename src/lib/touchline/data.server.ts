@@ -3301,6 +3301,15 @@ export async function createDirectJobCard(
   )[0];
   if (!selectedClient) throw new Error("Client not found.");
   const jobId = clip(input.jobId, 80);
+  const quoteId = clip(input.quoteId, 80);
+  if (quoteId) {
+    const quote = (await c.sql<Row>`select id, client_id from quotations
+      where id = ${quoteId} and company_id = ${c.companyId}`)[0];
+    if (!quote) throw new Error("Quotation not found.");
+    if (s(quote, "client_id") !== input.clientId) {
+      throw new Error("The selected quotation must belong to the selected client.");
+    }
+  }
   let artworkRevisionId = "";
   if (jobId) {
     const job = (
@@ -3309,6 +3318,13 @@ export async function createDirectJobCard(
     if (!job) throw new Error("Job not found.");
     if (s(job, "client_id") !== input.clientId) {
       throw new Error("The selected job must belong to the selected client.");
+    }
+    if (quoteId) {
+      const linkedQuoteId = (await c.sql<Row>`select quote_id from jobs
+        where id = ${jobId} and company_id = ${c.companyId}`)[0];
+      if (s(linkedQuoteId ?? {}, "quote_id") && s(linkedQuoteId ?? {}, "quote_id") !== quoteId) {
+        throw new Error("The selected quotation must match the selected job.");
+      }
     }
     const currentArtwork = (
       await c.sql<Row>`select id from job_artwork_revisions
@@ -3923,6 +3939,29 @@ export async function createInvoice(
   assertPermission(c.effectivePermissions, "manageFinance");
   let quoteId = clip(input.quoteId, 80);
   const jobId = clip(input.jobId, 80);
+  if (jobId) {
+    const job = (await c.sql<Row>`select client_id, quote_id from jobs
+      where id = ${jobId} and company_id = ${c.companyId}`)[0];
+    if (!job) throw new Error("Job not found.");
+    if (quoteId) {
+      const linkedQuoteId = s(job, "quote_id");
+      if (linkedQuoteId && linkedQuoteId !== quoteId) {
+        throw new Error("The selected quotation must match the selected job.");
+      }
+    }
+  }
+  if (quoteId) {
+    const quote = (await c.sql<Row>`select id, client_id from quotations
+      where id = ${quoteId} and company_id = ${c.companyId}`)[0];
+    if (!quote) throw new Error("Quotation not found.");
+    if (jobId) {
+      const job = (await c.sql<Row>`select client_id from jobs
+        where id = ${jobId} and company_id = ${c.companyId}`)[0];
+      if (!job || s(job, "client_id") !== s(quote, "client_id")) {
+        throw new Error("The selected job must belong to the selected quotation's client.");
+      }
+    }
+  }
   if (!quoteId && !jobId && input.clientId) {
     const clientRow = (await c.sql<Row>`select * from clients where id = ${input.clientId} and company_id = ${c.companyId}`)[0];
     if (!clientRow) throw new Error("Client not found.");
@@ -4866,9 +4905,27 @@ export async function uploadFile(userId: string, input: { entity: string; entity
   const c = await contextFor(userId);
   const entity = assertFileAccess(c.effectivePermissions, input.entity, true);
   if (!input.dataBase64 || input.dataBase64.length > 5_500_000) throw new Error("File is empty or too large (max about 4 MB).");
+  const entityId = must(input.entityId, "Record", 80);
+  if (entity === "catalog") {
+    const target = (await c.sql<Row>`select id from catalog_items
+      where id = ${entityId} and company_id = ${c.companyId}`)[0];
+    if (!target) throw new Error("Catalog item not found.");
+  } else if (entity === "job") {
+    const target = (await c.sql<Row>`select id from jobs
+      where id = ${entityId} and company_id = ${c.companyId}`)[0];
+    if (!target) throw new Error("Job not found.");
+  } else if (entity === "delivery") {
+    const target = (await c.sql<Row>`select id from delivery_notes
+      where id = ${entityId} and company_id = ${c.companyId}`)[0];
+    if (!target) throw new Error("Delivery note not found.");
+  } else if (entity === "job_card") {
+    const target = (await c.sql<Row>`select id from job_cards
+      where id = ${entityId} and company_id = ${c.companyId}`)[0];
+    if (!target) throw new Error("Job card not found.");
+  }
   const fileId = id();
   await c.sql`insert into files (id, company_id, entity, entity_id, label, filename, mime, data_base64, created_by)
-    values (${fileId}, ${c.companyId}, ${entity}, ${must(input.entityId, "Record", 80)},
+    values (${fileId}, ${c.companyId}, ${entity}, ${entityId},
       ${clip(input.label, 80)}, ${must(input.filename, "Filename", 180)}, ${clip(input.mime, 80) || "application/octet-stream"}, ${input.dataBase64}, ${c.userId})`;
   await audit(c, "upload", entity, input.entityId, input.filename);
   return listFiles(userId, entity, input.entityId);
