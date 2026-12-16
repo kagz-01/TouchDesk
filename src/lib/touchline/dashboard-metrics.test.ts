@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dashboardDivisionStats, filterDashboardAlarms } from "./dashboard-metrics.ts";
+import {
+  dashboardDivisionStats,
+  filterDashboardAlarms,
+  filterDashboardNewRequests,
+} from "./dashboard-metrics.ts";
 
 test("dashboard alarm filter scopes division alerts and retains company-wide alerts", () => {
   const alarms = [
@@ -16,6 +20,22 @@ test("dashboard alarm filter scopes division alerts and retains company-wide ale
   assert.deepEqual(
     filterDashboardAlarms(alarms, "all").map((alarm) => alarm.id),
     ["branding-job", "signage-job", "company-compliance"],
+  );
+});
+
+test("dashboard new-request queue follows the selected division", () => {
+  const requests = [
+    { id: "branding-request", division: "branding" as const },
+    { id: "signage-request", division: "signage" as const },
+  ];
+
+  assert.deepEqual(
+    filterDashboardNewRequests(requests, "branding").map((request) => request.id),
+    ["branding-request"],
+  );
+  assert.deepEqual(
+    filterDashboardNewRequests(requests, "all").map((request) => request.id),
+    ["branding-request", "signage-request"],
   );
 });
 

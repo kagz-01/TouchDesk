@@ -39,6 +39,15 @@ export function filterDashboardAlarms<T extends { division?: Division }>(
     : alarms.filter((alarm) => !alarm.division || alarm.division === division);
 }
 
+export function filterDashboardNewRequests<T extends { division: Division }>(
+  requests: readonly T[],
+  division: "all" | Division,
+): T[] {
+  return division === "all"
+    ? [...requests]
+    : requests.filter((request) => request.division === division);
+}
+
 export function dashboardDivisionStats(
   division: "all" | Division,
   quotes: readonly DashboardQuoteMetric[],

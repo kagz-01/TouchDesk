@@ -5489,8 +5489,29 @@ export async function loadPublic(shareToken: string) {
 export async function dashboard(userId: string) {
   const c = await contextFor(userId);
   const canViewFinancials = hasPermission(c.effectivePermissions, "viewFinancials");
+  const canViewRequests = hasPermission(c.effectivePermissions, "viewRequests");
   const today = todayNairobi();
   const month = today.slice(0, 7);
+  const newRequestRows = canViewRequests
+    ? await c.sql<Row>`select recent.id, recent.source, recent.contact_name, recent.company_name,
+        recent.product, recent.division, recent.created_at, recent.total_new_count,
+        recent.division_new_count
+      from (
+        select r.id, r.source, r.contact_name, r.company_name, r.product, r.division, r.created_at,
+          count(*) over() as total_new_count,
+          count(*) over(partition by r.division) as division_new_count,
+          row_number() over(partition by r.division order by r.created_at desc) as division_rank
+        from requests r
+        where r.company_id = ${c.companyId} and r.status = ${"new"}
+      ) recent
+      where recent.division_rank <= 5
+      order by recent.created_at desc`
+    : [];
+  const newRequestCountByDivision = { branding: 0, signage: 0 };
+  for (const row of newRequestRows) {
+    const division = divisionOf(s(row, "division"));
+    newRequestCountByDivision[division] = n(row, "division_new_count");
+  }
   const quotes = canViewFinancials ? await c.sql<Row>`select q.status, q.totals_json, q.validity_until, q.project_title, q.number, q.id, q.updated_at,
       q.division,
       cl.name as client_name
@@ -5896,6 +5917,17 @@ export async function dashboard(userId: string) {
   });
   return {
     ...allStats,
+    newRequestCount: newRequestRows.length ? n(newRequestRows[0], "total_new_count") : 0,
+    newRequestCountByDivision,
+    recentRequests: newRequestRows.map((r) => ({
+      id: s(r, "id"),
+      source: s(r, "source"),
+      contactName: s(r, "contact_name"),
+      companyName: s(r, "company_name"),
+      product: s(r, "product"),
+      division: divisionOf(s(r, "division")),
+      createdAt: s(r, "created_at"),
+    })),
     sentCount: sentish.length,
     collectedThisMonthCents,
     masterRateCardsCount,

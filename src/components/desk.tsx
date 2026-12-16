@@ -44,7 +44,10 @@ import { OperationsGuide } from "./operations-guide";
 import { QuoteEditor } from "./quote-editor";
 import { AttachmentsPanel } from "./attachments-panel";
 import { NotificationSettings } from "./notification-settings";
-import { filterDashboardAlarms } from "@/lib/touchline/dashboard-metrics";
+import {
+  filterDashboardAlarms,
+  filterDashboardNewRequests,
+} from "@/lib/touchline/dashboard-metrics";
 import { DeliveryPaper, InvoicePaper, JobCardPaper, QuotePaper, RateCardPaper, ReceiptPaper, StatementPaper, type DocumentPrintOptions } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { DEFAULT_DOC_PRINT_OPTIONS, DocumentActionsBar, GenerateDropdown, PrintButton, PrintOptionsDropdown, SaveDropdown, touchlineWhatsAppUrl, triggerSavePdf } from "./print-dialog";
@@ -482,6 +485,7 @@ export function DashboardPage() {
   const { ws } = useWs();
   const permissions = ws?.effectivePermissions ?? ws?.role;
   const canViewFinancials = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewFinancials");
+  const canViewRequests = hasPermission(permissions, "viewRequests");
   const canViewCommercialPricing = hasPermission(permissions, "viewCommercialPricing");
   const canWriteQuote =
     hasPermission(permissions, "write") && hasPermission(permissions, "viewCommercialPricing");
@@ -594,6 +598,9 @@ export function DashboardPage() {
     }
     return true;
   });
+  const filteredNewRequests = filterDashboardNewRequests(data.recentRequests, divisionFilter);
+  const filteredNewRequestCount =
+    divisionFilter === "all" ? data.newRequestCount : data.newRequestCountByDivision[divisionFilter];
 
   return (
     <div className="grid gap-5">
@@ -793,8 +800,98 @@ export function DashboardPage() {
         onRestore={handleRestoreAlarms}
       />
 
-      {/* 3-Column Scannable Operational Queues */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      {/* Scannable operational queues */}
+      <div
+        className={`grid grid-cols-1 gap-4 ${
+          canViewFinancials
+            ? canViewRequests
+              ? "lg:grid-cols-2 2xl:grid-cols-4"
+              : "lg:grid-cols-3"
+            : canViewRequests
+              ? "lg:grid-cols-2"
+              : "lg:grid-cols-1"
+        }`}
+      >
+        {canViewRequests && (
+          <section
+            role="region"
+            aria-label="New requests"
+            className="flex flex-col overflow-hidden rounded-2xl border border-line bg-card"
+          >
+            <div className="flex items-center justify-between border-b border-line/70 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <Mail className="size-4 text-muted" />
+                <h3 className="font-display text-xs font-bold uppercase tracking-wider text-ink">
+                  New Requests
+                </h3>
+                <span className="text-[11px] font-semibold tabular-nums text-muted">
+                  ({filteredNewRequestCount})
+                </span>
+              </div>
+              <Link
+                to="/requests"
+                className="flex items-center gap-0.5 text-xs font-semibold text-muted transition-colors hover:text-ink"
+              >
+                Review <ChevronRight className="size-3.5" />
+              </Link>
+            </div>
+            <div className="flex-1 divide-y divide-line/60">
+              {filteredNewRequests.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-2 p-8 text-center">
+                  <p className="text-xs text-muted">
+                    {filteredNewRequestCount === 0
+                      ? "No new requests"
+                      : "No new requests in this division"}
+                  </p>
+                </div>
+              ) : (
+                filteredNewRequests.map((request) => (
+                  <Link
+                    key={request.id}
+                    to="/requests"
+                    aria-label={`Review request from ${request.companyName || request.contactName || "a customer"}`}
+                    className="group flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-paper/50 focus-visible:bg-paper/50 focus-visible:outline-none"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold text-ink">
+                        {request.companyName ||
+                          request.contactName ||
+                          "New customer request"}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-muted">
+                        {request.product || "Project details provided"}
+                      </p>
+                      <p className="mt-1 text-[11px] text-muted">
+                        {request.source === "website"
+                          ? "Website"
+                          : request.source === "client_portal"
+                            ? "Customer portal"
+                            : request.source === "field"
+                              ? "Field / walk-in"
+                              : request.source}
+                        {" · "}
+                        {request.division === "branding" ? "Branding" : "Signage"}
+                      </p>
+                      <p className="mt-0.5 text-[10px] text-muted">
+                        {new Date(request.createdAt).toLocaleString("en-KE", {
+                          timeZone: "Africa/Nairobi",
+                          month: "short",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-gold/15 px-2 py-0.5 text-[10px] font-bold text-ink">
+                      New
+                    </span>
+                  </Link>
+                ))
+              )}
+            </div>
+          </section>
+        )}
+
         {/* 1. Recent Quotations */}
         {canViewFinancials && (
         <section role="region" aria-label="Recent quotations" className="flex flex-col rounded-2xl border border-line bg-card overflow-hidden">
