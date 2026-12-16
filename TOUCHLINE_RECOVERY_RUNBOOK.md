@@ -9,11 +9,12 @@ been created for backups. Automation files are prepared, but account security,
 Drive folder and access, OAuth credentials, active schedule, notification
 route, and restore capability have not been configured or verified. The
 workflow is published but disabled; its GitHub Actions environment is limited
-to `main`, and has no secrets or variables. On 2026-12-16, `main` was protected
-with a required pull request and one approving review, enforced for
-administrators; stale approvals are dismissed, and force pushes and branch
-deletion are disabled. This repository is public, so the account email is
-intentionally kept out of its files. No production data has been backed up.
+to `main`; only the non-secret Drive alias is configured, with no credentials
+or age recipient. On 2026-12-16, `main` was protected with a required pull
+request and one approving review, enforced for administrators; stale approvals
+are dismissed, and force pushes and branch deletion are disabled. This
+repository is public, so the account email is intentionally kept out of its
+files. No production data has been backed up.
 Do not treat this runbook as evidence that a recoverable backup exists.
 
 ## Recovery objectives
@@ -47,8 +48,8 @@ workflow has since been published to GitHub and disabled pending credentials.
 The `touchline-backup` environment exists and is restricted to `main`. On
 2026-12-16, `main` was protected with a required pull request and one approving
 review, including administrators; stale approvals are dismissed, and force
-pushes and branch deletion are disabled. No GitHub environment secrets or
-variables are set.
+pushes and branch deletion are disabled. Only the non-secret Drive alias is
+configured; no environment secrets or age recipient are set.
 
 ### Options reviewed
 
@@ -250,7 +251,9 @@ must record and verify:
   dedicated account has been created. Verify account security, folder access,
   automation credentials, named operators, access restrictions, and alerts.
   The workflow is published but disabled; its environment is `main`-only with
-  no secrets or variables. Protect `main` before configuring credentials.
+  only the non-secret Drive alias configured; credentials and the age recipient
+  remain unset. Enter credentials only after account security and folder access
+  are verified.
 - The named incident lead, database operator, and release operator, with an
   escalation route.
 - Monitoring and alert ownership for database connectivity and failed

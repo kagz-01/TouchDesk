@@ -26,6 +26,10 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
+function defaultContactEmail(): string {
+  return process.env.TOUCHDESK_CONTACT_EMAIL?.trim() || "info@touchlinebrandingltd.co.ke";
+}
+
 export async function sendEmail({
   to,
   subject,
@@ -59,7 +63,7 @@ export async function sendEmail({
         subject,
         html,
         text,
-        reply_to: replyTo || "info@touchlinebrandingltd.co.ke",
+        reply_to: replyTo || defaultContactEmail(),
       }),
     });
 
@@ -176,7 +180,7 @@ export function buildDocumentEmailHtml({
   docType,
   companyName = "Touchline Branding Limited",
   phone = "+254 722 668 696 / +254 700 485 400",
-  email = "info@touchlinebrandingltd.co.ke",
+  email = defaultContactEmail(),
 }: {
   title: string;
   message?: string;

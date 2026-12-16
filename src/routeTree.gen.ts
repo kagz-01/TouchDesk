@@ -43,6 +43,7 @@ import { Route as RateCardsRateCardIdRouteImport } from './routes/rate-cards/$ra
 import { Route as RateCardsNewRouteImport } from './routes/rate-cards/new'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCronPushDispatchRouteImport } from './routes/api/cron/push-dispatch'
+import { Route as ApiPublicCustomerPortalRouteImport } from './routes/api/public/customer-portal'
 import { Route as ApiPublicRequestRouteImport } from './routes/api/public/request'
 
 const IndexRoute = IndexRouteImport.update({
@@ -215,6 +216,11 @@ const ApiCronPushDispatchRoute = ApiCronPushDispatchRouteImport.update({
   path: '/api/cron/push-dispatch',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicCustomerPortalRoute = ApiPublicCustomerPortalRouteImport.update({
+  id: '/api/public/customer-portal',
+  path: '/api/public/customer-portal',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicRequestRoute = ApiPublicRequestRouteImport.update({
   id: '/api/public/request',
   path: '/api/public/request',
@@ -256,6 +262,7 @@ export interface FileRoutesByFullPath {
   '/rate-cards/': typeof RateCardsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/push-dispatch': typeof ApiCronPushDispatchRoute
+  '/api/public/customer-portal': typeof ApiPublicCustomerPortalRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
 export interface FileRoutesByTo {
@@ -293,6 +300,7 @@ export interface FileRoutesByTo {
   '/rate-cards': typeof RateCardsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/push-dispatch': typeof ApiCronPushDispatchRoute
+  '/api/public/customer-portal': typeof ApiPublicCustomerPortalRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
 export interface FileRoutesById {
@@ -331,6 +339,7 @@ export interface FileRoutesById {
   '/rate-cards/': typeof RateCardsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/cron/push-dispatch': typeof ApiCronPushDispatchRoute
+  '/api/public/customer-portal': typeof ApiPublicCustomerPortalRoute
   '/api/public/request': typeof ApiPublicRequestRoute
 }
 export interface FileRouteTypes {
@@ -370,6 +379,7 @@ export interface FileRouteTypes {
     | '/rate-cards/'
     | '/api/auth/$'
     | '/api/cron/push-dispatch'
+    | '/api/public/customer-portal'
     | '/api/public/request'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -407,6 +417,7 @@ export interface FileRouteTypes {
     | '/rate-cards'
     | '/api/auth/$'
     | '/api/cron/push-dispatch'
+    | '/api/public/customer-portal'
     | '/api/public/request'
   id:
     | '__root__'
@@ -444,6 +455,7 @@ export interface FileRouteTypes {
     | '/rate-cards/'
     | '/api/auth/$'
     | '/api/cron/push-dispatch'
+    | '/api/public/customer-portal'
     | '/api/public/request'
   fileRoutesById: FileRoutesById
 }
@@ -482,6 +494,7 @@ export interface RootRouteChildren {
   RateCardsIndexRoute: typeof RateCardsIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCronPushDispatchRoute: typeof ApiCronPushDispatchRoute
+  ApiPublicCustomerPortalRoute: typeof ApiPublicCustomerPortalRoute
   ApiPublicRequestRoute: typeof ApiPublicRequestRoute
 }
 
@@ -725,6 +738,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronPushDispatchRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/customer-portal': {
+      id: '/api/public/customer-portal'
+      path: '/api/public/customer-portal'
+      fullPath: '/api/public/customer-portal'
+      preLoaderRoute: typeof ApiPublicCustomerPortalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/request': {
       id: '/api/public/request'
       path: '/api/public/request'
@@ -770,6 +790,7 @@ const rootRouteChildren: RootRouteChildren = {
   RateCardsIndexRoute: RateCardsIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCronPushDispatchRoute: ApiCronPushDispatchRoute,
+  ApiPublicCustomerPortalRoute: ApiPublicCustomerPortalRoute,
   ApiPublicRequestRoute: ApiPublicRequestRoute,
 }
 export const routeTree = rootRouteImport

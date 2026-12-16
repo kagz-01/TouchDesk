@@ -29,7 +29,7 @@ async function loadEnv() {
 async function main() {
   const env = await loadEnv();
   const apiKey = env.RESEND_API_KEY;
-  const toEmail = process.argv[2] || "info@touchlinebrandingltd.co.ke";
+  const toEmail = process.argv[2] || env.TOUCHDESK_CONTACT_EMAIL || "info@touchlinebrandingltd.co.ke";
 
   console.log("==================================================");
   console.log(" TouchDesk Resend Email Test");

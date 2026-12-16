@@ -25,6 +25,10 @@ case "$TOUCHLINE_BACKUP_DATABASE_URL" in
   *) fail "backup database URL must use PostgreSQL" ;;
 esac
 
+if [[ "$TOUCHLINE_BACKUP_DATABASE_URL" =~ @[^/]*\.pooler\.supabase\.com:6543(/|\?|$) ]]; then
+  fail "backup database URL must not use the Supabase transaction pooler"
+fi
+
 if [[ ! "$TOUCHLINE_BACKUP_RCLONE_REMOTE" =~ ^[[:alnum:]_-]+$ ]]; then
   fail "backup Drive remote name contains unsupported characters"
 fi
