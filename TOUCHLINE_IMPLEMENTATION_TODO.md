@@ -797,8 +797,10 @@ dispatched quote lines.
     print and Word quote exports. Word exports now use the configured VAT rate
     and omit fabricated Touchline tax, payment, and default-term details when
     those company settings are empty.
-  - [ ] Add/verify the approved company logo in Word exports and complete a
-    visual review of all quote document variants.
+  - [X] Embed the configured branding or signage company logo in Word quote
+    exports, normalize it to PNG, and preserve its aspect ratio.
+  - [ ] Visually review Word and print quote variants against Touchline's
+    approved logo and real production examples.
 - [ ] Confirm every approved quote can be traced to its resulting job,
   invoices, deliveries, and payments.
   - [X] Add company-scoped links from the quote to linked jobs, deliveries,
