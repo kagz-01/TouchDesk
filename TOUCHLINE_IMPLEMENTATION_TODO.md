@@ -49,10 +49,11 @@ have been prepared but not configured or run: the Touchline-owned Drive
 account has been created but its security, folder, credentials, access
 restrictions, notifications, and restore rehearsal remain outstanding. The
 workflow is published but disabled; the `touchline-backup` environment is
-restricted to `main` and has no secrets or variables. Since `main` is
-unprotected, agree and configure branch review requirements before adding
-credentials. The repository is public, so keep the account email in private
-operations records.
+restricted to `main` and has no secrets or variables. On 2026-12-16, `main`
+was protected with a required pull request and one approving review; stale
+approvals are dismissed, administrators are subject to the rule, and force
+pushes and branch deletion are disabled. The repository is public, so keep the
+account email in private operations records.
 The Boss, Admin, and IT support roles share responsibility; named operators
 still need to be assigned. On 2026-12-07,
 after a dependency check and explicit approval, production cleanup removed
@@ -560,14 +561,15 @@ onboarding any unrelated company.
   account has been created, but its security and Drive access are unverified.
   The script and 05:29 Nairobi-time workflow are published, but the workflow
   is disabled and no secrets or variables are configured. Its
-  `touchline-backup` environment is restricted to `main`, but `main` is not
-  protected; establish the review policy before adding credentials. Use a
-  maintenance/session-pooler
-  database connection, age recipient, and rclone config held only in its
-  environment secrets/variables. Assign named people from the Boss, Admin,
-  and IT support roles, configure alerts, and complete an isolated restore
-  rehearsal. Until then this is an approved direction and prepared automation,
-  not an installed or proven backup.
+  `touchline-backup` environment is restricted to `main`. On 2026-12-16, `main`
+  was protected with a required pull request and one approving review, enforced
+  for administrators; stale approvals are dismissed and force pushes and
+  deletion are disabled. Use a maintenance/session-pooler database connection,
+  age recipient, and rclone config held only in its environment secrets and
+  variables. Assign named people from the Boss, Admin, and IT support roles,
+  configure alerts, and complete an isolated restore rehearsal. Until then
+  this is an approved direction and prepared automation, not an installed or
+  proven backup.
   - [x] Add a daily schedule and manual trigger with read-only repository
     permissions and a dedicated GitHub Actions environment; keep the workflow
     paused until setup is complete.
