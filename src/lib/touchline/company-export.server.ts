@@ -48,6 +48,7 @@ export async function buildCompanyExport(
   sql: Sql,
   companyId: string,
   role: Role,
+  controlSql: Sql = sql,
 ): Promise<string> {
   assertPermission(role, "manageCompany");
 
@@ -92,6 +93,14 @@ export async function buildCompanyExport(
      from share_link_accesses a
      join share_links sl on sl.token = a.token
      where sl.company_id = $1`,
+    [companyId],
+  );
+  tables["quote_share_events"] = await controlSql.query<ExportRow>(
+    `select * from quote_share_events where company_id = $1`,
+    [companyId],
+  );
+  tables["customer_document_share_events"] = await controlSql.query<ExportRow>(
+    `select * from customer_document_share_events where company_id = $1`,
     [companyId],
   );
 

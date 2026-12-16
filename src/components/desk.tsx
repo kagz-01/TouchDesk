@@ -1148,14 +1148,18 @@ export function RequestsPage() {
               <p className="text-sm">{row.product} {row.quantity ? `· ${row.quantity}` : ""}</p>
               <p className="text-sm text-muted">{row.phone} {row.email}</p>
               <p className="mt-1 text-[11px] text-muted">
-                {row.source === "field" ? "Field / walk-in lead" : row.source === "website" ? "Website request" : row.source === "client_portal" ? "Customer portal request" : row.source}
+                {row.requestType.replaceAll("_", " ")} request · {row.source === "field" ? "Field / walk-in lead" : row.source === "website" ? "Website request" : row.source === "client_portal" ? "Customer portal request" : row.source}
                 {row.createdByName ? ` · Recorded by ${row.createdByName}` : ""}
               </p>
               {row.message ? <p className="mt-2 text-sm text-pretty">{row.message}</p> : null}
               <div className="mt-3 flex flex-wrap gap-2">
-                {row.quoteId && hasPermission(permissions, "viewCommercialPricing") ? <Link to="/quotes/$quoteId" params={{ quoteId: row.quoteId }}><Button variant="ghost">Open quotation</Button></Link> : (
-                    !row.quoteId && canCreateRequestQuote ? <Button onClick={() => void run("Quotation started", () => convertRequest({ data: row.id }).then((q) => navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } })))}>Make quotation</Button> : null
-                )}
+                {row.requestType === "rate_card" && hasPermission(permissions, "viewCommercialPricing") ? (
+                  <Link to="/rate-cards"><Button variant="ghost">Open rate cards</Button></Link>
+                ) : row.quoteId && hasPermission(permissions, "viewCommercialPricing") ? (
+                  <Link to="/quotes/$quoteId" params={{ quoteId: row.quoteId }}><Button variant="ghost">Open quotation</Button></Link>
+                ) : !row.quoteId && canCreateRequestQuote ? (
+                  <Button onClick={() => void run("Quotation started", () => convertRequest({ data: row.id }).then((q) => navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } })))}>Make quotation</Button>
+                ) : null}
                   {canManageRequests ? (
                     <>
                       <Button variant="ghost" onClick={() => void run("Updated", () => setRequestStatus({ data: { id: row.id, status: "contacted" } }).then(setRows))}>Mark contacted</Button>
@@ -13001,18 +13005,20 @@ export function PublicDoc({ token }: { token: string }) {
         />
       ) : null}
 
-      <section className="no-print mx-auto mt-8 max-w-4xl rounded-2xl border border-line bg-surface p-5 sm:p-6">
-        <h2 className="font-display text-base font-bold text-ink">Keep up with your Touchline requests</h2>
-        <p className="mt-2 max-w-2xl text-sm text-muted">
-          Create a free account with the same email used for your request to track website requests and quotations. This shared document link will continue to work without an account.
-        </p>
-        <a
-          href="https://touchlineltd.co.ke/account/register?division=hub"
-          className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-gold px-5 py-2.5 text-sm font-bold text-ink transition-colors hover:bg-gold/90"
-        >
-          Create a free account
-        </a>
-      </section>
+      {["quote", "invoice", "delivery", "receipt", "statement", "jobcard", "ratecard"].includes(doc.kind) ? (
+        <section className="no-print mx-auto mt-8 max-w-4xl rounded-2xl border border-line bg-surface p-5 sm:p-6">
+          <h2 className="font-display text-base font-bold text-ink">Keep your Touchline records in one place</h2>
+          <p className="mt-2 max-w-2xl text-sm text-muted">
+            Create a free account using the email address linked to your Touchline client record to keep shared documents and updates together. This public document link continues to work without an account.
+          </p>
+          <a
+            href="https://touchlineltd.co.ke/account/register?division=hub"
+            className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-gold px-5 py-2.5 text-sm font-bold text-ink transition-colors hover:bg-gold/90"
+          >
+            Create a free account
+          </a>
+        </section>
+      ) : null}
 
     </main>
   );
@@ -13133,6 +13139,15 @@ export function StatementButton({ clientId }: { clientId: string }) {
                       <Button variant="ghost" onClick={copyUrl}>
                         {copied ? "✓ Copied" : "🔗 Copy Link"}
                       </Button>
+                      {data.client?.id ? (
+                        <SendDialog
+                          kind="statement"
+                          entity="statement"
+                          docId={data.client.id}
+                          title={`Statement of Account - ${data.client.name}`}
+                          clientId={data.client.id}
+                        />
+                      ) : null}
                     </>
                   )}
                 </div>

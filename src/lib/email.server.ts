@@ -181,6 +181,7 @@ export function buildDocumentEmailHtml({
   companyName = "Touchline Branding Limited",
   phone = "+254 722 668 696 / +254 700 485 400",
   email = defaultContactEmail(),
+  portalUrl,
 }: {
   title: string;
   message?: string;
@@ -189,7 +190,9 @@ export function buildDocumentEmailHtml({
   companyName?: string;
   phone?: string;
   email?: string;
+  portalUrl?: string;
 }): string {
+  const safePortalUrl = portalUrl ? escapeHtml(portalUrl) : "";
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -236,6 +239,19 @@ export function buildDocumentEmailHtml({
                 Or copy and paste this link in your browser:<br>
                 <a href="${viewUrl}" style="color: #2563eb; word-break: break-all;">${viewUrl}</a>
               </p>
+              ${
+                portalUrl
+                  ? `<div style="margin-top: 28px; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px; background-color: #fafafa;">
+                      <h3 style="margin: 0 0 8px; font-size: 16px; color: #1f2937;">Keep your Touchline records in one place</h3>
+                      <p style="margin: 0 0 16px; font-size: 14px; line-height: 1.6; color: #4b5563;">
+                        Create an account with this email address to find this document alongside your other shared records and updates. You can still use the document link above without an account.
+                      </p>
+                      <a href="${safePortalUrl}" style="display: inline-block; padding: 11px 18px; border-radius: 8px; background-color: #d6aa52; color: #1c1914; font-size: 14px; font-weight: 700; text-decoration: none;">
+                        Create your account
+                      </a>
+                    </div>`
+                  : ""
+              }
             </td>
           </tr>
 

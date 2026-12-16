@@ -644,6 +644,7 @@ CREATE TABLE IF NOT EXISTS requests (
   id text PRIMARY KEY,
   company_id text NOT NULL,
   source text NOT NULL,
+  request_type text NOT NULL DEFAULT 'quote',
   contact_name text NOT NULL DEFAULT '',
   company_name text NOT NULL DEFAULT '',
   phone text NOT NULL DEFAULT '',
@@ -756,6 +757,35 @@ CREATE TABLE IF NOT EXISTS share_link_accesses (
 );
 
 CREATE INDEX IF NOT EXISTS share_link_accesses_token_idx ON share_link_accesses (token, accessed_at);
+
+CREATE TABLE IF NOT EXISTS quote_share_events (
+  id bigserial PRIMARY KEY,
+  company_id text NOT NULL,
+  quote_id text NOT NULL,
+  recipient_email text NOT NULL,
+  channel text NOT NULL CHECK (channel IN ('email', 'whatsapp', 'share_sheet')),
+  sent_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS quote_share_events_recipient_idx
+  ON quote_share_events (company_id, lower(recipient_email), quote_id);
+
+CREATE TABLE IF NOT EXISTS customer_document_share_events (
+  id bigserial PRIMARY KEY,
+  company_id text NOT NULL,
+  document_kind text NOT NULL CHECK (
+    document_kind IN ('quote', 'invoice', 'delivery', 'receipt', 'statement', 'jobcard', 'ratecard')
+  ),
+  document_id text NOT NULL,
+  recipient_email text NOT NULL,
+  channel text NOT NULL CHECK (channel IN ('email', 'whatsapp', 'share_sheet')),
+  sent_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS customer_document_share_events_recipient_idx
+  ON customer_document_share_events (company_id, lower(recipient_email), document_kind, document_id);
 
 -- Internal schema version tracking table
 CREATE TABLE IF NOT EXISTS _migrations (

@@ -29,7 +29,12 @@ import {
 import { buildCompanyExport } from "./company-export.server.ts";
 import { clientDeletionBlockers, quoteDeletionBlockers } from "./deletion-guards.ts";
 import { normalizeKraPin } from "./client-identity.ts";
+import { z } from "zod";
 import {
+  customerInvoiceStatus,
+  customerRequestType,
+  customerSafeDeliveryStatus,
+  customerSafeJobStage,
   matchesCustomerPortalToken,
   normalizeCustomerEmail,
 } from "./customer-portal.ts";
@@ -177,6 +182,7 @@ function int(value: unknown, fallback = 0): number {
 
 const PRICING = new Set(["piece", "sqm", "letter", "linear", "lump", "apparel"]);
 const VAT = new Set(["standard", "zero", "exempt"]);
+const CustomerPortalEmailSchema = z.string().trim().email().max(254);
 
 export type Ctx = {
   sql: Sql;
@@ -1120,7 +1126,7 @@ export async function saveCompany(userId: string, patch: Partial<Company>) {
 
 export async function exportCompanyData(userId: string) {
   const c = await contextFor(userId);
-  return buildCompanyExport(c.sql, c.companyId, c.role);
+  return buildCompanyExport(c.sql, c.companyId, c.role, await getSql());
 }
 
 export async function saveLogo(userId: string, slot: "company" | "branding" | "signage", dataUrl: string) {
@@ -4615,6 +4621,7 @@ export async function listRequests(userId: string) {
   return rows.map((row): RequestRow => ({
     id: s(row, "id"),
     source: s(row, "source"),
+    requestType: s(row, "request_type") || "quote",
     contactName: s(row, "contact_name"),
     companyName: s(row, "company_name"),
     phone: s(row, "phone"),
@@ -4759,6 +4766,7 @@ export async function ingestRequest(headerToken: string, body: Record<string, un
   if (source !== "website" && source !== "client_portal") {
     throw new Error("Request source is invalid.");
   }
+  const requestType = customerRequestType(body.requestType);
   const requestedId = body.requestId;
   if (requestedId !== undefined && (
     typeof requestedId !== "string"
@@ -4792,8 +4800,8 @@ export async function ingestRequest(headerToken: string, body: Record<string, un
   if (stamps.length >= 30) throw new Error("Too many requests. Try again later.");
   stamps.push(now);
   requestHits.set(ip, stamps);
-  const inserted = await sql<Row>`insert into requests (id, company_id, source, contact_name, company_name, phone, email, product, quantity, deadline, message, division, created_by)
-    values (${requestId}, ${s(company, "id")}, ${source}, ${clip(body.contactName, 160)}, ${clip(body.companyName, 200)},
+  const inserted = await sql<Row>`insert into requests (id, company_id, source, request_type, contact_name, company_name, phone, email, product, quantity, deadline, message, division, created_by)
+    values (${requestId}, ${s(company, "id")}, ${source}, ${requestType}, ${clip(body.contactName, 160)}, ${clip(body.companyName, 200)},
       ${clip(body.phone, 40)}, ${clip(body.email, 160)}, ${must(body.product, "Product", 240)}, ${clip(body.quantity, 40)},
       ${clip(body.deadline, 40)}, ${clip(body.message, 2000)}, ${divisionOf(body.division)}, ${"public"})
     on conflict (id) do nothing returning id`;
@@ -4848,8 +4856,36 @@ export async function getCustomerPortalSnapshot(
     sql = await getTenantPostgresSql(s(tenantMapping, "database_secret_ref"), process.env);
   }
 
+  const contacts = await sql<Row>`select id, client_id from contacts
+    where company_id = ${companyId} and lower(trim(email)) = ${normalizedEmail}`;
+  const contactIds = contacts.map((row) => s(row, "id"));
+  const clientIds = [...new Set(contacts.map((row) => s(row, "client_id")).filter(Boolean))];
+
+  const sharedDocuments = await controlSql<Row>`
+    select distinct document_kind, document_id from customer_document_share_events
+    where company_id = ${companyId}
+      and lower(recipient_email) = ${normalizedEmail}
+  `;
+  const sharedIdsByKind = new Map<string, string[]>();
+  for (const row of sharedDocuments) {
+    const kind = s(row, "document_kind");
+    const ids = sharedIdsByKind.get(kind) ?? [];
+    ids.push(s(row, "document_id"));
+    sharedIdsByKind.set(kind, ids);
+  }
+
+  const sharedQuoteRows = await controlSql<Row>`
+    select distinct quote_id from quote_share_events
+    where company_id = ${companyId}
+      and lower(recipient_email) = ${normalizedEmail}
+  `;
+  const sharedQuoteIds = [...new Set([
+    ...sharedQuoteRows.map((row) => s(row, "quote_id")),
+    ...(sharedIdsByKind.get("quote") ?? []),
+  ])];
+
   const requests = await sql<Row>`
-    select r.id, r.product, r.message, r.quantity, r.division, r.status, r.quote_id,
+    select r.id, r.request_type, r.product, r.message, r.quantity, r.division, r.status, r.quote_id,
       r.created_at::text as created_at
     from requests r
     where r.company_id = ${companyId}
@@ -4872,12 +4908,13 @@ export async function getCustomerPortalSnapshot(
     where q.company_id = ${companyId}
       and q.is_template = false
       and q.status in ('approved', 'sent', 'viewed', 'accepted')
-      and (r.id is not null or ct.id is not null)
+      and (r.id is not null or ct.id is not null or q.id = any(${sharedQuoteIds}))
     order by q.updated_at desc
     limit 100
   `;
 
   const quoteIds = quotes.map((quote) => s(quote, "id"));
+  const quoteTitleById = new Map(quotes.map((quote) => [s(quote, "id"), s(quote, "project_title")]));
   const sharePaths = new Map<string, string>();
   if (quoteIds.length > 0) {
     const shareLinks = await controlSql<Row>`
@@ -4887,10 +4924,124 @@ export async function getCustomerPortalSnapshot(
         and doc_id = any(${quoteIds})
         and revoked_at is null
         and (expires_at is null or expires_at > now())
+      order by created_at desc
     `;
     for (const link of shareLinks) {
       const docId = s(link, "doc_id");
       if (!sharePaths.has(docId)) sharePaths.set(docId, `/d/${s(link, "token")}`);
+    }
+  }
+
+  const jobs = await sql<Row>`select id, number, title, quote_id, division, stage, updated_at::text as updated_at
+    from jobs
+    where company_id = ${companyId}
+      and (client_id = any(${clientIds}) or quote_id = any(${quoteIds}))
+    order by updated_at desc
+    limit 100`;
+  const jobIds = jobs.map((job) => s(job, "id"));
+
+  const deliveryRows = await sql<Row>`select id, number, status, doc_date::text as doc_date, job_id, source_quote_id
+    from delivery_notes
+    where company_id = ${companyId}
+      and status not in ('draft', 'void')
+      and (client_id = any(${clientIds}) or job_id = any(${jobIds})
+        or source_quote_id = any(${quoteIds}) or id = any(${sharedIdsByKind.get("delivery") ?? []}))
+    order by doc_date desc, created_at desc
+    limit 100`;
+  const deliveries = deliveryRows.flatMap((row) => {
+    const status = customerSafeDeliveryStatus(s(row, "status"));
+    if (!status) return [];
+    return [{
+      id: s(row, "id"),
+      number: s(row, "number"),
+      status,
+      docDate: s(row, "doc_date"),
+      jobId: s(row, "job_id"),
+    }];
+  });
+
+  const invoiceRows = await sql<Row>`select i.id, i.number, i.kind, i.status, i.division, i.project_title,
+      i.doc_date::text as doc_date, i.due_date::text as due_date, i.totals_json,
+      (select coalesce(sum(p.amount_cents), 0) from payments p
+        where p.company_id = i.company_id and p.invoice_id = i.id and p.status = 'posted') as paid_cents,
+      (select coalesce(sum(cn.amount_cents), 0) from credit_notes cn
+        where cn.company_id = i.company_id and cn.invoice_id = i.id and cn.status = 'issued') as credited_cents
+    from invoices i
+    where i.company_id = ${companyId}
+      and i.status not in ('draft', 'void')
+      and i.kind <> 'proforma'
+      and (i.contact_id = any(${contactIds}) or i.client_id = any(${clientIds})
+        or i.quote_id = any(${quoteIds}) or i.job_id = any(${jobIds})
+        or i.id = any(${sharedIdsByKind.get("invoice") ?? []}))
+    order by i.doc_date desc, i.created_at desc
+    limit 100`;
+
+  const today = todayNairobi();
+  const invoices = invoiceRows.flatMap((row) => {
+    const totals = asTotals(s(row, "totals_json"));
+    const paidCents = n(row, "paid_cents");
+    const creditedCents = n(row, "credited_cents");
+    const balanceCents = balanceOf(totals, paidCents, creditedCents);
+    const dueDate = s(row, "due_date");
+    const status = customerInvoiceStatus({
+      status: s(row, "status"),
+      kind: s(row, "kind"),
+      dueDate,
+      balanceCents,
+      settledCents: paidCents + creditedCents,
+      today,
+    });
+    if (!status) return [];
+    return [{
+      id: s(row, "id"),
+      number: s(row, "number"),
+      title: s(row, "project_title") || "Invoice",
+      division: divisionOf(s(row, "division")),
+      status,
+      docDate: s(row, "doc_date"),
+      dueDate,
+      totalCents: totals.grandCents,
+      balanceCents,
+    }];
+  });
+
+  const rateCardRows = await sql<Row>`select id, title, code, division, valid_until::text as valid_until
+    from rate_cards
+    where company_id = ${companyId} and status = 'active'
+      and id = any(${sharedIdsByKind.get("ratecard") ?? []})`;
+  const receiptRows = await sql<Row>`select id, number, status, created_at::text as created_at
+    from receipts
+    where company_id = ${companyId} and status = 'issued'
+      and id = any(${sharedIdsByKind.get("receipt") ?? []})`;
+  const statementClientIds = sharedIdsByKind.get("statement") ?? [];
+  const statementRows = statementClientIds.length > 0
+    ? await sql<Row>`select id, name from clients
+        where company_id = ${companyId} and id = any(${statementClientIds})`
+    : [];
+  const jobCardRows = await sql<Row>`select id, number, status, division, doc_date::text as doc_date
+    from job_cards
+    where company_id = ${companyId} and status not in ('draft', 'void')
+      and id = any(${sharedIdsByKind.get("jobcard") ?? []})`;
+  const publicDocumentIds = [
+    ...invoices.map((invoice) => invoice.id),
+    ...deliveries.map((delivery) => delivery.id),
+    ...rateCardRows.map((row) => s(row, "id")),
+    ...receiptRows.map((row) => s(row, "id")),
+    ...statementRows.map((row) => s(row, "id")),
+    ...jobCardRows.map((row) => s(row, "id")),
+  ];
+  const documentSharePaths = new Map<string, string>();
+  if (publicDocumentIds.length > 0) {
+    const documentLinks = await controlSql<Row>`select kind, doc_id, token from share_links
+      where company_id = ${companyId}
+        and kind in ('invoice', 'delivery', 'ratecard', 'receipt', 'statement', 'jobcard')
+        and doc_id = any(${publicDocumentIds})
+        and revoked_at is null
+        and (expires_at is null or expires_at > now())
+      order by created_at desc`;
+    for (const link of documentLinks) {
+      const key = `${s(link, "kind")}:${s(link, "doc_id")}`;
+      if (!documentSharePaths.has(key)) documentSharePaths.set(key, `/d/${s(link, "token")}`);
     }
   }
 
@@ -4899,6 +5050,7 @@ export async function getCustomerPortalSnapshot(
       id: s(row, "id"),
       referenceNumber: `TD-${s(row, "id").slice(0, 8).toUpperCase()}`,
       title: s(row, "product") || "Quotation request",
+      requestType: customerRequestType(s(row, "request_type")),
       description: s(row, "message"),
       quantity: s(row, "quantity"),
       division: divisionOf(s(row, "division")),
@@ -4916,6 +5068,70 @@ export async function getCustomerPortalSnapshot(
       updatedAt: s(row, "updated_at"),
       sharePath: sharePaths.get(s(row, "id")) ?? null,
     })),
+    invoices: invoices.map((invoice) => ({
+      ...invoice,
+      sharePath: documentSharePaths.get(`invoice:${invoice.id}`) ?? null,
+    })),
+    deliveries: deliveries.map((delivery) => ({
+      ...delivery,
+      sharePath: documentSharePaths.get(`delivery:${delivery.id}`) ?? null,
+    })),
+    jobs: jobs.map((row) => ({
+      id: s(row, "id"),
+      number: s(row, "number"),
+      title: quoteTitleById.get(s(row, "quote_id")) || s(row, "title") || "Project",
+      division: divisionOf(s(row, "division")),
+      status: customerSafeJobStage(s(row, "stage")),
+      updatedAt: s(row, "updated_at"),
+      deliveryNumbers: deliveries
+        .filter((delivery) => delivery.jobId === s(row, "id"))
+        .map((delivery) => delivery.number),
+    })),
+    sharedDocuments: [
+      ...rateCardRows.map((row) => {
+        const validUntil = s(row, "valid_until");
+        return {
+          id: s(row, "id"),
+          kind: "ratecard",
+          number: s(row, "code") || s(row, "id"),
+          title: s(row, "title") || "Rate card",
+          division: s(row, "division") === "all" ? "all" as const : divisionOf(s(row, "division")),
+          status: validUntil && validUntil < todayNairobi() ? "expired" : "shared",
+          date: validUntil,
+          sharePath: documentSharePaths.get(`ratecard:${s(row, "id")}`) ?? null,
+        };
+      }),
+      ...receiptRows.map((row) => ({
+        id: s(row, "id"),
+        kind: "receipt",
+        number: s(row, "number"),
+        title: "Payment receipt",
+        division: "branding" as const,
+        status: "issued",
+        date: s(row, "created_at"),
+        sharePath: documentSharePaths.get(`receipt:${s(row, "id")}`) ?? null,
+      })),
+      ...statementRows.map((row) => ({
+        id: s(row, "id"),
+        kind: "statement",
+        number: s(row, "id"),
+        title: `${s(row, "name") || "Account"} statement`,
+        division: "branding" as const,
+        status: "shared",
+        date: "",
+        sharePath: documentSharePaths.get(`statement:${s(row, "id")}`) ?? null,
+      })),
+      ...jobCardRows.map((row) => ({
+        id: s(row, "id"),
+        kind: "jobcard",
+        number: s(row, "number"),
+        title: "Job card",
+        division: divisionOf(s(row, "division")),
+        status: s(row, "status"),
+        date: s(row, "doc_date"),
+        sharePath: documentSharePaths.get(`jobcard:${s(row, "id")}`) ?? null,
+      })),
+    ].filter((document) => document.sharePath),
   };
 }
 
@@ -5167,9 +5383,15 @@ export async function createShareLink(userId: string, kind: string, docId: strin
   assertCanManageShareLink(c.effectivePermissions, kind);
   const safeDocId = must(docId, "Document", 100);
   await assertShareTarget(c.sql, c.companyId, kind, safeDocId);
-  const link = token();
+  const candidateToken = token();
   const controlSql = await getSql();
-  const { expiresAt, replacedTokens } = await createShareLinkRecord(controlSql, link, c.companyId, kind, safeDocId);
+  const { token: shareToken, expiresAt, replacedTokens } = await createShareLinkRecord(
+    controlSql,
+    candidateToken,
+    c.companyId,
+    kind,
+    safeDocId,
+  );
   if (replacedTokens.length) {
     await audit(c, "revoke", "share_link", `${kind}:${safeDocId}`, "Previous active link replaced.");
   }
@@ -5178,7 +5400,7 @@ export async function createShareLink(userId: string, kind: string, docId: strin
     const quote = await quoteById(c, safeDocId);
     if (quote.status === "draft") await c.sql`update quotations set status = 'sent', updated_at = now() where id = ${safeDocId} and company_id = ${c.companyId}`;
   }
-  return { path: `/d/${link}`, expiresAt };
+  return { path: `/d/${shareToken}`, expiresAt };
 }
 
 export async function listShareLinks(userId: string, kind: string, docId: string) {
@@ -5236,7 +5458,13 @@ export async function revokeShareLink(userId: string, shareToken: string) {
   return { ok: true };
 }
 
-export async function logSend(userId: string, entity: string, entityId: string, channel: string) {
+export async function logSend(
+  userId: string,
+  entity: string,
+  entityId: string,
+  channel: string,
+  recipientEmail?: string,
+) {
   const c = await contextFor(userId);
   const sendKinds: Record<string, ShareDocumentKind> = {
     quotation: "quote",
@@ -5250,12 +5478,34 @@ export async function logSend(userId: string, entity: string, entityId: string, 
   const kind = sendKinds[entity];
   if (!kind) throw new Error("Unknown document.");
   assertCanManageShareLink(c.effectivePermissions, kind);
+  if (!["email", "whatsapp", "share_sheet"].includes(channel)) {
+    throw new Error("This sharing channel cannot be linked to a customer account.");
+  }
+  let normalizedRecipientEmail: string | undefined;
   if (entity === "quotation") {
     const quote = await quoteById(c, entityId);
     if (quote.status === "draft") await c.sql`update quotations set status = 'sent', updated_at = now()
       where id = ${entityId} and company_id = ${c.companyId}`;
   }
+  if (recipientEmail) {
+    const parsedEmail = CustomerPortalEmailSchema.safeParse(recipientEmail);
+    if (!parsedEmail.success) throw new Error("A valid customer email is required to link this document to an account.");
+    await assertShareTarget(c.sql, c.companyId, kind, entityId);
+    normalizedRecipientEmail = normalizeCustomerEmail(parsedEmail.data);
+  }
   await audit(c, "send", entity, entityId, channel);
+  if (normalizedRecipientEmail) {
+    const controlSql = await getSql();
+    await controlSql`insert into customer_document_share_events (
+      company_id, document_kind, document_id, recipient_email, channel, sent_by
+    ) values (${c.companyId}, ${kind}, ${entityId}, ${normalizedRecipientEmail}, ${channel}, ${userId})`;
+    if (kind === "quote") {
+      await controlSql`
+        insert into quote_share_events (company_id, quote_id, recipient_email, channel, sent_by)
+        values (${c.companyId}, ${entityId}, ${normalizedRecipientEmail}, ${channel}, ${userId})
+      `;
+    }
+  }
   return { ok: true };
 }
 

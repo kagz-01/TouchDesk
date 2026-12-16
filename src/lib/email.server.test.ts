@@ -5,6 +5,7 @@ import {
   buildPasswordResetEmailHtml,
   sendEmail,
 } from "./email.server.ts";
+import { customerPortalRegistrationUrl } from "./customer-portal-url.ts";
 
 test("password reset email escapes user data and link attributes", () => {
   const html = buildPasswordResetEmailHtml({
@@ -37,6 +38,20 @@ test("configured platform contact is the default email reply and document contac
       to: "customer@example.test",
       subject: "TouchDesk test",
       html: "<p>Test</p>",
+    });
+
+    test("document email offers account tracking without removing the guest document link", () => {
+      const portalUrl = customerPortalRegistrationUrl("customer@example.test");
+      const html = buildDocumentEmailHtml({
+        title: "Quotation QT-1",
+        viewUrl: "https://desk.example.test/d/share-token",
+        docType: "Quotation",
+        portalUrl,
+      });
+
+      assert.ok(html.includes('href="https://desk.example.test/d/share-token"'));
+      assert.ok(html.includes('href="https://touchlineltd.co.ke/account/register?division=hub#email=customer%40example.test"'));
+      assert.ok(html.includes("You can still use the document link above without an account."));
     });
     assert.equal(result.ok, true);
     assert.equal(requestBody?.["reply_to"], "support@example.test");

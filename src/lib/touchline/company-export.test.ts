@@ -61,6 +61,13 @@ test("company export is Boss-only, company-scoped, and omits bearer credentials"
         created_at timestamptz, expires_at timestamptz, revoked_at timestamptz
       );
       CREATE TABLE share_link_accesses (token text, accessed_at timestamptz);
+      CREATE TABLE quote_share_events (
+        id text, company_id text, quote_id text, recipient_email text, channel text, sent_by text
+      );
+      CREATE TABLE customer_document_share_events (
+        id text, company_id text, document_kind text, document_id text,
+        recipient_email text, channel text, sent_by text
+      );
       INSERT INTO files VALUES
         ('file-a', 'company-a', 'artwork.png', 'YmFzZTY0LWFydHdvcms='),
         ('file-b', 'company-b', 'other.png', 'b3RoZXI=');
@@ -70,6 +77,12 @@ test("company export is Boss-only, company-scoped, and omits bearer credentials"
       INSERT INTO share_link_accesses VALUES
         ('active-bearer-secret', now()),
         ('other-bearer-secret', now());
+      INSERT INTO quote_share_events VALUES
+        ('event-a', 'company-a', 'quote-a', 'customer@example.test', 'email', 'staff-a'),
+        ('event-b', 'company-b', 'quote-b', 'other@example.test', 'whatsapp', 'staff-b');
+      INSERT INTO customer_document_share_events VALUES
+        ('doc-event-a', 'company-a', 'ratecard', 'ratecard-a', 'customer@example.test', 'email', 'staff-a'),
+        ('doc-event-b', 'company-b', 'invoice', 'invoice-b', 'other@example.test', 'whatsapp', 'staff-b');
     `);
     for (const table of companyScopedTables) {
       if (table === "audit_log") {
@@ -114,6 +127,14 @@ test("company export is Boss-only, company-scoped, and omits bearer credentials"
     assert.equal(result.tables["audit_log"]?.[0]?.["detail"], "[redacted]");
     assert.equal(result.tables["share_links"]?.[0]?.["token"], undefined);
     assert.equal(result.tables["share_link_accesses"]?.[0]?.["token"], undefined);
+    assert.deepEqual(
+      result.tables["quote_share_events"]?.map((row) => row["recipient_email"]),
+      ["customer@example.test"],
+    );
+    assert.deepEqual(
+      result.tables["customer_document_share_events"]?.map((row) => row["document_id"]),
+      ["ratecard-a"],
+    );
     assert.ok(result.excluded.some((item) => item.includes("Public-share bearer tokens")));
     assert.equal(
       JSON.stringify(result).includes("active-bearer-secret"),
