@@ -935,6 +935,10 @@ remains, who confirmed completion, and what follow-up is still required.
   escalation, opt-out, and audit behavior.
   - [x] Overdue invoice status, aging report, alarm center, and invoice-level
     follow-up links are available. External automated reminders remain unbuilt.
+  - [x] Add opt-in device notifications for selected internal company events.
+    Background Web Push is limited to Boss/Admin subscriptions in the same
+    company; notification copy is generic. This does not send customer
+    reminders or automatic overdue-invoice push alerts.
 - [ ] Confirm hand-off/export to Touchline's accounting process; do not treat
   TouchDesk's invoice and payment tracking as a complete general ledger.
   - [x] Company export and report CSV/PDF views provide operational data; final
@@ -988,8 +992,15 @@ needs attention, and important figures reconcile to source records.
   explicitly limit offline replay to queued delivery signatures and expense
   entries. Regular records and untested generic actions require connectivity.
 - [x] Use in-app dashboard alarms and the persistent header bell for live
-  overdue, approval, compliance, cost, and delivery exceptions. No external
-  notification service or duplicate channel is added.
+  overdue, approval, compliance, cost, and delivery exceptions. Dashboard
+  reminders still refresh while the app is open.
+- [x] Add opt-in foreground and background device notifications for selected
+  internal events. Boss/Admin subscriptions are company-scoped, use generic
+  lock-screen content, and respect per-device categories. Production was
+  deployed on 2026-12-10; the protected GitHub Actions retry dispatcher was
+  manually verified.
+  - [ ] Verify an opted-in Boss/Admin phone receives a test notification and
+    one representative company event while TouchDesk is closed.
 - [x] Train staff by role using short instructions for the agreed workflows.
   - [x] The Operations Guide now provides role, workflow, permission, handover,
     support, and mobile boundaries for short role-based staff sessions.

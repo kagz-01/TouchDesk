@@ -1,5 +1,6 @@
 import { getSql, type Sql } from "@/lib/db";
 import { sendNotification, setVapidDetails } from "web-push";
+import { getPushRecipients } from "./push-recipients.ts";
 import {
   buildPushPayload,
   pushCategoryForEvent,
@@ -65,17 +66,6 @@ function statusCode(error: unknown): number | null {
   return Number.isInteger(value) ? value : null;
 }
 
-function categoriesForSubscription(row: Row): string[] {
-  try {
-    const parsed: unknown = JSON.parse(text(row, "categories_json"));
-    return Array.isArray(parsed)
-      ? parsed.filter((category): category is string => typeof category === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
-
 async function dispatchEvent(sql: Sql, eventId: string) {
   const claimed = await sql<Row>`
     update push_notification_outbox
@@ -97,19 +87,7 @@ async function dispatchEvent(sql: Sql, eventId: string) {
   };
   const payload = JSON.stringify(buildPushPayload(event));
   const category = pushCategoryForEvent(event.type);
-  const subscriptions = await sql<Row>`
-    select subscription.*
-    from push_subscriptions subscription
-    join memberships membership
-      on membership.company_id = subscription.company_id
-      and membership.user_id = subscription.user_id
-    where subscription.company_id = ${text(eventRow, "company_id")}
-      and membership.role in ('boss', 'admin')
-      and subscription.enabled = true
-  `;
-  const targets = subscriptions.filter((subscription) =>
-    categoriesForSubscription(subscription).includes(category),
-  );
+  const targets = await getPushRecipients(sql, text(eventRow, "company_id"), category);
   if (!targets.length) {
     await sql`update push_notification_outbox
       set sent_at = now(), locked_until = null, last_error = ''

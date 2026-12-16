@@ -1,5 +1,6 @@
 import { getSql, getTenantPostgresSql, type Sql } from "@/lib/db";
 import { queuePushEvent } from "./push.server.ts";
+import { transitionPurchaseToReceived } from "./purchase-receiving.ts";
 import {
   assertCanRemoveTeammate,
   isConfiguredInitialOwner,
@@ -4880,26 +4881,20 @@ export async function markPurchaseReceived(userId: string, purchaseId: string) {
   const c = await contextFor(userId);
   assertOperationsWrite(c.effectivePermissions);
   assertPermission(c.effectivePermissions, "editCosts");
-  const row = (
-    await c.sql<Row>`select id, status from purchases
-      where id = ${purchaseId} and company_id = ${c.companyId}`
-  )[0];
-  if (!row) throw new Error("Purchase order not found.");
-  if (s(row, "status") === "received") return listSuppliers(userId);
-  if (s(row, "status") !== "issued") {
-    throw new Error("Only an issued purchase order can be marked received.");
-  }
-
-  const updated = await c.sql<Row>`update purchases set status = 'received'
-    where id = ${purchaseId} and company_id = ${c.companyId} and status = 'issued'
-    returning id`;
-  if (!updated.length) throw new Error("Purchase order status changed. Refresh and try again.");
-  await audit(c, "update", "purchase", purchaseId, "received");
-  await queuePushEvent(c.companyId, {
-    type: "goods_received",
-    recordId: purchaseId,
-    targetPath: "/suppliers",
-  });
+  const changed = await transitionPurchaseToReceived(
+    c.sql,
+    c.companyId,
+    purchaseId,
+    async (companyId, recordId) => {
+      await audit(c, "update", "purchase", recordId, "received");
+      await queuePushEvent(companyId, {
+        type: "goods_received",
+        recordId,
+        targetPath: "/suppliers",
+      });
+    },
+  );
+  if (!changed) return listSuppliers(userId);
   return listSuppliers(userId);
 }
 
