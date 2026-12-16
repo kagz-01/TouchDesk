@@ -9,13 +9,14 @@ been created for backups. Automation files are prepared, but account security,
 Drive folder and access, OAuth credentials, active schedule, notification
 route, and restore capability have not been configured or verified. The
 workflow is published but disabled; its GitHub Actions environment is limited
-to `main`, and has no secrets or variables. `main` now requires one
-independent approval for PRs, dismisses stale reviews, requires approval after
-the last push, and prevents admin bypass. The designated reviewer's write
-invitation is pending acceptance. This repository is public, so the account
-email and reviewer identity are intentionally kept out of its files. No
-production data has been backed up. Do not treat this runbook as evidence
-that a recoverable backup exists.
+to `main`, and has no secrets or variables. As of 2026-12-16, `main` requires
+a pull request and one independent approval; stale approvals are dismissed,
+approval is required after the last push, administrators are subject to the
+rule, and force pushes and branch deletion are disabled. The designated
+reviewer's write invitation is pending acceptance. This repository is public,
+so the account email and reviewer identity are intentionally kept out of its
+files. No production data has been backed up. Do not treat this runbook as
+evidence that a recoverable backup exists.
 
 ## Recovery objectives
 
@@ -45,10 +46,12 @@ Drive folder ownership and permissions, OAuth authorization, and workflow
 credentials remain to be configured and verified. Keep the account email in
 private operational records rather than this public repository. The backup
 workflow has since been published to GitHub and disabled pending credentials.
-The `touchline-backup` environment exists and is restricted to `main`, but
-`main` now requires an independent PR approval with admin bypass disabled.
-The designated reviewer's write invitation is pending acceptance. No GitHub
-secrets or variables are set.
+The `touchline-backup` environment exists and is restricted to `main`. As of
+2026-12-16, `main` requires a pull request and one independent approval; stale
+approvals are dismissed, approval is required after the last push,
+administrators are subject to the rule, and force pushes and branch deletion
+are disabled. The designated reviewer's write invitation is pending
+acceptance. No GitHub environment secrets or variables are set.
 
 ### Options reviewed
 
@@ -100,11 +103,13 @@ model once Touchline provisions and secures the destination:
 - The user selected the Boss, Admin, and IT support as the responsible roles.
   Record named individuals and their specific duties; require MFA, separate
   accounts, least privilege, and access/audit logs. Configure the GitHub
-  Actions `touchline-backup` environment, which currently allows `main` only.
-  `main` now requires one independent PR approval with admin bypass disabled;
-  wait for the designated reviewer's write invitation to be accepted before
-  merging reviewed changes. Do not expose backup credentials as
-  repository-wide secrets. Then set the
+Actions `touchline-backup` environment, which allows `main` only. `main`
+requires a pull request and one independent approval; stale approvals are
+dismissed, approval is required after the last push, administrators are
+subject to the rule, and force pushes and branch deletion are disabled. Wait
+for the designated reviewer's write invitation to be accepted before
+merging reviewed changes. Do not expose backup credentials as
+repository-wide secrets. Then set the
   `TOUCHLINE_BACKUP_DATABASE_URL` and `TOUCHLINE_BACKUP_RCLONE_CONFIG`
   environment secrets, plus the `TOUCHLINE_BACKUP_RCLONE_REMOTE` and
   `TOUCHLINE_BACKUP_AGE_RECIPIENT` environment variables. Use a

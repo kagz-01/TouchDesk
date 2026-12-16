@@ -49,10 +49,12 @@ have been prepared but not configured or run: the Touchline-owned Drive
 account has been created but its security, folder, credentials, access
 restrictions, notifications, and restore rehearsal remain outstanding. The
 workflow is published but disabled; the `touchline-backup` environment is
-restricted to `main` and has no secrets or variables. Since `main` is
-protected with one required PR approval and no admin bypass. The designated
-reviewer's write invitation is pending acceptance. The repository is public,
-so keep account and reviewer details in private operations records.
+restricted to `main` and has no secrets or variables. As of 2026-12-16, `main`
+requires a pull request and one independent approval; stale approvals are
+dismissed, approval is required after the last push, administrators are
+subject to the rule, and force pushes and branch deletion are disabled. The
+designated reviewer's write invitation is pending acceptance. The repository
+is public, so keep account and reviewer details in private operations records.
 The Boss, Admin, and IT support roles share responsibility; named operators
 still need to be assigned. On 2026-12-07,
 after a dependency check and explicit approval, production cleanup removed
@@ -560,15 +562,16 @@ onboarding any unrelated company.
   account has been created, but its security and Drive access are unverified.
   The script and 05:29 Nairobi-time workflow are published, but the workflow
   is disabled and no secrets or variables are configured. Its
-  `touchline-backup` environment is restricted to `main`; `main` requires one
-  independent PR approval and prevents admin bypass. The write invitation for
-  the designated reviewer is pending acceptance. Use a
-  maintenance/session-pooler
-  database connection, age recipient, and rclone config held only in its
-  environment secrets/variables. Assign named people from the Boss, Admin,
-  and IT support roles, configure alerts, and complete an isolated restore
-  rehearsal. Until then this is an approved direction and prepared automation,
-  not an installed or proven backup.
+  `touchline-backup` environment is restricted to `main`. As of 2026-12-16,
+  `main` requires a pull request and one independent approval; stale approvals
+  are dismissed, approval is required after the last push, administrators are
+  subject to the rule, and force pushes and branch deletion are disabled. The
+  designated reviewer's write invitation is pending acceptance. Use a
+  maintenance/session-pooler database connection, age recipient, and rclone
+  config held only in its environment secrets and variables. Assign named
+  people from the Boss, Admin, and IT support roles, configure alerts, and
+  complete an isolated restore rehearsal. Until then this is an approved
+  direction and prepared automation, not an installed or proven backup.
   - [x] Add a daily schedule and manual trigger with read-only repository
     permissions and a dedicated GitHub Actions environment; keep the workflow
     paused until setup is complete.
