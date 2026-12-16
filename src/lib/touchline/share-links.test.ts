@@ -84,7 +84,7 @@ test("share target kinds are recognized and company-scoped", async () => {
   }
 });
 
-test("only unexpired, unrevoked links load and successful loads can be logged", async () => {
+test("share links are reused until revoked or expired", async () => {
   const db = new PGlite();
   const sql = createSql(db);
   try {
@@ -103,19 +103,27 @@ test("only unexpired, unrevoked links load and successful loads can be logged", 
         token text NOT NULL REFERENCES share_links(token),
         accessed_at timestamptz NOT NULL DEFAULT now()
       );
-      INSERT INTO share_links (token, company_id, kind, doc_id, expires_at, revoked_at) VALUES
-        ('active', 'company-a', 'quote', 'quote-a', now() + interval '1 day', null),
-        ('legacy', 'company-a', 'quote', 'quote-a', null, null),
-        ('expired', 'company-a', 'quote', 'quote-a', now() - interval '1 day', null),
-        ('revoked', 'company-a', 'quote', 'quote-a', null, now());
+      INSERT INTO share_links (token, company_id, kind, doc_id, expires_at, revoked_at, created_at) VALUES
+        ('legacy', 'company-a', 'quote', 'quote-a', null, null, now() - interval '2 days'),
+        ('active', 'company-a', 'quote', 'quote-a', now() + interval '1 day', null, now() - interval '1 day'),
+        ('expired', 'company-a', 'quote', 'quote-a', now() - interval '1 day', null, now() - interval '3 days'),
+        ('revoked', 'company-a', 'quote', 'quote-a', null, now(), now() - interval '4 days');
     `);
 
     assert.ok(await findActiveShareLink(sql, "active"));
     assert.equal(await findActiveShareLink(sql, "expired"), undefined);
     assert.equal(await findActiveShareLink(sql, "revoked"), undefined);
 
+    const reused = await createShareLinkRecord(sql, "replacement", "company-a", "quote", "quote-a");
+    assert.equal(reused.token, "active");
+    assert.deepEqual(reused.replacedTokens, []);
+    assert.ok(await findActiveShareLink(sql, "legacy"));
+    assert.equal(await findActiveShareLink(sql, "replacement"), undefined);
+
+    await sql`update share_links set revoked_at = now() where token in ('active', 'legacy')`;
     const created = await createShareLinkRecord(sql, "replacement", "company-a", "quote", "quote-a");
-    assert.deepEqual(created.replacedTokens.sort(), ["active", "legacy"]);
+    assert.equal(created.token, "replacement");
+    assert.deepEqual(created.replacedTokens, []);
     const dates = (await sql<{ created_at: Date; expires_at: Date }>`
       select created_at, expires_at from share_links where token = 'replacement'
     `)[0];

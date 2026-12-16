@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { z } from "zod";
 import type {
   AlarmCategory,
   JobArtworkDecision,
@@ -718,8 +719,21 @@ export const revokeShareLink = createServerFn({ method: "POST" })
 
 export const logSend = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { entity: string; entityId: string; channel: string }) => input)
-  .handler(async ({ context, data: input }) => (await data()).logSend(context.userId, input.entity, input.entityId, input.channel));
+  .validator((input: unknown) => z.object({
+    entity: z.string().min(1).max(40),
+    entityId: z.string().min(1).max(100),
+    channel: z.string().min(1).max(40),
+    recipientEmail: z.string().trim().email().max(254).optional(),
+  }).parse(input))
+  .handler(async ({ context, data: input }) =>
+    (await data()).logSend(
+      context.userId,
+      input.entity,
+      input.entityId,
+      input.channel,
+      input.recipientEmail,
+    ),
+  );
 
 export const sendDocumentEmail = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -734,30 +748,53 @@ export const sendDocumentEmail = createServerFn({ method: "POST" })
   .handler(async ({ context, data: input }) => {
     const { createShareLink, logSend } = await data();
     const { sendEmail, buildDocumentEmailHtml } = await import("../email.server.ts");
+    const { customerPortalRegistrationUrl } = await import("../customer-portal-url.ts");
 
     const link = await createShareLink(context.userId, input.kind, input.entityId);
     const origin = process.env.BETTER_AUTH_URL || "https://desk.touchlineltd.co.ke";
     const viewUrl = `${origin}${link.path}`;
+    const portalUrl = customerPortalRegistrationUrl(input.to);
 
     const html = buildDocumentEmailHtml({
       title: input.title,
       message: input.message,
       viewUrl,
       docType: input.entity.charAt(0).toUpperCase() + input.entity.slice(1),
+      portalUrl,
     });
 
     const result = await sendEmail({
       to: input.to,
       subject: `${input.title} - Touchline Branding`,
       html,
-      text: `${input.title}\n\n${input.message || ""}\n\nView document: ${viewUrl}`,
+      text: [
+        input.title,
+        input.message || "",
+        `View document: ${viewUrl}`,
+        "Keep your Touchline documents and updates in one place. Create an account using this same email:",
+          portalUrl,
+      ].filter(Boolean).join("\n\n"),
     });
 
-    if (result.ok) {
-      await logSend(context.userId, input.entity, input.entityId, "email").catch(() => {});
-    }
+    if (!result.ok) return result;
 
-    return result;
+    try {
+      await logSend(
+        context.userId,
+        input.entity,
+        input.entityId,
+        "email",
+        input.to,
+      );
+      return { ...result, portalLinked: true };
+    } catch (error) {
+      console.error("Document email sent, but its customer-account link could not be recorded:", error);
+      return {
+        ...result,
+        portalLinked: false,
+        portalLinkWarning: "We could not confirm the customer-account link. Please check the client record before resending.",
+      };
+    }
   });
 
 export const loadPublic = createServerFn({ method: "GET" })

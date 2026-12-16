@@ -435,6 +435,7 @@ export type Receipt = {
 export type RequestRow = {
   id: string;
   source: string;
+  requestType: string;
   contactName: string;
   companyName: string;
   phone: string;

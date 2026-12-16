@@ -56,7 +56,22 @@ export async function createShareLinkRecord(
   companyId: string,
   kind: ShareDocumentKind,
   docId: string,
-): Promise<{ expiresAt: string; replacedTokens: string[] }> {
+): Promise<{ token: string; expiresAt: string; replacedTokens: string[] }> {
+  const existing = (await sql<ShareLinkRow>`
+    select token, expires_at::text as expires_at from share_links
+    where company_id = ${companyId} and kind = ${kind} and doc_id = ${docId}
+      and revoked_at is null and (expires_at is null or expires_at > now())
+    order by created_at desc
+    limit 1
+  `)[0];
+  if (existing) {
+    return {
+      token: String(existing["token"] ?? ""),
+      expiresAt: String(existing["expires_at"] ?? ""),
+      replacedTokens: [],
+    };
+  }
+
   const created = await sql<ShareLinkRow>`
     insert into share_links (token, company_id, kind, doc_id, expires_at)
     values (${shareToken}, ${companyId}, ${kind}, ${docId}, now() + interval '90 days')
@@ -74,6 +89,7 @@ export async function createShareLinkRecord(
     returning token
   `;
   return {
+    token: shareToken,
     expiresAt,
     replacedTokens: replaced.map((previous) => String(previous["token"])),
   };

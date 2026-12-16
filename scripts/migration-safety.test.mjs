@@ -31,6 +31,47 @@ test("delivery source quote migration preserves existing records and is repeatab
   }
 });
 
+test("customer portal workflow migration preserves request data and creates scoped share events", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      CREATE TABLE requests (id text PRIMARY KEY, company_id text NOT NULL, product text NOT NULL);
+      INSERT INTO requests VALUES ('request-1', 'company-1', 'Signage');
+    `);
+
+    const migration = await readFile(
+      migrationPath("zz_20261216_customer_portal_workflow.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.exec(`
+      INSERT INTO customer_document_share_events
+        (company_id, document_kind, document_id, recipient_email, channel, sent_by)
+      VALUES ('company-1', 'ratecard', 'ratecard-1', 'client@example.test', 'email', 'staff-1');
+    `);
+
+    assert.deepEqual(
+      (await db.query("SELECT id, request_type, product FROM requests")).rows,
+      [{ id: "request-1", request_type: "quote", product: "Signage" }],
+    );
+    assert.equal(
+      (await db.query("SELECT document_kind, document_id FROM customer_document_share_events")).rows[0]?.document_kind,
+      "ratecard",
+    );
+    await assert.rejects(
+      db.exec(`
+        INSERT INTO customer_document_share_events
+          (company_id, document_kind, document_id, recipient_email, channel, sent_by)
+        VALUES ('company-1', 'purchase', 'purchase-1', 'client@example.test', 'email', 'staff-1');
+      `),
+      /customer_document_share_events_document_kind_check/,
+    );
+  } finally {
+    await db.close();
+  }
+});
+
 test("session age migration clamps long sessions without changing other session data", async () => {
   const db = new PGlite();
   try {
@@ -642,6 +683,47 @@ test("dynamic roles migration creates repeatable custom-role definitions", async
         FROM company_roles WHERE id = 'role-1'
       `)).rows,
       [{ name: "Field Supervisor", slug: "field-supervisor", is_system: false, active: true }],
+    );
+  } finally {
+    await db.close();
+  }
+});
+
+test("quotation share events are repeatable and constrain customer delivery channels", async () => {
+  const db = new PGlite();
+  try {
+    const migration = await readFile(
+      migrationPath("zz_20261216_quote_share_events.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+    await db.exec(`
+      INSERT INTO quote_share_events
+        (company_id, quote_id, recipient_email, channel, sent_by)
+      VALUES ('company-1', 'quote-1', 'customer@example.test', 'email', 'staff-1');
+    `);
+
+    assert.deepEqual(
+      (await db.query(`
+        SELECT company_id, quote_id, recipient_email, channel, sent_by
+        FROM quote_share_events
+      `)).rows,
+      [{
+        company_id: "company-1",
+        quote_id: "quote-1",
+        recipient_email: "customer@example.test",
+        channel: "email",
+        sent_by: "staff-1",
+      }],
+    );
+    await assert.rejects(
+      db.exec(`
+        INSERT INTO quote_share_events
+          (company_id, quote_id, recipient_email, channel, sent_by)
+        VALUES ('company-1', 'quote-1', 'customer@example.test', 'sms', 'staff-1');
+      `),
+      /check constraint/i,
     );
   } finally {
     await db.close();
