@@ -1148,7 +1148,7 @@ export function RequestsPage() {
               <p className="text-sm">{row.product} {row.quantity ? `· ${row.quantity}` : ""}</p>
               <p className="text-sm text-muted">{row.phone} {row.email}</p>
               <p className="mt-1 text-[11px] text-muted">
-                {row.source === "field" ? "Field / walk-in lead" : row.source === "website" ? "Website request" : row.source}
+                {row.source === "field" ? "Field / walk-in lead" : row.source === "website" ? "Website request" : row.source === "client_portal" ? "Customer portal request" : row.source}
                 {row.createdByName ? ` · Recorded by ${row.createdByName}` : ""}
               </p>
               {row.message ? <p className="mt-2 text-sm text-pretty">{row.message}</p> : null}
@@ -11745,6 +11745,8 @@ export function SettingsPage() {
   const [passkeyMsg, setPasskeyMsg] = useState("");
   const [exportingData, setExportingData] = useState(false);
   const [exportError, setExportError] = useState("");
+  const [requestTokenCopied, setRequestTokenCopied] = useState(false);
+  const [requestTokenCopyError, setRequestTokenCopyError] = useState("");
 
   useEffect(() => {
     if (!ws) return;
@@ -11828,6 +11830,17 @@ export function SettingsPage() {
       setExportError(error instanceof Error ? error.message : "Could not export company data.");
     } finally {
       setExportingData(false);
+    }
+  };
+
+  const copyPublicRequestToken = async () => {
+    setRequestTokenCopyError("");
+    setRequestTokenCopied(false);
+    try {
+      await navigator.clipboard.writeText(ws.company.publicRequestToken);
+      setRequestTokenCopied(true);
+    } catch {
+      setRequestTokenCopyError("Could not copy the token. Check clipboard permissions and try again.");
     }
   };
 
@@ -12011,6 +12024,29 @@ export function SettingsPage() {
                 Save Company Settings
               </Button>
           </Panel>
+          {ws.role === "boss" ? (
+            <Panel title="Website Request Integration">
+              <p className="text-sm text-muted">
+                Website quotation and customer-portal requests are sent to this TouchDesk workspace through the authenticated intake endpoint.
+              </p>
+              <p className="mt-2 text-sm text-muted">
+                Configure the copied token as <code>TOUCHDESK_PUBLIC_REQUEST_TOKEN</code> in the Touchline website&apos;s server environment. Keep it private; do not use a <code>NEXT_PUBLIC_</code> variable.
+              </p>
+              <p className="mt-2 break-all font-mono text-xs text-muted">
+                https://desk.touchlineltd.co.ke/api/public/request
+              </p>
+              <Button className="mt-4" onClick={() => void copyPublicRequestToken()}>
+                <Copy className="size-4" />
+                {requestTokenCopied ? "Token copied" : "Copy intake token"}
+              </Button>
+              {requestTokenCopied ? (
+                <p role="status" className="mt-2 text-xs text-ok">Copy the token into the website&apos;s production environment settings.</p>
+              ) : null}
+              {requestTokenCopyError ? (
+                <p role="alert" className="mt-2 text-xs text-danger">{requestTokenCopyError}</p>
+              ) : null}
+            </Panel>
+          ) : null}
           {ws.role === "boss" ? (
             <Panel title="Company Data Export">
               <p className="text-sm text-muted">
