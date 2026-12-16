@@ -29,6 +29,10 @@ import {
 import { buildCompanyExport } from "./company-export.server.ts";
 import { clientDeletionBlockers, quoteDeletionBlockers } from "./deletion-guards.ts";
 import { normalizeKraPin } from "./client-identity.ts";
+import {
+  matchesCustomerPortalToken,
+  normalizeCustomerEmail,
+} from "./customer-portal.ts";
 import { requireInvoicePercent } from "./invoice-terms.ts";
 import {
   assertCanRecordJobReadinessProgress,
@@ -4804,6 +4808,115 @@ export async function ingestRequest(headerToken: string, body: Record<string, un
     values (${s(company, "id")}, ${"public"}, ${"create"}, ${"request"}, ${requestId},
       ${source === "website" ? "Website quote request" : "Customer portal request"})`;
   return { ok: true, id: requestId };
+}
+
+export async function getCustomerPortalSnapshot(
+  requestToken: string,
+  portalToken: string,
+  email: string,
+) {
+  const expectedPortalToken = process.env.TOUCHLINE_CUSTOMER_PORTAL_TOKEN?.trim();
+  if (!expectedPortalToken) {
+    throw new Error("Customer portal integration is not configured.");
+  }
+  if (!matchesCustomerPortalToken(portalToken, expectedPortalToken)) {
+    throw new Error("Unauthorized");
+  }
+
+  const normalizedEmail = normalizeCustomerEmail(email);
+  if (!normalizedEmail) throw new Error("Email is required.");
+
+  const controlSql = await getSql();
+  const company = (
+    await controlSql<Row>`select id, public_request_token from companies
+      where public_request_token = ${requestToken} limit 1`
+  )[0];
+  if (!company || s(company, "public_request_token") !== requestToken) {
+    throw new Error("Unauthorized");
+  }
+
+  const companyId = s(company, "id");
+  let sql = controlSql;
+  const tenantMapping = (
+    await controlSql<Row>`select database_secret_ref, status
+      from company_databases where company_id = ${companyId}`
+  )[0];
+  if (tenantMapping) {
+    if (s(tenantMapping, "status") !== "active") {
+      throw new Error(`Tenant database is ${s(tenantMapping, "status")}; routing is blocked.`);
+    }
+    sql = await getTenantPostgresSql(s(tenantMapping, "database_secret_ref"), process.env);
+  }
+
+  const requests = await sql<Row>`
+    select r.id, r.product, r.message, r.quantity, r.division, r.status, r.quote_id,
+      r.created_at::text as created_at
+    from requests r
+    where r.company_id = ${companyId}
+      and lower(trim(r.email)) = ${normalizedEmail}
+    order by r.created_at desc
+    limit 100
+  `;
+
+  const quotes = await sql<Row>`
+    select distinct q.id, q.number, q.project_title, q.division, q.status,
+      q.validity_until::text as validity_until, q.updated_at::text as updated_at
+    from quotations q
+    left join requests r on r.quote_id = q.id
+      and r.company_id = q.company_id
+      and lower(trim(r.email)) = ${normalizedEmail}
+    left join contacts ct on ct.id = q.contact_id
+      and ct.client_id = q.client_id
+      and ct.company_id = q.company_id
+      and lower(trim(ct.email)) = ${normalizedEmail}
+    where q.company_id = ${companyId}
+      and q.is_template = false
+      and q.status in ('approved', 'sent', 'viewed', 'accepted')
+      and (r.id is not null or ct.id is not null)
+    order by q.updated_at desc
+    limit 100
+  `;
+
+  const quoteIds = quotes.map((quote) => s(quote, "id"));
+  const sharePaths = new Map<string, string>();
+  if (quoteIds.length > 0) {
+    const shareLinks = await controlSql<Row>`
+      select doc_id, token from share_links
+      where company_id = ${companyId}
+        and kind = 'quote'
+        and doc_id = any(${quoteIds})
+        and revoked_at is null
+        and (expires_at is null or expires_at > now())
+    `;
+    for (const link of shareLinks) {
+      const docId = s(link, "doc_id");
+      if (!sharePaths.has(docId)) sharePaths.set(docId, `/d/${s(link, "token")}`);
+    }
+  }
+
+  return {
+    requests: requests.map((row) => ({
+      id: s(row, "id"),
+      referenceNumber: `TD-${s(row, "id").slice(0, 8).toUpperCase()}`,
+      title: s(row, "product") || "Quotation request",
+      description: s(row, "message"),
+      quantity: s(row, "quantity"),
+      division: divisionOf(s(row, "division")),
+      status: s(row, "status"),
+      createdAt: s(row, "created_at"),
+      quoteId: s(row, "quote_id"),
+    })),
+    quotes: quotes.map((row) => ({
+      id: s(row, "id"),
+      number: s(row, "number"),
+      title: s(row, "project_title"),
+      division: divisionOf(s(row, "division")),
+      status: s(row, "status"),
+      validUntil: s(row, "validity_until"),
+      updatedAt: s(row, "updated_at"),
+      sharePath: sharePaths.get(s(row, "id")) ?? null,
+    })),
+  };
 }
 
 export async function listSuppliers(userId: string) {

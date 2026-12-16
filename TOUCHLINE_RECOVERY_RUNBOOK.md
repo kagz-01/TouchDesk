@@ -9,14 +9,15 @@ been created for backups. Automation files are prepared, but account security,
 Drive folder and access, OAuth credentials, active schedule, notification
 route, and restore capability have not been configured or verified. The
 workflow is published but disabled; its GitHub Actions environment is limited
-to `main`, and has no secrets or variables. As of 2026-12-16, `main` requires
-a pull request and one independent approval; stale approvals are dismissed,
-approval is required after the last push, administrators are subject to the
-rule, and force pushes and branch deletion are disabled. The designated
-reviewer's write invitation is pending acceptance. This repository is public,
-so the account email and reviewer identity are intentionally kept out of its
-files. No production data has been backed up. Do not treat this runbook as
-evidence that a recoverable backup exists.
+to `main`; only the non-secret Drive alias is configured, with no credentials
+or age recipient. As of 2026-12-16, `main` requires a pull request and one
+independent approval; stale approvals are dismissed, approval is required after
+the last push, administrators are subject to the rule, and force pushes and
+branch deletion are disabled. The designated reviewer's write invitation is
+pending acceptance. This repository is public, so the account email and
+reviewer identity are intentionally kept out of its files. No production data
+has been backed up. Do not treat this runbook as evidence that a recoverable
+backup exists.
 
 ## Recovery objectives
 
@@ -46,12 +47,13 @@ Drive folder ownership and permissions, OAuth authorization, and workflow
 credentials remain to be configured and verified. Keep the account email in
 private operational records rather than this public repository. The backup
 workflow has since been published to GitHub and disabled pending credentials.
-The `touchline-backup` environment exists and is restricted to `main`. As of
-2026-12-16, `main` requires a pull request and one independent approval; stale
-approvals are dismissed, approval is required after the last push,
-administrators are subject to the rule, and force pushes and branch deletion
-are disabled. The designated reviewer's write invitation is pending
-acceptance. No GitHub environment secrets or variables are set.
+The `touchline-backup` environment exists and is restricted to `main`. Only
+the non-secret Drive alias is configured; no credentials or age recipient are
+set. As of 2026-12-16, `main` requires a pull request and one independent
+approval; stale approvals are dismissed, approval is required after the last
+push, administrators are subject to the rule, and force pushes and branch
+deletion are disabled. The designated reviewer's write invitation is pending
+acceptance. No GitHub environment secrets are set.
 
 ### Options reviewed
 
@@ -255,8 +257,9 @@ must record and verify:
   dedicated account has been created. Verify account security, folder access,
   automation credentials, named operators, access restrictions, and alerts.
   The workflow is published but disabled; its environment is `main`-only with
-  no secrets or variables. `main` now requires one independent PR approval;
-  the reviewer write invitation is pending acceptance.
+  only the non-secret Drive alias configured; credentials and the age recipient
+  remain unset. The reviewer write invitation is pending acceptance. Enter
+  credentials only after account security and folder access are verified.
 - The named incident lead, database operator, and release operator, with an
   escalation route.
 - Monitoring and alert ownership for database connectivity and failed

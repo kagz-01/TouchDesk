@@ -13098,6 +13098,19 @@ export function PublicDoc({ token }: { token: string }) {
         />
       ) : null}
 
+      <section className="no-print mx-auto mt-8 max-w-4xl rounded-2xl border border-line bg-surface p-5 sm:p-6">
+        <h2 className="font-display text-base font-bold text-ink">Keep up with your Touchline requests</h2>
+        <p className="mt-2 max-w-2xl text-sm text-muted">
+          Create a free account with the same email used for your request to track website requests and quotations. This shared document link will continue to work without an account.
+        </p>
+        <a
+          href="https://touchlineltd.co.ke/account/register?division=hub"
+          className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-gold px-5 py-2.5 text-sm font-bold text-ink transition-colors hover:bg-gold/90"
+        >
+          Create a free account
+        </a>
+      </section>
+
     </main>
   );
 }
