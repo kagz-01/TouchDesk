@@ -4751,6 +4751,17 @@ export async function ingestRequest(headerToken: string, body: Record<string, un
   if (!company || headerToken !== s(company, "public_request_token")) {
     throw new Error("Unauthorized");
   }
+  const source = body.source === undefined ? "website" : body.source;
+  if (source !== "website" && source !== "client_portal") {
+    throw new Error("Request source is invalid.");
+  }
+  const requestedId = body.requestId;
+  if (requestedId !== undefined && (
+    typeof requestedId !== "string"
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedId)
+  )) {
+    throw new Error("Request ID is invalid.");
+  }
   let sql = controlSql;
   const tenantMapping = (
     await controlSql<Row>`select database_secret_ref, status
@@ -4762,18 +4773,36 @@ export async function ingestRequest(headerToken: string, body: Record<string, un
     }
     sql = await getTenantPostgresSql(s(tenantMapping, "database_secret_ref"), process.env);
   }
+  const requestId = typeof requestedId === "string" ? requestedId : id();
+  if (typeof requestedId === "string") {
+    const existing = (await sql<Row>`select company_id, source from requests where id = ${requestId}`)[0];
+    if (existing) {
+      if (s(existing, "company_id") !== s(company, "id") || s(existing, "source") !== source) {
+        throw new Error("Request ID conflict.");
+      }
+      return { ok: true, id: requestId, duplicate: true };
+    }
+  }
   const now = Date.now();
   const stamps = (requestHits.get(ip) ?? []).filter((t) => now - t < 60 * 60 * 1000);
   if (stamps.length >= 30) throw new Error("Too many requests. Try again later.");
   stamps.push(now);
   requestHits.set(ip, stamps);
-  const requestId = id();
-  await sql`insert into requests (id, company_id, source, contact_name, company_name, phone, email, product, quantity, deadline, message, division, created_by)
-    values (${requestId}, ${s(company, "id")}, ${"website"}, ${clip(body.contactName, 160)}, ${clip(body.companyName, 200)},
+  const inserted = await sql<Row>`insert into requests (id, company_id, source, contact_name, company_name, phone, email, product, quantity, deadline, message, division, created_by)
+    values (${requestId}, ${s(company, "id")}, ${source}, ${clip(body.contactName, 160)}, ${clip(body.companyName, 200)},
       ${clip(body.phone, 40)}, ${clip(body.email, 160)}, ${must(body.product, "Product", 240)}, ${clip(body.quantity, 40)},
-      ${clip(body.deadline, 40)}, ${clip(body.message, 2000)}, ${divisionOf(body.division)}, ${"public"})`;
+      ${clip(body.deadline, 40)}, ${clip(body.message, 2000)}, ${divisionOf(body.division)}, ${"public"})
+    on conflict (id) do nothing returning id`;
+  if (!inserted.length) {
+    const existing = (await sql<Row>`select company_id, source from requests where id = ${requestId}`)[0];
+    if (!existing || s(existing, "company_id") !== s(company, "id") || s(existing, "source") !== source) {
+      throw new Error("Request ID conflict.");
+    }
+    return { ok: true, id: requestId, duplicate: true };
+  }
   await sql`insert into audit_log (company_id, user_id, action, entity, entity_id, detail)
-    values (${s(company, "id")}, ${"public"}, ${"create"}, ${"request"}, ${requestId}, ${"Website quote request"})`;
+    values (${s(company, "id")}, ${"public"}, ${"create"}, ${"request"}, ${requestId},
+      ${source === "website" ? "Website quote request" : "Customer portal request"})`;
   return { ok: true, id: requestId };
 }
 
