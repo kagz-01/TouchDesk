@@ -88,6 +88,16 @@ async function quotationLogo(company: Company, division: Quotation["division"]):
   });
 }
 
+function quotationAcceptanceImage(dataUrl: string, width: number, height: number): ImageRun {
+  const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+  if (!match?.[1]) throw new Error("The customer signature or stamp image is invalid.");
+  return new ImageRun({
+    data: Uint8Array.from(atob(match[1]), (character) => character.charCodeAt(0)),
+    type: "png",
+    transformation: { width, height },
+  });
+}
+
 export async function generateQuotationDocxBlob(
   quote: Quotation,
   company: Company,
@@ -652,9 +662,24 @@ export async function generateQuotationDocxBlob(
                 }),
                 new Paragraph({
                   children: [
-                    new TextRun({ text: "Accepted By: __________________________________        Date: ________________________\n", size: 16, font: "Arial" }),
-                    new TextRun({ text: "Signature:   __________________________________        LPO No: ______________________\n", size: 16, font: "Arial" }),
-                    new TextRun({ text: "Official Company Stamp:\n\n\n", size: 16, font: "Arial" }),
+                    new TextRun({ text: `Accepted By: ${quote.acceptedBy || "__________________________________"}        Date: ${quote.acceptedAt ? new Date(quote.acceptedAt).toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi" }) : "______________________"}\n`, size: 16, font: "Arial" }),
+                    new TextRun({ text: `LPO No: ${quote.acceptedLpo || "____________________"}\n`, size: 16, font: "Arial" }),
+                  ],
+                }),
+                new Paragraph({
+                  children: [
+                    new TextRun({ text: "Signature: ", size: 16, font: "Arial" }),
+                    ...(quote.acceptedSignature
+                      ? [quotationAcceptanceImage(quote.acceptedSignature, 180, 48)]
+                      : [new TextRun({ text: "__________________________________", size: 16, font: "Arial" })]),
+                  ],
+                }),
+                new Paragraph({
+                  children: [
+                    new TextRun({ text: "Customer Company Stamp:\n", size: 16, font: "Arial" }),
+                    ...(quote.acceptedStampData
+                      ? [quotationAcceptanceImage(quote.acceptedStampData, 100, 70)]
+                      : [new TextRun({ text: "\n\n\n", size: 16, font: "Arial" })]),
                   ],
                 }),
               ]

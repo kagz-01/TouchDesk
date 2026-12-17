@@ -353,6 +353,8 @@ export const createDirectDelivery = createServerFn({ method: "POST" })
       driverName?: string;
       driverPhone?: string;
       vehicleReg?: string;
+      preparedBy?: string;
+      approvedByName?: string;
       lines: { sourceLineId?: string; description: string; qtyMilli: number; sectionTitle?: string }[];
     }) => input,
   )
@@ -369,6 +371,8 @@ export const createDeliveryFromQuote = createServerFn({ method: "POST" })
       driverPhone?: string;
       vehicleReg?: string;
       lpoNumber?: string;
+      preparedBy?: string;
+      approvedByName?: string;
       lines?: { sourceLineId: string; qtyMilli: number }[];
     }) => input,
   )
@@ -392,8 +396,42 @@ export const publicSignDelivery = createServerFn({ method: "POST" })
   .handler(async ({ data: input }) => (await data()).publicSignDelivery(input.shareToken, input.signedName, input.signatureData, input.receiverTitle, input.stampData, input.goodsCondition));
 
 export const publicAcceptQuote = createServerFn({ method: "POST" })
-  .validator((input: { shareToken: string; acceptedName: string; lpoNumber?: string; notes?: string }) => input)
-  .handler(async ({ data: input }) => (await data()).publicAcceptQuote(input.shareToken, input.acceptedName, input.lpoNumber, input.notes));
+  .validator((input: {
+    shareToken: string;
+    acceptedName: string;
+    lpoNumber?: string;
+    notes?: string;
+    signatureData: string;
+    stampData?: string;
+  }) => input)
+  .handler(async ({ data: input }) =>
+    (await data()).publicAcceptQuote(
+      input.shareToken,
+      input.acceptedName,
+      input.lpoNumber,
+      input.notes,
+      input.signatureData,
+      input.stampData,
+    ),
+  );
+
+export const publicAcceptRateCard = createServerFn({ method: "POST" })
+  .validator((input: {
+    shareToken: string;
+    acceptedName: string;
+    designation?: string;
+    signatureData: string;
+    stampData?: string;
+  }) => input)
+  .handler(async ({ data: input }) =>
+    (await data()).publicAcceptRateCard(
+      input.shareToken,
+      input.acceptedName,
+      input.designation,
+      input.signatureData,
+      input.stampData,
+    ),
+  );
 
 export const saveDelivery = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -428,6 +466,8 @@ export const createDirectJobCard = createServerFn({ method: "POST" })
       repairsWorks?: string;
       siteMeasurements?: string;
       companyRep?: string;
+      preparedBy?: string;
+      approvedByName?: string;
       pricingMode?: "with_prices" | "technical_no_prices";
       lines: {
         description: string;
@@ -531,6 +571,8 @@ export const createInvoice = createServerFn({ method: "POST" })
       dueDate?: string;
       terms?: string;
       lpoNumber?: string;
+      preparedBy?: string;
+      approvedByName?: string;
       vatMode?: "exclusive" | "inclusive" | "exempt";
       lines?: Array<{
         description: string;

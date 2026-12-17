@@ -186,6 +186,8 @@ export type Quotation = {
   acceptedAt: string;
   acceptedLpo: string;
   acceptedNotes: string;
+  acceptedSignature?: string;
+  acceptedStampData?: string;
   lines: DocLine[];
   totals: CalcResult;
   isTemplate: boolean;
@@ -604,6 +606,11 @@ export type RateCard = {
   itemsCount?: number;
   categories?: string[];
   items?: RateCardItem[];
+  acceptedBy?: string;
+  acceptedDesignation?: string;
+  acceptedAt?: string;
+  acceptedSignature?: string;
+  acceptedStampData?: string;
   createdAt: string;
   updatedAt: string;
 };

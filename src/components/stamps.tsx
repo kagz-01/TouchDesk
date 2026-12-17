@@ -43,11 +43,15 @@ export function CompanyAuthority({ date, caption }: { date?: string | null; capt
   );
 }
 
-/** Left blank on purpose. This is the customer's chop, not ours. */
-export function CustomerStampBox() {
+/** Customer-provided stamp, or an empty space reserved for an offline signature. */
+export function CustomerStampBox({ stampData }: { stampData?: string }) {
   return (
     <div className="customer-stamp">
-      <p>Customer stamp</p>
+      {stampData ? (
+        <img src={stampData} alt="Customer company stamp" className="max-h-24 max-w-full object-contain" />
+      ) : (
+        <p>Customer stamp</p>
+      )}
     </div>
   );
 }

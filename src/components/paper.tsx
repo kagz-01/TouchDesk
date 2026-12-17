@@ -118,6 +118,9 @@ export function QuotePaper({
     approvedByName: printOptions?.approvedByName ?? quote.approvedByName,
   };
   const number = quote.revision > 1 ? `${quote.number} Rev ${quote.revision}` : quote.number || "DRAFT";
+  const acceptedDate = quote.acceptedAt
+    ? new Date(quote.acceptedAt).toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi" })
+    : "";
   return (
     <article className="document-sheet mx-auto max-w-4xl rounded-2xl border border-line bg-card p-6 shadow-sm sm:p-8">
       <Letterhead company={company} division={quote.division} title="QUOTATION" number={number} />
@@ -207,11 +210,20 @@ export function QuotePaper({
         {opts.showCustomerStamp && (
           <section className="print-avoid-break mt-5 grid gap-3 rounded-xl border border-line bg-background/20 p-4 text-sm sm:grid-cols-2">
             <p className="sm:col-span-2 text-xs font-bold uppercase tracking-wider text-muted">Customer acceptance — signature and stamp</p>
-            <p className="text-muted">Accepted by: <span className="text-ink">______________________________</span></p>
-            <p className="text-muted">Date: <span className="text-ink">________________</span></p>
-            <p className="text-muted">Signature: <span className="text-ink">______________________________</span></p>
-            <p className="text-muted">LPO No.: <span className="text-ink">________________</span></p>
-            <CustomerStampBox />
+            <p className="text-muted">Accepted by: <span className="text-ink">{quote.acceptedBy || "______________________________"}</span></p>
+            <p className="text-muted">Date: <span className="text-ink">{acceptedDate || "________________"}</span></p>
+            <div className="text-muted">
+              Signature:
+              {quote.acceptedSignature ? (
+                <div className="mt-1 flex h-16 items-center">
+                  <img src={quote.acceptedSignature} alt="Customer signature" className="max-h-full max-w-56 object-contain" />
+                </div>
+              ) : (
+                <span className="text-ink"> ______________________________</span>
+              )}
+            </div>
+            <p className="text-muted">LPO No.: <span className="text-ink">{quote.acceptedLpo || "________________"}</span></p>
+            <CustomerStampBox stampData={quote.acceptedStampData} />
           </section>
         )}
       </div>
@@ -1777,15 +1789,31 @@ export function RateCardPaper({
         {showStamps && (
           <section className="print-avoid-break mt-6 grid gap-6 border-t border-line/80 pt-6 sm:grid-cols-2">
             <CompanyAuthority caption="For Touchline Branding Ltd" />
-            {card.kind === "client" ? (
+            {card.kind === "client" || card.kind === "client_contract" ? (
               <div className="customer-stamp">
                 <p className="font-display text-xs font-bold uppercase tracking-wide text-ink mb-1">
                   {card.clientName || "Client"} Acceptance &amp; Chop
                 </p>
-                <p className="text-2xs text-muted mb-4">Confirmed agreement of contracted rate tariff</p>
-                <div className="h-20 border-2 border-dashed border-line/60 rounded-lg flex items-center justify-center text-xs text-muted/60">
-                  Company Stamp / Authorized Signatory
-                </div>
+                <p className="text-2xs text-muted mb-2">Confirmed agreement of contracted rate tariff</p>
+                {card.acceptedBy ? (
+                  <div className="grid gap-1 text-xs text-muted">
+                    <p>Accepted by: <strong className="text-ink">{card.acceptedBy}</strong></p>
+                    {card.acceptedDesignation ? <p>Designation: <strong className="text-ink">{card.acceptedDesignation}</strong></p> : null}
+                    <p>Date: <strong className="text-ink">{card.acceptedAt ? new Date(card.acceptedAt).toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi" }) : ""}</strong></p>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <div className="flex h-20 items-center justify-center rounded-lg border border-line/60 bg-white p-2">
+                        {card.acceptedSignature ? <img src={card.acceptedSignature} alt="Client signature" className="max-h-full max-w-full object-contain" /> : <span>Signature</span>}
+                      </div>
+                      <div className="flex h-20 items-center justify-center rounded-lg border border-line/60 bg-white p-2">
+                        {card.acceptedStampData ? <img src={card.acceptedStampData} alt="Client company stamp" className="max-h-full max-w-full object-contain" /> : <span>Company stamp</span>}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="h-20 border-2 border-dashed border-line/60 rounded-lg flex items-center justify-center text-xs text-muted/60">
+                    Company Stamp / Authorized Signatory
+                  </div>
+                )}
               </div>
             ) : (
               <div className="rounded-xl border border-line/50 p-4 text-xs text-muted flex flex-col justify-between">
