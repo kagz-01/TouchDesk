@@ -51,6 +51,7 @@ import {
 import { DeliveryPaper, InvoicePaper, JobCardPaper, QuotePaper, RateCardPaper, ReceiptPaper, StatementPaper, type DocumentPrintOptions } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { DEFAULT_DOC_PRINT_OPTIONS, DocumentActionsBar, GenerateDropdown, PrintButton, PrintOptionsDropdown, SaveDropdown, touchlineWhatsAppUrl, triggerSavePdf } from "./print-dialog";
+import { DocumentSignoffFields } from "./document-signoff-fields";
 import { downloadDocumentDocx, downloadQuotationDocx } from "@/lib/touchline/docx-export";
 import { serializeCsv } from "@/lib/csv-export";
 import { PublicDocError } from "./error-pages";
@@ -130,6 +131,7 @@ import {
   deleteCompanyRole,
   loadPublic,
   publicAcceptQuote,
+  publicAcceptRateCard,
   publicSignDelivery,
   publicSignJobCard,
   recordDirectPayment,
@@ -3842,6 +3844,12 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
   const [vehicleReg, setVehicleReg] = useState("");
   const [newLines, setNewLines] = useState<EditableDeliveryLine[]>([]);
   const [creating, setCreating] = useState(false);
+  const [newPreparedBy, setNewPreparedBy] = useState(ws?.userName ?? "");
+  const [newApprovedByName, setNewApprovedByName] = useState("");
+
+  useEffect(() => {
+    if (isNew && !newPreparedBy && ws?.userName) setNewPreparedBy(ws.userName);
+  }, [isNew, newPreparedBy, ws?.userName]);
 
   useEffect(() => {
     if (isNew) {
@@ -3957,6 +3965,8 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
           driverName: driverName.trim(),
           driverPhone: driverPhone.trim(),
           vehicleReg: vehicleReg.trim().toUpperCase(),
+          preparedBy: newPreparedBy.trim(),
+          approvedByName: newApprovedByName.trim(),
         };
         const created = selectedQuoteId
           ? await createDeliveryFromQuote({
@@ -4194,6 +4204,13 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
                 </Field>
               </div>
             </div>
+            <DocumentSignoffFields
+              preparedBy={newPreparedBy}
+              approvedByName={newApprovedByName}
+              onChange={(field, value) =>
+                field === "preparedBy" ? setNewPreparedBy(value) : setNewApprovedByName(value)
+              }
+            />
           </div>
         </Panel>
 
@@ -4495,16 +4512,6 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
           <PrintOptionsDropdown
             options={printOptions}
             onChange={setPrintOptions}
-            onSignoffChange={(field, value) =>
-              void run("Document sign-off saved", () =>
-                saveDelivery({
-                  data: field === "preparedBy"
-                    ? { id: note.id, preparedBy: value }
-                    : { id: note.id, approvedByName: value },
-                }).then(setNote)
-              )
-            }
-            signoffDisabled={!canWriteOperations || note.status === "signed"}
             fields={["showAuthorityStamp", "showCustomerStamp", "showPreparedBy", "showApprovedBy"]}
           />
           <SaveDropdown
@@ -4637,6 +4644,24 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
           </div>
         </div>
       ) : null}
+
+      <DocumentSignoffFields
+        preparedBy={printOptions.preparedBy}
+        approvedByName={printOptions.approvedByName}
+        onChange={(field, value) =>
+          setPrintOptions((current) => ({ ...current, [field]: value }))
+        }
+        onSave={(field, value) =>
+          void run("Document sign-off saved", () =>
+            saveDelivery({
+              data: field === "preparedBy"
+                ? { id: note.id, preparedBy: value }
+                : { id: note.id, approvedByName: value },
+            }).then(setNote)
+          )
+        }
+        disabled={!canWriteOperations || note.status === "signed"}
+      />
 
       <DeliveryPaper company={ws.company} note={note} printOptions={printOptions} />
 
@@ -5461,6 +5486,8 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
   const [newQuoteId, setNewQuoteId] = useState("");
   const [newDivision, setNewDivision] = useState<"branding" | "signage">("branding");
   const [newPricingMode, setNewPricingMode] = useState<"with_prices" | "technical_no_prices">("with_prices");
+  const [newPreparedBy, setNewPreparedBy] = useState(ws?.userName ?? "");
+  const [newApprovedByName, setNewApprovedByName] = useState("");
   const [creating, setCreating] = useState(false);
 
   // Edit / New Mode shared state
@@ -5470,6 +5497,10 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
   const [draftRepairsWorks, setDraftRepairsWorks] = useState("");
   const [draftSiteMeasurements, setDraftSiteMeasurements] = useState("");
   const [draftLines, setDraftLines] = useState<EditableJobCardLine[]>([]);
+
+  useEffect(() => {
+    if (isNew && !newPreparedBy && ws?.userName) setNewPreparedBy(ws.userName);
+  }, [isNew, newPreparedBy, ws?.userName]);
 
   useEffect(() => {
     if (isNew) {
@@ -5572,6 +5603,8 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
             repairsWorks: draftRepairsWorks.trim(),
             siteMeasurements: draftSiteMeasurements.trim(),
             companyRep: draftCompanyRep.trim(),
+            preparedBy: newPreparedBy.trim(),
+            approvedByName: newApprovedByName.trim(),
             pricingMode: newPricingMode,
             lines: validLines,
           },
@@ -5744,6 +5777,13 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
                 />
               </Field>
             </div>
+            <DocumentSignoffFields
+              preparedBy={newPreparedBy}
+              approvedByName={newApprovedByName}
+              onChange={(field, value) =>
+                field === "preparedBy" ? setNewPreparedBy(value) : setNewApprovedByName(value)
+              }
+            />
           </div>
         </Panel>
 
@@ -5934,16 +5974,6 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
           <PrintOptionsDropdown
             options={printOptions}
             onChange={setPrintOptions}
-            onSignoffChange={(field, value) =>
-              void run("Document sign-off saved", () =>
-                saveJobCard({
-                  data: field === "preparedBy"
-                    ? { id: card.id, preparedBy: value }
-                    : { id: card.id, approvedByName: value },
-                }).then(setCard)
-              )
-            }
-            signoffDisabled={!canWriteOperations || isSigned}
             fields={["showAuthorityStamp", "showCustomerStamp", "showPreparedBy", "showApprovedBy"]}
             breakdownMode={breakdownDisplayMode}
             onBreakdownChange={setBreakdownDisplayMode}
@@ -6088,6 +6118,24 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
           </div>
         </div>
       )}
+
+      <DocumentSignoffFields
+        preparedBy={printOptions.preparedBy}
+        approvedByName={printOptions.approvedByName}
+        onChange={(field, value) =>
+          setPrintOptions((current) => ({ ...current, [field]: value }))
+        }
+        onSave={(field, value) =>
+          void run("Document sign-off saved", () =>
+            saveJobCard({
+              data: field === "preparedBy"
+                ? { id: card.id, preparedBy: value }
+                : { id: card.id, approvedByName: value },
+            }).then(setCard)
+          )
+        }
+        disabled={!canWriteOperations || isSigned}
+      />
 
       {/* Edit Mode vs Printable Sheet */}
       {editing ? (
@@ -6444,8 +6492,14 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   const [newLpo, setNewLpo] = useState("");
   const [newDueDate, setNewDueDate] = useState("");
   const [newTerms, setNewTerms] = useState("");
+  const [newPreparedBy, setNewPreparedBy] = useState(ws?.userName ?? "");
+  const [newApprovedByName, setNewApprovedByName] = useState("");
   const [newLines, setNewLines] = useState<EditableInvoiceLine[]>([]);
   const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    if (isNew && !newPreparedBy && ws?.userName) setNewPreparedBy(ws.userName);
+  }, [isNew, newPreparedBy, ws?.userName]);
 
   useEffect(() => {
     if (isNew) {
@@ -6610,6 +6664,8 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
             lpoNumber: newLpo.trim() || undefined,
             dueDate: newDueDate,
             terms: newTerms.trim() || undefined,
+            preparedBy: newPreparedBy.trim(),
+            approvedByName: newApprovedByName.trim(),
             lines: validLines,
           },
         });
@@ -6893,6 +6949,13 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                 />
               </Field>
             </div>
+            <DocumentSignoffFields
+              preparedBy={newPreparedBy}
+              approvedByName={newApprovedByName}
+              onChange={(field, value) =>
+                field === "preparedBy" ? setNewPreparedBy(value) : setNewApprovedByName(value)
+              }
+            />
           </div>
         </Panel>
 
@@ -7200,16 +7263,6 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           <PrintOptionsDropdown
             options={printOptions}
             onChange={setPrintOptions}
-            onSignoffChange={(field, value) =>
-              void run("Document sign-off saved", () =>
-                saveInvoice({
-                  data: field === "preparedBy"
-                    ? { id: invoice.id, preparedBy: value }
-                    : { id: invoice.id, approvedByName: value },
-                }).then(setData)
-              )
-            }
-            signoffDisabled={!canManageFinance || invoice.status !== "draft"}
             fields={["showItemSpecs", "showTerms", "showBankDetails", "showAuthorityStamp", "showPreparedBy", "showApprovedBy"]}
             breakdownMode={canManageFinance ? (invoice.breakdownDisplayMode ?? "summary") : undefined}
             onBreakdownChange={
@@ -7413,6 +7466,23 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
       )}
 
       {/* Printable Invoice Paper component */}
+      <DocumentSignoffFields
+        preparedBy={printOptions.preparedBy}
+        approvedByName={printOptions.approvedByName}
+        onChange={(field, value) =>
+          setPrintOptions((current) => ({ ...current, [field]: value }))
+        }
+        onSave={(field, value) =>
+          void run("Document sign-off saved", () =>
+            saveInvoice({
+              data: field === "preparedBy"
+                ? { id: invoice.id, preparedBy: value }
+                : { id: invoice.id, approvedByName: value },
+            }).then(setData)
+          )
+        }
+        disabled={!canManageFinance || invoice.status !== "draft"}
+      />
       <InvoicePaper company={ws.company} invoice={invoice} words={data.words} receipts={data.receipts} printOptions={printOptions} />
 
       {/* Official Receipts section if any */}
@@ -12640,6 +12710,8 @@ export function PublicDoc({ token }: { token: string }) {
   const [quoteLpo, setQuoteLpo] = useState("");
   const [quoteNotes, setQuoteNotes] = useState("");
   const [acceptingQuote, setAcceptingQuote] = useState(false);
+  const [quoteSignature, setQuoteSignature] = useState("");
+  const [quoteStamp, setQuoteStamp] = useState("");
 
   // Job Card Public Sign State
   const [jobCardComments, setJobCardComments] = useState("");
@@ -12648,6 +12720,11 @@ export function PublicDoc({ token }: { token: string }) {
   const [jobCardSignature, setJobCardSignature] = useState("");
   const [jobCardStamp, setJobCardStamp] = useState("");
   const [signingJobCard, setSigningJobCard] = useState(false);
+  const [rateCardSignerName, setRateCardSignerName] = useState("");
+  const [rateCardSignerTitle, setRateCardSignerTitle] = useState("");
+  const [rateCardSignature, setRateCardSignature] = useState("");
+  const [rateCardStamp, setRateCardStamp] = useState("");
+  const [acceptingRateCard, setAcceptingRateCard] = useState(false);
 
   useEffect(() => {
     loadPublic({ data: token }).then(setDoc).catch((err: unknown) => setError(err instanceof Error ? err.message : "Link not valid"));
@@ -12716,6 +12793,10 @@ export function PublicDoc({ token }: { token: string }) {
       alert("Please enter your full name to accept this quotation.");
       return;
     }
+    if (!quoteSignature) {
+      alert("Please sign on screen before accepting this quotation.");
+      return;
+    }
     setAcceptingQuote(true);
     try {
       const updated = await publicAcceptQuote({
@@ -12724,6 +12805,8 @@ export function PublicDoc({ token }: { token: string }) {
           acceptedName: quoteSignerName.trim(),
           lpoNumber: quoteLpo.trim() || undefined,
           notes: quoteNotes.trim() || undefined,
+          signatureData: quoteSignature,
+          stampData: quoteStamp || undefined,
         },
       });
       setDoc(updated);
@@ -12732,6 +12815,35 @@ export function PublicDoc({ token }: { token: string }) {
       alert(err instanceof Error ? err.message : "Failed to record quotation acceptance");
     } finally {
       setAcceptingQuote(false);
+    }
+  };
+
+  const handleRateCardAccept = async () => {
+    if (!rateCardSignerName.trim()) {
+      alert("Please enter your full name to accept this rate agreement.");
+      return;
+    }
+    if (!rateCardSignature) {
+      alert("Please sign on screen before accepting this rate agreement.");
+      return;
+    }
+    setAcceptingRateCard(true);
+    try {
+      const updated = await publicAcceptRateCard({
+        data: {
+          shareToken: token,
+          acceptedName: rateCardSignerName.trim(),
+          designation: rateCardSignerTitle.trim() || undefined,
+          signatureData: rateCardSignature,
+          stampData: rateCardStamp || undefined,
+        },
+      });
+      setDoc(updated);
+      import("sonner").then(({ toast }) => toast.success("Rate agreement accepted & recorded!"));
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to record rate agreement acceptance");
+    } finally {
+      setAcceptingRateCard(false);
     }
   };
 
@@ -12767,7 +12879,7 @@ export function PublicDoc({ token }: { token: string }) {
 
   const docTitle =
     doc.kind === "ratecard" && (doc as any).rateCard
-      ? `${(doc as any).rateCard.kind === "client" ? "Framework Agreement" : "Master Tariff Card"} ${(doc as any).rateCard.code || ""}`
+      ? `${["client", "client_contract"].includes((doc as any).rateCard.kind) ? "Framework Agreement" : "Master Tariff Card"} ${(doc as any).rateCard.code || ""}`
       : doc.kind === "jobcard" && (doc as any).jobCard
         ? `Job Card ${(doc as any).jobCard.number || ""}`
         : doc.kind === "delivery" && doc.delivery
@@ -12800,6 +12912,8 @@ export function PublicDoc({ token }: { token: string }) {
   const isJobCardSigned = doc.kind === "jobcard" && (doc as any).jobCard?.status === "signed";
   const isDeliverySigned = doc.kind === "delivery" && doc.delivery?.status === "signed";
   const isQuoteAccepted = doc.kind === "quote" && doc.quote?.status === "accepted";
+  const publicRateCard = doc.kind === "ratecard" ? (doc as any).rateCard : undefined;
+  const isRateCardAccepted = Boolean(publicRateCard?.acceptedAt);
 
   const currentHref = typeof window !== "undefined" ? window.location.href : "";
 
@@ -12813,9 +12927,9 @@ export function PublicDoc({ token }: { token: string }) {
           docNumber={docNumber}
           clientName={clientName}
           companyPhones={doc.company.phones}
-          isSigned={isDeliverySigned || isQuoteAccepted || isJobCardSigned}
-          signerName={(doc as any).jobCard?.clientName || doc.delivery?.signedName}
-          signedAt={(doc as any).jobCard?.clientSignedAt || doc.delivery?.signedAt}
+          isSigned={isDeliverySigned || isQuoteAccepted || isJobCardSigned || isRateCardAccepted}
+          signerName={publicRateCard?.acceptedBy || (doc as any).jobCard?.clientName || doc.delivery?.signedName || doc.quote?.acceptedBy}
+          signedAt={publicRateCard?.acceptedAt || (doc as any).jobCard?.clientSignedAt || doc.delivery?.signedAt || doc.quote?.acceptedAt}
           onDownloadDocx={
             doc.kind === "quote" && doc.quote
               ? () => void downloadQuotationDocx(doc.quote!, doc.company, doc.quote!.clientName || clientName || "Client")
@@ -12836,7 +12950,7 @@ export function PublicDoc({ token }: { token: string }) {
                 <div>
                   <h3 className="font-display text-lg font-black text-ink">Accept &amp; Approve Quotation</h3>
                   <p className="text-xs text-muted">
-                    Ready to proceed? Enter your name and optional LPO number to officially accept this quotation online.
+                    Ready to proceed? Enter your name, sign, and optionally add an LPO number and company stamp to accept this quotation.
                   </p>
                 </div>
               </div>
@@ -12867,11 +12981,25 @@ export function PublicDoc({ token }: { token: string }) {
                   />
                 </Field>
 
+                <div>
+                  <label className="block text-xs font-semibold text-muted mb-1">
+                    Your Signature — sign with finger or stylus *
+                  </label>
+                  <SignatureCanvas value={quoteSignature} onChange={setQuoteSignature} />
+                </div>
+
+                <StampUploadField
+                  value={quoteStamp}
+                  onChange={setQuoteStamp}
+                  label="Company Stamp or Seal (optional)"
+                  hint="Upload your company stamp or seal, or take a photo. It will be added to the signed quotation."
+                />
+
                 <div className="pt-2">
                   <Button
                     variant="gold"
                     onClick={() => void handleQuoteAccept()}
-                    disabled={acceptingQuote || !quoteSignerName.trim()}
+                    disabled={acceptingQuote || !quoteSignerName.trim() || !quoteSignature}
                     className="w-full text-base py-3 shadow-md"
                   >
                     {acceptingQuote ? "Recording Acceptance…" : "✓ Accept & Confirm Quotation"}
@@ -13185,6 +13313,70 @@ export function PublicDoc({ token }: { token: string }) {
       {doc.kind === "ratecard" && (doc as any).rateCard ? (
         <div className="mx-auto max-w-4xl grid gap-5">
           <RateCardPaper company={doc.company} card={(doc as any).rateCard} showInternalCosts={false} />
+          {["client", "client_contract"].includes(publicRateCard.kind) && !isRateCardAccepted && publicRateCard.status === "active" ? (
+            <div className="no-print rounded-2xl border-2 border-action/40 bg-card p-5 shadow-lg">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="text-xl">🤝</span>
+                <div>
+                  <h3 className="font-display text-lg font-black text-ink">Accept Client Rate Agreement</h3>
+                  <p className="text-xs text-muted">
+                    Confirm the framework rates and terms by entering your name and signing below. A company stamp is optional.
+                  </p>
+                </div>
+              </div>
+              <div className="grid gap-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Your Full Name (Authorized Officer) *">
+                    <TextInput
+                      value={rateCardSignerName}
+                      onChange={(event) => setRateCardSignerName(event.target.value)}
+                      placeholder="e.g. Grace Wanjiku"
+                    />
+                  </Field>
+                  <Field label="Designation / Title">
+                    <TextInput
+                      value={rateCardSignerTitle}
+                      onChange={(event) => setRateCardSignerTitle(event.target.value)}
+                      placeholder="e.g. Procurement Officer"
+                    />
+                  </Field>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-muted mb-1">
+                    Your Signature — sign with finger or stylus *
+                  </label>
+                  <SignatureCanvas value={rateCardSignature} onChange={setRateCardSignature} />
+                </div>
+                <StampUploadField
+                  value={rateCardStamp}
+                  onChange={setRateCardStamp}
+                  label="Company Stamp or Seal (optional)"
+                  hint="Upload your company stamp or seal, or take a photo. It will be added to the signed rate agreement."
+                />
+                <Button
+                  variant="gold"
+                  onClick={() => void handleRateCardAccept()}
+                  disabled={acceptingRateCard || !rateCardSignerName.trim() || !rateCardSignature}
+                  className="w-full text-base py-3 shadow-md"
+                >
+                  {acceptingRateCard ? "Recording Acceptance…" : "✓ Accept & Sign Rate Agreement"}
+                </Button>
+              </div>
+            </div>
+          ) : isRateCardAccepted ? (
+            <div className="no-print rounded-2xl border-2 border-emerald-500/40 bg-emerald-50/90 p-5 text-center shadow-lg">
+              <h3 className="font-display text-lg font-black text-emerald-800 dark:text-emerald-300">
+                Rate Agreement Accepted &amp; Signed
+              </h3>
+              <p className="mt-1 text-xs text-muted">
+                Accepted by {publicRateCard.acceptedBy}
+                {publicRateCard.acceptedDesignation ? ` (${publicRateCard.acceptedDesignation})` : ""}.
+              </p>
+              <Button variant="gold" onClick={() => triggerSavePdf()} className="mt-3">
+                <Download className="size-3.5" /> Save Signed Copy
+              </Button>
+            </div>
+          ) : null}
           <PublicRateCardEstimator card={(doc as any).rateCard} company={doc.company} currentHref={currentHref} />
         </div>
       ) : null}

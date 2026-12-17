@@ -43,6 +43,7 @@ import { canTransitionQuotationStatus } from "@/lib/touchline/field-sales";
 import { QuotePaper, type DocumentPrintOptions } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { DEFAULT_DOC_PRINT_OPTIONS, GenerateDropdown, PrintOptionsDropdown, SaveDropdown, triggerSavePdf } from "./print-dialog";
+import { DocumentSignoffFields } from "./document-signoff-fields";
 import { Button, Field, Money, Panel, Select, TextArea, TextInput, run } from "./ui";
 import { ConfirmDeleteDialog } from "./confirm-delete";
 import { downloadQuotationDocx } from "@/lib/touchline/docx-export";
@@ -961,6 +962,8 @@ export function QuoteEditor({
     acceptedAt: "",
     acceptedLpo: "",
     acceptedNotes: "",
+    acceptedSignature: "",
+    acceptedStampData: "",
   });
   const [number, setNumber] = useState("");
   const [revision, setRevision] = useState(1);
@@ -1088,6 +1091,8 @@ export function QuoteEditor({
           acceptedAt: quote.acceptedAt,
           acceptedLpo: quote.acceptedLpo,
           acceptedNotes: quote.acceptedNotes,
+          acceptedSignature: quote.acceptedSignature || "",
+          acceptedStampData: quote.acceptedStampData || "",
         });
         setNumber(quote.number);
         setRevision(quote.revision);
@@ -1240,6 +1245,8 @@ export function QuoteEditor({
     acceptedAt: "",
     acceptedLpo: "",
     acceptedNotes: "",
+    acceptedSignature: "",
+    acceptedStampData: "",
     lines: docs,
     totals,
     isTemplate: false,
@@ -1735,11 +1742,7 @@ export function QuoteEditor({
             <div className="flex flex-wrap items-center gap-1.5">
               <PrintOptionsDropdown
                 options={{ ...printOptions, preparedBy, approvedByName }}
-                onChange={(next) => {
-                  setPrintOptions(next);
-                  setPreparedBy(next.preparedBy);
-                  setApprovedByName(next.approvedByName);
-                }}
+                onChange={setPrintOptions}
                 breakdownMode={canWriteQuote ? breakdownDisplayMode : undefined}
                 onBreakdownChange={
                   canWriteQuote
@@ -1994,6 +1997,15 @@ export function QuoteEditor({
                   onChange={(e) => setValidity(e.target.value)}
                 />
               </Field>
+
+              <DocumentSignoffFields
+                preparedBy={preparedBy}
+                approvedByName={approvedByName}
+                onChange={(field, value) =>
+                  field === "preparedBy" ? setPreparedBy(value) : setApprovedByName(value)
+                }
+                disabled={!canWriteQuote}
+              />
 
               {/* Tender flag */}
               <div className="sm:col-span-2">
@@ -2648,6 +2660,18 @@ export function QuoteEditor({
                         <div>Accepted at: <strong className="text-ink">{acceptance.acceptedAt || "Not recorded"}</strong></div>
                         {acceptance.acceptedLpo ? <div>LPO: <strong className="text-ink">{acceptance.acceptedLpo}</strong></div> : null}
                         {acceptance.acceptedNotes ? <div className="sm:col-span-2">Customer notes: <strong className="text-ink">{acceptance.acceptedNotes}</strong></div> : null}
+                        {acceptance.acceptedSignature ? (
+                          <div className="grid gap-1">
+                            <span>Customer signature</span>
+                            <img src={acceptance.acceptedSignature} alt="Customer signature" className="h-16 max-w-48 rounded border border-line bg-white object-contain p-1" />
+                          </div>
+                        ) : null}
+                        {acceptance.acceptedStampData ? (
+                          <div className="grid gap-1">
+                            <span>Customer stamp</span>
+                            <img src={acceptance.acceptedStampData} alt="Customer company stamp" className="h-16 max-w-48 rounded border border-line bg-white object-contain p-1" />
+                          </div>
+                        ) : null}
                       </dl>
                     ) : null}
                     <div className="flex flex-wrap gap-2">
