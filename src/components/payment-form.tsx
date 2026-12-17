@@ -16,11 +16,15 @@ export function PaymentForm({
   balanceCents,
   clientName,
   onPaid,
+  currencyCode = "KES",
+  currencySymbol = "",
 }: {
   invoiceId: string;
   balanceCents: number;
   clientName?: string;
   onPaid?: () => void;
+  currencyCode?: string;
+  currencySymbol?: string;
 }) {
   const [amount, setAmount] = useState(balanceCents > 0 ? formatKes(balanceCents) : "");
   const [method, setMethod] = useState<string>("mpesa");
@@ -52,7 +56,7 @@ export function PaymentForm({
   return (
     <Panel title={clientName ? `Record payment — ${clientName}` : "Record payment"}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Amount KES">
+        <Field label={`Amount ${currencyCode}`}>
           <TextInput value={amount} inputMode="decimal" onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
         </Field>
         <Field label="Method">
@@ -79,7 +83,7 @@ export function PaymentForm({
           </Button>
         ) : null}
         <p className="text-sm text-muted">
-          Balance <Money cents={balanceCents} />
+          Balance <Money cents={balanceCents} currencyCode={currencyCode} currencySymbol={currencySymbol} />
         </p>
       </div>
       {note ? <p className="mt-2 text-sm text-pretty text-muted">{note}</p> : null}

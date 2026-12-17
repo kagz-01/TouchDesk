@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, typ
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Check, Crop, RotateCw, Sparkles, X, ZoomOut } from "lucide-react";
+import { formatCurrency } from "@/lib/touchline/money";
 
 /** Subtle tactile haptic feedback for physical touchscreens. */
 export function triggerHaptic(type: "light" | "medium" | "heavy" | "success" | "warning" = "light") {
@@ -105,12 +106,16 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   );
 }
 
-export function Money({ cents }: { cents: number }) {
-  const neg = cents < 0;
-  const abs = Math.abs(Math.trunc(cents));
-  const whole = Math.floor(abs / 100).toLocaleString("en-US");
-  const frac = String(abs % 100).padStart(2, "0");
-  return <span className="tabular-nums">{neg ? "-" : ""}KES {whole}.{frac}</span>;
+export function Money({
+  cents,
+  currencyCode = "KES",
+  currencySymbol = "",
+}: {
+  cents: number;
+  currencyCode?: string;
+  currencySymbol?: string;
+}) {
+  return <span className="tabular-nums">{formatCurrency(cents, currencyCode, currencySymbol)}</span>;
 }
 
 export function Pill({ children, tone = "muted" }: { children: ReactNode; tone?: "muted" | "gold" | "ok" | "danger" }) {

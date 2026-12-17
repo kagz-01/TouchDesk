@@ -89,6 +89,17 @@ export function formatKesLabel(cents: number): string {
   return `KES ${formatKes(cents)}`;
 }
 
+export function formatCurrency(cents: number, currencyCode = "KES", customSymbol = ""): string {
+  const symbol = customSymbol.trim() || new Intl.NumberFormat("en-KE", {
+    style: "currency",
+    currency: currencyCode,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).formatToParts(0).find((part) => part.type === "currency")?.value || currencyCode;
+  const amount = formatKes(Math.abs(Math.trunc(cents)));
+  return `${cents < 0 ? "-" : ""}${symbol} ${amount}`;
+}
+
 function under100(n: number): string {
   if (n < 20) return SMALL[n] ?? "Zero";
   const t = Math.floor(n / 10);
@@ -127,14 +138,30 @@ function shillingsToWords(n: number): string {
   return parts.join(" ");
 }
 
+const CURRENCY_WORDS: Record<string, { major: string; minor: string; minorSingular: string }> = {
+  AED: { major: "UAE Dirhams", minor: "Fils", minorSingular: "Fil" },
+  AUD: { major: "Australian Dollars", minor: "Cents", minorSingular: "Cent" },
+  CAD: { major: "Canadian Dollars", minor: "Cents", minorSingular: "Cent" },
+  EUR: { major: "Euros", minor: "Cents", minorSingular: "Cent" },
+  GBP: { major: "Pounds Sterling", minor: "Pence", minorSingular: "Penny" },
+  INR: { major: "Indian Rupees", minor: "Paise", minorSingular: "Paisa" },
+  KES: { major: "Kenya Shillings", minor: "Cents", minorSingular: "Cent" },
+  RWF: { major: "Rwanda Francs", minor: "Centimes", minorSingular: "Centime" },
+  TZS: { major: "Tanzanian Shillings", minor: "Cents", minorSingular: "Cent" },
+  UGX: { major: "Uganda Shillings", minor: "Cents", minorSingular: "Cent" },
+  USD: { major: "US Dollars", minor: "Cents", minorSingular: "Cent" },
+  ZAR: { major: "South African Rand", minor: "Cents", minorSingular: "Cent" },
+};
+
 /** "Kenya Shillings One Hundred Thirty Eight Thousand and Forty Only" */
-export function amountInWords(cents: number): string {
+export function amountInWords(cents: number, currencyCode = "KES"): string {
   const neg = cents < 0;
   const abs = Math.abs(Math.trunc(cents));
   const shillings = Math.floor(abs / 100);
   const cts = abs % 100;
-  let phrase = `Kenya Shillings ${shillingsToWords(shillings)}`;
-  if (cts) phrase += ` and ${under100(cts)} ${cts === 1 ? "Cent" : "Cents"}`;
+  const words = CURRENCY_WORDS[currencyCode] ?? { major: currencyCode, minor: "Cents", minorSingular: "Cent" };
+  let phrase = `${words.major} ${shillingsToWords(shillings)}`;
+  if (cts) phrase += ` and ${under100(cts)} ${cts === 1 ? words.minorSingular : words.minor}`;
   phrase += " Only";
   return neg ? `Negative ${phrase}` : phrase;
 }

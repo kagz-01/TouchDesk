@@ -1,0 +1,3 @@
+ALTER TABLE companies
+  ADD COLUMN IF NOT EXISTS currency_code text NOT NULL DEFAULT 'KES',
+  ADD COLUMN IF NOT EXISTS currency_symbol text NOT NULL DEFAULT '';

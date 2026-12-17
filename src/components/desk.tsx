@@ -159,7 +159,7 @@ import {
   voidReceipt,
   verifyPayment,
 } from "@/lib/touchline/api";
-import { addDays, dimensionToMm, formatKes, parseKes, todayNairobi, type DimUnit } from "@/lib/touchline/money";
+import { addDays, dimensionToMm, formatCurrency, formatKes, parseKes, todayNairobi, type DimUnit } from "@/lib/touchline/money";
 import type { Workspace, Invoice, Quotation, RateCard, RateCardItem, StatementLedgerEntry, StatementSummary, AlarmItem } from "@/lib/touchline/types";
 import { CLIENT_TYPES } from "@/lib/touchline/types";
 import { parseJobReadinessApplicability, parseJobReadinessProgress } from "@/lib/touchline/job-readiness";
@@ -313,11 +313,15 @@ function OperationsAlarmCenter({
   dismissedIds,
   onDismiss,
   onRestore,
+  currencyCode = "KES",
+  currencySymbol = "",
 }: {
   alarms: AlarmItem[];
   dismissedIds: Set<string>;
   onDismiss: (id: string) => void;
   onRestore: () => void;
+  currencyCode?: string;
+  currencySymbol?: string;
 }) {
   const [filter, setFilter] = useState<"urgent" | "critical" | "warning">("urgent");
 
@@ -453,7 +457,7 @@ function OperationsAlarmCenter({
               <div className="flex items-center gap-3 shrink-0 ml-auto">
                 {item.amountCents !== undefined && item.amountCents > 0 && (
                   <span className="font-mono text-xs font-bold text-rose-600 dark:text-rose-400 tabular-nums">
-                    <Money cents={item.amountCents} />
+                    <Money cents={item.amountCents} currencyCode={currencyCode} currencySymbol={currencySymbol} />
                   </span>
                 )}
                 <a
@@ -703,7 +707,7 @@ export function DashboardPage() {
           </div>
           <div className="mt-2.5">
             <span className="font-display text-2xl font-black text-ink tabular-nums tracking-tight">
-              <Money cents={selectedStats.collectedThisMonthCents} />
+              <Money cents={selectedStats.collectedThisMonthCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
             </span>
           </div>
           <div className="mt-2 flex items-center gap-1.5 text-xs text-muted">
@@ -724,13 +728,13 @@ export function DashboardPage() {
           </div>
           <div className="mt-2.5">
             <span className="font-display text-2xl font-black text-ink tabular-nums tracking-tight">
-              <Money cents={selectedStats.owedCents} />
+              <Money cents={selectedStats.owedCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
             </span>
           </div>
           <div className="mt-2 flex items-center gap-1.5 text-xs">
             {selectedStats.overdueCents > 0 ? (
               <span className="inline-flex items-center gap-1 font-semibold text-rose-600 dark:text-rose-400 truncate tabular-nums">
-                <AlertTriangle className="size-3 shrink-0" /> Overdue <Money cents={selectedStats.overdueCents} />
+                <AlertTriangle className="size-3 shrink-0" /> Overdue <Money cents={selectedStats.overdueCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 text-muted">
@@ -798,6 +802,8 @@ export function DashboardPage() {
         dismissedIds={dismissedAlarms}
         onDismiss={handleDismissAlarm}
         onRestore={handleRestoreAlarms}
+        currencyCode={ws?.company.currencyCode}
+        currencySymbol={ws?.company.currencySymbol}
       />
 
       {/* Scannable operational queues */}
@@ -937,7 +943,7 @@ export function DashboardPage() {
                   </div>
                   <div className="text-right shrink-0">
                     <p className="font-mono text-xs font-bold text-ink tabular-nums">
-                      <Money cents={q.grandCents} />
+                      <Money cents={q.grandCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                     </p>
                     <span className="text-[11px] text-muted group-hover:text-ink transition-colors">Open →</span>
                   </div>
@@ -1040,9 +1046,9 @@ export function DashboardPage() {
                   </div>
                   <div className="text-right shrink-0">
                     <p className="font-mono text-xs font-bold text-rose-600 dark:text-rose-400 tabular-nums">
-                      <Money cents={inv.balanceCents} />
+                      <Money cents={inv.balanceCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                     </p>
-                    <span className="text-[11px] text-muted tabular-nums">of <Money cents={inv.grandCents} /></span>
+                    <span className="text-[11px] text-muted tabular-nums">of <Money cents={inv.grandCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></span>
                   </div>
                 </Link>
               ))
@@ -1245,14 +1251,18 @@ export function RequestsPage() {
               <p className="text-sm">{row.product} {row.quantity ? `· ${row.quantity}` : ""}</p>
               <p className="text-sm text-muted">{row.phone} {row.email}</p>
               <p className="mt-1 text-[11px] text-muted">
-                {row.source === "field" ? "Field / walk-in lead" : row.source === "website" ? "Website request" : row.source === "client_portal" ? "Customer portal request" : row.source}
+                {row.requestType.replaceAll("_", " ")} request · {row.source === "field" ? "Field / walk-in lead" : row.source === "website" ? "Website request" : row.source === "client_portal" ? "Customer portal request" : row.source}
                 {row.createdByName ? ` · Recorded by ${row.createdByName}` : ""}
               </p>
               {row.message ? <p className="mt-2 text-sm text-pretty">{row.message}</p> : null}
               <div className="mt-3 flex flex-wrap gap-2">
-                {row.quoteId && hasPermission(permissions, "viewCommercialPricing") ? <Link to="/quotes/$quoteId" params={{ quoteId: row.quoteId }}><Button variant="ghost">Open quotation</Button></Link> : (
-                    !row.quoteId && canCreateRequestQuote ? <Button onClick={() => void run("Quotation started", () => convertRequest({ data: row.id }).then((q) => navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } })))}>Make quotation</Button> : null
-                )}
+                {row.requestType === "rate_card" && hasPermission(permissions, "viewCommercialPricing") ? (
+                  <Link to="/rate-cards"><Button variant="ghost">Open rate cards</Button></Link>
+                ) : row.quoteId && hasPermission(permissions, "viewCommercialPricing") ? (
+                  <Link to="/quotes/$quoteId" params={{ quoteId: row.quoteId }}><Button variant="ghost">Open quotation</Button></Link>
+                ) : !row.quoteId && canCreateRequestQuote ? (
+                  <Button onClick={() => void run("Quotation started", () => convertRequest({ data: row.id }).then((q) => navigate({ to: "/quotes/$quoteId", params: { quoteId: q.quote.id } })))}>Make quotation</Button>
+                ) : null}
                   {canManageRequests ? (
                     <>
                       <Button variant="ghost" onClick={() => void run("Updated", () => setRequestStatus({ data: { id: row.id, status: "contacted" } }).then(setRows))}>Mark contacted</Button>
@@ -1694,7 +1704,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
             <div>
               <p className="text-xs text-muted">Current Balance</p>
               <p className={`font-display text-sm font-bold ${(client.outstandingCents ?? 0) > 0 ? "text-danger" : "text-ok"}`}>
-                <Money cents={client.outstandingCents ?? 0} />
+                <Money cents={client.outstandingCents ?? 0} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
               </p>
             </div>
             )}
@@ -1965,7 +1975,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
                   </div>
                   <div className="text-right">
                     <p className="font-display text-xs font-bold text-ink">
-                      <Money cents={quote.grandCents} />
+                      <Money cents={quote.grandCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                     </p>
                     <Pill tone={statusTone(quote.status)}>{quote.status}</Pill>
                   </div>
@@ -1996,7 +2006,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
                   </div>
                   <div className="text-right">
                     <p className="font-display text-xs font-bold text-ink">
-                      <Money cents={invoice.grandCents} />
+                      <Money cents={invoice.grandCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                     </p>
                     <Pill tone={statusTone(invoice.status)}>{invoice.status}</Pill>
                   </div>
@@ -2122,7 +2132,7 @@ export function QuotesPage() {
               </div>
               <div className="flex items-center gap-2.5 shrink-0">
                 <Pill tone={statusTone(quote.status)}>{quote.status}</Pill>
-                <span className="font-mono text-xs font-bold text-ink"><Money cents={quote.grandCents} /></span>
+                <span className="font-mono text-xs font-bold text-ink"><Money cents={quote.grandCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></span>
               </div>
             </Link>
           ))}
@@ -2143,7 +2153,7 @@ export function QuotesPage() {
                     <p className="mt-1 font-semibold text-sm text-ink truncate">{quote.clientName}</p>
                     <p className="text-xs text-muted truncate">{quote.projectTitle}</p>
                   </div>
-                  <span className="font-mono text-sm font-black text-ink shrink-0"><Money cents={quote.grandCents} /></span>
+                  <span className="font-mono text-sm font-black text-ink shrink-0"><Money cents={quote.grandCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></span>
                 </div>
               </Link>
               <div className="mt-3 flex items-center gap-2 border-t border-line/40 pt-2.5">
@@ -3486,7 +3496,7 @@ export function JobPage({ jobId }: { jobId: string }) {
                 </div>
                 <div className="flex items-center gap-2.5">
                   <span className="font-display font-bold text-ink tabular-nums">
-                    <Money cents={inv.grandCents} />
+                    <Money cents={inv.grandCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                   </span>
                   <Pill tone={statusTone(inv.status)}>{inv.status}</Pill>
                   <span className="text-muted">→</span>
@@ -3506,19 +3516,19 @@ export function JobPage({ jobId }: { jobId: string }) {
           <div className="grid gap-3 sm:grid-cols-4">
             <div className="rounded-xl border border-line bg-background/50 p-3 text-center">
               <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Billed</p>
-              <p className="font-display text-lg font-extrabold text-ink tabular-nums"><Money cents={data.profit.revenueCents} /></p>
+              <p className="font-display text-lg font-extrabold text-ink tabular-nums"><Money cents={data.profit.revenueCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></p>
             </div>
             <div className="rounded-xl border border-sky-400/30 bg-sky-500/5 p-3 text-center">
               <p className="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">Estimated Cost</p>
-              <p className="font-display text-lg font-extrabold text-ink tabular-nums"><Money cents={data.profit.estimatedCostCents} /></p>
+              <p className="font-display text-lg font-extrabold text-ink tabular-nums"><Money cents={data.profit.estimatedCostCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></p>
             </div>
             <div className="rounded-xl border border-amber-400/30 bg-amber-500/5 p-3 text-center">
               <p className="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">Actual Cost</p>
-              <p className="font-display text-lg font-extrabold text-ink tabular-nums"><Money cents={data.profit.actualCostCents} /></p>
+              <p className="font-display text-lg font-extrabold text-ink tabular-nums"><Money cents={data.profit.actualCostCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></p>
             </div>
             <div className="rounded-xl border border-line bg-background/50 p-3 text-center">
               <p className="text-[11px] font-bold uppercase tracking-wider text-muted">Profit After Combined Cost</p>
-              <p className="font-display text-lg font-extrabold text-ink tabular-nums"><Money cents={data.profit.profitCents} /></p>
+              <p className="font-display text-lg font-extrabold text-ink tabular-nums"><Money cents={data.profit.profitCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></p>
             </div>
           </div>
         </Panel>
@@ -3535,7 +3545,7 @@ export function JobPage({ jobId }: { jobId: string }) {
                     {item.description && <p className="text-xs text-muted">{item.description}</p>}
                     <p className="text-xs text-muted">{item.spentOn}</p>
                   </div>
-                  <span className="font-semibold tabular-nums"><Money cents={item.amountCents} /></span>
+                  <span className="font-semibold tabular-nums"><Money cents={item.amountCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></span>
                 </div>
               ))}
             </div>
@@ -3546,7 +3556,7 @@ export function JobPage({ jobId }: { jobId: string }) {
               <div className="flex flex-wrap gap-2">
                 <TextInput className="min-w-32 flex-1" placeholder="Category (e.g. Materials, Labour)" value={category} onChange={(e) => setCategory(e.target.value)} />
                 <TextInput className="min-w-32 flex-1" placeholder="Description (optional)" value={costDesc} onChange={(e) => setCostDesc(e.target.value)} />
-                <TextInput className="max-w-36" placeholder="Amount KES" value={cost} onChange={(e) => setCost(e.target.value)} inputMode="decimal" />
+                <TextInput className="max-w-36" placeholder={`Amount ${ws?.company.currencyCode ?? "KES"}`} value={cost} onChange={(e) => setCost(e.target.value)} inputMode="decimal" />
                 <Button variant="ghost"
                   onClick={() => void run("Cost saved", () => addExpense({ data: { jobId, category, description: costDesc.trim() || undefined, amountCents: parseKes(cost) ?? 0, spentOn: todayNairobi() } }).then((next) => { setData(next); setCost(""); setCostDesc(""); }))}>
                   Add cost
@@ -3803,6 +3813,9 @@ type EditableDeliveryLine = {
 
 export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
   const { ws, error } = useWs();
+  const permissions = ws?.effectivePermissions ?? ws?.role;
+  const canWriteOperations =
+    hasPermission(permissions, "write") && hasPermission(permissions, "viewOperations");
   const navigate = useNavigate();
   const isNew = deliveryId === "new";
   const [note, setNote] = useState<Awaited<ReturnType<typeof getDelivery>> | null>(null);
@@ -3837,7 +3850,16 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
       listJobs().then(setJobs).catch(() => undefined);
       return;
     }
-    getDelivery({ data: deliveryId }).then(setNote).catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found"));
+    getDelivery({ data: deliveryId })
+      .then((loaded) => {
+        setNote(loaded);
+        setPrintOptions((current) => ({
+          ...current,
+          preparedBy: loaded.preparedBy ?? "",
+          approvedByName: loaded.approvedByName ?? "",
+        }));
+      })
+      .catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found"));
   }, [deliveryId, isNew]);
 
   const handleExtractFromQuote = async (quoteId: string) => {
@@ -4473,7 +4495,17 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
           <PrintOptionsDropdown
             options={printOptions}
             onChange={setPrintOptions}
-            fields={["showAuthorityStamp", "showCustomerStamp"]}
+            onSignoffChange={(field, value) =>
+              void run("Document sign-off saved", () =>
+                saveDelivery({
+                  data: field === "preparedBy"
+                    ? { id: note.id, preparedBy: value }
+                    : { id: note.id, approvedByName: value },
+                }).then(setNote)
+              )
+            }
+            signoffDisabled={!canWriteOperations || note.status === "signed"}
+            fields={["showAuthorityStamp", "showCustomerStamp", "showPreparedBy", "showApprovedBy"]}
           />
           <SaveDropdown
             onSavePdf={() => triggerSavePdf()}
@@ -4488,6 +4520,8 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
                   ["Status", note.status],
                   ["Recipient", note.recipientName || "—"],
                   ["Address", note.deliveryAddress || "—"],
+                  ...(printOptions.showPreparedBy ? [["Prepared by", printOptions.preparedBy || "—"] as [string, string]] : []),
+                  ...(printOptions.showApprovedBy ? [["Approved by", printOptions.approvedByName || "—"] as [string, string]] : []),
                 ],
                 columns: ["No.", "Description", "Delivered Qty", "Ordered Qty"],
                 rows: note.lines.map((l, idx) => [
@@ -4820,7 +4854,7 @@ export function JobCardsPage() {
               </div>
               <div className="shrink-0 text-right">
                 {jc.pricingMode === "with_prices"
-                  ? <span className="font-mono text-xs font-bold text-ink"><Money cents={jc.grandCents} /></span>
+                  ? <span className="font-mono text-xs font-bold text-ink"><Money cents={jc.grandCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></span>
                   : <span className="text-[10px] font-bold text-sky-700 dark:text-sky-300">Technical</span>}
                 {jc.dateWorkReady && <p className="text-[11px] text-muted mt-0.5">{jc.dateWorkReady}</p>}
               </div>
@@ -4854,7 +4888,7 @@ export function JobCardsPage() {
                 <div className="text-right">
                   {jc.pricingMode === "with_prices" ? (
                     <span className="font-mono text-xs font-bold text-action block">
-                      <Money cents={jc.grandCents} />
+                      <Money cents={jc.grandCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                     </span>
                   ) : (
                     <span className="rounded bg-sky-50 dark:bg-sky-950/40 text-[10px] font-bold text-sky-700 dark:text-sky-300 px-1.5 py-0.5">
@@ -4947,11 +4981,15 @@ function JobCardLinesEditor({
   setLines,
   division,
   pricingMode,
+  currencyCode = "KES",
+  currencySymbol = "",
 }: {
   lines: EditableJobCardLine[];
   setLines: React.Dispatch<React.SetStateAction<EditableJobCardLine[]>>;
   division: "branding" | "signage";
   pricingMode: "with_prices" | "technical_no_prices";
+  currencyCode?: string;
+  currencySymbol?: string;
 }) {
   const isTechnical = pricingMode === "technical_no_prices";
 
@@ -5045,7 +5083,7 @@ function JobCardLinesEditor({
             <>
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
-                  Rate (KES)
+                  Rate ({currencyCode})
                 </label>
                 <TextInput
                   type="number"
@@ -5058,7 +5096,7 @@ function JobCardLinesEditor({
               <div className="sm:col-span-2 flex items-center justify-between sm:flex-col sm:items-end sm:justify-end">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Line total</p>
                 <p className={["font-display text-base font-black tabular-nums", lineTotalCents > 0 ? "text-ink" : "text-muted/40"].join(" ")}>
-                  {lineTotalCents > 0 ? <Money cents={lineTotalCents} /> : <span>—</span>}
+                  {lineTotalCents > 0 ? <Money cents={lineTotalCents} currencyCode={currencyCode} currencySymbol={currencySymbol} /> : <span>—</span>}
                 </p>
               </div>
             </>
@@ -5192,7 +5230,7 @@ function JobCardLinesEditor({
                 <span className="text-xs text-muted">
                   Costing Subtotal:{" "}
                   <strong className="text-ink">
-                    KES {(line.breakdownItems.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                    {formatCurrency(line.breakdownItems.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0), currencyCode, currencySymbol)}
                   </strong>
                 </span>
                 <button
@@ -5389,7 +5427,7 @@ function JobCardLinesEditor({
         <div className="flex items-center justify-end gap-3 pt-2 border-t border-line/60 text-sm">
           <span className="text-muted font-medium">Job Card Total:</span>
           <span className="font-display font-extrabold text-ink tabular-nums">
-            KES {(grandTotalCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+            {formatCurrency(grandTotalCents, currencyCode, currencySymbol)}
           </span>
         </div>
       )}
@@ -5442,7 +5480,14 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
       return;
     }
     getJobCard({ data: jobCardId })
-      .then(setCard)
+      .then((loaded) => {
+        setCard(loaded);
+        setPrintOptions((current) => ({
+          ...current,
+          preparedBy: loaded.preparedBy ?? "",
+          approvedByName: loaded.approvedByName ?? "",
+        }));
+      })
       .catch((e: unknown) => setErr(e instanceof Error ? e.message : "Not found"));
   }, [jobCardId, isNew, canWriteOperations]);
 
@@ -5658,7 +5703,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
                 value={newPricingMode}
                 onChange={(e) => setNewPricingMode(e.target.value as "with_prices" | "technical_no_prices")}
               >
-                <option value="with_prices">Commercial (@ Rates &amp; KSHS Totals)</option>
+                <option value="with_prices">Commercial (@ Rates &amp; {ws?.company.currencyCode ?? "KES"} totals)</option>
                 <option value="technical_no_prices">Workshop Technical (Quantities Only — Hide Prices)</option>
               </Select>
             </Field>
@@ -5709,6 +5754,8 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
             setLines={setDraftLines}
             division={newDivision}
             pricingMode={newPricingMode}
+            currencyCode={ws?.company.currencyCode}
+            currencySymbol={ws?.company.currencySymbol}
           />
         </Panel>
       </div>
@@ -5887,7 +5934,17 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
           <PrintOptionsDropdown
             options={printOptions}
             onChange={setPrintOptions}
-            fields={["showAuthorityStamp", "showCustomerStamp"]}
+            onSignoffChange={(field, value) =>
+              void run("Document sign-off saved", () =>
+                saveJobCard({
+                  data: field === "preparedBy"
+                    ? { id: card.id, preparedBy: value }
+                    : { id: card.id, approvedByName: value },
+                }).then(setCard)
+              )
+            }
+            signoffDisabled={!canWriteOperations || isSigned}
+            fields={["showAuthorityStamp", "showCustomerStamp", "showPreparedBy", "showApprovedBy"]}
             breakdownMode={breakdownDisplayMode}
             onBreakdownChange={setBreakdownDisplayMode}
             pricingMode={isTechnical ? "technical_no_prices" : "with_prices"}
@@ -5906,6 +5963,8 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
                   ["Division", card.division],
                   ["Status", card.status],
                   ["Work Ready", card.dateWorkReady || "—"],
+                  ...(printOptions.showPreparedBy ? [["Prepared by", printOptions.preparedBy || "—"] as [string, string]] : []),
+                  ...(printOptions.showApprovedBy ? [["Approved by", printOptions.approvedByName || "—"] as [string, string]] : []),
                 ],
                 columns: isTechnical ? ["No.", "Description", "Qty"] : ["No.", "Description", "Qty", "Total"],
                 rows: card.lines
@@ -5917,7 +5976,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
                           String(idx + 1),
                           l.description,
                           String(l.qty),
-                          `KES ${(l.totalCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`,
+                          formatCurrency(l.totalCents, ws.company.currencyCode, ws.company.currencySymbol),
                         ]
                   ),
                 notes: card.repairsWorks,
@@ -6078,6 +6137,8 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
               setLines={setDraftLines}
               division={card.division}
               pricingMode={isTechnical ? "technical_no_prices" : "with_prices"}
+              currencyCode={ws?.company.currencyCode}
+              currencySymbol={ws?.company.currencySymbol}
             />
           </Panel>
         </div>
@@ -6265,8 +6326,8 @@ export function InvoicesPage() {
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
-                  <span className="font-mono text-xs font-bold text-ink"><Money cents={invoice.grandCents} /></span>
-                  {invoice.balanceCents > 0 && <p className="text-[11px] font-bold text-amber-700 dark:text-amber-400">Bal: <Money cents={invoice.balanceCents} /></p>}
+                  <span className="font-mono text-xs font-bold text-ink"><Money cents={invoice.grandCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></span>
+                  {invoice.balanceCents > 0 && <p className="text-[11px] font-bold text-amber-700 dark:text-amber-400">Bal: <Money cents={invoice.balanceCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></p>}
                   {isOverdue && <p className="text-[11px] font-bold text-danger">⚠️ Overdue</p>}
                 </div>
               </Link>
@@ -6314,11 +6375,11 @@ export function InvoicesPage() {
                   <div className="text-right shrink-0">
                     <p className="text-xs font-semibold uppercase tracking-wider text-muted">Total</p>
                     <p className="font-display text-base font-extrabold text-ink">
-                      <Money cents={invoice.grandCents} />
+                      <Money cents={invoice.grandCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                     </p>
                     {invoice.balanceCents > 0 ? (
                       <p className="mt-0.5 text-xs font-bold text-amber-700 dark:text-amber-400">
-                        Bal: <Money cents={invoice.balanceCents} />
+                        Bal: <Money cents={invoice.balanceCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                       </p>
                     ) : invoice.status === "paid" ? (
                       <span className="text-[11px] font-semibold text-emerald-600">Fully Settled ✓</span>
@@ -6397,6 +6458,11 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
     getInvoice({ data: invoiceId })
       .then((invData) => {
         setData(invData);
+        setPrintOptions((current) => ({
+          ...current,
+          preparedBy: invData.invoice.preparedBy ?? "",
+          approvedByName: invData.invoice.approvedByName ?? "",
+        }));
         setDraftDocDate(invData.invoice.docDate || todayNairobi());
         setDraftDueDate(invData.invoice.dueDate || todayNairobi());
         setDraftLpo(invData.invoice.lpoNumber || "");
@@ -6908,7 +6974,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                         </div>
                         <div className="sm:col-span-2">
                           <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
-                            Unit Cost (KES)
+                            Unit Cost ({ws?.company.currencyCode ?? "KES"})
                           </label>
                           <TextInput
                             type="number"
@@ -6922,7 +6988,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                           <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Total</p>
                           <div className="flex items-center gap-2">
                             <p className={["font-display text-base font-black tabular-nums", lineTotalCents > 0 ? "text-ink" : "text-muted/40"].join(" ")}>
-                              {lineTotalCents > 0 ? <Money cents={lineTotalCents} /> : <span>—</span>}
+                              {lineTotalCents > 0 ? <Money cents={lineTotalCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /> : <span>—</span>}
                             </p>
                             <button
                               type="button"
@@ -7071,17 +7137,17 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
               <div className="mt-2 flex flex-col items-end gap-1 border-t border-line/60 pt-3 text-sm">
                 <div className="flex items-center gap-6">
                   <span className="text-muted">Subtotal:</span>
-                  <span className="font-mono font-bold text-ink"><Money cents={subtotalCents} /></span>
+                  <span className="font-mono font-bold text-ink"><Money cents={subtotalCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></span>
                 </div>
                 {newVatMode !== "exempt" && (
                   <div className="flex items-center gap-6">
                     <span className="text-muted">VAT ({(vatRate * 100).toFixed(0)}%):</span>
-                    <span className="font-mono font-bold text-ink"><Money cents={vatCents} /></span>
+                    <span className="font-mono font-bold text-ink"><Money cents={vatCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></span>
                   </div>
                 )}
                 <div className="flex items-center gap-6 text-base">
                   <span className="font-bold text-ink">Grand Total:</span>
-                  <span className="font-display font-extrabold text-ink"><Money cents={grandTotalCents} /></span>
+                  <span className="font-display font-extrabold text-ink"><Money cents={grandTotalCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></span>
                 </div>
               </div>
             </div>
@@ -7134,7 +7200,17 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           <PrintOptionsDropdown
             options={printOptions}
             onChange={setPrintOptions}
-            fields={["showItemSpecs", "showTerms", "showBankDetails", "showAuthorityStamp"]}
+            onSignoffChange={(field, value) =>
+              void run("Document sign-off saved", () =>
+                saveInvoice({
+                  data: field === "preparedBy"
+                    ? { id: invoice.id, preparedBy: value }
+                    : { id: invoice.id, approvedByName: value },
+                }).then(setData)
+              )
+            }
+            signoffDisabled={!canManageFinance || invoice.status !== "draft"}
+            fields={["showItemSpecs", "showTerms", "showBankDetails", "showAuthorityStamp", "showPreparedBy", "showApprovedBy"]}
             breakdownMode={canManageFinance ? (invoice.breakdownDisplayMode ?? "summary") : undefined}
             onBreakdownChange={
               canManageFinance
@@ -7160,6 +7236,8 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                   ["Due Date", invoice.dueDate || "—"],
                   ["Kind", invoice.kind],
                   ["Status", invoice.status],
+                  ...(printOptions.showPreparedBy ? [["Prepared by", printOptions.preparedBy || "—"] as [string, string]] : []),
+                  ...(printOptions.showApprovedBy ? [["Approved by", printOptions.approvedByName || "—"] as [string, string]] : []),
                 ],
                 columns: ["No.", "Description", "Qty", "Unit", "Unit Price", "Total"],
                 rows: invoice.lines.map((l, idx) => [
@@ -7167,12 +7245,12 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                   l.description,
                   String(l.qtyMilli / 1000),
                   l.unit,
-                  `KES ${(l.unitPriceCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`,
-                  `KES ${(((l.qtyMilli / 1000) * l.unitPriceCents) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`,
+                  formatCurrency(l.unitPriceCents, ws.company.currencyCode, ws.company.currencySymbol),
+                  formatCurrency(Math.round((l.qtyMilli / 1000) * l.unitPriceCents), ws.company.currencyCode, ws.company.currencySymbol),
                 ]),
                 totals: [
-                  ["Grand Total", `KES ${(invoice.totals.grandCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`],
-                  ["Balance Due", `KES ${((invoice.balanceCents ?? 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`],
+                  ["Grand Total", formatCurrency(invoice.totals.grandCents, ws.company.currencyCode, ws.company.currencySymbol)],
+                  ["Balance Due", formatCurrency(invoice.balanceCents ?? 0, ws.company.currencyCode, ws.company.currencySymbol)],
                 ],
                 notes: invoice.terms,
               })
@@ -7371,7 +7449,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                 <div className="flex items-center gap-3">
                   <div className="text-right">
                     <span className="font-display font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums text-base">
-                      KES {formatKes(r.amountCents)}
+                      {formatCurrency(r.amountCents, ws?.company.currencyCode, ws?.company.currencySymbol)}
                     </span>
                   </div>
                   <div className="flex items-center gap-1">
@@ -7403,7 +7481,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                 </div>
                 <div className="text-right">
                   <span className="font-semibold text-danger tabular-nums">
-                    − <Money cents={cn.amountCents} />
+                    − <Money cents={cn.amountCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                   </span>
                   <p className="text-[10px] text-muted capitalize">{cn.status}</p>
                 </div>
@@ -7434,7 +7512,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                     Outstanding Balance Due
                   </span>
                   <p className="font-display text-2xl font-black text-ink">
-                    <Money cents={invoice.balanceCents ?? 0} />
+                    <Money cents={invoice.balanceCents ?? 0} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                   </p>
                   <p className="text-xs text-muted">{data.balanceWords}</p>
                 </div>
@@ -7449,7 +7527,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <Field label="Amount Received (KES) *">
+                <Field label={`Amount Received (${ws?.company.currencyCode ?? "KES"}) *`}>
                   <TextInput
                     value={amount}
                     inputMode="decimal"
@@ -7553,7 +7631,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
             <div className="mt-4 rounded-xl border border-line bg-background/50 p-4 grid gap-3">
               <p className="text-xs font-bold text-ink uppercase tracking-wider">Issue Credit Note</p>
               <div className="grid gap-3 sm:grid-cols-[12rem_1fr_auto] items-end">
-                <Field label="Credit Amount (KES)">
+                <Field label={`Credit Amount (${ws?.company.currencyCode ?? "KES"})`}>
                   <TextInput
                     value={credit}
                     inputMode="decimal"
@@ -7646,7 +7724,7 @@ export function PaymentsPage() {
           <div className="rounded-2xl border border-emerald-400/30 bg-emerald-50/50 px-4 py-2.5 text-right dark:bg-emerald-900/10">
             <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Total Collected</span>
             <p className="font-display text-lg font-black text-ink">
-              <Money cents={totalCollected} />
+              <Money cents={totalCollected} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
             </p>
           </div>
         )}
@@ -7744,7 +7822,7 @@ export function PaymentsPage() {
                   <div className="text-right shrink-0 flex flex-col items-end">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Amount</p>
                     <p className="font-display text-base font-extrabold text-emerald-700 dark:text-emerald-400">
-                      <Money cents={row.amountCents} />
+                      <Money cents={row.amountCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                     </p>
                     <div className="mt-2 flex items-center gap-2">
                       {row.receiptId && (
@@ -7968,7 +8046,7 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
                         <span>{inv.number} · {inv.projectTitle || "Invoice"}</span>
                       </div>
                       <span className="tabular-nums text-action font-bold">
-                        Balance Due: {formatKes(inv.balanceCents)}
+                        Balance Due: {formatCurrency(inv.balanceCents, ws?.company.currencyCode, ws?.company.currencySymbol)}
                       </span>
                     </label>
                   ))}
@@ -7983,7 +8061,7 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
           <div className="grid gap-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <Field label="Amount Received (KES) *">
+                <Field label={`Amount Received (${ws?.company.currencyCode ?? "KES"}) *`}>
                   <TextInput
                     value={amountShillings}
                     onChange={(e) => setAmountShillings(e.target.value)}
@@ -7998,7 +8076,7 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
                       onClick={() => setAmountShillings(String(chosenInvoice.balanceCents / 100))}
                       className="rounded-lg border border-line bg-background/60 px-2 py-0.5 font-semibold text-muted hover:border-action/50 hover:text-ink cursor-pointer"
                     >
-                      100% ({formatKes(chosenInvoice.balanceCents)})
+                      100% ({formatCurrency(chosenInvoice.balanceCents, ws?.company.currencyCode, ws?.company.currencySymbol)})
                     </button>
                     <button
                       type="button"
@@ -8090,13 +8168,13 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
             <div className="flex justify-between sm:block">
               <span className="text-xs text-muted block">Amount Receiving</span>
               <span className="font-display text-lg font-extrabold text-emerald-700 dark:text-emerald-400">
-                {enteredCents > 0 ? formatKes(enteredCents) : "—"}
+                {enteredCents > 0 ? formatCurrency(enteredCents, ws?.company.currencyCode, ws?.company.currencySymbol) : "—"}
               </span>
             </div>
             {remainingAfterCents !== null && (
               <div className="flex justify-between sm:block">
                 <span className="text-xs text-muted block">Remaining Invoice Balance</span>
-                <span className="font-mono font-bold text-ink">{formatKes(remainingAfterCents)}</span>
+                <span className="font-mono font-bold text-ink">{formatCurrency(remainingAfterCents, ws?.company.currencyCode, ws?.company.currencySymbol)}</span>
               </div>
             )}
           </div>
@@ -8193,11 +8271,11 @@ export function ReceiptPage({ receiptId }: { receiptId: string }) {
                 rows: [
                   [
                     receipt.invoiceNumber ? `Payment for ${receipt.invoiceNumber}` : "Payment received",
-                    `KES ${(receipt.amountCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`,
+                    formatCurrency(receipt.amountCents, ws.company.currencyCode, ws.company.currencySymbol),
                   ],
                 ],
                 totals: [
-                  ["Total Received", `KES ${(receipt.amountCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`],
+                  ["Total Received", formatCurrency(receipt.amountCents, ws.company.currencyCode, ws.company.currencySymbol)],
                 ],
               })
             }
@@ -8790,7 +8868,7 @@ export function CatalogPage() {
                         <>
                           <span className="text-[10px] uppercase font-bold tracking-wider text-muted">Price / {item.unit}</span>
                           <p className="font-display text-lg font-black text-ink">
-                            <Money cents={item.defaultPriceCents} />
+                            <Money cents={item.defaultPriceCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                           </p>
                         </>
                       ) : (
@@ -8864,7 +8942,7 @@ export function CatalogPage() {
                     <span className="text-xs text-muted capitalize">{item.pricingType} · {item.unit}</span>
                   </Td>
                   <Td className="text-right font-bold text-ink">
-                    {canViewCommercialPricing ? <Money cents={item.defaultPriceCents} /> : "Restricted"}
+                    {canViewCommercialPricing ? <Money cents={item.defaultPriceCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /> : "Restricted"}
                   </Td>
                   <Td className="text-right">
                     <span className="text-xs font-semibold text-action">Inspect →</span>
@@ -8915,7 +8993,7 @@ export function CatalogPage() {
                   {canViewCommercialPricing ? "Default Unit Price" : "Pricing"}
                 </span>
                 <p className="font-display text-xl font-black text-ink">
-                  {canViewCommercialPricing ? <Money cents={selectedItem.defaultPriceCents} /> : "Restricted"}
+                  {canViewCommercialPricing ? <Money cents={selectedItem.defaultPriceCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /> : "Restricted"}
                 </p>
               </div>
 
@@ -8923,7 +9001,7 @@ export function CatalogPage() {
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600">Internal Base Cost</span>
                   <p className="font-display text-base font-bold text-amber-700 dark:text-amber-400">
-                    <Money cents={selectedItem.defaultCostCents} />
+                    <Money cents={selectedItem.defaultCostCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                   </p>
                 </div>
               )}
@@ -8932,7 +9010,7 @@ export function CatalogPage() {
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Setup Fee</span>
                   <p className="font-semibold text-ink">
-                    <Money cents={selectedItem.setupFeeCents} />
+                    <Money cents={selectedItem.setupFeeCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                   </p>
                 </div>
               )}
@@ -8955,7 +9033,7 @@ export function CatalogPage() {
                     <span>🧩</span> Material Costing
                   </span>
                   <span className="text-xs font-mono font-bold text-ink">
-                    Total: KES {(selectedItem.breakdownItems.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                    Total: {formatCurrency(selectedItem.breakdownItems.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0), ws?.company.currencyCode, ws?.company.currencySymbol)}
                   </span>
                 </div>
                 <div className="grid gap-1.5">
@@ -8967,7 +9045,7 @@ export function CatalogPage() {
                         <span className="text-2xs text-muted font-mono">({bi.qty} {bi.unit})</span>
                       </div>
                       <span className="font-mono text-ink font-semibold tabular-nums">
-                        KES {((bi.qty * bi.unitPriceCents) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                        {formatCurrency(bi.qty * bi.unitPriceCents, ws?.company.currencyCode, ws?.company.currencySymbol)}
                       </span>
                     </div>
                   ))}
@@ -9130,7 +9208,7 @@ export function CatalogPage() {
                 </div>
               </Field>
 
-              <Field label="Default Selling Price (KES)">
+              <Field label={`Default Selling Price (${ws?.company.currencyCode ?? "KES"})`}>
                 <TextInput
                   value={catalogDraft.price}
                   inputMode="decimal"
@@ -9141,7 +9219,7 @@ export function CatalogPage() {
               </Field>
 
               {canViewCosts ? (
-                <Field label="Base Cost KES (internal)">
+                <Field label={`Base Cost ${ws?.company.currencyCode ?? "KES"} (internal)`}>
                   <TextInput
                     value={catalogDraft.cost}
                     inputMode="decimal"
@@ -9177,7 +9255,7 @@ export function CatalogPage() {
                     </button>
                     <span className="text-2xs text-muted">
                       {newCatalogBreakdown.length > 0
-                        ? `BOM Subtotal: KES ${(newCatalogBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`
+                        ? `BOM Subtotal: ${formatCurrency(newCatalogBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0), ws?.company.currencyCode, ws?.company.currencySymbol)}`
                         : "Raw materials: Perspex, LEDs, Vinyl, Foam, Wire…"}
                     </span>
                   </div>
@@ -9316,7 +9394,7 @@ export function CatalogPage() {
                             />
                           </div>
                           <span className="w-20 text-right font-mono font-semibold text-ink text-xs">
-                            {((bItem.qty * bItem.unitPriceCents) / 100).toLocaleString("en-KE", { minimumFractionDigits: 0 })}/=
+                            {formatCurrency(bItem.qty * bItem.unitPriceCents, ws?.company.currencyCode, ws?.company.currencySymbol)}
                           </span>
                           <button
                             type="button"
@@ -9353,7 +9431,7 @@ export function CatalogPage() {
                       <div className="flex items-center justify-between pt-1 border-t border-line/40 text-xs">
                         <span className="text-muted">Component Subtotal:</span>
                         <strong className="text-ink font-mono font-bold">
-                          KES {(newCatalogBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                          {formatCurrency(newCatalogBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0), ws?.company.currencyCode, ws?.company.currencySymbol)}
                         </strong>
                       </div>
                     )}
@@ -9989,7 +10067,7 @@ export function SuppliersPage() {
                     </div>
                     <div className="sm:col-span-2">
                       <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
-                        Unit Cost (KES)
+                        Unit Cost ({ws?.company.currencyCode ?? "KES"})
                       </label>
                       <TextInput
                         type="number"
@@ -10006,7 +10084,7 @@ export function SuppliersPage() {
                       <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Total</p>
                       <div className="flex items-center gap-2">
                         <p className="font-display text-sm font-black tabular-nums text-ink">
-                          <Money cents={lineTotal} />
+                          <Money cents={lineTotal} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                         </p>
                         <button
                           type="button"
@@ -10039,7 +10117,7 @@ export function SuppliersPage() {
                     placeholder="e.g. 10 sheets 3mm ACM, 2 rolls vinyl"
                   />
                 </Field>
-                <Field label="Total Amount (KES)">
+                <Field label={`Total Amount (${ws?.company.currencyCode ?? "KES"})`}>
                   <TextInput
                     value={purchaseDraft.purchaseAmount}
                     inputMode="decimal"
@@ -10057,7 +10135,7 @@ export function SuppliersPage() {
           <div className="flex items-center justify-between">
             <span className="text-sm text-muted">Total Procurement Spend</span>
             <span className="font-display text-xl font-extrabold text-ink">
-              <Money cents={effectiveAmountCents} />
+              <Money cents={effectiveAmountCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
             </span>
           </div>
         </Panel>
@@ -10109,7 +10187,7 @@ export function SuppliersPage() {
           <div className="rounded-2xl border border-amber-400/30 bg-amber-50/50 p-4 shadow-2xs dark:bg-amber-900/10">
             <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Total Procurement Spend</span>
             <p className="font-display text-2xl font-black text-ink mt-0.5">
-              <Money cents={totalPurchases} />
+              <Money cents={totalPurchases} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
             </p>
             <p className="text-xs text-muted">Materials &amp; external supplies</p>
           </div>
@@ -10238,7 +10316,7 @@ export function SuppliersPage() {
                         <span className="text-[10px] uppercase font-bold tracking-wider text-muted block">Procurement</span>
                         <span className="text-xs font-mono font-bold text-ink">
                           {sPurchases.length > 0 ? (
-                            <>KES {(sSpend / 100).toLocaleString("en-KE", { minimumFractionDigits: 0 })} <span className="text-muted text-[10px] font-normal">({sPurchases.length} POs)</span></>
+                            <>{formatCurrency(sSpend, ws?.company.currencyCode, ws?.company.currencySymbol)} <span className="text-muted text-[10px] font-normal">({sPurchases.length} POs)</span></>
                           ) : (
                             <span className="text-muted text-[11px] font-normal">No POs yet</span>
                           )}
@@ -10388,7 +10466,7 @@ export function SuppliersPage() {
                       {canViewCosts && <div>
                         <span className="text-[10px] uppercase font-bold tracking-wider text-muted block">Spend</span>
                         <span className="text-xs font-mono font-bold text-ink">
-                          {sPurchases.length > 0 ? `KES ${(sSpend / 100).toLocaleString("en-KE", { minimumFractionDigits: 0 })}` : "KES 0"}
+                          {sPurchases.length > 0 ? formatCurrency(sSpend, ws?.company.currencyCode, ws?.company.currencySymbol) : formatCurrency(0, ws?.company.currencyCode, ws?.company.currencySymbol)}
                         </span>
                       </div>}
 
@@ -10464,7 +10542,7 @@ export function SuppliersPage() {
                     <span className="hidden sm:block truncate text-xs text-muted max-w-56">{p.description}</span>
                   </div>
                   <span className="font-mono text-xs font-bold text-ink shrink-0">
-                    <Money cents={p.amountCents} />
+                    <Money cents={p.amountCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                   </span>
                   {p.status === "received" ? (
                     <Pill tone="ok">Received</Pill>
@@ -10489,7 +10567,7 @@ export function SuppliersPage() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-xs font-black text-action">{p.number || "PO"}</span>
                       <span className="font-mono text-sm font-black text-ink">
-                        <Money cents={p.amountCents} />
+                        <Money cents={p.amountCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                       </span>
                     </div>
                     <p className="mt-1 font-semibold text-sm text-ink truncate">{p.supplierName}</p>
@@ -10558,6 +10636,8 @@ export function ReportsPage() {
   const [toDate, setToDate] = useState("");
   const [divisionFilter, setDivisionFilter] = useState<"all" | "branding" | "signage">("all");
   const [auditSearch, setAuditSearch] = useState("");
+  const currencyCode = ws?.company.currencyCode ?? "KES";
+  const currencySymbol = ws?.company.currencySymbol ?? "";
 
   const applyPreset = (preset: typeof periodPreset) => {
     setPeriodPreset(preset);
@@ -10624,7 +10704,7 @@ export function ReportsPage() {
     let rows: string[][] = [];
     let filename = `touchline-report-${todayNairobi()}.csv`;
     if (reportTab === "overview") {
-      headers = ["Month", "Branding (KES)", "Signage (KES)", "Total Invoiced (KES)", "Collected (KES)", "Procurement (KES)"];
+      headers = ["Month", `Branding (${currencyCode})`, `Signage (${currencyCode})`, `Total Invoiced (${currencyCode})`, `Collected (${currencyCode})`, `Procurement (${currencyCode})`];
       rows = data.salesByMonth.map((m) => [
         m.month,
         (m.branding / 100).toFixed(2),
@@ -10635,7 +10715,7 @@ export function ReportsPage() {
       ]);
       filename = `touchline-sales-summary-${todayNairobi()}.csv`;
     } else if (reportTab === "aging") {
-      headers = ["Invoice #", "Client", "Due Date", "Days Overdue", "Balance Due (KES)"];
+      headers = ["Invoice #", "Client", "Due Date", "Days Overdue", `Balance Due (${currencyCode})`];
       rows = data.overdueInvoices.map((o) => [
         o.number,
         o.clientName,
@@ -10645,7 +10725,7 @@ export function ReportsPage() {
       ]);
       filename = `touchline-aging-${todayNairobi()}.csv`;
     } else if (reportTab === "clients") {
-      headers = ["Client", "Total Billed (KES)", "Paid (KES)", "Balance Due (KES)"];
+      headers = ["Client", `Total Billed (${currencyCode})`, `Paid (${currencyCode})`, `Balance Due (${currencyCode})`];
       rows = data.clients.map((cl) => [
         cl.name,
         (cl.billed / 100).toFixed(2),
@@ -10654,7 +10734,7 @@ export function ReportsPage() {
       ]);
       filename = `touchline-clients-${todayNairobi()}.csv`;
     } else if (reportTab === "operations") {
-      headers = ["Vendor", "PO Count", "Total Spend (KES)"];
+      headers = ["Vendor", "PO Count", `Total Spend (${currencyCode})`];
       rows = data.vendors.map((v) => [v.name, String(v.count), (v.amountCents / 100).toFixed(2)]);
       filename = `touchline-procurement-${todayNairobi()}.csv`;
     } else {
@@ -10708,11 +10788,11 @@ export function ReportsPage() {
                 meta: [
                   ["Period", fromDate || toDate ? `${fromDate || "Start"} → ${toDate || "Today"}` : "All Time"],
                   ["Division", divisionFilter === "all" ? "All Divisions" : divisionFilter],
-                  ["Taxable Turnover", `KES ${(data.vat.taxableCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`],
-                  ["Cash Collected", `KES ${(data.totals.collectedCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`],
-                  ["Uncollected Receivables", `KES ${(totalAgingOutstanding / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`],
+                  ["Taxable Turnover", formatCurrency(data.vat.taxableCents, currencyCode, currencySymbol)],
+                  ["Cash Collected", formatCurrency(data.totals.collectedCents, currencyCode, currencySymbol)],
+                  ["Uncollected Receivables", formatCurrency(totalAgingOutstanding, currencyCode, currencySymbol)],
                 ],
-                columns: ["Month", "Branding (KES)", "Signage (KES)", "Collected (KES)", "Procurement (KES)"],
+                columns: ["Month", `Branding (${currencyCode})`, `Signage (${currencyCode})`, `Collected (${currencyCode})`, `Procurement (${currencyCode})`],
                 rows: data.salesByMonth.map((m) => [
                   m.month,
                   (m.branding / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 }),
@@ -10789,7 +10869,7 @@ export function ReportsPage() {
         <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
           <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Invoiced Turnover</span>
           <p className="font-display text-xl font-black text-ink mt-0.5">
-            <Money cents={data.totals.invoicedCents} />
+            <Money cents={data.totals.invoicedCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
           </p>
           <p className="text-xs text-muted">{data.totals.invoiceCount} issued ({data.vat.plainCount} plain · {data.vat.taxCount} tax)</p>
         </div>
@@ -10797,7 +10877,7 @@ export function ReportsPage() {
         <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/5 p-4 shadow-2xs">
           <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Cash Collected</span>
           <p className="font-display text-xl font-black text-emerald-700 dark:text-emerald-400 mt-0.5">
-            <Money cents={data.totals.collectedCents} />
+            <Money cents={data.totals.collectedCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
           </p>
           <p className="text-xs text-muted">Posted receipts in period</p>
         </div>
@@ -10805,15 +10885,15 @@ export function ReportsPage() {
         <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
           <span className="text-[10px] font-bold uppercase tracking-wider text-action">Output VAT (16%)</span>
           <p className="font-display text-xl font-black text-action mt-0.5">
-            <Money cents={data.vat.outputVatCents} />
+            <Money cents={data.vat.outputVatCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
           </p>
-          <p className="text-xs text-muted">Taxable net: <Money cents={data.vat.taxableCents} /></p>
+          <p className="text-xs text-muted">Taxable net: <Money cents={data.vat.taxableCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></p>
         </div>
 
         <div className="rounded-2xl border border-line bg-card p-4 shadow-2xs">
           <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Receivables Due</span>
           <p className="font-display text-xl font-black text-amber-700 dark:text-amber-400 mt-0.5">
-            <Money cents={totalAgingOutstanding} />
+            <Money cents={totalAgingOutstanding} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
           </p>
           <p className="text-xs text-muted">{data.overdueInvoices.length} overdue invoice(s)</p>
         </div>
@@ -10900,18 +10980,18 @@ export function ReportsPage() {
                         <g key={m.month}>
                           {/* Stacked Branding + Signage Revenue */}
                           <rect x={x} y={170 - bH} width="20" height={bH} rx="3" fill="#c4962c">
-                            <title>{`${m.month} Branding: KES ${(m.branding / 100).toLocaleString("en-KE")}`}</title>
+                            <title>{`${m.month} Branding: ${formatCurrency(m.branding, currencyCode, currencySymbol)}`}</title>
                           </rect>
                           <rect x={x} y={170 - bH - sH} width="20" height={sH} rx="3" fill="#0ea5e9">
-                            <title>{`${m.month} Signage: KES ${(m.signage / 100).toLocaleString("en-KE")}`}</title>
+                            <title>{`${m.month} Signage: ${formatCurrency(m.signage, currencyCode, currencySymbol)}`}</title>
                           </rect>
                           {/* Collected */}
                           <rect x={x + 24} y={170 - cH} width="20" height={cH} rx="3" fill="#10b981">
-                            <title>{`${m.month} Collected: KES ${(m.collected / 100).toLocaleString("en-KE")}`}</title>
+                            <title>{`${m.month} Collected: ${formatCurrency(m.collected, currencyCode, currencySymbol)}`}</title>
                           </rect>
                           {/* Spend */}
                           <rect x={x + 48} y={170 - pH} width="20" height={pH} rx="3" fill="#f43f5e">
-                            <title>{`${m.month} Procurement: KES ${(m.spend / 100).toLocaleString("en-KE")}`}</title>
+                            <title>{`${m.month} Procurement: ${formatCurrency(m.spend, currencyCode, currencySymbol)}`}</title>
                           </rect>
                           <text x={x + 34} y="192" textAnchor="middle" className="fill-muted text-[11px] font-mono">
                             {m.month}
@@ -10931,7 +11011,7 @@ export function ReportsPage() {
               <div className="flex flex-wrap items-center gap-2 mb-3 text-xs">
                 {peakMonth && (
                   <span className="rounded-full border border-gold/40 bg-gold/10 px-2.5 py-0.5 font-bold text-ink">
-                    🏆 Peak Month: {peakMonth.month} (<Money cents={peakMonth.branding + peakMonth.signage} />)
+                    🏆 Peak Month: {peakMonth.month} (<Money cents={peakMonth.branding + peakMonth.signage} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />)
                   </span>
                 )}
                 {peakDay && peakDay.count > 0 && (
@@ -11025,23 +11105,23 @@ export function ReportsPage() {
             <div className="grid gap-3 sm:grid-cols-5 text-center">
               <div className="rounded-2xl border border-line bg-background/40 p-4">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Not Yet Due</span>
-                <p className="font-display text-lg font-black text-ink mt-1"><Money cents={data.aging.current} /></p>
+                <p className="font-display text-lg font-black text-ink mt-1"><Money cents={data.aging.current} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></p>
               </div>
               <div className="rounded-2xl border border-amber-300/40 bg-amber-500/5 p-4">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">1–30 Days</span>
-                <p className="font-display text-lg font-black text-amber-700 dark:text-amber-400 mt-1"><Money cents={data.aging.d30} /></p>
+                <p className="font-display text-lg font-black text-amber-700 dark:text-amber-400 mt-1"><Money cents={data.aging.d30} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></p>
               </div>
               <div className="rounded-2xl border border-orange-300/40 bg-orange-500/5 p-4">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-orange-700 dark:text-orange-400">31–60 Days</span>
-                <p className="font-display text-lg font-black text-orange-700 dark:text-orange-400 mt-1"><Money cents={data.aging.d60} /></p>
+                <p className="font-display text-lg font-black text-orange-700 dark:text-orange-400 mt-1"><Money cents={data.aging.d60} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></p>
               </div>
               <div className="rounded-2xl border border-red-300/40 bg-red-500/5 p-4">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-red-600">61–90 Days</span>
-                <p className="font-display text-lg font-black text-red-600 mt-1"><Money cents={data.aging.d90} /></p>
+                <p className="font-display text-lg font-black text-red-600 mt-1"><Money cents={data.aging.d90} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></p>
               </div>
               <div className="rounded-2xl border border-red-500/40 bg-red-500/10 p-4">
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-red-700">Over 90 Days</span>
-                <p className="font-display text-lg font-black text-red-700 mt-1"><Money cents={data.aging.d90plus} /></p>
+                <p className="font-display text-lg font-black text-red-700 mt-1"><Money cents={data.aging.d90plus} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></p>
               </div>
             </div>
           </Panel>
@@ -11071,7 +11151,7 @@ export function ReportsPage() {
                       <Td className="font-semibold text-ink">{inv.clientName}</Td>
                       <Td className="text-muted font-mono text-xs">{inv.dueDate}</Td>
                       <Td className="text-right font-bold text-danger">{inv.daysOverdue}d</Td>
-                      <Td className="text-right font-bold text-amber-700 dark:text-amber-400"><Money cents={inv.balanceCents} /></Td>
+                      <Td className="text-right font-bold text-amber-700 dark:text-amber-400"><Money cents={inv.balanceCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></Td>
                     </tr>
                   ))}
                 </tbody>
@@ -11102,10 +11182,10 @@ export function ReportsPage() {
                     {data.clients.map((cl) => (
                       <tr key={cl.name} className="hover:bg-background/40 transition-colors">
                         <Td className="font-bold text-ink">{cl.name}</Td>
-                        <Td className="text-right font-semibold"><Money cents={cl.billed} /></Td>
-                        <Td className="text-right font-semibold text-emerald-600"><Money cents={cl.paid} /></Td>
+                        <Td className="text-right font-semibold"><Money cents={cl.billed} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></Td>
+                        <Td className="text-right font-semibold text-emerald-600"><Money cents={cl.paid} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></Td>
                         <Td className={["text-right font-bold", cl.balance > 0 ? "text-amber-700 dark:text-amber-400" : "text-emerald-600"].join(" ")}>
-                          {cl.balance > 0 ? <Money cents={cl.balance} /> : "Settled ✓"}
+                          {cl.balance > 0 ? <Money cents={cl.balance} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /> : "Settled ✓"}
                         </Td>
                       </tr>
                     ))}
@@ -11126,7 +11206,7 @@ export function ReportsPage() {
                       {p.method === "mpesa" ? "📱 M-Pesa" : p.method === "bank" ? "🏛️ Bank Transfer" : p.method === "cheque" ? "📝 Cheque" : "💵 Cash"}
                     </span>
                     <span className="font-display font-black text-emerald-700 dark:text-emerald-400">
-                      <Money cents={p.amountCents} />
+                      <Money cents={p.amountCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                     </span>
                   </div>
                 ))
@@ -11176,7 +11256,7 @@ export function ReportsPage() {
                     <tr key={v.name}>
                       <Td className="font-bold text-ink">{v.name}</Td>
                       <Td className="text-right font-mono">{v.count}</Td>
-                      <Td className="text-right font-bold text-ink"><Money cents={v.amountCents} /></Td>
+                      <Td className="text-right font-bold text-ink"><Money cents={v.amountCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /></Td>
                     </tr>
                   ))}
                 </tbody>
@@ -11195,13 +11275,13 @@ export function ReportsPage() {
                       <div>
                         <p className="font-bold text-ink">{row.job}</p>
                         <p className="text-xs text-muted">
-                          Billed: <Money cents={row.revenueCents} /> · Cost: <Money cents={row.costCents} />
+                          Billed: <Money cents={row.revenueCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} /> · Cost: <Money cents={row.costCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                         </p>
                       </div>
                       <div className="text-right">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-muted block">Net Profit</span>
                         <span className={["font-display text-base font-black", row.profitCents >= 0 ? "text-emerald-600" : "text-danger"].join(" ")}>
-                          <Money cents={row.profitCents} />
+                          <Money cents={row.profitCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />
                         </span>
                       </div>
                     </div>
@@ -12035,6 +12115,30 @@ export function SettingsPage() {
                 </Field>
               </div>
 
+              <h3 className="mt-6 font-display text-sm font-bold tracking-wide text-ink">Currency &amp; Financial Display</h3>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                <Field label="ISO currency code">
+                  <TextInput
+                    value={form.currencyCode}
+                    maxLength={3}
+                    autoCapitalize="characters"
+                    onChange={(e) => set("currencyCode", e.target.value.toUpperCase())}
+                    placeholder="KES"
+                  />
+                </Field>
+                <Field label="Currency symbol (optional)">
+                  <TextInput
+                    value={form.currencySymbol}
+                    maxLength={12}
+                    onChange={(e) => set("currencySymbol", e.target.value)}
+                    placeholder="Automatic from currency code"
+                  />
+                </Field>
+              </div>
+              <p className="mt-2 text-xs text-muted">
+                Use a three-letter ISO code such as KES, USD, EUR, or GBP. Leave the symbol blank to use the standard symbol. TouchDesk requires currencies with two decimal places.
+              </p>
+
               <h3 className="mt-6 font-display text-sm font-bold tracking-wide text-ink">Banking &amp; M-Pesa Accounts</h3>
               <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Field label="Bank Name">
@@ -12092,7 +12196,7 @@ export function SettingsPage() {
               </div>
 
               {ws.role === "boss" && <div className="mt-6 max-w-sm">
-                <Field label="Admin quotation approval limit (KES)">
+                <Field label={`Admin quotation approval limit (${form.currencyCode})`}>
                   <TextInput
                     type="number"
                     min="0"
@@ -12102,7 +12206,7 @@ export function SettingsPage() {
                   />
                 </Field>
                 <p className="mt-1 text-xs text-muted">
-                  Admins may approve quotations up to this amount. Set to 0 for no limit; higher-value approvals remain with the Boss.
+                  Admins may approve quotations up to this amount in {form.currencyCode}. Set to 0 for no limit; higher-value approvals remain with the Boss.
                 </p>
               </div>}
 
@@ -12112,7 +12216,7 @@ export function SettingsPage() {
                   const limitKes = Number(adminApprovalLimit);
                   const limitCents = Math.round(limitKes * 100);
                   if (!Number.isFinite(limitKes) || limitKes < 0 || !Number.isSafeInteger(limitCents)) {
-                    throw new Error("Enter a valid non-negative approval limit in KES.");
+                    throw new Error(`Enter a valid non-negative approval limit in ${form.currencyCode}.`);
                   }
                   companyPatch.adminApprovalLimitCents = limitCents;
                 }
@@ -13098,6 +13202,21 @@ export function PublicDoc({ token }: { token: string }) {
         />
       ) : null}
 
+      {["quote", "invoice", "delivery", "receipt", "statement", "jobcard", "ratecard"].includes(doc.kind) ? (
+        <section className="no-print mx-auto mt-8 max-w-4xl rounded-2xl border border-line bg-surface p-5 sm:p-6">
+          <h2 className="font-display text-base font-bold text-ink">Keep your Touchline records in one place</h2>
+          <p className="mt-2 max-w-2xl text-sm text-muted">
+            Create a free account using the email address linked to your Touchline client record to keep shared documents and updates together. This public document link continues to work without an account.
+          </p>
+          <a
+            href="https://touchlineltd.co.ke/account/register?division=hub"
+            className="mt-4 inline-flex min-h-11 items-center justify-center rounded-xl bg-gold px-5 py-2.5 text-sm font-bold text-ink transition-colors hover:bg-gold/90"
+          >
+            Create a free account
+          </a>
+        </section>
+      ) : null}
+
     </main>
   );
 }
@@ -13217,6 +13336,15 @@ export function StatementButton({ clientId }: { clientId: string }) {
                       <Button variant="ghost" onClick={copyUrl}>
                         {copied ? "✓ Copied" : "🔗 Copy Link"}
                       </Button>
+                      {data.client?.id ? (
+                        <SendDialog
+                          kind="statement"
+                          entity="statement"
+                          docId={data.client.id}
+                          title={`Statement of Account - ${data.client.name}`}
+                          clientId={data.client.id}
+                        />
+                      ) : null}
                     </>
                   )}
                 </div>
@@ -13289,7 +13417,7 @@ function PublicRateCardEstimator({ card, company, currentHref }: { card: RateCar
             <Select value={selectedItemId} onChange={(e) => setSelectedItemId(e.target.value)}>
               {cardItems.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.category ? `[${item.category}] ` : ""}{item.name} — base {formatKes(item.baseRateCents)}/{item.unit}
+                  {item.category ? `[${item.category}] ` : ""}{item.name} — base {formatCurrency(item.baseRateCents, company.currencyCode, company.currencySymbol)}/{item.unit}
                 </option>
               ))}
             </Select>
@@ -13303,7 +13431,7 @@ function PublicRateCardEstimator({ card, company, currentHref }: { card: RateCar
               </div>
               <div className="flex justify-between text-muted">
                 <span>Base Rate:</span>
-                <span className="font-mono font-semibold text-ink">{formatKes(selectedItem.baseRateCents)}</span>
+                <span className="font-mono font-semibold text-ink">{formatCurrency(selectedItem.baseRateCents, company.currencyCode, company.currencySymbol)}</span>
               </div>
               <div className="flex justify-between text-muted">
                 <span>Min Order Qty (MOQ):</span>
@@ -13358,20 +13486,20 @@ function PublicRateCardEstimator({ card, company, currentHref }: { card: RateCar
           <div className="rounded-xl border-2 border-dashed border-action/40 bg-action/5 p-3 text-xs">
             <div className="flex items-center justify-between">
               <span className="font-medium text-muted">Applied Unit Rate:</span>
-              <span className="font-mono text-base font-black text-ink">{formatKes(effectiveRate)}</span>
+              <span className="font-mono text-base font-black text-ink">{formatCurrency(effectiveRate, company.currencyCode, company.currencySymbol)}</span>
             </div>
             {isDiscounted && (
               <p className="mt-1 text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
-                <span>🎉 Volume Tier Activated! You save {formatKes(totalSavings)} on this batch.</span>
+                <span>🎉 Volume Tier Activated! You save {formatCurrency(totalSavings, company.currencyCode, company.currencySymbol)} on this batch.</span>
               </p>
             )}
             <div className="mt-2 pt-2 border-t border-line/60 flex items-center justify-between text-ink font-bold">
               <span>Estimated Total (ex VAT):</span>
-              <span className="font-mono text-lg text-action">{formatKes(subtotalCents)}</span>
+              <span className="font-mono text-lg text-action">{formatCurrency(subtotalCents, company.currencyCode, company.currencySymbol)}</span>
             </div>
             <div className="flex items-center justify-between text-2xs text-muted">
               <span>Incl. 16% VAT:</span>
-              <span className="font-mono">{formatKes(totalWithVatCents)}</span>
+              <span className="font-mono">{formatCurrency(totalWithVatCents, company.currencyCode, company.currencySymbol)}</span>
             </div>
           </div>
         </div>
@@ -13385,7 +13513,7 @@ function PublicRateCardEstimator({ card, company, currentHref }: { card: RateCar
         <a
           href={touchlineWhatsAppUrl({
             phone: company.phones,
-            text: `*Touchline Rate Card Quote Request*\n📋 *Rate Card:* ${card.title} (${card.code})\n🏷️ *Item:* ${selectedItem?.name}\n📦 *Quantity:* ${qty} ${selectedItem?.unit}\n💰 *Agreed Rate:* ${formatKes(effectiveRate)}/${selectedItem?.unit}\n💵 *Estimated Subtotal:* ${formatKes(subtotalCents)} (ex VAT)\n🔗 *Rate Card Link:* ${currentHref}\n\nPlease prepare an official Quotation for our approval.`,
+            text: `*Touchline Rate Card Quote Request*\n📋 *Rate Card:* ${card.title} (${card.code})\n🏷️ *Item:* ${selectedItem?.name}\n📦 *Quantity:* ${qty} ${selectedItem?.unit}\n💰 *Agreed Rate:* ${formatCurrency(effectiveRate, company.currencyCode, company.currencySymbol)}/${selectedItem?.unit}\n💵 *Estimated Subtotal:* ${formatCurrency(subtotalCents, company.currencyCode, company.currencySymbol)} (ex VAT)\n🔗 *Rate Card Link:* ${currentHref}\n\nPlease prepare an official Quotation for our approval.`,
           })}
           target="_blank"
           rel="noopener noreferrer"
@@ -13899,7 +14027,7 @@ export function RateCardsPage() {
                         <td className="px-2.5 py-1.5 text-center font-mono">{row.unit}</td>
                         <td className="px-2.5 py-1.5 text-right font-mono font-bold text-ink">
                           {row.baseRateCents > 0 ? (
-                            formatKes(row.baseRateCents)
+                            formatCurrency(row.baseRateCents, ws?.company.currencyCode, ws?.company.currencySymbol)
                           ) : (
                             <span className="text-muted font-normal italic">Unpriced</span>
                           )}
@@ -13913,7 +14041,7 @@ export function RateCardsPage() {
               {/* Informational badge if unpriced items exist */}
               {importParsed.some((r) => r.baseRateCents === 0) && (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-2xs text-amber-300">
-                  <span className="font-bold">ℹ️ Tender RFQ Notice:</span> Items with no rate will be ingested with KES 0.00 base rate. You can price them in the matrix editor or generate quotes from them.
+                  <span className="font-bold">ℹ️ Tender RFQ Notice:</span> Items with no rate will be ingested with {ws?.company.currencyCode ?? "KES"} 0.00 base rate. You can price them in the matrix editor or generate quotes from them.
                 </div>
               )}
 
@@ -14310,7 +14438,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
         division: "branding",
         clientId: "",
         status: "draft",
-        currency: "KES",
+        currency: ws?.company.currencyCode ?? "KES",
         vatMode: "exclusive",
         items: [],
         validFrom: todayNairobi(),
@@ -14365,7 +14493,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
     } finally {
       setLoading(false);
     }
-  }, [rateCardId]);
+  }, [rateCardId, ws?.company?.id, ws?.company.currencyCode]);
 
   useEffect(() => {
     void loadData();
@@ -14574,7 +14702,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
     const baseCents = parseKes(newItemRate) || 0;
     const floorCents = parseKes(newItemFloorCost) || 0;
     if (baseCents <= 0) {
-      alert("Please enter a valid base rate in KES");
+      alert(`Please enter a valid base rate in ${ws?.company.currencyCode ?? "KES"}`);
       return;
     }
 
@@ -15091,7 +15219,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                                       {item.breakdownItems && item.breakdownItems.length > 0 && (
                                         <span
                                           className="inline-flex items-center gap-1 rounded bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.2 text-[10px] font-bold text-emerald-700 dark:text-emerald-400"
-                                          title={item.breakdownItems.map(b => `${b.name} (${formatKes(b.unitPriceCents * b.qty)})`).join(", ")}
+                                          title={item.breakdownItems.map(b => `${b.name} (${formatCurrency(b.unitPriceCents * b.qty, ws?.company.currencyCode, ws?.company.currencySymbol)})`).join(", ")}
                                         >
                                           <span>🧩</span>
                                           <span>{item.breakdownItems.length} BOM</span>
@@ -15103,7 +15231,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                                     )}
                                     <div className="mt-1 flex items-center gap-2 text-2xs">
                                       <span className="font-mono text-muted">
-                                        Base: {formatKes(item.baseRateCents)}/{item.unit}
+                                        Base: {formatCurrency(item.baseRateCents, ws?.company.currencyCode, ws?.company.currencySymbol)}/{item.unit}
                                       </span>
                                       {item.tiers && item.tiers.length > 0 && (
                                         <span className="text-action font-semibold">
@@ -15234,13 +15362,13 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                                               : "bg-paper border border-line text-muted hover:border-action/40 hover:text-ink",
                                           ].join(" ")}
                                         >
-                                          {t.minQty}+ {item.unit} → {formatKes(t.rateCents)}
+                                          {t.minQty}+ {item.unit} → {formatCurrency(t.rateCents, ws?.company.currencyCode, ws?.company.currencySymbol)}
                                         </button>
                                       );
                                     })}
                                     {hasDiscount && (
                                       <span className="text-2xs text-emerald-600 font-bold ml-auto">
-                                        ✓ Active Tier: {formatKes(activeRate)}/{item.unit}
+                                        ✓ Active Tier: {formatCurrency(activeRate, ws?.company.currencyCode, ws?.company.currencySymbol)}/{item.unit}
                                       </span>
                                     )}
                                   </div>
@@ -15275,14 +15403,14 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                         <div key={item.id} className="rounded-lg border border-line bg-paper/50 p-2.5 text-xs">
                           <div className="flex justify-between font-semibold text-ink">
                             <span>{item.name}</span>
-                            <span className="font-mono">{formatKes(lineTotal)}</span>
+                            <span className="font-mono">{formatCurrency(lineTotal, ws?.company.currencyCode, ws?.company.currencySymbol)}</span>
                           </div>
                           <div className="flex justify-between text-2xs text-muted mt-0.5">
                             <span>
-                              {qty} {item.unit} @ {formatKes(effectiveRate)}
+                              {qty} {item.unit} @ {formatCurrency(effectiveRate, ws?.company.currencyCode, ws?.company.currencySymbol)}
                             </span>
                             {isTierApplied && (
-                              <span className="text-emerald-600 font-bold">Saved {formatKes(savings)}</span>
+                              <span className="text-emerald-600 font-bold">Saved {formatCurrency(savings, ws?.company.currencyCode, ws?.company.currencySymbol)}</span>
                             )}
                           </div>
                         </div>
@@ -15292,32 +15420,32 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                     <div className="pt-3 border-t border-line space-y-1.5 text-xs">
                       <div className="flex justify-between text-muted">
                         <span>Subtotal (ex VAT):</span>
-                        <span className="font-mono font-bold text-ink">{formatKes(grandSubtotalCents)}</span>
+                        <span className="font-mono font-bold text-ink">{formatCurrency(grandSubtotalCents, ws?.company.currencyCode, ws?.company.currencySymbol)}</span>
                       </div>
                       {grandSavingsCents > 0 && (
                         <div className="flex justify-between text-emerald-600 font-semibold">
                           <span>Volume Discount Savings:</span>
-                          <span className="font-mono">− {formatKes(grandSavingsCents)}</span>
+                          <span className="font-mono">− {formatCurrency(grandSavingsCents, ws?.company.currencyCode, ws?.company.currencySymbol)}</span>
                         </div>
                       )}
                       <div className="flex justify-between text-muted">
                         <span>VAT (16%):</span>
-                        <span className="font-mono">{formatKes(grandVatCents)}</span>
+                        <span className="font-mono">{formatCurrency(grandVatCents, ws?.company.currencyCode, ws?.company.currencySymbol)}</span>
                       </div>
                       <div className="pt-2 border-t border-line flex justify-between font-display text-sm font-black text-ink">
                         <span>Grand Total:</span>
-                        <span className="font-mono text-action text-base">{formatKes(grandTotalCents)}</span>
+                        <span className="font-mono text-action text-base">{formatCurrency(grandTotalCents, ws?.company.currencyCode, ws?.company.currencySymbol)}</span>
                       </div>
 
                       {isBossOrAdmin && grandCostCents > 0 && (
                         <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-2.5 space-y-1 text-2xs">
                           <div className="flex justify-between text-muted">
                             <span>Est. Production Floor Cost:</span>
-                            <span className="font-mono font-medium text-ink">{formatKes(grandCostCents)}</span>
+                            <span className="font-mono font-medium text-ink">{formatCurrency(grandCostCents, ws?.company.currencyCode, ws?.company.currencySymbol)}</span>
                           </div>
                           <div className="flex justify-between text-emerald-700 dark:text-emerald-400 font-bold">
                             <span>Est. Gross Margin:</span>
-                            <span className="font-mono">+{formatKes(grandProfitCents)} ({grandMarginPct}%)</span>
+                            <span className="font-mono">+{formatCurrency(grandProfitCents, ws?.company.currencyCode, ws?.company.currencySymbol)} ({grandMarginPct}%)</span>
                           </div>
                         </div>
                       )}
@@ -15837,14 +15965,14 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 <Field
                   label={
                     newItemPricingType === "sqm"
-                      ? `Rate per ${newItemUnit} (KES) *`
+                      ? `Rate per ${newItemUnit} (${ws?.company.currencyCode ?? "KES"}) *`
                       : newItemPricingType === "linear"
-                        ? `Rate per ${newItemUnit} (KES) *`
+                        ? `Rate per ${newItemUnit} (${ws?.company.currencyCode ?? "KES"}) *`
                         : newItemPricingType === "letter"
-                          ? "Rate per Letter (KES) *"
+                          ? `Rate per Letter (${ws?.company.currencyCode ?? "KES"}) *`
                           : newItemPricingType === "lump"
-                            ? "Lump Sum Rate (KES) *"
-                            : `Selling Rate / ${newItemUnit} (KES) *`
+                            ? `Lump Sum Rate (${ws?.company.currencyCode ?? "KES"}) *`
+                            : `Selling Rate / ${newItemUnit} (${ws?.company.currencyCode ?? "KES"}) *`
                   }
                 >
                   <TextInput
@@ -15856,7 +15984,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 </Field>
 
                 {canViewCosts && (
-                  <Field label="Floor Cost (KES) (internal)">
+                  <Field label={`Floor Cost (${ws?.company.currencyCode ?? "KES"}) (internal)`}>
                     <TextInput
                       value={newItemFloorCost}
                       onChange={(e) => setNewItemFloorCost(e.target.value)}
@@ -15920,7 +16048,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                     </button>
                     <span className="text-2xs text-muted">
                       {newItemBreakdown.length > 0
-                        ? `Costing Subtotal: KES ${(newItemBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`
+                        ? `Costing Subtotal: ${formatCurrency(newItemBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0), ws?.company.currencyCode, ws?.company.currencySymbol)}`
                         : "Internal recipe — calculates Floor Cost & carries into Detailed Quotes"}
                     </span>
                   </div>
@@ -16043,7 +16171,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                             />
                           </div>
                           <div className="w-28 flex items-center gap-1">
-                            <span className="text-muted text-2xs">KES</span>
+                            <span className="text-muted text-2xs">{ws?.company.currencyCode ?? "KES"}</span>
                             <input
                               type="text"
                               value={bItem.unitPriceCents > 0 ? (bItem.unitPriceCents / 100).toString() : ""}
@@ -16059,7 +16187,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                             />
                           </div>
                           <div className="w-24 text-right font-mono font-bold text-ink">
-                            KES {((bItem.qty * bItem.unitPriceCents) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                            {formatCurrency(bItem.qty * bItem.unitPriceCents, ws?.company.currencyCode, ws?.company.currencySymbol)}
                           </div>
                           <button
                             type="button"
@@ -16089,7 +16217,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
 
                       {newItemBreakdown.length > 0 && (
                         <span className="text-xs font-semibold text-muted">
-                          Costing Subtotal: <strong className="text-ink font-mono font-bold">KES {(newItemBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong>
+                          Costing Subtotal: <strong className="text-ink font-mono font-bold">{formatCurrency(newItemBreakdown.reduce((acc, i) => acc + i.qty * i.unitPriceCents, 0), ws?.company.currencyCode, ws?.company.currencySymbol)}</strong>
                         </span>
                       )}
                     </div>
@@ -16174,7 +16302,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                               </div>
                               <span className="text-muted">→</span>
                               <div className="flex items-center gap-1">
-                                <span className="text-muted text-2xs">KES</span>
+                                <span className="text-muted text-2xs">{ws?.company.currencyCode ?? "KES"}</span>
                                 <input
                                   type="text"
                                   value={tier.rate}
@@ -16328,7 +16456,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                       </span>
                       {catSubtotal > 0 && catItems.length > 0 && (
                         <span className="text-xs font-bold text-action bg-card rounded-lg px-2.5 py-1 border border-action/30 shadow-2xs font-mono">
-                          avg {formatKes(Math.round(catSubtotal / catItems.length))}
+                          avg {formatCurrency(Math.round(catSubtotal / catItems.length), ws?.company.currencyCode, ws?.company.currencySymbol)}
                         </span>
                       )}
                       <button
@@ -16372,7 +16500,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                                   <span className="rounded-full bg-action/10 border border-action/20 px-2 py-0.5 text-[10px] font-bold text-action font-mono">
                                     {item.unit}
                                   </span>
-                                  <span className="font-mono font-black text-action text-sm">{formatKes(item.baseRateCents)}</span>
+                                  <span className="font-mono font-black text-action text-sm">{formatCurrency(item.baseRateCents, ws?.company.currencyCode, ws?.company.currencySymbol)}</span>
                                 </div>
                               </div>
                               {canManagePricing && <div className="flex items-center gap-1 shrink-0 mt-0.5">
@@ -16403,7 +16531,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                                     <span className="font-semibold text-muted">Tiers:</span>
                                     {item.tiers.map((t, idx) => (
                                       <span key={idx} className="inline-flex items-center gap-1 rounded bg-action/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-ink">
-                                        {t.minQty}+ → <span className="text-action font-bold">{formatKes(t.rateCents)}</span>
+                                        {t.minQty}+ → <span className="text-action font-bold">{formatCurrency(t.rateCents, ws?.company.currencyCode, ws?.company.currencySymbol)}</span>
                                       </span>
                                     ))}
                                   </div>
@@ -16411,7 +16539,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                                 {item.breakdownItems && item.breakdownItems.length > 0 && (
                                   <span
                                     className="inline-flex items-center gap-1 rounded bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400"
-                                    title={item.breakdownItems.map(b => `${b.name} (${formatKes(b.unitPriceCents * b.qty)})`).join(", ")}
+                                    title={item.breakdownItems.map(b => `${b.name} (${formatCurrency(b.unitPriceCents * b.qty, ws?.company.currencyCode, ws?.company.currencySymbol)})`).join(", ")}
                                   >
                                     🧩 {item.breakdownItems.length} BOM
                                   </span>
@@ -16557,7 +16685,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                             <td className="px-2.5 py-1.5 text-center font-mono">{row.unit}</td>
                             <td className="px-2.5 py-1.5 text-right font-mono font-bold text-ink">
                               {row.baseRateCents > 0 ? (
-                                formatKes(row.baseRateCents)
+                                formatCurrency(row.baseRateCents, ws?.company.currencyCode, ws?.company.currencySymbol)
                               ) : (
                                 <span className="text-muted font-normal italic">Unpriced</span>
                               )}
@@ -16571,7 +16699,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                   {/* Informational badge if unpriced items exist */}
                   {importParsed.some((r) => r.baseRateCents === 0) && (
                     <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-2xs text-amber-300">
-                      <span className="font-bold">ℹ️ Tender RFQ Notice:</span> Items with no rate will be ingested with KES 0.00 base rate. You can price them in the matrix editor or generate quotes from them.
+                      <span className="font-bold">ℹ️ Tender RFQ Notice:</span> Items with no rate will be ingested with {ws?.company.currencyCode ?? "KES"} 0.00 base rate. You can price them in the matrix editor or generate quotes from them.
                     </div>
                   )}
 
@@ -16660,7 +16788,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                       it.category || "General",
                       it.name,
                       it.unit,
-                      `KES ${(it.baseRateCents / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}`,
+                      formatCurrency(it.baseRateCents, ws.company.currencyCode, ws.company.currencySymbol),
                     ]),
                     notes: terms,
                   })

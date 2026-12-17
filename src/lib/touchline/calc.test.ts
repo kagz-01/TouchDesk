@@ -9,7 +9,7 @@ import {
   sqmFromSpec,
   type CalcLine,
 } from "./calc.ts";
-import { amountInWords, dimensionToMm, formatKes, parseKes } from "./money.ts";
+import { amountInWords, dimensionToMm, formatCurrency, formatKes, parseKes } from "./money.ts";
 
 function kes(shillings: number): number {
   return shillings * 100;
@@ -334,6 +334,10 @@ test("amount in words and shilling parsing", () => {
   assert.equal(parseKes("850"), 85000);
   assert.equal(amountInWords(kes(101)), "Kenya Shillings One Hundred One Only");
   assert.equal(amountInWords(50), "Kenya Shillings Zero and Fifty Cents Only");
+  assert.equal(formatCurrency(25118000, "KES", "KSh"), "KSh 251,180.00");
+  assert.equal(formatCurrency(123, "KES"), "Ksh 1.23");
+  assert.equal(formatCurrency(123, "USD"), "US$ 1.23");
+  assert.equal(amountInWords(5050, "USD"), "US Dollars Fifty and Fifty Cents Only");
 });
 
 test("dual-layer rate card math: margin, markup, and dimensions", () => {

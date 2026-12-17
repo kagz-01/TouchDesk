@@ -151,10 +151,11 @@ test("public quotations omit staff, cost, BOM, and internal acceptance details",
     }],
     internalNotes: "margin exception",
     costNotes: "supplier cost",
-    preparedBy: "staff@example.test",
+    preparedBy: "Brian",
     createdBy: "user-1",
     submittedBy: "user-2",
     approvedBy: "user-3",
+    approvedByName: "Silas",
     approvedAt: "2026-12-08T10:00:00Z",
     acceptedBy: "Customer",
     acceptedAt: "2026-12-09T10:00:00Z",
@@ -165,10 +166,11 @@ test("public quotations omit staff, cost, BOM, and internal acceptance details",
   const visible = customerVisibleQuotation(quote);
   assert.equal(visible.internalNotes, "");
   assert.equal(visible.costNotes, "");
-  assert.equal(visible.preparedBy, "");
+  assert.equal(visible.preparedBy, "Brian");
   assert.equal(visible.createdBy, "");
   assert.equal(visible.submittedBy, "");
   assert.equal(visible.approvedBy, "");
+  assert.equal(visible.approvedByName, "Silas");
   assert.equal(visible.acceptedBy, "");
   assert.equal(visible.acceptedNotes, "");
   assert.equal(visible.lines[0]?.unitCostCents, 0);

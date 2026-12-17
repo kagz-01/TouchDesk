@@ -249,7 +249,8 @@ commit `.env`, real credentials, API keys, or database URLs.
 | `BETTER_AUTH_SECRET` | Session/token signing secret | Generate and keep secret; never commit |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google sign-in | Google sign-in is available only when credentials are configured |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Magic-link, password-reset, and document email delivery | Use a verified sending identity for production |
-| `TOUCHLINE_OWNER_EMAIL` | Designated owner identity | Used to bootstrap an empty workspace or recover a missing owner membership; new staff accounts still need to be allow-listed by the boss |
+| `TOUCHDESK_CONTACT_EMAIL` | Default TouchDesk reply-to and document email contact | Configure privately per environment; leave empty to use the Touchline business contact |
+| `TOUCHLINE_OWNER_EMAIL` | Designated owner identity | Configure privately per environment; used to bootstrap an empty workspace; new staff accounts still need to be allow-listed by the boss |
 
 Email/password reset, magic-link, and passkey flows are implemented. Google
 sign-in requires OAuth credentials; magic links, password recovery, and

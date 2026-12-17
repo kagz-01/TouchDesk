@@ -1,10 +1,12 @@
+lets finish phase 1 then
+
 # TouchDesk: Touchline Implementation TODO
 
 **Audience:** Touchline Branding Limited — internal product and operations
-backlog<br>
+backlog
 **Purpose:** Make TouchDesk serve Touchline's day-to-day branding and signage
 work first, then turn the proven setup into a reusable product for other
-companies.<br>
+companies.
 **Current status:** Phase 0 source review, standalone-flow draft, HCI/market
 journey, and product-pattern research are complete. The same logical
 end-to-end baseline for branding and signage was selected, the existing job
@@ -49,10 +51,13 @@ have been prepared but not configured or run: the Touchline-owned Drive
 account has been created but its security, folder, credentials, access
 restrictions, notifications, and restore rehearsal remain outstanding. The
 workflow is published but disabled; the `touchline-backup` environment is
-restricted to `main` and has no secrets or variables. Since `main` is
-protected with one required PR approval and no admin bypass. The designated
-reviewer's write invitation is pending acceptance. The repository is public,
-so keep account and reviewer details in private operations records.
+restricted to `main`; its non-secret Drive alias is configured, but credentials
+and the age recipient are not. As of 2026-12-16, `main` requires a pull request
+and one independent approval; stale approvals are dismissed, approval is
+required after the last push, administrators are subject to the rule, and force
+pushes and branch deletion are disabled. The designated reviewer's write
+invitation is pending acceptance. The repository is public, so keep account and
+reviewer details in private operations records.
 The Boss, Admin, and IT support roles share responsibility; named operators
 still need to be assigned. On 2026-12-07,
 after a dependency check and explicit approval, production cleanup removed
@@ -301,12 +306,12 @@ software.
 The research supports flexible workflow design, not a claim that quotations,
 jobs, or delivery software are new categories:
 
-- [Jobber's quote-to-job flow](https://help.getjobber.com/en/articles/converting-a-quote-to-a-job/)
+- [Jobber&#39;s quote-to-job flow](https://help.getjobber.com/en/articles/converting-a-quote-to-a-job/)
   carries quote line items, discounts, tax, and applicable deposit into a job.
   Its documentation also says a quote can create multiple jobs. TouchDesk can
   use the same low-re-entry principle while preserving the original quote and
   clearly recording what is copied.
-- [ERPNext's selling workflows](https://docs.frappe.io/erpnext/selling) describe
+- [ERPNext&#39;s selling workflows](https://docs.frappe.io/erpnext/selling) describe
   different paths for stocked goods, immediate sales, and services, with some
   documents optional depending on the selected process. Its
   [Sales Order documentation](https://docs.frappe.io/erpnext/sales-order)
@@ -382,7 +387,7 @@ form into a required TouchDesk module.
   is not silently marked accepted; acceptance must be explicit.
 - [ ] Verify a job's readiness checklist can mark items received, missing, or
   not required without blocking standalone records.
-  - [x] Add an explicit “missing” progress state to required readiness items;
+  - [X] Add an explicit “missing” progress state to required readiness items;
     keep real-job walkthrough open.
 - [ ] Verify quick conversion carries forward the right details and leaves a
   traceable link to the source record.
@@ -429,88 +434,90 @@ policy):**
 - eTIMS submission and M-Pesa matching are mock-only; they must not be used as
   proof of live tax submission or payment verification.
 
-- [x] Review the existing navigation and source-level standalone entry points
+- [X] Review the existing navigation and source-level standalone entry points
   for quotations, rate cards, direct jobs, and delivery notes.
-- [x] Record the product-owner rule that standalone actions remain valid and
+- [X] Record the product-owner rule that standalone actions remain valid and
   production checks apply only to jobs entering production.
-- [x] Use the same logical connected and standalone workflow as the provisional
+- [X] Use the same logical connected and standalone workflow as the provisional
   baseline for branding and signage, as directed by the user.
-- [x] Confirm the current workflow rules as the user's baseline.
-- [x] Select a new-branch project requiring comprehensive 2D and 3D branding
+- [X] Confirm the current workflow rules as the user's baseline.
+- [X] Select a new-branch project requiring comprehensive 2D and 3D branding
   and signage as the combined real-world walkthrough example.
-- [x] Confirm the provisional connected path: quotation, boss approval,
+- [X] Confirm the provisional connected path: quotation, boss approval,
   artwork/proof approval, production, quality check, delivery/installation,
   then invoice/payment.
+
 - The user reiterated on 2026-12-09 that this is an ideal reference path only:
   actual steps vary by order, and the boss decides requirements on the ground.
   The specific mixed-job walkthrough remains open; do not enforce this as a
   fixed sequence.
-- [x] Confirm minimum work hand-off information: client/contact,
+
+- [X] Confirm minimum work hand-off information: client/contact,
   scope/quantity/specifications, and deadline; add site/measurement,
   reference-artwork, and LPO/budget information when relevant or available.
-- [x] Confirm that completion evidence is selected by job need: receiver
+- [X] Confirm that completion evidence is selected by job need: receiver
   sign-off, delivery/installation photos, installation checklist, and
   admin/boss confirmation.
-- [x] Confirm financial close-out: the boss verifies and records payments;
+- [X] Confirm financial close-out: the boss verifies and records payments;
   treat the job as settled at zero balance unless the boss records an approved
   credit/write-off exception.
-- [x] Confirm admin or boss may update stages, with the boss making final
+- [X] Confirm admin or boss may update stages, with the boss making final
   readiness decisions.
-- [x] Confirm deposit, LPO, and artwork-approval requirements are decided case
+- [X] Confirm deposit, LPO, and artwork-approval requirements are decided case
   by case by the boss.
 - [ ] Walk through that project from customer hand-off to final payment; its
   actual stage-by-stage execution, approval evidence, exceptions, and role
   hand-offs have not yet been captured.
-- [x] Record current ownership as reported by the user: admin and boss mainly
+- [X] Record current ownership as reported by the user: admin and boss mainly
   manage the work; the boss verifies and records payments.
-- [x] Confirm the boss is the decision-maker for stage/readiness choices and
+- [X] Confirm the boss is the decision-maker for stage/readiness choices and
   may remove work that does not meet requirements; the detailed policy remains
   open.
 - [ ] Confirm who owns each action if responsibilities are split across staff:
   sales, design/artwork, production, procurement, delivery/installation, and
   finance.
-- [x] Confirm the high-level prerequisites separately for opening a job and
+- [X] Confirm the high-level prerequisites separately for opening a job and
   starting production: an approved/accepted quote can open the job; apply the
   relevant purchase-order, deposit, and artwork checks before production.
-- [x] Draft standalone paths separately: walk-in/informal quotation,
+- [X] Draft standalone paths separately: walk-in/informal quotation,
   standalone rate-card sharing, direct jobs, and product delivery without a
   production job. Validate these paths during the team walkthrough.
-- [x] Use the existing job-stage names as the provisional baseline, as
+- [X] Use the existing job-stage names as the provisional baseline, as
   requested.
-- [x] Keep stage updates non-linear: preserve the current stage on partial
+- [X] Keep stage updates non-linear: preserve the current stage on partial
   updates, reject unsupported stage values, and avoid inferring that earlier
   stages were completed.
 - [ ] Confirm stage entry/exit conditions, who may change each stage, and
   what happens when work is paused, rejected, or cancelled with the boss.
-- [x] Confirm that production checks apply only to jobs entering production;
+- [X] Confirm that production checks apply only to jobs entering production;
   they must not prevent legitimate standalone quotations, rate cards, or
   delivery notes.
-- [x] Add a duplicate-name guard to client creation and make seed setup
+- [X] Add a duplicate-name guard to client creation and make seed setup
   return if the baseline client already exists. Confirmed by code review;
   browser usability and historical duplicate cleanup remain open.
-- [x] Record that the boss decides deposit, LPO, and artwork requirements
+- [X] Record that the boss decides deposit, LPO, and artwork requirements
   case by case; record each decision and any evidence before production.
-- [x] Remove the unsupported fixed 50% deposit from newly seeded company terms
+- [X] Remove the unsupported fixed 50% deposit from newly seeded company terms
   and require an explicit percentage when creating a deposit invoice. A
   repeatable migration updates only the exact shipped default; it preserves
   company-customized terms. Production changes remain unapplied until an
   authorized release runs migrations.
-  - [x] Newly created company workspaces use neutral payment/readiness wording.
-  - [x] Existing workspaces migrate only when their terms start with the exact
+  - [X] Newly created company workspaces use neutral payment/readiness wording.
+  - [X] Existing workspaces migrate only when their terms start with the exact
     shipped 50% deposit and lead-time sentences; custom terms are preserved.
-  - [x] Deposit invoices require the user to enter the boss-agreed percentage
+  - [X] Deposit invoices require the user to enter the boss-agreed percentage
     from 1 to 100; the server rejects missing, fractional, and out-of-range
     values.
-  - [x] New invoice creation requires an agreed due date instead of silently
+  - [X] New invoice creation requires an agreed due date instead of silently
     preselecting a 30-day term.
-  - [x] Regression tests verify percentage validation and that the migration
+  - [X] Regression tests verify percentage validation and that the migration
     is repeatable without changing custom terms.
   - [ ] Review the final customer-facing payment wording and apply the migration
     through an authorized production release.
-- [x] Define how rejected or unsatisfactory work is excluded from active
+- [X] Define how rejected or unsatisfactory work is excluded from active
   queues: preserve issued/accepted history as rejected or cancelled; hard-delete
   only unissued, unlinked drafts or confirmed test duplicates.
-- [x] Enforce the agreed status and dependency rules in quotation/client
+- [X] Enforce the agreed status and dependency rules in quotation/client
   deletion paths: quotations can be hard-deleted only while unissued, with no
   revision family or linked jobs, invoices, deliveries, job cards, requests,
   files, or share links; clients are blocked while linked business, finance,
@@ -518,15 +525,15 @@ policy):**
   cover the allow and block cases.
 - [ ] Confirm which job types require site surveys, measurements, installation,
   photographs, health/safety checks, or customer sign-off.
-- [x] Confirm the external website sends quotation requests only; do not
+- [X] Confirm the external website sends quotation requests only; do not
   duplicate its intake form in TouchDesk.
-- [x] Document how staff receive each website quotation request and create or
+- [X] Document how staff receive each website quotation request and create or
   update its client/quotation in TouchDesk; no automated hand-off is confirmed.
-  - [x] The public endpoint ingests website requests into the authenticated
+  - [X] The public endpoint ingests website requests into the authenticated
     Requests queue and records public source attribution.
-  - [x] The Operations Guide now defines the daily queue check, client/contact
+  - [X] The Operations Guide now defines the daily queue check, client/contact
     verification, conversion, quotation completion, and follow-up procedure.
-  - [x] Server conversion fails closed when a request is already linked to a
+  - [X] Server conversion fails closed when a request is already linked to a
     quotation, preventing duplicate quotations from repeated actions.
 - [ ] Capture baseline measures: quote turnaround, time to find job
   information, on-time completion, rework, job-cost completeness, invoice
@@ -543,10 +550,10 @@ measures, and a list of what is in and out of scope.
 These are foundational even for a single-company deployment. They also block
 onboarding any unrelated company.
 
-- [x] Choose and document Supabase PostgreSQL through the transaction pooler as
+- [X] Choose and document Supabase PostgreSQL through the transaction pooler as
   the production database; align application, environment example, migration,
   and deployment guidance.
-- [x] Make database connection failure explicit. Vercel requires
+- [X] Make database connection failure explicit. Vercel requires
   `DATABASE_URL`; a configured database connection failure no longer falls
   back to temporary in-memory storage.
 - [ ] Set up scheduled backups, retention, access controls, and a restore
@@ -559,36 +566,40 @@ onboarding any unrelated company.
   with 30-day retention, and selected Google Drive on 2026-12-09. The backup
   account has been created, but its security and Drive access are unverified.
   The script and 05:29 Nairobi-time workflow are published, but the workflow
-  is disabled and no secrets or variables are configured. Its
-  `touchline-backup` environment is restricted to `main`; `main` requires one
-  independent PR approval and prevents admin bypass. The write invitation for
-  the designated reviewer is pending acceptance. Use a
-  maintenance/session-pooler
+  is disabled; only its non-secret Drive alias is configured, with no
+  credentials or age recipient. Its `touchline-backup` environment is
+  restricted to `main`. As of 2026-12-16, `main` requires a pull request and
+  one independent approval; stale approvals are dismissed, approval is
+  required after the last push, administrators are subject to the rule, and
+  force pushes and branch deletion are disabled. The designated reviewer's
+  write invitation is pending acceptance. Use a maintenance/session-pooler
   database connection, age recipient, and rclone config held only in its
-  environment secrets/variables. Assign named people from the Boss, Admin,
+  environment secrets and variables. Assign named people from the Boss, Admin,
   and IT support roles, configure alerts, and complete an isolated restore
   rehearsal. Until then this is an approved direction and prepared automation,
   not an installed or proven backup.
   - [x] Add a daily schedule and manual trigger with read-only repository
     permissions and a dedicated GitHub Actions environment; keep the workflow
     paused until setup is complete.
-  - [x] Validate required backup settings, PostgreSQL URL format, age
+  - [X] Validate required backup settings, PostgreSQL URL format, age
     recipient, and rclone remote name before running tools.
-  - [x] Reject rclone configurations whose selected remote is not Google
+  - [X] Reject Supabase transaction-pooler URLs while allowing session-pooler
+    connections for database dumps.
+  - [X] Reject rclone configurations whose selected remote is not Google
     Drive.
-  - [x] Create a custom-format `pg_dump` without source ownership or ACLs.
-  - [x] Encrypt the dump with age and remove the plaintext before upload.
-  - [x] Upload the encrypted snapshot to the dedicated Drive backup folder.
-  - [x] Verify the uploaded snapshot before retention, ignoring older remote
+  - [X] Create a custom-format `pg_dump` without source ownership or ACLs.
+  - [X] Encrypt the dump with age and remove the plaintext before upload.
+  - [X] Upload the encrypted snapshot to the dedicated Drive backup folder.
+  - [X] Verify the uploaded snapshot before retention, ignoring older remote
     snapshots during the one-way comparison.
-  - [x] Apply 30-day retention only after the new upload verifies successfully.
-  - [x] Test encrypted upload, absence of secret values in output, and
+  - [X] Apply 30-day retention only after the new upload verifies successfully.
+  - [X] Test encrypted upload, absence of secret values in output, and
     verification-before-retention order.
-  - [x] Test that failed verification prevents retention and non-Drive remotes
+  - [X] Test that failed verification prevents retention and non-Drive remotes
     are rejected.
-- [x] Add regression checks that recent schema and session migrations are
+- [X] Add regression checks that recent schema and session migrations are
   repeatable and preserve existing delivery/session records.
-- [x] Make hosted releases fail when the migration database is unreachable;
+- [X] Make hosted releases fail when the migration database is unreachable;
   keep offline migration skips local-only.
 - [ ] Complete a production release and restore rehearsal proving that
   quotations, jobs, documents, payments, and attachments remain intact.
@@ -596,52 +607,54 @@ onboarding any unrelated company.
   `/api/health` returned `healthy` with the database connected. This confirms
   service connectivity only; it does not verify record integrity or recovery,
   so the rehearsal remains open.
-- [x] Review the authentication implementation for available sign-in methods,
+- [X] Review the authentication implementation for available sign-in methods,
   recovery, session expiry, and staff offboarding.
-- [x] Confirm intended sign-in methods, account-recovery route, session expiry,
+- [X] Confirm intended sign-in methods, account-recovery route, session expiry,
   and staff-offboarding procedure with the Touchline owner.
-- [x] Implement the approved 12-hour absolute session limit, password-reset
+- [X] Implement the approved 12-hour absolute session limit, password-reset
   email flow, and boss-led offboarding with active-session revocation.
-- [x] Define Touchline's approved permission matrix: Boss controls company
+- [X] Define Touchline's approved permission matrix: Boss controls company
   settings, pricing, costs, and team access; Admin can manage financial
   documents and view internal costs but cannot edit pricing or costs; Viewer
   is read-only and receives no prices or financial amounts.
-- [x] Enforce the approved role rules on server operations and the matching
+- [X] Enforce the approved role rules on server operations and the matching
   interface, including quote costs, rate cards, catalog data, financial
   documents, and Viewer redaction.
-  - [x] Require client and catalog endpoints to check the relevant module
+  - [X] Require client and catalog endpoints to check the relevant module
     grants; preserve client lookup for Operations and Finance workflows.
-  - [x] Require commercial module access for quote mutations, and redact quote
+  - [X] Require commercial module access for quote mutations, and redact quote
     amounts from operational reads while preserving permitted internal costs.
-  - [x] Require write, commercial-access, and pricing-edit grants before catalog
+  - [X] Require write, commercial-access, and pricing-edit grants before catalog
     or rate-card pricing mutations.
-  - [x] Use effective custom-role permissions for catalog and document cost
+  - [X] Use effective custom-role permissions for catalog and document cost
     visibility rather than relying on preset role names.
-  - [x] Route catalog writes and active client rate cards through commercial
+  - [X] Route catalog writes and active client rate cards through commercial
     access while keeping read-only catalog access available to Operations.
 - [ ] Complete authenticated Boss/Admin/Viewer verification for all sensitive
   API routes, team management, data exports, and public-share separation.
-  - [x] Add a regression invariant requiring `authMiddleware` on each
+  - [X] Add a regression invariant requiring `authMiddleware` on each
     Touchline server function except the four intentional public,
     token-gated document handlers; role behavior and runtime tenant separation
     still need end-to-end verification.
-- [x] Remove automatic boss assignment: preserve existing memberships, require
+- [X] Remove automatic boss assignment: preserve existing memberships, require
   an allow-listed company email for new staff, and require the configured owner
   identity to bootstrap or recover owner access.
 - [ ] Configure the designated owner email in production and verify that the
   existing owner retains access while an unapproved account is denied.
-  - [x] Configure the designated address as the Boss account and verify
+  - [X] Configure the designated address as the Boss account and verify
     authenticated production access (2026-12-07).
   - [ ] Verify that an unapproved account is denied workspace access.
+
 - The user supplied a dedicated test mailbox for authentication checks. No
   password was requested, and no account, team membership, role, or production
   authentication setting was changed during this review.
+
 - [ ] Verify password-reset delivery and staff-session revocation in production.
-- [x] Remove the public destructive reseed endpoint and require explicit
+- [X] Remove the public destructive reseed endpoint and require explicit
   company confirmation plus a non-production opt-in for the local reseed tool.
 - [ ] Verify production records are sample-free and no other reset path can
   affect live company data.
-  - [x] Harden the local reseed utility to reject non-loopback database URLs;
+  - [X] Harden the local reseed utility to reject non-loopback database URLs;
     the public reset endpoint was already removed (2026-12-07).
   - [ ] Verify production records are sample-free.
     A read-only aggregate audit in the Supabase Dashboard on 2026-12-07
@@ -674,9 +687,9 @@ onboarding any unrelated company.
     tests cover these guard conditions. The dependency audit is complete for
     these specific candidates, not a whole-database sample-free audit.
 - [ ] Test company data export and document retention/deletion expectations.
-  - [x] Add a Boss-only, company-scoped JSON export with attached files,
+  - [X] Add a Boss-only, company-scoped JSON export with attached files,
     credential redaction, and an explicit attachment-size limit.
-  - [x] Trigger the archive download through a DOM-attached link and defer
+  - [X] Trigger the archive download through a DOM-attached link and defer
     object-URL cleanup using the existing document-download pattern.
   - [ ] The user authorized one metadata-only production export check. On
     2026-12-07 the confirmation was accepted, but no completed-download event,
@@ -685,11 +698,11 @@ onboarding any unrelated company.
     remain open. Do not repeat the production export without renewed approval.
   - [ ] Verify export access and tenant isolation end-to-end; define document
     retention and deletion expectations separately.
-- [x] Set 90-day expiry for newly created public links; preserve existing
+- [X] Set 90-day expiry for newly created public links; preserve existing
   links without expiry until revoked; allow authorized staff to review and
   revoke links; log access timestamps; scope public document operations to the
   link's company. A forwarded active link remains usable by anyone holding it.
-- [x] Record recovery procedures for database outage, account compromise,
+- [X] Record recovery procedures for database outage, account compromise,
   accidental deletion, and failed release in
   [TOUCHLINE_RECOVERY_RUNBOOK.md](./TOUCHLINE_RECOVERY_RUNBOOK.md). Production
   responders, backup settings, and a restore rehearsal remain blockers.
@@ -735,7 +748,7 @@ dispatched quote lines.
 - [ ] Review client records for accurate names, contacts, sites, tax details,
   payment terms, and credit flags. Decide how duplicate clients are detected
   before importing or editing records.
-  - [x] Block client creation or update when another company-scoped client has
+  - [X] Block client creation or update when another company-scoped client has
     the same normalized KRA PIN. This does not merge or clean up existing
     duplicate records.
 - [ ] Confirm branding and signage catalogs, units, price breaks, setup fees,
@@ -744,35 +757,35 @@ dispatched quote lines.
 - [ ] Validate supported pricing calculations against representative real
   quotes: area, piece, linear, letter, apparel, lump sum, discounts, options,
   and component/BOM breakdowns as applicable.
-  - [x] Add calculator regression tests for all six pricing types, selected
+  - [X] Add calculator regression tests for all six pricing types, selected
     alternatives, optional lines, line/document discounts, setup fees, and VAT
     ordering. Verification against real Touchline quote examples is still
     outstanding.
 - [ ] Set a controlled process for who can edit base price, floor cost,
   negotiated customer rates, and quotation discounts.
-  - [x] Reject quote-level and line-level percentage discounts outside 0–100%
+  - [X] Reject quote-level and line-level percentage discounts outside 0–100%
     at calculation/save time; show an inline validation message and block
     exports while the editor contains an invalid percentage. This is a
     mathematical safety check, not approval of any Touchline discount policy.
-  - [x] Allow Boss, Admin, and Sales to edit negotiated prices and discounts.
+  - [X] Allow Boss, Admin, and Sales to edit negotiated prices and discounts.
     Keep internal floor costs and cost breakdowns restricted to the Boss.
 - [ ] Verify quote numbering, revisions, tender handling, validity dates,
   deposit terms, withholding-tax cases, and required purchase-order references.
 - [ ] Test the lifecycle from draft to sent/viewed to approved/rejected/expired
   and then to job creation. Confirm revisions cannot silently alter an
   already-approved quote.
-  - [x] Prevent approved/accepted quotations from being downgraded to draft or
+  - [X] Prevent approved/accepted quotations from being downgraded to draft or
     another status to unlock editing; use a new revision for changes.
-- [x] Fix the quote-save SQL conflict-update error and save/navigation race
+- [X] Fix the quote-save SQL conflict-update error and save/navigation race
   found during isolated local testing; verify an explicit save creates only one
   draft.
-- [x] Correct quote-to-delivery behavior: creating a delivery note from a
+- [X] Correct quote-to-delivery behavior: creating a delivery note from a
   draft or sent quote must not silently mark the quote approved. Acceptance
   remains an explicit action.
-- [x] Preserve and display the source-quote link on quote-derived delivery
+- [X] Preserve and display the source-quote link on quote-derived delivery
   notes, including delivery notes created from linked jobs or the direct
   delivery form.
-- [x] Confirm one accepted quotation may need multiple linked jobs or
+- [X] Confirm one accepted quotation may need multiple linked jobs or
   deliveries. Quote-to-job now creates a distinct linked job instead of
   returning the existing job, and accepts explicit line quantities for each
   split job. Quote-to-delivery validates explicit or remaining quantities
@@ -782,15 +795,17 @@ dispatched quote lines.
 - [ ] Review printed and shared quote documents for Touchline's approved logo,
   contact information, terms, tax details, line descriptions, and customer
   visibility of cost/BOM information.
-  - [x] Remove internal BOM unit costs and totals from detailed customer-facing
+  - [X] Remove internal BOM unit costs and totals from detailed customer-facing
     print and Word quote exports. Word exports now use the configured VAT rate
     and omit fabricated Touchline tax, payment, and default-term details when
     those company settings are empty.
-  - [ ] Add/verify the approved company logo in Word exports and complete a
-    visual review of all quote document variants.
+  - [X] Embed the configured branding or signage company logo in Word quote
+    exports, normalize it to PNG, and preserve its aspect ratio.
+  - [ ] Visually review Word and print quote variants against Touchline's
+    approved logo and real production examples.
 - [ ] Confirm every approved quote can be traced to its resulting job,
   invoices, deliveries, and payments.
-  - [x] Add company-scoped links from the quote to linked jobs, deliveries,
+  - [X] Add company-scoped links from the quote to linked jobs, deliveries,
     invoices, and invoice-linked receipts, gated by operations/financial
     permissions. Verify against real role-specific records before closing this
     item.
@@ -803,33 +818,33 @@ Touchline documents, and a traceable acceptance record.
 
 - [ ] Validate the existing artwork-approved flag and stage transitions with
   Touchline's design and production staff.
-- [x] Add per-job artwork revision records linked to a job attachment or
+- [X] Add per-job artwork revision records linked to a job attachment or
   HTTP(S) URL. Boss-only internal decisions retain decision notes, actor and
   audit attribution; superseded revisions remain traceable. Staff validation
   on a real job is still open.
-- [x] Add a job-specific, record-only readiness checklist with suggested and
+- [X] Add a job-specific, record-only readiness checklist with suggested and
   custom items. The boss decides whether each item applies; admin or boss can
   record required items as pending, missing, or received. Decisions and progress retain
   actor IDs and audit entries.
-- [x] Keep readiness informational: it does not automatically block or change
+- [X] Keep readiness informational: it does not automatically block or change
   a job stage. Revisit enforcement only after a real workflow walkthrough and
   explicit approval.
 - [ ] Apply the readiness, artwork-revision, and job-card measurement
   migrations in an authorized release; none was run against production.
 - [ ] Walk through the checklist on a real job to confirm item wording,
   supporting evidence practices, and who records each hand-off.
-- [x] Ensure a later artwork change creates a new current revision and clears
+- [X] Ensure a later artwork change creates a new current revision and clears
   the legacy approval flag until the boss records a new internal decision.
-- [x] Carry quote specifications and dimensions, apparel size/color
+- [X] Carry quote specifications and dimensions, apparel size/color
   allocations, and site assignments onto job cards where provided. Capture
   optional per-job measurements and workshop instructions; cost visibility
   remains controlled by the existing technical no-price mode.
-- [x] Link new job cards to the selected quote and current artwork revision.
+- [X] Link new job cards to the selected quote and current artwork revision.
   Internal job-card views retain the revision decision; printable/shared
   documents expose only the proof reference, not the boss's internal decision.
   This is informational, not a production gate; real-job verification remains
   open.
-- [x] Keep boss-recorded internal artwork decisions separate from customer
+- [X] Keep boss-recorded internal artwork decisions separate from customer
   approval. Customer proof sign-off remains optional per job; no separate
   customer proof-signing flow is implied by the internal decision record.
 - [ ] Define responsibility and escalation for jobs waiting on customer
@@ -845,10 +860,10 @@ quotes, rate cards, direct jobs, or independent delivery notes unusable.
 
 - [ ] Confirm how Touchline estimates material/component needs for common
   products and whether catalog BOMs match real use.
-- [x] Validate supplier and job references on job-linked purchases and
+- [X] Validate supplier and job references on job-linked purchases and
   expenses. Shared or unlinked purchases are excluded from direct job
   profitability; a staff policy for overhead allocation remains open.
-- [x] Separate quote/BOM estimated cost from actual job-linked expenses and
+- [X] Separate quote/BOM estimated cost from actual job-linked expenses and
   purchases in job profitability. Missing or late actual costs are visible
   only by comparison and still require operational review.
 - [ ] Define who approves purchases, supplier changes, rush costs, and cost
@@ -859,9 +874,9 @@ quotes, rate cards, direct jobs, or independent delivery notes unusable.
   complete inventory system.
 - [ ] If stock control is required, first define units, locations, receiving,
   wastage, returns, stock counts, and how movements affect job costing.
-- [x] Add per-job quality checkpoints with pending, pass, fail/defect, and
+- [X] Add per-job quality checkpoints with pending, pass, fail/defect, and
   customer-approved exception outcomes, plus notes and actor attribution.
-- [x] Job profitability now labels estimated quote/BOM cost and actual
+- [X] Job profitability now labels estimated quote/BOM cost and actual
   job-linked expense/purchase cost separately, and excludes void purchases.
   Final staff validation of invoice revenue and missing cost capture remains
   open.
@@ -872,29 +887,29 @@ from simple purchase records.
 
 ### Phase 5 — Complete delivery and installation follow-through
 
-- [x] Delivery and installation now use separate lifecycle states: draft,
+- [X] Delivery and installation now use separate lifecycle states: draft,
   dispatched, in transit, delivered, signed, installed, completed, failed,
   return visit, and void. Staff can mark installation/completion or return
   follow-up from the delivery workflow.
 - [ ] Validate partial delivery quantities and remaining work against the job
   and invoice process.
-  - [x] Enforce quote-line quantities across split jobs and standalone
+  - [X] Enforce quote-line quantities across split jobs and standalone
     quote-derived deliveries. Job-based direct deliveries retain their job and
     source-quote links, prefill only that job's remaining quantities, and reject
     quantities above the remaining allocation.
   - [ ] Walk through partial delivery, void/reissue, and resulting invoice
     quantities using representative company records.
-- [x] Existing delivery records capture recipient, address, driver/vehicle,
+- [X] Existing delivery records capture recipient, address, driver/vehicle,
   dispatched and signed timestamps, signature, and goods-condition notes.
   Job attachments provide supporting evidence, including site and completion
   photos.
 - [ ] For installation work, confirm whether site access, contact, power,
   measurements, assigned crew, appointment, completion photos, and customer
   sign-off need structured records.
-- [x] Lifecycle options distinguish dispatch, transit, delivered handoff,
+- [X] Lifecycle options distinguish dispatch, transit, delivered handoff,
   signed receipt, installed work, completed closure, failed work, and return
   visits. The status remains visible in delivery headers and filters.
-- [x] Failed, inaccessible, damaged, incomplete, and return-visit work can be
+- [X] Failed, inaccessible, damaged, incomplete, and return-visit work can be
   recorded through explicit delivery statuses plus condition or job notes.
   Detailed per-event follow-up dates and escalation ownership remain an
   operational policy decision.
@@ -908,41 +923,41 @@ remains, who confirmed completion, and what follow-up is still required.
 
 - [ ] Confirm invoice timing for deposits, milestones, partial deliveries,
   completed work, tenders, and customer-specific terms.
-  - [x] Deposit, progress, proforma, and full invoices are represented; partial
+  - [X] Deposit, progress, proforma, and full invoices are represented; partial
     delivery quantities and due dates remain visible for finance follow-up.
   - [ ] Record Touchline/owner-approved timing rules for real customer and
     tender scenarios before marking this policy complete.
-- [x] Add invoice-balance overpayment guards and a recorded-versus-verified
+- [X] Add invoice-balance overpayment guards and a recorded-versus-verified
   payment state with independent reference/audit attribution. Voiding a receipt
   voids its linked payment; representative accounting reconciliation remains
   open.
 - [ ] Define a finance review for tax/VAT, withholding, credit notes, and
   required invoice fields with Touchline's accountant.
-  - [x] VAT modes, withholding calculations, credit notes, invoice fields,
+  - [X] VAT modes, withholding calculations, credit notes, invoice fields,
     payment terms, and KRA PIN warnings are implemented for review.
 - [ ] Decide the appropriate eTIMS path with the accountant and check current
   KRA/provider requirements. Keep the current integration marked mock/off
   until provider-approved end-to-end testing succeeds.
-  - [x] The live path is fail-closed and mock mode is clearly identified.
-- [x] Keep M-Pesa/Daraja integration unconnected. The app records payment
+  - [X] The live path is fail-closed and mock mode is clearly identified.
+- [X] Keep M-Pesa/Daraja integration unconnected. The app records payment
   references as recorded data and requires a separate independent verification
   action before marking a payment verified.
 - [ ] Define how bank transfer, cash, card, and mobile payments are verified,
   allocated to invoices, and corrected if posted incorrectly.
-  - [x] Bank, cheque, cash, and M-Pesa payment methods, invoice allocation,
+  - [X] Bank, cheque, cash, and M-Pesa payment methods, invoice allocation,
     direct unallocated payments, independent verification, and receipt voiding
     are available.
 - [ ] Add and test overdue follow-up reminders, with clear recipient,
   escalation, opt-out, and audit behavior.
-  - [x] Overdue invoice status, aging report, alarm center, and invoice-level
+  - [X] Overdue invoice status, aging report, alarm center, and invoice-level
     follow-up links are available. External automated reminders remain unbuilt.
-  - [x] Add opt-in device notifications for selected internal company events.
+  - [X] Add opt-in device notifications for selected internal company events.
     Background Web Push is limited to Boss/Admin subscriptions in the same
     company; notification copy is generic. This does not send customer
     reminders or automatic overdue-invoice push alerts.
 - [ ] Confirm hand-off/export to Touchline's accounting process; do not treat
   TouchDesk's invoice and payment tracking as a complete general ledger.
-  - [x] Company export and report CSV/PDF views provide operational data; final
+  - [X] Company export and report CSV/PDF views provide operational data; final
     accountant-approved field mappings and reconciliation remain open.
 
 **Done when:** Finance staff can issue correct documents, distinguish
@@ -955,23 +970,23 @@ accounting responsibilities remain in other systems.
   completed jobs, outstanding invoices, job cost, and margin.
 - [ ] Reconcile dashboard and report totals against source quotes, jobs,
   invoices, purchases, expenses, credits, and posted payments.
-- [x] Keep branding/signage division, recent-job, stage, and dashboard search
+- [X] Keep branding/signage division, recent-job, stage, and dashboard search
   filters available where supported by the data.
   The selected division now scopes KPI metrics, division-linked alarms,
   sign-offs, and recent queues; company-wide compliance alerts remain visible
   in either division. Focused tests cover the division metrics and alert filter.
-- [x] Surface overdue work and balances, pending artwork/readiness,
+- [X] Surface overdue work and balances, pending artwork/readiness,
   missing signage measurements, and delivered/failed/return-visit delivery
   exceptions in the alarm center. Late supplier follow-up and cost-overrun
   policies remain outside the current purchase data model.
 - [ ] Confirm who can see financial amounts, cost/margin information, and
   audit history.
-  - [x] Remove outstanding balances from the Clients directory response and
+  - [X] Remove outstanding balances from the Clients directory response and
     both directory layouts. Individual client-profile balances remain gated by
     `viewFinancials`; cross-role visibility verification remains open.
 - [ ] Review CSV/PDF exports for useful fields, accurate totals, and safe
   company/customer information handling.
-  - [x] Neutralize spreadsheet-formula text in report CSV exports; complete
+  - [X] Neutralize spreadsheet-formula text in report CSV exports; complete
     the remaining field, total, PDF, and privacy review separately.
 - [ ] Capture a weekly Touchline review routine: who reviews the dashboard,
   what action they take, and how unresolved issues are assigned.
@@ -981,43 +996,46 @@ needs attention, and important figures reconcile to source records.
 
 ### Phase 8 — Make daily use easy and supportable
 
-- [x] Test key tasks on the phones and browsers Touchline staff actually use:
+- [X] Test key tasks on the phones and browsers Touchline staff actually use:
   client lookup, quote review, artwork approval, job updates, delivery
   sign-off, and payment lookup.
-  - [x] The in-app operations guide includes role-aware entry points and
+  - [X] The in-app operations guide includes role-aware entry points and
     end-to-end workflow guidance for all key task areas.
-  - [x] Closed by the owner on 2026-12-09 after desktop/mobile browser smoke,
+  - [X] Closed by the owner on 2026-12-09 after desktop/mobile browser smoke,
     guide review, and the agreed operating-procedure release gate. Record any
     later named-device observations in Touchline's private operations record.
-- [x] Keep the PWA install shell and service-worker offline fallback, but
+- [X] Keep the PWA install shell and service-worker offline fallback, but
   explicitly limit offline replay to queued delivery signatures and expense
   entries. Regular records and untested generic actions require connectivity.
-- [x] Use in-app dashboard alarms and the persistent header bell for live
+- [X] Use in-app dashboard alarms and the persistent header bell for live
   overdue, approval, compliance, cost, and delivery exceptions. Dashboard
   reminders still refresh while the app is open.
-- [x] Add opt-in foreground and background device notifications for selected
+- [X] Add opt-in foreground and background device notifications for selected
   internal events. Boss/Admin subscriptions are company-scoped, use generic
   lock-screen content, and respect per-device categories. Production was
   deployed on 2026-12-10; the protected GitHub Actions retry dispatcher was
   manually verified.
+  - [X] Cover purchase-receipt idempotency and company scoping, plus
+    Boss/Admin recipient role, company, and category filtering. Focused
+    regression tests passed on 2026-12-16.
   - [ ] Verify an opted-in Boss/Admin phone receives a test notification and
     one representative company event while TouchDesk is closed.
-- [x] Train staff by role using short instructions for the agreed workflows.
-  - [x] The Operations Guide now provides role, workflow, permission, handover,
+- [X] Train staff by role using short instructions for the agreed workflows.
+  - [X] The Operations Guide now provides role, workflow, permission, handover,
     support, and mobile boundaries for short role-based staff sessions.
-- [x] Write procedures for new staff, customer/document correction, quotation
+- [X] Write procedures for new staff, customer/document correction, quotation
   revision, payment correction, delivery exception, and system outage.
-  - [x] Add
+  - [X] Add
     `TOUCHLINE_OPERATING_PROCEDURES.md` with the six procedures and release
     responsibilities.
-- [x] Define a channel and owner for staff feedback, data corrections, and
+- [X] Define a channel and owner for staff feedback, data corrections, and
   support issues.
-  - [x] Define operational and technical ownership plus a feedback format in
+  - [X] Define operational and technical ownership plus a feedback format in
     the guide and operating procedures. Assign private names and channel details
     in the approved internal operations record.
-- [x] Run complete regression checks on real Touchline examples before each
+- [X] Run complete regression checks on real Touchline examples before each
   release and preserve a safe rollback path.
-  - [x] Add `npm run release:check` for typecheck, lint, tests, and build.
+  - [X] Add `npm run release:check` for typecheck, lint, tests, and build.
     Document deployment verification and rollback constraints in the recovery
     runbook and operating procedures.
 
@@ -1032,61 +1050,61 @@ product that can safely serve other companies.
 
 ### Phase 9 — Separate companies safely
 
-- [x] Record the SaaS pilot target: separate PostgreSQL databases, with a
+- [X] Record the SaaS pilot target: separate PostgreSQL databases, with a
   central control-plane registry mapping each company to a database secret
   reference. Database URLs are not stored in company records.
-- [x] Replace the company singleton with separate tenant database routing.
-  - [x] Staff bootstrap no longer assigns an account to an arbitrary first
+- [X] Replace the company singleton with separate tenant database routing.
+  - [X] Staff bootstrap no longer assigns an account to an arbitrary first
     company. Existing accounts require an allowed-email or membership match,
     while the configured owner initializes only an empty workspace.
-  - [x] Public request intake resolves the company by public token and routes
+  - [X] Public request intake resolves the company by public token and routes
     writes to that company's tenant database or rejects an inactive mapping.
-  - [x] Public share links route document reads and acceptance/signing mutations
+  - [X] Public share links route document reads and acceptance/signing mutations
     through the linked company database; the bearer-link index remains
     company-scoped in the control plane.
-- [x] Allow membership records to reference more than one company and add an
+- [X] Allow membership records to reference more than one company and add an
   explicit active-company selection table. The runtime company switcher and
   server-side active-company resolver are implemented.
-- [x] Validate active-company membership on the server and add a shell
+- [X] Validate active-company membership on the server and add a shell
   company switcher. Tenant routing is fail-closed when the registry status is
   not active or a credential reference is unavailable.
-- [x] Replace the single-company database restriction with a tested
+- [X] Replace the single-company database restriction with a tested
   company-workspace and membership model.
-- [x] Decide whether a person can belong to multiple companies and how they
+- [X] Decide whether a person can belong to multiple companies and how they
   switch between them.
-  - [x] Multiple memberships and an explicit active-company selection are
+  - [X] Multiple memberships and an explicit active-company selection are
     implemented. A requested company is accepted only when the server verifies
     the current account's membership.
 - [ ] Ensure every company-owned record, report, attachment, public link,
   export, background action, and mutation is scoped to the selected company.
-  - [x] Compliance document mutations now reject supplied IDs that belong to
+  - [X] Compliance document mutations now reject supplied IDs that belong to
     another company instead of allowing an insert conflict to overwrite tenant
     data.
-  - [x] Contact, site, catalog-item, and supplier saves reject foreign-company
+  - [X] Contact, site, catalog-item, and supplier saves reject foreign-company
     IDs and update only records owned by the selected company. Contact and site
     saves also verify that their parent client belongs to that company.
-  - [x] Quotation saves validate the selected contact against the same company
+  - [X] Quotation saves validate the selected contact against the same company
     and client. Quote revisions, invoice status refresh, receipt voiding,
     request conversion, and quotation-send updates now constrain writes to the
     selected company; invoice client lookups are scoped as well.
-  - [x] Direct deliveries and job cards validate that the selected client
+  - [X] Direct deliveries and job cards validate that the selected client
     belongs to the selected company. Client-linked rate cards and duplicated
     rate cards reject foreign client IDs.
-  - [x] File uploads validate that the target catalog item, job, delivery, or
+  - [X] File uploads validate that the target catalog item, job, delivery, or
     job card belongs to the selected company before creating the attachment.
     Direct job cards and invoices validate quotation/job/client relationships
     within the selected company.
-  - [x] Direct job-card writes use only a verified quotation ID. Client
+  - [X] Direct job-card writes use only a verified quotation ID. Client
     statement payment and credit joins now require matching company ownership
     so report rows cannot combine records across tenants.
-- [x] Add automated tests with at least two companies and users with different
+- [X] Add automated tests with at least two companies and users with different
   memberships; prove cross-company reads and writes are rejected.
 - [ ] Add company creation, owner confirmation, invitations, acceptance,
   membership revocation, and offboarding.
-  - [x] Existing teammates added to another company's Team & Access receive
+  - [X] Existing teammates added to another company's Team & Access receive
     that company membership immediately. New accounts accept every explicit
     company invitation at their first authenticated workspace resolution.
-  - [x] Company-specific access removal deletes only that company membership
+  - [X] Company-specific access removal deletes only that company membership
     and invitation; active sessions are revoked so stale authorization cannot
     continue.
   - [ ] Create a new company with verified owner confirmation and tenant
@@ -1169,75 +1187,74 @@ updates and support. Do not advertise a Play Store download before publication.
 
 ### Phase 12 — Role-specific staff and public interfaces
 
-- [x] Add company-created custom role definitions with role names and
+- [X] Add company-created custom role definitions with role names and
   server-authoritative permission maps. Preset roles remain available as
   starting templates; custom roles fail closed for unknown permissions.
-- [x] Allow the Boss to assign preset or custom roles from Team & Access.
-- [x] Centralize preset-role permissions so workspace resolution and permission
+- [X] Allow the Boss to assign preset or custom roles from Team & Access.
+- [X] Centralize preset-role permissions so workspace resolution and permission
   checks share one matrix; test every preset role against every permission.
-- [x] Require operations access for job, delivery, and job-card reads and for
+- [X] Require operations access for job, delivery, and job-card reads and for
   their staff mutations, in addition to general write access.
-- [x] Define the boss, admin, sales, operations, finance, and viewer role
-  matrix across staff screens and mutation categories:
-  | Role | Screens and read access | Permitted staff changes |
-  | --- | --- | --- |
-  | Boss | All staff screens and company records | All actions, including company/team administration, pricing, costs, approvals, operations, and finance |
-  | Admin | All staff screens and company records | General sales/operations changes, finance, audit, and approvals within the Boss-set limit; no company/team administration or pricing/cost edits |
-  | Sales | Clients, requests, quotations, and rate cards; catalog/pricing lookup for quote preparation | Client/request maintenance, field leads, draft quotations, and submission for approval; no operations, finance, approval, or base-pricing edits |
-  | Operations | Jobs, job cards, deliveries, catalog, suppliers, compliance, and guide | Operational records and files; client/quote lookups only for hand-offs, with quote amounts redacted; no client maintenance, finance, or pricing changes |
-  | Finance | Invoices, payments, reports, and audit-only Settings; client, quote, and commercial-price reads for finance work | Finance documents, payments, credits, receipts, and finance-document sharing; no operations, team, company, cost, or pricing changes |
-  | Viewer | Read-only jobs, job cards, deliveries, catalog, compliance, and guide | No mutations, financial amounts, commercial prices, or costs |
-  |
-  Mutations are enforced server-side: client/request writes require `write` +
-  `viewRequests`; quotation writes require `write` + `viewCommercialPricing`;
-  operational writes require `write` + `viewOperations`; finance mutations
-  require `manageFinance`; pricing edits additionally require `editPricing`;
-  internal cost edits require `editCosts`; company/team changes require
-  `manageCompany`/`manageTeam`; audit reads require `viewAudit`. Sharing follows
-  the target document's module. Custom roles use the same explicit grants and
-  fail closed when a grant is absent. The client mirrors effective grants:
-  company/team controls follow `manageCompany`/`manageTeam` grants while
-  company export and admin approval-limit changes remain Boss-only;
-  quotation mutation controls are hidden for read-only roles while permitted
-  operational/finance follow-ups remain available; the quote editor uses
-  effective grants for cost controls and mirrors server-authorized status
-  changes; client maintenance requires request-module write access; job and
-  job-card changes and supplier maintenance require operations-module write
-  access; purchase entry additionally requires `editCosts`; invoice, payment,
-  receipt, and finance-document sharing controls require `manageFinance`;
-  audit controls use `viewAudit`; catalog and rate-card controls do not infer
-  access from preset role names. Cost writes preserve
-  existing values or zero new costs without `editCosts`; replacing rate-card
-  items requires cost-edit access because it removes existing cost data. The
-  preset screen matrix is regression-tested in
-  `src/lib/touchline/navigation.test.ts`, and cost-preservation helpers in
-  `src/lib/touchline/permissions.test.ts`; live user-by-user checks remain open
-  below.
-- [x] Add sales, operations, and finance roles to the tenant role catalog and
+- [X] Define the boss, admin, sales, operations, finance, and viewer role
+  matrix across staff screens and mutation categories:| Role                                                                                 | Screens and read access                                                                                          | Permitted staff changes                                                                                                                                 |
+  | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Boss                                                                                 | All staff screens and company records                                                                            | All actions, including company/team administration, pricing, costs, approvals, operations, and finance                                                  |
+  | Admin                                                                                | All staff screens and company records                                                                            | General sales/operations changes, finance, audit, and approvals within the Boss-set limit; no company/team administration or pricing/cost edits         |
+  | Sales                                                                                | Clients, requests, quotations, and rate cards; catalog/pricing lookup for quote preparation                      | Client/request maintenance, field leads, draft quotations, and submission for approval; no operations, finance, approval, or base-pricing edits         |
+  | Operations                                                                           | Jobs, job cards, deliveries, catalog, suppliers, compliance, and guide                                           | Operational records and files; client/quote lookups only for hand-offs, with quote amounts redacted; no client maintenance, finance, or pricing changes |
+  | Finance                                                                              | Invoices, payments, reports, and audit-only Settings; client, quote, and commercial-price reads for finance work | Finance documents, payments, credits, receipts, and finance-document sharing; no operations, team, company, cost, or pricing changes                    |
+  | Viewer                                                                               | Read-only jobs, job cards, deliveries, catalog, compliance, and guide                                            | No mutations, financial amounts, commercial prices, or costs                                                                                            |
+  |                                                                                      |                                                                                                                  |                                                                                                                                                         |
+  | Mutations are enforced server-side: client/request writes require `write` +        |                                                                                                                  |                                                                                                                                                         |
+  | `viewRequests`; quotation writes require `write` + `viewCommercialPricing`;    |                                                                                                                  |                                                                                                                                                         |
+  | operational writes require `write` + `viewOperations`; finance mutations         |                                                                                                                  |                                                                                                                                                         |
+  | require `manageFinance`; pricing edits additionally require `editPricing`;       |                                                                                                                  |                                                                                                                                                         |
+  | internal cost edits require `editCosts`; company/team changes require              |                                                                                                                  |                                                                                                                                                         |
+  | `manageCompany`/`manageTeam`; audit reads require `viewAudit`. Sharing follows |                                                                                                                  |                                                                                                                                                         |
+  | the target document's module. Custom roles use the same explicit grants and          |                                                                                                                  |                                                                                                                                                         |
+  | fail closed when a grant is absent. The client mirrors effective grants:             |                                                                                                                  |                                                                                                                                                         |
+  | company/team controls follow `manageCompany`/`manageTeam` grants while           |                                                                                                                  |                                                                                                                                                         |
+  | company export and admin approval-limit changes remain Boss-only;                    |                                                                                                                  |                                                                                                                                                         |
+  | quotation mutation controls are hidden for read-only roles while permitted           |                                                                                                                  |                                                                                                                                                         |
+  | operational/finance follow-ups remain available; the quote editor uses               |                                                                                                                  |                                                                                                                                                         |
+  | effective grants for cost controls and mirrors server-authorized status              |                                                                                                                  |                                                                                                                                                         |
+  | changes; client maintenance requires request-module write access; job and            |                                                                                                                  |                                                                                                                                                         |
+  | job-card changes and supplier maintenance require operations-module write            |                                                                                                                  |                                                                                                                                                         |
+  | access; purchase entry additionally requires `editCosts`; invoice, payment,        |                                                                                                                  |                                                                                                                                                         |
+  | receipt, and finance-document sharing controls require `manageFinance`;            |                                                                                                                  |                                                                                                                                                         |
+  | audit controls use `viewAudit`; catalog and rate-card controls do not infer        |                                                                                                                  |                                                                                                                                                         |
+  | access from preset role names. Cost writes preserve                                  |                                                                                                                  |                                                                                                                                                         |
+  | existing values or zero new costs without `editCosts`; replacing rate-card         |                                                                                                                  |                                                                                                                                                         |
+  | items requires cost-edit access because it removes existing cost data. The           |                                                                                                                  |                                                                                                                                                         |
+  | preset screen matrix is regression-tested in                                         |                                                                                                                  |                                                                                                                                                         |
+  | `src/lib/touchline/navigation.test.ts`, and cost-preservation helpers in           |                                                                                                                  |                                                                                                                                                         |
+  | `src/lib/touchline/permissions.test.ts`; live user-by-user checks remain open      |                                                                                                                  |                                                                                                                                                         |
+  | below.                                                                               |                                                                                                                  |                                                                                                                                                         |
+- [X] Add sales, operations, and finance roles to the tenant role catalog and
   server permission map. Boss/Admin/Viewer compatibility remains.
-- [x] Add role-aware navigation so field sales sees clients, requests,
+- [X] Add role-aware navigation so field sales sees clients, requests,
   quotations, and rate cards; operations sees jobs and hand-offs; finance sees
   invoices, payments, and reports. Custom roles see only modules enabled in
   their permission map.
-- [x] Add server-side create/edit rules for field quotations: sales staff can
+- [X] Add server-side create/edit rules for field quotations: sales staff can
   create drafts and submit for approval, but cannot edit approved quotations,
   costs, margins, or internal pricing.
-- [x] Record quotation creator, submitter, approver, revision, and public
+- [X] Record quotation creator, submitter, approver, revision, and public
   acceptance attribution. Preserve audit history across revisions.
-- [x] Define quotation approval delegation: Sales submits but cannot approve;
+- [X] Define quotation approval delegation: Sales submits but cannot approve;
   Admin may approve up to the Boss-configured value limit; the Boss may approve
   any value. A limit of 0 means no Admin cap.
-- [x] Add an invite-only staff field-lead flow: Sales, Admin, Boss, and custom
+- [X] Add an invite-only staff field-lead flow: Sales, Admin, Boss, and custom
   roles granted write and request access can record walk-in/street leads with
   contact, requirement, quantity, division, and notes, with creator attribution.
-- [x] Keep the external company website as the public quotation-request intake;
+- [X] Keep the external company website as the public quotation-request intake;
   invite-only staff use the authenticated field-lead flow for leads collected
   in person. Do not duplicate the website form or expose internal records.
-- [x] Keep public customer interfaces account-free and scoped by active share
+- [X] Keep public customer interfaces account-free and scoped by active share
   link to one company document. Public quotes, invoices, statements, job cards,
   and rate cards omit internal staff notes, cost/margin data, and BOM details;
   customer-facing prices and their own finance records remain visible.
-- [x] Add public acceptance attribution and optional LPO capture; validate
+- [X] Add public acceptance attribution and optional LPO capture; validate
   active invitation links, quote status, and quote expiry before accepting.
 - [ ] Test role access with at least one user per role, including cross-role
   attempts to edit costs, approvals, finance, and team settings.

@@ -10,12 +10,18 @@ import {
   AlignmentType,
   BorderStyle,
   ShadingType,
+  ImageRun,
 } from "docx";
-import type { Company, DocLine, Quotation } from "./types";
+import type { Company, DocLine, Quotation } from "./types.ts";
 import type { DocumentPrintOptions } from "@/components/paper";
-import { formatKes, formatMilli, mulDivRound, amountInWords } from "./money";
-import { measureMilli } from "./calc";
-import { customerVisibleBreakdownItems, quotationVatLabel } from "./quote-document.ts";
+import { formatCurrency, formatMilli, mulDivRound, amountInWords } from "./money.ts";
+import { measureMilli } from "./calc.ts";
+import {
+  customerVisibleBreakdownItems,
+  quotationPriceModeLabel,
+  quotationSignoffRows,
+  quotationVatLabel,
+} from "./quote-document.ts";
 
 const GOLD = "C4962C";
 const DARK = "1C1914";
@@ -49,6 +55,39 @@ const transparentBorders = {
   right: noBorder,
 };
 
+async function quotationLogo(company: Company, division: Quotation["division"]): Promise<ImageRun> {
+  const source = division === "branding"
+    ? company.logoBranding || "/brand/branding-dark.png"
+    : company.logoSignage || "/brand/signage-dark.png";
+  const image = new Image();
+  image.src = source;
+  await image.decode();
+  if (!image.naturalWidth || !image.naturalHeight) {
+    throw new Error("The company logo has invalid image dimensions.");
+  }
+
+  const maxWidth = 240;
+  const maxHeight = 64;
+  const scale = Math.min(1, maxWidth / image.naturalWidth, maxHeight / image.naturalHeight);
+  const width = Math.max(1, Math.round(image.naturalWidth * scale));
+  const height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Could not prepare the company logo for the Word quotation.");
+  context.drawImage(image, 0, 0, width, height);
+
+  const base64 = canvas.toDataURL("image/png").split(",")[1];
+  if (!base64) throw new Error("Could not encode the company logo for the Word quotation.");
+  const data = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+  return new ImageRun({
+    data,
+    type: "png",
+    transformation: { width, height },
+  });
+}
+
 export async function generateQuotationDocxBlob(
   quote: Quotation,
   company: Company,
@@ -59,9 +98,18 @@ export async function generateQuotationDocxBlob(
   const showBankDetails = printOptions?.showBankDetails ?? true;
   const showCustomerStamp = printOptions?.showCustomerStamp ?? true;
   const showItemSpecs = printOptions?.showItemSpecs ?? true;
+  const signoffRows = quotationSignoffRows(
+    printOptions?.preparedBy ?? quote.preparedBy,
+    printOptions?.approvedByName ?? quote.approvedByName,
+  ).filter(({ label }) =>
+    label === "Prepared by"
+      ? (printOptions?.showPreparedBy ?? true)
+      : (printOptions?.showApprovedBy ?? true),
+  );
   const number = quote.revision > 1 ? `${quote.number} Rev ${quote.revision}` : quote.number || "DRAFT";
   const dateStr = quote.updatedAt ? quote.updatedAt.slice(0, 10) : new Date().toISOString().slice(0, 10);
-  const words = amountInWords(quote.totals.grandCents);
+  const words = amountInWords(quote.totals.grandCents, company.currencyCode);
+  const logo = await quotationLogo(company, quote.division);
 
   // Group lines by sectionTitle
   const sections: { title: string | null; lines: DocLine[] }[] = [];
@@ -91,6 +139,11 @@ export async function generateQuotationDocxBlob(
     company.mpesaAccount ? `Account: ${company.mpesaAccount}` : "",
   ].filter(Boolean).join(" · ");
   const headerElements = [
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 100 },
+      children: [logo],
+    }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
       children: [
@@ -208,17 +261,19 @@ export async function generateQuotationDocxBlob(
                   new TextRun({ text: quote.validityUntil || "—", size: 18, font: "Arial" }),
                 ],
               }),
-              new Paragraph({
-                children: [
-                  new TextRun({ text: "Prepared by: ", bold: true, size: 18, font: "Arial" }),
-                  new TextRun({ text: quote.preparedBy || "—", size: 18, font: "Arial" }),
-                ],
-              }),
+              ...signoffRows.map(({ label, value }) =>
+                new Paragraph({
+                  children: [
+                    new TextRun({ text: `${label}: `, bold: true, size: 18, font: "Arial" }),
+                    new TextRun({ text: value, size: 18, font: "Arial" }),
+                  ],
+                }),
+              ),
               new Paragraph({
                 children: [
                   new TextRun({ text: "Price Mode: ", bold: true, size: 18, font: "Arial" }),
                   new TextRun({
-                    text: quote.vatMode === "inclusive" ? "VAT Inclusive" : "VAT Exclusive",
+                    text: quotationPriceModeLabel(quote.vatMode),
                     size: 18,
                     font: "Arial",
                   }),
@@ -362,11 +417,11 @@ export async function generateQuotationDocxBlob(
             }),
             new TableCell({
               borders: cellBorders,
-              children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatKes(line.unitPriceCents), size: 18, font: "Arial" })] })],
+              children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatCurrency(line.unitPriceCents, company.currencyCode, company.currencySymbol), size: 18, font: "Arial" })] })],
             }),
             new TableCell({
               borders: cellBorders,
-              children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatKes(amount), bold: true, size: 18, font: "Arial" })] })],
+              children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatCurrency(amount, company.currencyCode, company.currencySymbol), bold: true, size: 18, font: "Arial" })] })],
             }),
           ],
         })
@@ -437,7 +492,7 @@ export async function generateQuotationDocxBlob(
                   alignment: AlignmentType.RIGHT,
                   children: [
                     new TextRun({
-                      text: formatKes(sectionTotal),
+                      text: formatCurrency(sectionTotal, company.currencyCode, company.currencySymbol),
                       bold: true,
                       size: 18,
                       color: DARK,
@@ -468,7 +523,7 @@ export async function generateQuotationDocxBlob(
         }),
         new TableCell({
           borders: transparentBorders,
-          children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `KES ${formatKes(quote.totals.subtotalCents)}`, bold: true, size: 18, font: "Arial" })] })],
+          children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatCurrency(quote.totals.subtotalCents, company.currencyCode, company.currencySymbol), bold: true, size: 18, font: "Arial" })] })],
         }),
       ],
     }),
@@ -484,7 +539,7 @@ export async function generateQuotationDocxBlob(
           }),
           new TableCell({
             borders: transparentBorders,
-            children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `-KES ${formatKes(quote.totals.discountCents)}`, bold: true, color: "B25E00", size: 18, font: "Arial" })] })],
+            children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatCurrency(-quote.totals.discountCents, company.currencyCode, company.currencySymbol), bold: true, color: "B25E00", size: 18, font: "Arial" })] })],
           }),
         ],
       })
@@ -501,7 +556,7 @@ export async function generateQuotationDocxBlob(
         }),
         new TableCell({
           borders: transparentBorders,
-          children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `KES ${formatKes(quote.totals.vatCents)}`, size: 18, color: GRAY, font: "Arial" })] })],
+          children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatCurrency(quote.totals.vatCents, company.currencyCode, company.currencySymbol), size: 18, color: GRAY, font: "Arial" })] })],
         }),
       ],
     }));
@@ -516,7 +571,7 @@ export async function generateQuotationDocxBlob(
         new TableCell({
           shading: { fill: LIGHT_BG, type: ShadingType.CLEAR },
           borders: cellBorders,
-          children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `KES ${formatKes(quote.totals.grandCents)}`, bold: true, size: 22, color: GOLD, font: "Arial" })] })],
+          children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatCurrency(quote.totals.grandCents, company.currencyCode, company.currencySymbol), bold: true, size: 22, color: GOLD, font: "Arial" })] })],
         }),
       ],
     }));

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { customerPortalRegistrationUrl } from "@/lib/customer-portal-url";
 import {
   createShareLink,
   getClient,
@@ -67,6 +68,11 @@ export function SendDialog({
   }, [defaultEmail]);
 
   useEffect(() => {
+    setShareUrl("");
+    setNote("");
+  }, [docId, kind]);
+
+  useEffect(() => {
     if (!clientId) return;
     getClient({ data: clientId })
       .then((res) => {
@@ -80,19 +86,29 @@ export function SendDialog({
           email: c.email || "",
         }));
         setContacts(list);
-        if (!phone) {
-          const primary = cl.contacts?.find((c) => c.primaryQuotes) || cl.contacts?.[0];
+        if (!defaultPhone) {
+          const primary = cl.contacts?.find((c) => (
+            kind === "invoice" || kind === "receipt" || kind === "statement"
+              ? c.primaryInvoices
+              : c.primaryQuotes
+          )) || cl.contacts?.[0];
           const autoPhone = primary?.phone || primary?.whatsapp || cl.primaryPhone || "";
           if (autoPhone) setPhone(autoPhone);
         }
-        if (!email) {
-          const primary = cl.contacts?.find((c) => c.primaryQuotes) || cl.contacts?.[0];
+        if (!defaultEmail) {
+          const primary = cl.contacts?.find((c) => (
+            kind === "invoice" || kind === "receipt" || kind === "statement"
+              ? c.primaryInvoices
+              : c.primaryQuotes
+          )) || cl.contacts?.[0];
           const autoEmail = primary?.email || cl.primaryEmail || "";
           if (autoEmail) setEmail(autoEmail);
         }
       })
-      .catch(() => undefined);
-  }, [clientId]);
+      .catch(() => {
+        setNote("Saved client contacts could not be loaded. You can enter the recipient details manually.");
+      });
+  }, [clientId, defaultEmail, defaultPhone, kind]);
 
   const copyLink = async () => {
     if (busy) return;
@@ -128,6 +144,10 @@ export function SendDialog({
       setNote("Enter an email address first.");
       return;
     }
+    if (channel === "whatsapp" && email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setNote("Correct the customer email or clear it before sharing on WhatsApp.");
+      return;
+    }
     if (channel === "whatsapp" && normalizeWhatsApp(phone).length < 9) {
       setNote("That number looks too short.");
       return;
@@ -135,14 +155,36 @@ export function SendDialog({
     setBusy(true);
     setNote("");
     try {
-      const link = await createShareLink({ data: { kind, docId } });
-      const url = `${window.location.origin}${link.path}`;
-      const text = [title, messageLine, url].filter(Boolean).join("\n");
-      await logSend({ data: { entity, entityId: docId, channel } }).catch(() => undefined);
+      let url = shareUrl;
+      if (!url) {
+        const link = await createShareLink({ data: { kind, docId } });
+        url = `${window.location.origin}${link.path}`;
+        setShareUrl(url);
+      }
+
+      const recipientEmail = email.trim() || undefined;
+      const accountUrl = customerPortalRegistrationUrl(recipientEmail);
+      const text = [
+        title,
+        messageLine,
+        url,
+        ...(accountUrl ? [
+          recipientEmail
+            ? "Keep your Touchline documents and updates in one place. Create an account using the email address you gave us:"
+            : "Create a Touchline account using the email address linked to your client record. If no email is on file, ask the team to add one:",
+          accountUrl,
+        ] : []),
+      ].filter(Boolean).join("\n\n");
+
       if (channel === "whatsapp") {
+        await logSend({
+          data: { entity, entityId: docId, channel, recipientEmail },
+        });
         const num = normalizeWhatsApp(phone);
         window.open(`https://wa.me/${num}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
-        setNote("Opening WhatsApp with the share link…");
+        setNote(accountUrl
+          ? `Opening WhatsApp. This ${title.toLowerCase()} is linked to the account email you entered.`
+          : "Opening WhatsApp with the public document link. The client can still create an account to track shared updates.");
       } else {
         setNote("Sending email via Resend…");
         const res = await sendDocumentEmail({
@@ -160,12 +202,26 @@ export function SendDialog({
         }));
 
         if (res.ok) {
-          setNote("✓ Branded email sent successfully!");
+          const portalLinked = "portalLinked" in res ? res.portalLinked : undefined;
+          const portalLinkWarning = "portalLinkWarning" in res ? res.portalLinkWarning : undefined;
+          setNote(portalLinked === false
+            ? `Email sent. ${portalLinkWarning || "We could not confirm the customer-account link."}`
+            : portalLinked
+              ? "Email sent. This document is also available in the customer account for this email."
+              : "Branded email sent successfully.");
         } else {
+          let portalWarning = "";
+          try {
+            await logSend({
+              data: { entity, entityId: docId, channel, recipientEmail: email.trim() },
+            });
+          } catch {
+            portalWarning = " We could not confirm that the document will appear in the customer account.";
+          }
           const subject = encodeURIComponent(title);
           const body = encodeURIComponent(text);
           window.location.href = `mailto:${email.trim()}?subject=${subject}&body=${body}`;
-          setNote(`Resend notice: ${res.error || "Not configured"}. Opened email client instead.`);
+          setNote(`Resend notice: ${res.error || "Not configured"}. Opened email client instead.${portalWarning}`);
         }
       }
     } catch (e) {
@@ -183,8 +239,31 @@ export function SendDialog({
     try {
       const link = await createShareLink({ data: { kind, docId } });
       const url = `${window.location.origin}${link.path}`;
-      await navigator.share({ title, text: [title, messageLine].filter(Boolean).join("\n"), url });
-      await logSend({ data: { entity, entityId: docId, channel: "whatsapp" } }).catch(() => undefined);
+      setShareUrl(url);
+      const recipientEmail = email.trim() || undefined;
+      const accountUrl = customerPortalRegistrationUrl(recipientEmail);
+      await navigator.share({
+        title,
+        text: [
+          title,
+          messageLine,
+          ...(accountUrl ? [
+            recipientEmail
+              ? "Keep your Touchline documents and updates in one place. Create an account using the email address you gave us:"
+              : "Create a Touchline account using the email address linked to your client record. If no email is on file, ask the team to add one:",
+            accountUrl,
+          ] : []),
+        ].filter(Boolean).join("\n\n"),
+        url,
+      });
+      await logSend({
+        data: {
+          entity,
+          entityId: docId,
+          channel: "share_sheet",
+          recipientEmail,
+        },
+      });
     } catch (e) {
       // User cancelled — not an error
       if (e instanceof Error && e.name !== "AbortError") {

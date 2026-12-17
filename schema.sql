@@ -92,6 +92,8 @@ CREATE TABLE IF NOT EXISTS companies (
   kra_pin text NOT NULL DEFAULT '',
   vat_number text NOT NULL DEFAULT '',
   vat_rate_bps integer NOT NULL DEFAULT 1600,
+  currency_code text NOT NULL DEFAULT 'KES',
+  currency_symbol text NOT NULL DEFAULT '',
   bank_name text NOT NULL,
   bank_branch text NOT NULL,
   bank_po_box text NOT NULL DEFAULT '',
@@ -270,6 +272,7 @@ CREATE TABLE IF NOT EXISTS quotations (
   internal_notes text NOT NULL DEFAULT '',
   cost_notes text NOT NULL DEFAULT '',
   prepared_by text NOT NULL DEFAULT '',
+  approved_by_name text NOT NULL DEFAULT '',
   lines_json text NOT NULL,
   totals_json text NOT NULL,
   is_template boolean NOT NULL DEFAULT false,
@@ -398,6 +401,8 @@ CREATE TABLE IF NOT EXISTS job_cards (
   client_signature text NOT NULL DEFAULT '',
   client_signed_at text NOT NULL DEFAULT '',
   internal_notes text NOT NULL DEFAULT '',
+  prepared_by text NOT NULL DEFAULT '',
+  approved_by_name text NOT NULL DEFAULT '',
   stamp_data text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -434,6 +439,8 @@ CREATE TABLE IF NOT EXISTS delivery_notes (
   receiver_title text NOT NULL DEFAULT '',
   stamp_data text NOT NULL DEFAULT '',
   goods_condition text NOT NULL DEFAULT '',
+  prepared_by text NOT NULL DEFAULT '',
+  approved_by_name text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -466,6 +473,8 @@ CREATE TABLE IF NOT EXISTS invoices (
   etims_provider text NOT NULL DEFAULT '',
   void_reason text NOT NULL DEFAULT '',
   breakdown_display_mode text NOT NULL DEFAULT 'summary',
+  prepared_by text NOT NULL DEFAULT '',
+  approved_by_name text NOT NULL DEFAULT '',
   created_by text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()

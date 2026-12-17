@@ -27,6 +27,8 @@ export type Company = {
   kraPin: string;
   vatNumber: string;
   vatRateBps: number;
+  currencyCode: string;
+  currencySymbol: string;
   bankName: string;
   bankBranch: string;
   bankPoBox: string;
@@ -178,6 +180,7 @@ export type Quotation = {
   createdBy: string;
   submittedBy: string;
   approvedBy: string;
+  approvedByName: string;
   approvedAt: string;
   acceptedBy: string;
   acceptedAt: string;
@@ -319,6 +322,8 @@ export type DeliveryNote = {
   receiverTitle: string;
   stampData: string;
   goodsCondition: string;
+  preparedBy?: string;
+  approvedByName?: string;
   clientName?: string;
   clientLogoUrl?: string;
 };
@@ -361,6 +366,8 @@ export type JobCard = {
   clientSignature: string;
   clientSignedAt: string;
   internalNotes: string;
+  preparedBy?: string;
+  approvedByName?: string;
   /** Client's company stamp image — uploaded during signing (data URL). */
   stampData: string;
   artworkRevisionId: string;
@@ -405,6 +412,8 @@ export type Invoice = {
   etimsProvider: string;
   voidReason: string;
   breakdownDisplayMode?: "detailed" | "summary";
+  preparedBy?: string;
+  approvedByName?: string;
   clientName?: string;
   clientLogoUrl?: string;
   quoteNumber?: string;
@@ -435,6 +444,7 @@ export type Receipt = {
 export type RequestRow = {
   id: string;
   source: string;
+  requestType: string;
   contactName: string;
   companyName: string;
   phone: string;
