@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { customerVisibleBreakdownItems, quotationVatLabel } from "./quote-document.ts";
+import {
+  customerVisibleBreakdownItems,
+  quotationPriceModeLabel,
+  quotationSignoffRows,
+  quotationVatLabel,
+} from "./quote-document.ts";
 import { generateQuotationDocxBlob } from "./docx-export.ts";
 import type { Company, Quotation } from "./types.ts";
 
@@ -19,6 +24,8 @@ const company: Company = {
   kraPin: "",
   vatNumber: "",
   vatRateBps: 1600,
+  currencyCode: "KES",
+  currencySymbol: "",
   bankName: "",
   bankBranch: "",
   bankPoBox: "",
@@ -73,6 +80,7 @@ const quote: Quotation = {
   createdBy: "",
   submittedBy: "",
   approvedBy: "",
+  approvedByName: "",
   approvedAt: "",
   acceptedBy: "",
   acceptedAt: "",
@@ -129,6 +137,18 @@ test("quotation VAT labels use the configured company rate and respect exemption
   assert.equal(quotationVatLabel("exclusive", 1600), "VAT (16%):");
   assert.equal(quotationVatLabel("inclusive", 875), "Of which VAT (8.75%):");
   assert.equal(quotationVatLabel("exempt", 1600), "");
+  assert.equal(quotationPriceModeLabel("exempt"), "No VAT");
+});
+
+test("quotation sign-off metadata prints both named roles with an empty-value fallback", () => {
+  assert.deepEqual(quotationSignoffRows("Brian", "Silas"), [
+    { label: "Prepared by", value: "Brian" },
+    { label: "Approved by", value: "Silas" },
+  ]);
+  assert.deepEqual(quotationSignoffRows("", ""), [
+    { label: "Prepared by", value: "—" },
+    { label: "Approved by", value: "—" },
+  ]);
 });
 
 test("Word quotations embed the logo for the quote's division", async () => {

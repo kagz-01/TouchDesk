@@ -19,3 +19,18 @@ export function quotationVatLabel(vatMode: VatMode, vatRateBps: number): string 
     ? `Of which VAT (${rate}%):`
     : `VAT (${rate}%):`;
 }
+
+export function quotationPriceModeLabel(vatMode: VatMode): string {
+  if (vatMode === "exempt") return "No VAT";
+  return vatMode === "inclusive" ? "VAT inclusive" : "VAT exclusive";
+}
+
+export function quotationSignoffRows(
+  preparedBy: string,
+  approvedByName: string,
+): { label: string; value: string }[] {
+  return [
+    { label: "Prepared by", value: preparedBy.trim() || "—" },
+    { label: "Approved by", value: approvedByName.trim() || "—" },
+  ];
+}

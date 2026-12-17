@@ -104,7 +104,7 @@ function StampDesk() {
   if (error) return <p className="text-sm text-danger">{error}</p>;
   if (!company) return <p className="text-sm text-muted">Opening the stamps desk…</p>;
 
-  const words = amountInWords(totals.grandCents);
+  const words = amountInWords(totals.grandCents, company.currencyCode);
 
   const quote: Quotation = {
     id: "sample-quote",
@@ -129,6 +129,7 @@ function StampDesk() {
     createdBy: "",
     submittedBy: "",
     approvedBy: "",
+    approvedByName: "",
     approvedAt: day,
     acceptedBy: "",
     acceptedAt: "",

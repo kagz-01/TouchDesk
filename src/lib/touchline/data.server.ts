@@ -211,6 +211,8 @@ function mapCompany(row: Row): Company {
     kraPin: s(row, "kra_pin"),
     vatNumber: s(row, "vat_number"),
     vatRateBps: n(row, "vat_rate_bps") || 1600,
+    currencyCode: s(row, "currency_code") || "KES",
+    currencySymbol: s(row, "currency_symbol"),
     bankName: s(row, "bank_name"),
     bankBranch: s(row, "bank_branch"),
     bankPoBox: s(row, "bank_po_box"),
@@ -388,6 +390,7 @@ function mapQuote(row: Row): Quotation {
     createdBy: s(row, "created_by"),
     submittedBy: s(row, "submitted_by"),
     approvedBy: s(row, "approved_by"),
+    approvedByName: s(row, "approved_by_name"),
     approvedAt: s(row, "approved_at"),
     acceptedBy: s(row, "accepted_by"),
     acceptedAt: s(row, "accepted_at"),
@@ -1086,6 +1089,8 @@ export async function saveCompany(userId: string, patch: Partial<Company>) {
     kraPin: clip(patch.kraPin ?? cur.kraPin, 40),
     vatNumber: clip(patch.vatNumber ?? cur.vatNumber, 40),
     vatRateBps: Math.min(10000, Math.max(0, int(patch.vatRateBps ?? cur.vatRateBps, cur.vatRateBps))),
+    currencyCode: (patch.currencyCode ?? cur.currencyCode).trim().toUpperCase(),
+    currencySymbol: clip(patch.currencySymbol ?? cur.currencySymbol, 12),
     bankName: clip(patch.bankName ?? cur.bankName, 120),
     bankBranch: clip(patch.bankBranch ?? cur.bankBranch, 120),
     bankPoBox: clip(patch.bankPoBox ?? cur.bankPoBox, 160),
@@ -1105,11 +1110,32 @@ export async function saveCompany(userId: string, patch: Partial<Company>) {
     quotePrefixSignage: clip(patch.quotePrefixSignage ?? cur.quotePrefixSignage, 16) || "TSG-Q",
     etimsMode: patch.etimsMode === "off" || patch.etimsMode === "live" || patch.etimsMode === "mock" ? patch.etimsMode : cur.etimsMode,
   };
+  if (!/^[A-Z]{3}$/.test(next.currencyCode)) {
+    throw new Error("Enter a valid three-letter ISO currency code.");
+  }
+  const currencyName = new Intl.DisplayNames(["en"], { type: "currency" }).of(next.currencyCode);
+  if (!currencyName || currencyName.toUpperCase() === next.currencyCode) {
+    throw new Error("Choose a supported ISO currency code.");
+  }
+  const currencyDigits = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: next.currencyCode,
+  }).resolvedOptions().maximumFractionDigits;
+  if (currencyDigits !== 2) {
+    throw new Error("Choose a currency that uses two decimal places; TouchDesk stores monetary values in cents.");
+  }
+  if ([...next.currencySymbol].some((character) => {
+    const code = character.charCodeAt(0);
+    return code < 32 || code === 127;
+  })) {
+    throw new Error("Currency symbol cannot contain control characters.");
+  }
   await c.sql`update companies set
     legal_name = ${next.legalName}, trading_name = ${next.tradingName}, slogan = ${next.slogan},
     po_box = ${next.poBox}, city = ${next.city}, country = ${next.country}, phones = ${next.phones},
     email = ${next.email}, website = ${next.website}, kra_pin = ${next.kraPin}, vat_number = ${next.vatNumber},
-    vat_rate_bps = ${next.vatRateBps}, bank_name = ${next.bankName}, bank_branch = ${next.bankBranch},
+    vat_rate_bps = ${next.vatRateBps}, currency_code = ${next.currencyCode}, currency_symbol = ${next.currencySymbol},
+    bank_name = ${next.bankName}, bank_branch = ${next.bankBranch},
     bank_po_box = ${next.bankPoBox}, bank_account_name = ${next.bankAccountName},
     bank_account_number = ${next.bankAccountNumber}, bank_code = ${next.bankCode},
     mpesa_paybill = ${next.mpesaPaybill}, mpesa_account = ${next.mpesaAccount},
@@ -1704,6 +1730,8 @@ export type QuoteInput = {
   terms?: string;
   internalNotes?: string;
   costNotes?: string;
+  preparedBy?: string;
+  approvedByName?: string;
   tender?: boolean;
   lines: DocLine[];
   asTemplate?: boolean;
@@ -1727,6 +1755,10 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
   if (!lines.length) throw new Error("Add at least one line.");
   const vatMode: VatMode = input.vatMode === "inclusive" ? "inclusive" : input.vatMode === "exempt" ? "exempt" : "exclusive";
   const discountKind: DiscountKind = input.discountKind === "percent" || input.discountKind === "fixed" ? input.discountKind : "none";
+  const preparedBy = clip(input.preparedBy, 120) || existing?.preparedBy || c.userName || "Touchline";
+  const approvedByName = input.approvedByName === undefined
+    ? existing?.approvedByName ?? ""
+    : clip(input.approvedByName, 120);
   const submittedDiscountValue = int(input.discountValue);
   const discountValue = discountKind === "percent" ? submittedDiscountValue : Math.max(0, submittedDiscountValue);
   const selected = (input.selectedOptions ?? ["A"]).map((x) => clip(x, 12).toUpperCase()).filter(Boolean);
@@ -1750,13 +1782,13 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
   await c.sql`insert into quotations (
     id, company_id, root_id, number, revision, division, client_id, contact_id, project_title, client_ref, status,
     vat_mode, discount_kind, discount_value, selected_options, validity_until, terms, internal_notes, cost_notes,
-    prepared_by, lines_json, totals_json, is_template, template_name, tender, created_by, breakdown_display_mode, show_client_logo
+    prepared_by, approved_by_name, lines_json, totals_json, is_template, template_name, tender, created_by, breakdown_display_mode, show_client_logo
   ) values (
     ${quoteId}, ${c.companyId}, ${rootId}, ${template ? "" : number}, ${revision}, ${divisionOf(input.division)},
     ${input.clientId}, ${contactId || null}, ${clip(input.projectTitle, 200)}, ${clip(input.clientRef, 80)},
     ${template ? "draft" : existing?.status ?? "draft"}, ${vatMode}, ${discountKind}, ${discountValue},
     ${selected.join(",")}, ${validity}, ${clip(input.terms, 4000) || c.company.defaultTerms}, ${clip(input.internalNotes, 4000)},
-    ${costNotes}, ${c.userName || "Touchline"}, ${JSON.stringify(linesToStore)}, ${JSON.stringify(totals)},
+    ${costNotes}, ${preparedBy}, ${approvedByName}, ${JSON.stringify(linesToStore)}, ${JSON.stringify(totals)},
     ${template}, ${clip(input.templateName, 120)}, ${Boolean(input.tender)}, ${c.userId}, ${input.breakdownDisplayMode ?? existing?.breakdownDisplayMode ?? "summary"},
     ${input.showClientLogo !== undefined ? input.showClientLogo : existing?.showClientLogo ?? true}
   ) on conflict (id) do update set division = ${divisionOf(input.division)}, client_id = ${input.clientId},
@@ -1765,6 +1797,7 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
     discount_value = ${discountValue}, selected_options = ${selected.join(",")},
     validity_until = ${validity}, terms = ${clip(input.terms, 4000) || c.company.defaultTerms},
     internal_notes = ${clip(input.internalNotes, 4000)}, cost_notes = ${costNotes},
+    prepared_by = ${preparedBy}, approved_by_name = ${approvedByName},
     lines_json = ${JSON.stringify(linesToStore)}, totals_json = ${JSON.stringify(totals)},
     is_template = ${template}, template_name = ${clip(input.templateName, 120)}, tender = ${Boolean(input.tender)},
     breakdown_display_mode = coalesce(${input.breakdownDisplayMode ?? null}, quotations.breakdown_display_mode),
@@ -1785,7 +1818,7 @@ export async function getQuote(userId: string, quoteId: string) {
     where company_id = ${c.companyId} and root_id = ${quote.rootId} order by revision`;
   return {
     quote,
-    words: canViewCommercialPricing ? amountInWords(quote.totals.grandCents) : "",
+    words: canViewCommercialPricing ? amountInWords(quote.totals.grandCents, c.company.currencyCode) : "",
     history: family.map((row) => ({ id: s(row, "id"), revision: n(row, "revision"), status: s(row, "status") })),
   };
 }
@@ -1920,6 +1953,7 @@ export async function setQuoteStatus(userId: string, quoteId: string, status: st
       status = ${status},
       submitted_by = ${status === "sent" ? c.userId : current.submittedBy},
       approved_by = ${status === "approved" ? c.userId : current.approvedBy},
+      approved_by_name = ${status === "approved" ? current.approvedByName || c.userName || "Touchline" : current.approvedByName},
       approved_at = ${status === "approved" ? new Date().toISOString() : current.approvedAt || null},
       updated_at = now()
     where id = ${quoteId} and company_id = ${c.companyId}`;
@@ -2049,6 +2083,8 @@ function mapInvoice(row: Row, paid = 0, credited = 0): Invoice {
     lines: asLines(s(row, "lines_json")),
     totals,
     terms: s(row, "terms"),
+    preparedBy: s(row, "prepared_by"),
+    approvedByName: s(row, "approved_by_name"),
     etimsControl: s(row, "etims_control"),
     etimsQr: s(row, "etims_qr"),
     etimsProvider: s(row, "etims_provider"),
@@ -2788,6 +2824,8 @@ function mapDelivery(row: Row): DeliveryNote {
     receiverTitle: s(row, "receiver_title"),
     stampData: s(row, "stamp_data"),
     goodsCondition: s(row, "goods_condition"),
+    preparedBy: s(row, "prepared_by"),
+    approvedByName: s(row, "approved_by_name"),
     clientName: s(row, "client_name"),
     clientLogoUrl: s(row, "client_logo_url") || undefined,
   };
@@ -2819,10 +2857,10 @@ export async function createDelivery(userId: string, jobId: string) {
   const deliveryId = id();
   const number = await nextNumber(c.sql, c.companyId, c.company.dnPrefix);
   await c.sql`insert into delivery_notes (
-    id, company_id, number, job_id, source_quote_id, client_id, division, status, doc_date, lpo_number, recipient_name, delivery_address, lines_json
+    id, company_id, number, job_id, source_quote_id, client_id, division, status, doc_date, lpo_number, recipient_name, delivery_address, lines_json, prepared_by
   ) values (
     ${deliveryId}, ${c.companyId}, ${number}, ${jobId}, ${job.job.quoteId || null}, ${job.job.clientId}, ${job.job.division}, ${"draft"}, ${todayNairobi()},
-    ${job.job.lpoNumber}, ${job.job.clientName ?? ""}, ${""}, ${JSON.stringify(lines)}
+    ${job.job.lpoNumber}, ${job.job.clientName ?? ""}, ${""}, ${JSON.stringify(lines)}, ${c.userName || "Touchline"}
   )`;
   await audit(c, "create", "delivery", deliveryId, number);
   return getDelivery(userId, deliveryId);
@@ -2909,11 +2947,11 @@ export async function createDirectDelivery(
 
   await c.sql`insert into delivery_notes (
     id, company_id, number, job_id, source_quote_id, client_id, division, status, doc_date, lpo_number, recipient_name, delivery_address,
-    driver_name, driver_phone, vehicle_reg, dispatched_at, lines_json
+    driver_name, driver_phone, vehicle_reg, dispatched_at, lines_json, prepared_by
   ) values (
     ${deliveryId}, ${c.companyId}, ${number}, ${linkedJob?.job.id || ""}, ${sourceQuoteId}, ${input.clientId}, ${division}, ${status}, ${todayNairobi()},
     ${clip(input.lpoNumber || linkedJob?.job.lpoNumber, 80)}, ${clip(input.recipientName, 160)}, ${clip(input.deliveryAddress, 300)},
-    ${driverName}, ${driverPhone}, ${vehicleReg}, ${dispatchedAt}, ${JSON.stringify(lines)}
+    ${driverName}, ${driverPhone}, ${vehicleReg}, ${dispatchedAt}, ${JSON.stringify(lines)}, ${c.userName || "Touchline"}
   )`;
   await audit(c, "create", "delivery", deliveryId, number);
   return getDelivery(userId, deliveryId);
@@ -3016,11 +3054,11 @@ export async function createDeliveryFromQuote(
 
   await c.sql`insert into delivery_notes (
     id, company_id, number, job_id, source_quote_id, client_id, division, status, doc_date, lpo_number,
-    recipient_name, delivery_address, driver_name, driver_phone, vehicle_reg, dispatched_at, lines_json
+    recipient_name, delivery_address, driver_name, driver_phone, vehicle_reg, dispatched_at, lines_json, prepared_by
   ) values (
     ${deliveryId}, ${c.companyId}, ${number}, ${""}, ${quote.id}, ${quote.clientId}, ${quote.division}, ${status}, ${todayNairobi()},
     ${clip(input.lpoNumber !== undefined ? input.lpoNumber : quote.clientRef, 80)}, ${clip(recipient, 160)}, ${clip(address, 300)},
-    ${driverName}, ${driverPhone}, ${vehicleReg}, ${dispatchedAt}, ${JSON.stringify(lines)}
+    ${driverName}, ${driverPhone}, ${vehicleReg}, ${dispatchedAt}, ${JSON.stringify(lines)}, ${c.userName || "Touchline"}
   )`;
 
   for (const line of lines) {
@@ -3148,23 +3186,37 @@ export async function publicAcceptQuote(
 
 export async function saveDelivery(
   userId: string,
-  input: { id: string; docDate?: string; lpoNumber?: string; invoiceNumber?: string; recipientName?: string; deliveryAddress?: string; lines: DeliveryLine[]; issue?: boolean },
+  input: {
+    id: string;
+    docDate?: string;
+    lpoNumber?: string;
+    invoiceNumber?: string;
+    recipientName?: string;
+    deliveryAddress?: string;
+    lines?: DeliveryLine[];
+    preparedBy?: string;
+    approvedByName?: string;
+    issue?: boolean;
+  },
 ) {
   const c = await contextFor(userId);
   assertOperationsWrite(c.effectivePermissions);
   const current = await getDelivery(userId, input.id);
   if (current.status === "signed") throw new Error("A signed delivery note is locked.");
-  const lines = input.lines.slice(0, 200).map((line) => ({
+  const lines = (input.lines ?? current.lines).slice(0, 200).map((line) => ({
     id: clip(line.id, 80) || id(),
     sourceLineId: clip(line.sourceLineId, 80),
     description: clip(line.description, 400),
     qtyMilli: Math.max(0, int(line.qtyMilli)),
     orderedMilli: Math.max(0, int(line.orderedMilli)),
+    sectionTitle: line.sectionTitle ? clip(line.sectionTitle, 120) : undefined,
   }));
   const status = input.issue ? "issued" : current.status === "issued" ? "issued" : "draft";
   await c.sql`update delivery_notes set doc_date = ${dateOrNull(clip(input.docDate, 10)) ?? current.docDate},
-    lpo_number = ${clip(input.lpoNumber, 80)}, invoice_number = ${clip(input.invoiceNumber, 80)},
-    recipient_name = ${clip(input.recipientName, 160)}, delivery_address = ${clip(input.deliveryAddress, 300)},
+    lpo_number = ${clip(input.lpoNumber ?? current.lpoNumber, 80)}, invoice_number = ${clip(input.invoiceNumber ?? current.invoiceNumber, 80)},
+    recipient_name = ${clip(input.recipientName ?? current.recipientName, 160)}, delivery_address = ${clip(input.deliveryAddress ?? current.deliveryAddress, 300)},
+    prepared_by = ${clip(input.preparedBy ?? current.preparedBy, 120)},
+    approved_by_name = ${clip(input.approvedByName ?? current.approvedByName, 120)},
     lines_json = ${JSON.stringify(lines)}, status = ${status}
     where id = ${current.id} and company_id = ${c.companyId}`;
   await audit(c, "update", "delivery", current.id, status);
@@ -3218,6 +3270,8 @@ function mapJobCard(row: Row, access?: Role | EffectivePermissions): JobCard {
     siteMeasurements: s(row, "site_measurements"),
     companyRep: s(row, "company_rep"),
     companyRepDate: s(row, "company_rep_date"),
+    preparedBy: s(row, "prepared_by"),
+    approvedByName: s(row, "approved_by_name"),
     pricingMode: !canViewFinancials || s(row, "pricing_mode") === "technical_no_prices" ? "technical_no_prices" : "with_prices",
     lines: canViewFinancials ? lines : lines.map((line) => ({
       ...line,
@@ -3404,12 +3458,12 @@ export async function createDirectJobCard(
   await c.sql`insert into job_cards (
     id, company_id, number, job_id, quote_id, client_id, division, status, doc_date,
     date_work_ready, repairs_works, site_measurements, company_rep, company_rep_date, pricing_mode,
-    lines_json, subtotal_cents, vat_cents, grand_cents, artwork_revision_id
+    lines_json, subtotal_cents, vat_cents, grand_cents, artwork_revision_id, prepared_by
   ) values (
     ${cardId}, ${c.companyId}, ${number}, ${jobId}, ${quoteId}, ${input.clientId}, ${division}, ${"draft"}, ${today},
     ${clip(input.dateWorkReady, 80)}, ${clip(input.repairsWorks, 1000)}, ${clip(input.siteMeasurements, 4000)},
     ${clip(input.companyRep, 120)}, ${today}, ${pricingMode},
-    ${JSON.stringify(lines)}, ${subtotalCents}, ${0}, ${grandCents}, ${artworkRevisionId}
+    ${JSON.stringify(lines)}, ${subtotalCents}, ${0}, ${grandCents}, ${artworkRevisionId}, ${c.userName || "Touchline"}
   )`;
 
   await audit(c, "create", "job_card", cardId, number);
@@ -3501,12 +3555,13 @@ export async function createJobCardFromJob(userId: string, jobId: string) {
   await c.sql`insert into job_cards (
     id, company_id, number, job_id, quote_id, client_id, division, status, doc_date,
     date_work_ready, repairs_works, site_measurements, company_rep, company_rep_date, pricing_mode,
-    lines_json, subtotal_cents, vat_cents, grand_cents, artwork_revision_id
+    lines_json, subtotal_cents, vat_cents, grand_cents, artwork_revision_id, prepared_by
   ) values (
     ${cardId}, ${c.companyId}, ${number}, ${jobId}, ${job.job.quoteId || ""}, ${job.job.clientId}, ${job.job.division}, ${"draft"}, ${today},
     ${job.job.deadline || ""}, ${quote ? (quote.projectTitle || "") : job.job.title}, ${clip(job.job.measurements, 4000)},
     ${c.userName || ""}, ${today}, ${"with_prices"},
-    ${JSON.stringify(lines)}, ${subtotalCents}, ${0}, ${subtotalCents}, ${currentArtworkRevision?.id || ""}
+    ${JSON.stringify(lines)}, ${subtotalCents}, ${0}, ${subtotalCents}, ${currentArtworkRevision?.id || ""},
+    ${c.userName || "Touchline"}
   )`;
 
   await audit(c, "create", "job_card", cardId, number);
@@ -3590,11 +3645,11 @@ export async function createJobCardFromQuote(userId: string, quoteId: string) {
   await c.sql`insert into job_cards (
     id, company_id, number, job_id, quote_id, client_id, division, status, doc_date,
     date_work_ready, repairs_works, company_rep, company_rep_date, pricing_mode,
-    lines_json, subtotal_cents, vat_cents, grand_cents
+    lines_json, subtotal_cents, vat_cents, grand_cents, prepared_by
   ) values (
     ${cardId}, ${c.companyId}, ${number}, ${""}, ${quoteId}, ${quote.clientId}, ${quote.division}, ${"draft"}, ${today},
     ${""}, ${quote.projectTitle || ""}, ${c.userName || ""}, ${today}, ${"with_prices"},
-    ${JSON.stringify(lines)}, ${subtotalCents}, ${0}, ${subtotalCents}
+    ${JSON.stringify(lines)}, ${subtotalCents}, ${0}, ${subtotalCents}, ${c.userName || "Touchline"}
   )`;
 
   await audit(c, "create", "job_card", cardId, number);
@@ -3735,6 +3790,8 @@ export async function saveJobCard(
     siteMeasurements?: string;
     companyRep?: string;
     companyRepDate?: string;
+    preparedBy?: string;
+    approvedByName?: string;
     pricingMode?: "with_prices" | "technical_no_prices";
     status?: string;
     lines?: JobCardLine[];
@@ -3774,6 +3831,8 @@ export async function saveJobCard(
   const siteMeasurements = input.siteMeasurements !== undefined ? clip(input.siteMeasurements, 4000) : current.siteMeasurements;
   const companyRep = input.companyRep !== undefined ? clip(input.companyRep, 120) : current.companyRep;
   const companyRepDate = input.companyRepDate !== undefined ? clip(input.companyRepDate, 80) : current.companyRepDate;
+  const preparedBy = input.preparedBy !== undefined ? clip(input.preparedBy, 120) : current.preparedBy ?? "";
+  const approvedByName = input.approvedByName !== undefined ? clip(input.approvedByName, 120) : current.approvedByName ?? "";
   const pricingMode = input.pricingMode || current.pricingMode;
   const status = input.status || current.status;
 
@@ -3784,6 +3843,8 @@ export async function saveJobCard(
     site_measurements = ${siteMeasurements},
     company_rep = ${companyRep},
     company_rep_date = ${companyRepDate},
+    prepared_by = ${preparedBy},
+    approved_by_name = ${approvedByName},
     pricing_mode = ${pricingMode},
     status = ${status},
     lines_json = ${JSON.stringify(lines)},
@@ -3905,7 +3966,7 @@ async function invoiceById(c: Ctx, invoiceId: string) {
     await c.sql<Row>`select i.id, i.company_id, i.number, i.kind, i.status, i.division, i.client_id, i.contact_id,
       i.quote_id, i.job_id, i.project_title, i.lpo_number, i.delivery_note_number, i.doc_date, i.due_date,
       i.vat_mode, i.discount_kind, i.discount_value, i.lines_json, i.totals_json, i.terms,
-      i.etims_control, i.etims_qr, i.etims_provider, i.void_reason, i.breakdown_display_mode,
+      i.prepared_by, i.approved_by_name, i.etims_control, i.etims_qr, i.etims_provider, i.void_reason, i.breakdown_display_mode,
       i.created_by, i.created_at, i.updated_at,
       cl.name as client_name, cl.logo_url as client_logo_url, q.number as quote_number from invoices i
       left join clients cl on cl.id = i.client_id left join quotations q on q.id = i.quote_id
@@ -3931,8 +3992,8 @@ export async function getInvoice(userId: string, invoiceId: string) {
   `;
   return {
     invoice,
-    words: amountInWords(invoice.totals.grandCents),
-    balanceWords: amountInWords(Math.max(0, invoice.balanceCents ?? 0)),
+    words: amountInWords(invoice.totals.grandCents, c.company.currencyCode),
+    balanceWords: amountInWords(Math.max(0, invoice.balanceCents ?? 0), c.company.currencyCode),
     credits: credits.map((row) => ({ id: s(row, "id"), number: s(row, "number"), amountCents: n(row, "amount_cents"), reason: s(row, "reason"), status: s(row, "status") })),
     receipts: receipts.map((row) => ({
       id: s(row, "id"),
@@ -4058,12 +4119,12 @@ export async function createInvoice(
     const termsText = clip(input.terms, 1000) || c.company.defaultTerms;
     await c.sql`insert into invoices (
       id, company_id, number, kind, status, division, client_id, contact_id, quote_id, job_id, project_title, lpo_number,
-      doc_date, due_date, vat_mode, discount_kind, discount_value, lines_json, totals_json, terms, created_by
+      doc_date, due_date, vat_mode, discount_kind, discount_value, lines_json, totals_json, terms, created_by, prepared_by
     ) values (
       ${invoiceId}, ${c.companyId}, ${""}, ${input.kind === "proforma" ? "proforma" : "full"}, ${"draft"}, ${divisionOf(input.division)}, ${client.id}, null,
       null, null, ${title}, ${clip(input.lpoNumber, 80)}, ${today}, ${calculatedDueDate},
       ${vatMode}, ${"none"}, 0,
-      ${JSON.stringify(lines)}, ${JSON.stringify(totals)}, ${termsText}, ${c.userId}
+      ${JSON.stringify(lines)}, ${JSON.stringify(totals)}, ${termsText}, ${c.userId}, ${c.userName || "Touchline"}
     )`;
     await audit(c, "create", "invoice", invoiceId, input.kind === "proforma" ? "proforma" : "full");
     return getInvoice(userId, invoiceId);
@@ -4105,12 +4166,12 @@ export async function createInvoice(
       const calculatedDueDate = dateOrNull(clip(input.dueDate, 10)) ?? addDays(today, client.paymentTermsDays);
       await c.sql`insert into invoices (
         id, company_id, number, kind, status, division, client_id, contact_id, quote_id, job_id, project_title, lpo_number,
-        doc_date, due_date, vat_mode, discount_kind, discount_value, lines_json, totals_json, terms, created_by
+        doc_date, due_date, vat_mode, discount_kind, discount_value, lines_json, totals_json, terms, created_by, prepared_by
       ) values (
         ${invoiceId}, ${c.companyId}, ${""}, ${"full"}, ${"draft"}, ${s(job, "division")}, ${client.id}, null,
         null, ${jobId}, ${s(job, "title")}, ${clip(input.lpoNumber ?? s(job, "lpo_number"), 80)}, ${today}, ${calculatedDueDate},
         ${"exclusive"}, ${"none"}, 0,
-        ${JSON.stringify(lines)}, ${JSON.stringify(totals)}, ${c.company.defaultTerms}, ${c.userId}
+        ${JSON.stringify(lines)}, ${JSON.stringify(totals)}, ${c.company.defaultTerms}, ${c.userId}, ${c.userName || "Touchline"}
       )`;
       await audit(c, "create", "invoice", invoiceId, "full");
       return getInvoice(userId, invoiceId);
@@ -4160,12 +4221,12 @@ export async function createInvoice(
   const calculatedDueDate = dateOrNull(clip(input.dueDate, 10)) ?? addDays(today, client.paymentTermsDays);
   await c.sql`insert into invoices (
     id, company_id, number, kind, status, division, client_id, contact_id, quote_id, job_id, project_title, lpo_number,
-    doc_date, due_date, vat_mode, discount_kind, discount_value, lines_json, totals_json, terms, created_by
+    doc_date, due_date, vat_mode, discount_kind, discount_value, lines_json, totals_json, terms, created_by, prepared_by
   ) values (
     ${invoiceId}, ${c.companyId}, ${""}, ${kind}, ${"draft"}, ${quote.division}, ${quote.clientId}, ${quote.contactId || null},
     ${quote.id}, ${jobId || null}, ${quote.projectTitle}, ${clip(input.lpoNumber ?? quote.clientRef, 80)}, ${today}, ${calculatedDueDate},
     ${quote.vatMode}, ${kind === "full" ? quote.discountKind : "none"}, ${kind === "full" ? quote.discountValue : 0},
-    ${JSON.stringify(lines)}, ${JSON.stringify(totals)}, ${clip(input.terms ?? quote.terms, 4000)}, ${c.userId}
+    ${JSON.stringify(lines)}, ${JSON.stringify(totals)}, ${clip(input.terms ?? quote.terms, 4000)}, ${c.userId}, ${c.userName || "Touchline"}
   )`;
   await audit(c, "create", "invoice", invoiceId, kind);
   return getInvoice(userId, invoiceId);
@@ -4173,7 +4234,18 @@ export async function createInvoice(
 
 export async function saveInvoice(
   userId: string,
-  input: { id: string; lines?: DocLine[]; terms?: string; lpoNumber?: string; docDate?: string; dueDate?: string; projectTitle?: string; breakdownDisplayMode?: "detailed" | "summary" }
+  input: {
+    id: string;
+    lines?: DocLine[];
+    terms?: string;
+    lpoNumber?: string;
+    docDate?: string;
+    dueDate?: string;
+    projectTitle?: string;
+    preparedBy?: string;
+    approvedByName?: string;
+    breakdownDisplayMode?: "detailed" | "summary";
+  }
 ) {
   const c = await contextFor(userId);
   assertPermission(c.effectivePermissions, "manageFinance");
@@ -4189,6 +4261,8 @@ export async function saveInvoice(
     terms = ${clip(input.terms ?? current.terms, 4000)}, lpo_number = ${clip(input.lpoNumber ?? current.lpoNumber, 80)},
     doc_date = ${dateOrNull(clip(input.docDate ?? current.docDate, 10))}, due_date = ${dateOrNull(clip(input.dueDate ?? current.dueDate, 10))},
     project_title = ${clip(input.projectTitle ?? current.projectTitle, 200)},
+    prepared_by = ${clip(input.preparedBy ?? current.preparedBy, 120)},
+    approved_by_name = ${clip(input.approvedByName ?? current.approvedByName, 120)},
     breakdown_display_mode = coalesce(${input.breakdownDisplayMode ?? null}, breakdown_display_mode),
     updated_at = now()
     where id = ${current.id} and company_id = ${c.companyId}`;
@@ -4302,7 +4376,7 @@ export async function recordPayment(userId: string, input: { invoiceId: string; 
       grandCents: fresh.totals.grandCents,
       paidCents: fresh.paidCents,
       balanceCents: fresh.balanceCents,
-      words: amountInWords(amount),
+      words: amountInWords(amount, c.company.currencyCode),
     })})`;
   await audit(c, "create", "payment", payId, receiptNo);
   await queuePushEvent(c.companyId, {
@@ -4363,7 +4437,7 @@ export async function getReceipt(userId: string, receiptId: string) {
     clientId: s(row, "client_id"),
     invoiceNumber: s(row, "invoice_number"),
     invoiceId: s(row, "invoice_id"),
-    words: amountInWords(n(row, "amount_cents")),
+    words: amountInWords(n(row, "amount_cents"), c.company.currencyCode),
     invoice,
   };
 }
@@ -4477,7 +4551,7 @@ export async function recordDirectPayment(
     grandCents: freshInvoice ? freshInvoice.totals.grandCents : amount,
     paidCents: freshInvoice ? freshInvoice.paidCents : amount,
     balanceCents: freshInvoice ? freshInvoice.balanceCents : 0,
-    words: amountInWords(amount),
+    words: amountInWords(amount, c.company.currencyCode),
     clientName,
     isDeposit: !invoice,
   };
@@ -5641,7 +5715,7 @@ export async function loadPublic(shareToken: string) {
     if (!row) throw new Error("Quotation not found.");
     if (s(row, "status") === "sent") await sql`update quotations set status = 'viewed', updated_at = now() where id = ${docId} and company_id = ${companyId}`;
     const quote = customerVisibleQuotation(mapQuote(row));
-    return { kind, company, quote, words: amountInWords(quote.totals.grandCents) };
+    return { kind, company, quote, words: amountInWords(quote.totals.grandCents, company.currencyCode) };
   }
   if (kind === "invoice") {
     const row = (await sql<Row>`select i.id, i.company_id, i.number, i.kind, i.status, i.division, i.client_id, i.contact_id,
@@ -5673,7 +5747,7 @@ export async function loadPublic(shareToken: string) {
       reference: s(r, "reference"),
       paidOn: s(r, "paid_on"),
     }));
-    return { kind, company, invoice, words: amountInWords(invoice.totals.grandCents), receipts };
+    return { kind, company, invoice, words: amountInWords(invoice.totals.grandCents, company.currencyCode), receipts };
   }
   if (kind === "delivery") {
     const row = (await sql<Row>`select d.*, cl.name as client_name, cl.logo_url as client_logo_url from delivery_notes d left join clients cl on cl.id = d.client_id and cl.company_id = ${companyId} where d.id = ${docId} and d.company_id = ${companyId}`)[0];
@@ -5716,7 +5790,7 @@ export async function loadPublic(shareToken: string) {
         paidOn: s(row, "paid_on"),
         clientName: s(row, "client_name"),
         invoiceNumber: s(row, "invoice_number"),
-        words: amountInWords(n(row, "amount_cents")),
+        words: amountInWords(n(row, "amount_cents"), company.currencyCode),
       },
     };
   }

@@ -57,7 +57,6 @@ export function customerVisibleQuotation(quote: Quotation): Quotation {
     lines: costSafe.lines.map((line) => ({ ...line, breakdownItems: [] })),
     internalNotes: "",
     costNotes: "",
-    preparedBy: "",
     createdBy: "",
     submittedBy: "",
     approvedBy: "",

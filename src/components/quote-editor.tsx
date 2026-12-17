@@ -5,6 +5,7 @@ import type { PricingType, VatCategory } from "@/lib/touchline/calc";
 import {
   amountInWords,
   dimensionToMm,
+  formatCurrency,
   formatKes,
   formatMilli,
   
@@ -355,6 +356,8 @@ function LineCard({
   permissions,
   onChange,
   onRemove,
+  currencyCode,
+  currencySymbol,
 }: {
   line: Draft;
   index: number;
@@ -364,6 +367,8 @@ function LineCard({
   permissions: Role | Record<Permission, boolean>;
   onChange: (patch: Partial<Draft>) => void;
   onRemove: () => void;
+  currencyCode: string;
+  currencySymbol: string;
 }) {
 
   const [showBreakdown, setShowBreakdown] = useState(Boolean(line.breakdownItems && line.breakdownItems.length > 0));
@@ -422,7 +427,7 @@ function LineCard({
               ) : null}
               {canViewCosts && line.breakdownItems && line.breakdownItems.length > 0 && (
                 <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 tracking-wide font-mono">
-                  🧩 {line.breakdownItems.length} Materials · KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                  🧩 {line.breakdownItems.length} Materials · {formatCurrency(breakdownSum, currencyCode, currencySymbol)}
                 </span>
               )}
             </div>
@@ -656,7 +661,7 @@ function LineCard({
           <div className="col-span-2 sm:col-span-1">
             <div className="flex items-center justify-between mb-1">
               <label className="block text-[11px] font-semibold uppercase tracking-wider text-muted">
-                Unit price (KES)
+                Unit price ({currencyCode})
               </label>
               {line.vatCategory !== "standard" && (
                 <span className="rounded-full bg-amber-500/10 px-2 py-0.2 text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 border border-amber-500/20">
@@ -684,7 +689,7 @@ function LineCard({
               ].join(" ")}
             >
               {lineTotal > 0 ? (
-                <Money cents={lineTotal} />
+                <Money cents={lineTotal} currencyCode={currencyCode} currencySymbol={currencySymbol} />
               ) : (
                 <span>—</span>
               )}
@@ -744,7 +749,7 @@ function LineCard({
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-mono font-bold text-action bg-card px-2.5 py-1 rounded-lg border border-action/30">
-                  Total: KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                  Total: {formatCurrency(breakdownSum, currencyCode, currencySymbol)}
                 </span>
                 {breakdownSum > 0 && (
                   <button
@@ -753,7 +758,7 @@ function LineCard({
                     className="rounded-lg bg-action px-2.5 py-1 text-xs font-black text-black hover:bg-action/90 shadow-xs transition-all cursor-pointer"
                     title="Calculate sum of all breakdown components and set as line unit price"
                   >
-                    ✨ Set Selling Price: KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                    ✨ Set Selling Price: {formatCurrency(breakdownSum, currencyCode, currencySymbol)}
                   </button>
                 )}
                 {breakdownSum > 0 && canEditCosts && (
@@ -763,7 +768,7 @@ function LineCard({
                     className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs font-bold text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 transition-all cursor-pointer"
                     title="Set total material breakdown as internal base cost"
                   >
-                    🔒 Set Base Cost: KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                    🔒 Set Base Cost: {formatCurrency(breakdownSum, currencyCode, currencySymbol)}
                   </button>
                 )}
               </div>
@@ -839,7 +844,7 @@ function LineCard({
                   <div className="w-28">
                     <TextInput
                       value={item.unitPriceCents > 0 ? (item.unitPriceCents / 100).toString() : ""}
-                      placeholder="Rate (KES)"
+                      placeholder={`Rate (${currencyCode})`}
                       inputMode="decimal"
                       onChange={(e) => {
                         const val = Math.round((parseFloat(e.target.value) || 0) * 100);
@@ -857,7 +862,7 @@ function LineCard({
                     />
                   </div>
                   <div className="w-24 text-right font-mono font-bold text-ink">
-                    KES {((item.qty * item.unitPriceCents) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                    {formatCurrency(item.qty * item.unitPriceCents, currencyCode, currencySymbol)}
                   </div>
                   {canEditCosts && (
                     <button
@@ -895,7 +900,7 @@ function LineCard({
 
                 {line.breakdownItems && line.breakdownItems.length > 0 && (
                   <span className="text-xs font-semibold text-muted">
-                    Material Total: <strong className="text-ink font-mono">KES {(breakdownSum / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}</strong>
+                    Material Total: <strong className="text-ink font-mono">{formatCurrency(breakdownSum, currencyCode, currencySymbol)}</strong>
                   </span>
                 )}
               </div>
@@ -938,6 +943,8 @@ export function QuoteEditor({
   const [clientId, setClientId] = useState(initialClientId || "");
   const [projectTitle, setProjectTitle] = useState("");
   const [clientRef, setClientRef] = useState("");
+  const [preparedBy, setPreparedBy] = useState("");
+  const [approvedByName, setApprovedByName] = useState("");
   const [vatMode, setVatMode] = useState<"exclusive" | "inclusive" | "exempt">("exclusive");
   const [discountKind, setDiscountKind] = useState<"none" | "percent" | "fixed">("none");
   const [discountValue, setDiscountValue] = useState("0");
@@ -1060,6 +1067,8 @@ export function QuoteEditor({
         setClientId(quote.clientId);
         setProjectTitle(quote.projectTitle);
         setClientRef(quote.clientRef);
+        setPreparedBy(quote.preparedBy);
+        setApprovedByName(quote.approvedByName);
         setVatMode(quote.vatMode);
         setDiscountKind(quote.discountKind);
         setDiscountValue(
@@ -1128,7 +1137,7 @@ export function QuoteEditor({
     savedRef.current = false;
    
   }, [projectTitle, clientId, clientRef, vatMode, discountKind, discountValue,
-      validity, terms, notes, costNotes, tender, division, lines]);
+      preparedBy, approvedByName, validity, terms, notes, costNotes, tender, division, lines]);
 
   // ── LocalStorage draft autosave ───────────────────────────────────────────
   // Saves form state every 800 ms after any change. Cleared on server save.
@@ -1152,7 +1161,7 @@ export function QuoteEditor({
     const t = setTimeout(() => {
       try {
         localStorage.setItem(draftKey, JSON.stringify({
-          projectTitle, clientId, clientRef, vatMode, discountKind, discountValue,
+          projectTitle, clientId, clientRef, preparedBy, approvedByName, vatMode, discountKind, discountValue,
           validity, terms, notes, costNotes, tender, division, lines,
         }));
         setDraftSaved(true);
@@ -1161,7 +1170,7 @@ export function QuoteEditor({
     return () => clearTimeout(t);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectTitle, clientId, clientRef, vatMode, discountKind, discountValue,
-      validity, terms, notes, costNotes, tender, division, lines, dirty]);
+      preparedBy, approvedByName, validity, terms, notes, costNotes, tender, division, lines, dirty]);
 
   // Clear draft from localStorage after a successful server save
   const clearLocalDraft = () => {
@@ -1221,10 +1230,11 @@ export function QuoteEditor({
     terms,
     internalNotes: notes,
     costNotes,
-    preparedBy: "",
+    preparedBy,
     createdBy: "",
     submittedBy: "",
     approvedBy: "",
+    approvedByName,
     approvedAt: "",
     acceptedBy: "",
     acceptedAt: "",
@@ -1457,6 +1467,8 @@ export function QuoteEditor({
           clientId,
           projectTitle,
           clientRef,
+          preparedBy,
+          approvedByName,
           vatMode,
           discountKind,
           discountValue: discount,
@@ -1492,6 +1504,8 @@ export function QuoteEditor({
             clientId,
             projectTitle,
             clientRef,
+            preparedBy,
+            approvedByName,
             vatMode,
             discountKind,
             discountValue: discount,
@@ -1720,8 +1734,12 @@ export function QuoteEditor({
             {/* Right: export & send actions */}
             <div className="flex flex-wrap items-center gap-1.5">
               <PrintOptionsDropdown
-                options={printOptions}
-                onChange={setPrintOptions}
+                options={{ ...printOptions, preparedBy, approvedByName }}
+                onChange={(next) => {
+                  setPrintOptions(next);
+                  setPreparedBy(next.preparedBy);
+                  setApprovedByName(next.approvedByName);
+                }}
                 breakdownMode={canWriteQuote ? breakdownDisplayMode : undefined}
                 onBreakdownChange={
                   canWriteQuote
@@ -1762,7 +1780,11 @@ export function QuoteEditor({
                 onSavePdf={() => triggerSavePdf()}
                 onSaveWord={() => {
                   const clientName = clients.find((c) => c.id === clientId)?.name || "Client";
-                  void downloadQuotationDocx(quoteView, company, clientName, printOptions);
+                  void downloadQuotationDocx(quoteView, company, clientName, {
+                    ...printOptions,
+                    preparedBy,
+                    approvedByName,
+                  });
                 }}
               />
               {!fresh && (
@@ -1838,9 +1860,9 @@ export function QuoteEditor({
           <QuotePaper
             company={company}
             quote={quoteView}
-            words={amountInWords(totals.grandCents)}
+            words={amountInWords(totals.grandCents, company.currencyCode)}
             clientName={clients.find((c) => c.id === clientId)?.name || "Client"}
-            printOptions={printOptions}
+            printOptions={{ ...printOptions, preparedBy, approvedByName }}
           />
         </div>
       ) : (
@@ -2014,7 +2036,7 @@ export function QuoteEditor({
                     <option value="">🏷️ Add from Client Rate Card ({clientRateCard.title})…</option>
                     {clientRateCard.items.map((item) => (
                       <option key={item.id} value={item.id}>
-                        {item.name} — {formatKes(item.baseRateCents)}/{item.unit || "pc"}
+                        {item.name} — {formatCurrency(item.baseRateCents, company.currencyCode, company.currencySymbol)}/{item.unit || "pc"}
                       </option>
                     ))}
                   </Select>
@@ -2155,6 +2177,8 @@ export function QuoteEditor({
                           <LineCard
                             key={line.id}
                             line={line}
+                            currencyCode={company.currencyCode}
+                            currencySymbol={company.currencySymbol}
                             index={originalIndex}
                             indexLabel={String(originalIndex + 1)}
                             permissions={permissions}
@@ -2194,7 +2218,7 @@ export function QuoteEditor({
 
                           <div className="flex items-center gap-2 shrink-0">
                             <span className="text-xs font-bold text-action bg-card rounded-lg px-2.5 py-1 border border-action/30 shadow-2xs font-mono">
-                              KES {(sectionSubtotal / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                              {formatCurrency(sectionSubtotal, company.currencyCode, company.currencySymbol)}
                             </span>
                             <button
                               type="button"
@@ -2253,6 +2277,8 @@ export function QuoteEditor({
                           <LineCard
                             key={line.id}
                             line={line}
+                            currencyCode={company.currencyCode}
+                            currencySymbol={company.currencySymbol}
                             index={originalIndex}
                             indexLabel={`${groupIdx + 1}.${itemIdx + 1}`}
                             isPackageComponent={true}
@@ -2319,13 +2345,13 @@ export function QuoteEditor({
                 >
                   <option value="none">No discount</option>
                   <option value="percent">Percentage (%)</option>
-                  <option value="fixed">Fixed amount (KES)</option>
+                  <option value="fixed">Fixed amount ({company.currencyCode})</option>
                 </Select>
               </div>
               {discountKind !== "none" ? (
                 <div className="min-w-32">
                   <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted">
-                    {discountKind === "percent" ? "Percent off (%)" : "Discount amount (KES)"}
+                    {discountKind === "percent" ? "Percent off (%)" : `Discount amount (${company.currencyCode})`}
                   </label>
                   <TextInput
                     type={discountKind === "percent" ? "number" : "text"}
@@ -2354,7 +2380,7 @@ export function QuoteEditor({
                 <div className="flex items-center justify-between px-4 py-3 text-sm">
                   <span className="text-muted">Subtotal</span>
                   <span className="font-semibold tabular-nums">
-                    <Money cents={totals.subtotalCents} />
+                    <Money cents={totals.subtotalCents} currencyCode={company.currencyCode} currencySymbol={company.currencySymbol} />
                   </span>
                 </div>
 
@@ -2365,7 +2391,7 @@ export function QuoteEditor({
                       Discount{discountKind === "percent" ? ` (${discountValue}%)` : ""}
                     </span>
                     <span className="font-semibold text-emerald-600 tabular-nums">
-                      − <Money cents={totals.discountCents} />
+                      − <Money cents={totals.discountCents} currencyCode={company.currencyCode} currencySymbol={company.currencySymbol} />
                     </span>
                   </div>
                 )}
@@ -2375,7 +2401,7 @@ export function QuoteEditor({
                   <div className="flex items-center justify-between px-4 py-3 text-sm">
                     <span className="text-muted">Net (after discount)</span>
                     <span className="font-semibold tabular-nums">
-                      <Money cents={totals.subtotalCents - totals.discountCents} />
+                      <Money cents={totals.subtotalCents - totals.discountCents} currencyCode={company.currencyCode} currencySymbol={company.currencySymbol} />
                     </span>
                   </div>
                 )}
@@ -2392,10 +2418,10 @@ export function QuoteEditor({
                     <span className="font-semibold tabular-nums">
                       {vatMode === "inclusive" ? (
                         <span className="text-muted/70">
-                          (incl. <Money cents={totals.vatCents} />)
+                          (incl. <Money cents={totals.vatCents} currencyCode={company.currencyCode} currencySymbol={company.currencySymbol} />)
                         </span>
                       ) : (
-                        <Money cents={totals.vatCents} />
+                        <Money cents={totals.vatCents} currencyCode={company.currencyCode} currencySymbol={company.currencySymbol} />
                       )}
                     </span>
                   </div>
@@ -2408,11 +2434,11 @@ export function QuoteEditor({
                       Grand Total
                     </p>
                     <p className="mt-0.5 text-[11px] text-muted/70 italic max-w-56 leading-tight">
-                      {amountInWords(totals.grandCents)}
+                      {amountInWords(totals.grandCents, company.currencyCode)}
                     </p>
                   </div>
                   <p className="font-display text-2xl font-extrabold text-ink tabular-nums">
-                    <Money cents={totals.grandCents} />
+                    <Money cents={totals.grandCents} currencyCode={company.currencyCode} currencySymbol={company.currencySymbol} />
                   </p>
                 </div>
               </div>
@@ -2433,13 +2459,13 @@ export function QuoteEditor({
                 <p className="text-xs text-muted">
                   Profit{" "}
                   <span className="font-bold text-ink">
-                    <Money cents={totals.profitCents} />
+                    <Money cents={totals.profitCents} currencyCode={company.currencyCode} currencySymbol={company.currencySymbol} />
                   </span>
                 </p>
                 <p className="text-xs text-muted">
                   Cost{" "}
                   <span className="font-bold text-ink">
-                    <Money cents={totals.costCents} />
+                    <Money cents={totals.costCents} currencyCode={company.currencyCode} currencySymbol={company.currencySymbol} />
                   </span>
                 </p>
               </div>
@@ -2764,12 +2790,12 @@ export function QuoteEditor({
                     payment.receiptId ? (
                       <Link key={payment.id} to="/payments/$receiptId" params={{ receiptId: payment.receiptId }} className="flex flex-wrap justify-between gap-2 rounded-lg border border-line px-3 py-2 text-sm hover:bg-background">
                         <span className="font-semibold text-action">{payment.receiptNumber || "Receipt"} · {payment.invoiceNumber}</span>
-                        <span className="text-muted">{formatKes(payment.amountCents)} · {payment.method} · {payment.paidOn} · {payment.verificationStatus}</span>
+                        <span className="text-muted">{formatCurrency(payment.amountCents, company.currencyCode, company.currencySymbol)} · {payment.method} · {payment.paidOn} · {payment.verificationStatus}</span>
                       </Link>
                     ) : (
                       <Link key={payment.id} to="/invoices/$invoiceId" params={{ invoiceId: payment.invoiceId }} className="flex flex-wrap justify-between gap-2 rounded-lg border border-line px-3 py-2 text-sm hover:bg-background">
                         <span className="font-semibold text-action">Payment · {payment.invoiceNumber}</span>
-                        <span className="text-muted">{formatKes(payment.amountCents)} · {payment.method} · {payment.paidOn} · {payment.verificationStatus}</span>
+                        <span className="text-muted">{formatCurrency(payment.amountCents, company.currencyCode, company.currencySymbol)} · {payment.method} · {payment.paidOn} · {payment.verificationStatus}</span>
                       </Link>
                     )
                   ))}
@@ -2787,7 +2813,7 @@ export function QuoteEditor({
         <div>
           <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Total</p>
           <p className="font-display text-lg font-extrabold text-ink">
-            <Money cents={totals.grandCents} />
+            <Money cents={totals.grandCents} currencyCode={company.currencyCode} currencySymbol={company.currencySymbol} />
           </p>
         </div>
         <div className="flex items-center gap-2">

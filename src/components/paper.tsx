@@ -1,9 +1,13 @@
 import React from "react";
 import { measureMilli } from "@/lib/touchline/calc";
-import { formatKes, formatMilli, mulDivRound, todayNairobi } from "@/lib/touchline/money";
+import { formatCurrency, formatMilli, mulDivRound, todayNairobi } from "@/lib/touchline/money";
 import type { Company, DeliveryNote, Division, DocLine, Invoice, JobCard, Quotation, RateCard, StatementLedgerEntry, StatementSummary } from "@/lib/touchline/types";
 import { CompanyAuthority, CustomerStampBox } from "./stamps";
-import { customerVisibleBreakdownItems } from "@/lib/touchline/quote-document";
+import {
+  customerVisibleBreakdownItems,
+  quotationPriceModeLabel,
+  quotationSignoffRows,
+} from "@/lib/touchline/quote-document";
 
 function logoFor(company: Company, division: Division) {
   if (division === "branding") return company.logoBranding || "/brand/branding-dark.png";
@@ -71,8 +75,8 @@ function Meta({ rows }: { rows: { label: string; value: string }[] }) {
   );
 }
 
-function money(cents: number) {
-  return formatKes(cents);
+function money(cents: number, company?: Pick<Company, "currencyCode" | "currencySymbol">) {
+  return formatCurrency(cents, company?.currencyCode, company?.currencySymbol);
 }
 
 export interface DocumentPrintOptions {
@@ -81,6 +85,10 @@ export interface DocumentPrintOptions {
   showAuthorityStamp?: boolean;
   showCustomerStamp?: boolean;
   showItemSpecs?: boolean;
+  showPreparedBy?: boolean;
+  showApprovedBy?: boolean;
+  preparedBy?: string;
+  approvedByName?: string;
 }
 
 export type QuotePrintOptions = DocumentPrintOptions;
@@ -104,6 +112,10 @@ export function QuotePaper({
     showAuthorityStamp: printOptions?.showAuthorityStamp ?? true,
     showCustomerStamp: printOptions?.showCustomerStamp ?? true,
     showItemSpecs: printOptions?.showItemSpecs ?? true,
+    showPreparedBy: printOptions?.showPreparedBy ?? true,
+    showApprovedBy: printOptions?.showApprovedBy ?? true,
+    preparedBy: printOptions?.preparedBy ?? quote.preparedBy,
+    approvedByName: printOptions?.approvedByName ?? quote.approvedByName,
   };
   const number = quote.revision > 1 ? `${quote.number} Rev ${quote.revision}` : quote.number || "DRAFT";
   return (
@@ -132,15 +144,26 @@ export function QuotePaper({
           <Meta rows={[
             { label: "Date", value: quote.updatedAt?.slice(0, 10) || "" },
             { label: "Valid until", value: quote.validityUntil },
-            { label: "Prepared by", value: quote.preparedBy },
-            { label: "Prices", value: quote.vatMode === "inclusive" ? "VAT inclusive" : quote.vatMode === "exempt" ? "No VAT" : "VAT exclusive" },
+            ...quotationSignoffRows(opts.preparedBy, opts.approvedByName).filter(({ label }) =>
+              label === "Prepared by" ? opts.showPreparedBy : opts.showApprovedBy,
+            ),
+            { label: "Prices", value: quotationPriceModeLabel(quote.vatMode) },
           ]} />
         </div>
       </div>
-      <LineTable lines={quote.lines} vatMode={quote.vatMode} breakdownDisplayMode={quote.breakdownDisplayMode} showItemSpecs={opts.showItemSpecs} />
+      <LineTable
+        lines={quote.lines}
+        vatMode={quote.vatMode}
+        breakdownDisplayMode={quote.breakdownDisplayMode}
+        showItemSpecs={opts.showItemSpecs}
+        currencyCode={company.currencyCode}
+        currencySymbol={company.currencySymbol}
+      />
       <Totals
         discount={quote.totals.discountCents}
         vatMode={quote.vatMode}
+        currencyCode={company.currencyCode}
+        currencySymbol={company.currencySymbol}
         rows={[
           ["Subtotal", quote.totals.subtotalCents],
           ...(quote.totals.discountCents > 0
@@ -166,7 +189,7 @@ export function QuotePaper({
       <p className="mt-3 text-sm font-semibold text-ink">{words}</p>
       {quote.totals.byVat.exempt.netCents || quote.totals.byVat.zero.netCents ? (
         <p className="mt-1 text-xs text-muted">
-          Zero-rated {money(quote.totals.byVat.zero.netCents)} · Exempt {money(quote.totals.byVat.exempt.netCents)}
+          Zero-rated {money(quote.totals.byVat.zero.netCents, company)} · Exempt {money(quote.totals.byVat.exempt.netCents, company)}
         </p>
       ) : null}
       {opts.showTerms && (
@@ -216,6 +239,10 @@ export function InvoicePaper({
     showAuthorityStamp: printOptions?.showAuthorityStamp ?? true,
     showCustomerStamp: printOptions?.showCustomerStamp ?? true,
     showItemSpecs: printOptions?.showItemSpecs ?? true,
+    showPreparedBy: printOptions?.showPreparedBy ?? true,
+    showApprovedBy: printOptions?.showApprovedBy ?? true,
+    preparedBy: printOptions?.preparedBy ?? invoice.preparedBy ?? "",
+    approvedByName: printOptions?.approvedByName ?? invoice.approvedByName ?? "",
   };
   const title = invoice.kind === "proforma" ? "PROFORMA INVOICE" : invoice.vatMode === "exempt" ? "INVOICE" : "TAX INVOICE";
   return (
@@ -250,14 +277,25 @@ export function InvoicePaper({
             { label: "Invoice Date", value: invoice.docDate },
             { label: "Due Date", value: invoice.dueDate },
             { label: "Invoice Kind", value: invoice.kind.toUpperCase() },
+            ...(opts.showPreparedBy ? [{ label: "Prepared by", value: opts.preparedBy }] : []),
+            ...(opts.showApprovedBy ? [{ label: "Approved by", value: opts.approvedByName }] : []),
             { label: "Prices", value: invoice.vatMode === "inclusive" ? "VAT inclusive" : invoice.vatMode === "exempt" ? "No VAT" : "VAT exclusive" },
           ]} />
         </div>
       </div>
-      <LineTable lines={invoice.lines} vatMode={invoice.vatMode} breakdownDisplayMode={invoice.breakdownDisplayMode} showItemSpecs={opts.showItemSpecs} />
+      <LineTable
+        lines={invoice.lines}
+        vatMode={invoice.vatMode}
+        breakdownDisplayMode={invoice.breakdownDisplayMode}
+        showItemSpecs={opts.showItemSpecs}
+        currencyCode={company.currencyCode}
+        currencySymbol={company.currencySymbol}
+      />
       <Totals
         discount={invoice.totals.discountCents}
         vatMode={invoice.vatMode}
+        currencyCode={company.currencyCode}
+        currencySymbol={company.currencySymbol}
         rows={[
           ["Subtotal", invoice.totals.subtotalCents],
           ...(invoice.totals.discountCents > 0
@@ -301,7 +339,7 @@ export function InvoicePaper({
               Official Receipts &amp; Payments Recorded
             </h2>
             <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
-              Total Received: {money(invoice.paidCents ?? 0)}
+              Total Received: {money(invoice.paidCents ?? 0, company)}
             </span>
           </div>
           <div className="divide-y divide-line/40 rounded-xl border border-line bg-background/20 overflow-hidden">
@@ -317,7 +355,7 @@ export function InvoicePaper({
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
-                    KES {money(r.amountCents)}
+                    {money(r.amountCents, company)}
                   </span>
                   <span className="text-[10px] uppercase font-bold text-muted">{r.status}</span>
                 </div>
@@ -381,19 +419,19 @@ export function StatementPaper({
         <div className="rounded-xl border border-line bg-background/40 p-3 text-center sm:p-4">
           <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Total Invoiced</p>
           <p className="mt-1 font-display text-base font-extrabold text-ink sm:text-lg tabular-nums">
-            {money(invoiced)}
+            {money(invoiced, company)}
           </p>
         </div>
         <div className="rounded-xl border border-line bg-background/40 p-3 text-center sm:p-4">
           <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Total Received</p>
           <p className="mt-1 font-display text-base font-extrabold text-emerald-700 dark:text-emerald-400 sm:text-lg tabular-nums">
-            {money(paid)}
+            {money(paid, company)}
           </p>
         </div>
         <div className="rounded-xl border border-line bg-background/40 p-3 text-center sm:p-4">
           <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Closing Balance</p>
           <p className={["mt-1 font-display text-base font-extrabold sm:text-lg tabular-nums", balance > 0 ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"].join(" ")}>
-            {money(balance)}
+            {money(balance, company)}
           </p>
         </div>
       </div>
@@ -412,9 +450,9 @@ export function StatementPaper({
                   <th className="px-3 py-2.5">Type</th>
                   <th className="px-3 py-2.5">Reference</th>
                   <th className="px-3 py-2.5">Description</th>
-                  <th className="px-3 py-2.5 text-right">Debit (KES)</th>
-                  <th className="px-3 py-2.5 text-right">Credit (KES)</th>
-                  <th className="px-3 py-2.5 text-right">Balance (KES)</th>
+                  <th className="px-3 py-2.5 text-right">Debit ({company.currencyCode})</th>
+                  <th className="px-3 py-2.5 text-right">Credit ({company.currencyCode})</th>
+                  <th className="px-3 py-2.5 text-right">Balance ({company.currencyCode})</th>
                 </tr>
               </thead>
               <tbody>
@@ -435,13 +473,13 @@ export function StatementPaper({
                       <td className="whitespace-nowrap px-3 py-2 font-semibold text-ink">{item.reference}</td>
                       <td className="px-3 py-2 text-ink/80">{item.description}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums text-ink">
-                        {item.debitCents > 0 ? money(item.debitCents) : "—"}
+                        {item.debitCents > 0 ? money(item.debitCents, company) : "—"}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
-                        {item.creditCents > 0 ? money(item.creditCents) : "—"}
+                        {item.creditCents > 0 ? money(item.creditCents, company) : "—"}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums text-ink">
-                        {money(item.runningBalanceCents)}
+                        {money(item.runningBalanceCents, company)}
                       </td>
                     </tr>
                   );
@@ -467,9 +505,9 @@ export function StatementPaper({
                   <th className="px-3 py-2.5">Invoice</th>
                   <th className="px-3 py-2.5">Date</th>
                   <th className="px-3 py-2.5">Project</th>
-                  <th className="px-3 py-2.5 text-right">Amount KES</th>
-                  <th className="px-3 py-2.5 text-right">Paid KES</th>
-                  <th className="px-3 py-2.5 text-right">Balance KES</th>
+                  <th className="px-3 py-2.5 text-right">Amount {company.currencyCode}</th>
+                  <th className="px-3 py-2.5 text-right">Paid {company.currencyCode}</th>
+                  <th className="px-3 py-2.5 text-right">Balance {company.currencyCode}</th>
                 </tr>
               </thead>
               <tbody>
@@ -478,18 +516,18 @@ export function StatementPaper({
                     <td className="px-3 py-2 font-semibold text-ink">{row.number || "Draft"}</td>
                     <td className="whitespace-nowrap px-3 py-2 font-mono text-xs text-muted">{row.docDate}</td>
                     <td className="px-3 py-2 text-ink/80">{row.projectTitle}</td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(row.totals.grandCents)}</td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums text-emerald-700 dark:text-emerald-400">{money(row.paidCents ?? 0)}</td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums text-ink">{money(row.balanceCents ?? 0)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(row.totals.grandCents, company)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums text-emerald-700 dark:text-emerald-400">{money(row.paidCents ?? 0, company)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums text-ink">{money(row.balanceCents ?? 0, company)}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-line bg-background/40 font-bold">
                   <td className="px-3 py-2.5" colSpan={3}>Totals</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{money(invoiced)}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums text-emerald-700 dark:text-emerald-400">{money(paid)}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums text-ink">{money(balance)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{money(invoiced, company)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums text-emerald-700 dark:text-emerald-400">{money(paid, company)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums text-ink">{money(balance, company)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -505,6 +543,8 @@ export function StatementPaper({
 export function DeliveryPaper({ company, note, printOptions }: { company: Company; note: DeliveryNote; printOptions?: DocumentPrintOptions }) {
   const showAuthorityStamp = printOptions?.showAuthorityStamp ?? true;
   const showCustomerStamp = printOptions?.showCustomerStamp ?? true;
+  const showPreparedBy = printOptions?.showPreparedBy ?? true;
+  const showApprovedBy = printOptions?.showApprovedBy ?? true;
   const driverDetails = [
     note.driverName,
     note.vehicleReg ? `(${note.vehicleReg})` : "",
@@ -552,6 +592,8 @@ export function DeliveryPaper({ company, note, printOptions }: { company: Compan
             { label: "Linked Invoice", value: note.invoiceNumber },
             { label: "Status", value: note.status.replace(/_/g, " ").toUpperCase() },
             { label: "Driver / Vehicle", value: driverDetails },
+            ...(showPreparedBy ? [{ label: "Prepared by", value: printOptions?.preparedBy ?? note.preparedBy ?? "" }] : []),
+            ...(showApprovedBy ? [{ label: "Approved by", value: printOptions?.approvedByName ?? note.approvedByName ?? "" }] : []),
           ]} />
         </div>
       </div>
@@ -816,6 +858,8 @@ export function JobCardPaper({
 }) {
   const showAuthorityStamp = printOptions?.showAuthorityStamp ?? true;
   const showCustomerStamp = printOptions?.showCustomerStamp ?? true;
+  const showPreparedBy = printOptions?.showPreparedBy ?? true;
+  const showApprovedBy = printOptions?.showApprovedBy ?? true;
   const isTechnical = jobCard.pricingMode === "technical_no_prices";
 
   return (
@@ -876,6 +920,8 @@ export function JobCardPaper({
               { label: "CARD NO.", value: jobCard.number || "DRAFT" },
               { label: "DATE WORK READY", value: jobCard.dateWorkReady || "Pending Production" },
               { label: "STATUS", value: jobCard.status.toUpperCase() },
+              ...(showPreparedBy ? [{ label: "Prepared by", value: printOptions?.preparedBy ?? jobCard.preparedBy ?? "" }] : []),
+              ...(showApprovedBy ? [{ label: "Approved by", value: printOptions?.approvedByName ?? jobCard.approvedByName ?? "" }] : []),
             ]}
           />
         </div>
@@ -890,8 +936,8 @@ export function JobCardPaper({
             <th className="border border-line px-3 py-2 text-center font-display text-xs uppercase tracking-wide w-20">QTY</th>
             {!isTechnical && (
               <>
-                <th className="border border-line px-3 py-2 text-right font-display text-xs uppercase tracking-wide w-28">@ RATE</th>
-                <th className="border border-line px-3 py-2 text-right font-display text-xs font-bold uppercase tracking-wide w-32">KSHS.</th>
+                <th className="border border-line px-3 py-2 text-right font-display text-xs uppercase tracking-wide w-28">@ RATE ({company.currencyCode})</th>
+                <th className="border border-line px-3 py-2 text-right font-display text-xs font-bold uppercase tracking-wide w-32">{company.currencyCode}</th>
               </>
             )}
           </tr>
@@ -928,10 +974,10 @@ export function JobCardPaper({
                     {!isTechnical && (
                       <>
                         <td className="border border-line px-3 py-2.5 text-right font-mono text-muted tabular-nums">
-                          {formatKes(line.unitPriceCents)}
+                          {formatCurrency(line.unitPriceCents, company.currencyCode, company.currencySymbol)}
                         </td>
                         <td className="border border-line px-3 py-2.5 text-right font-mono font-bold tabular-nums text-ink">
-                          {formatKes(line.totalCents)}
+                          {formatCurrency(line.totalCents, company.currencyCode, company.currencySymbol)}
                         </td>
                       </>
                     )}
@@ -961,8 +1007,8 @@ export function JobCardPaper({
                       <td className="border border-line/50 px-3 py-1 text-center tabular-nums">{bi.qty} {bi.unit}</td>
                       {!isTechnical && (
                         <>
-                          <td className="border border-line/50 px-3 py-1 text-right font-mono tabular-nums">{formatKes(bi.unitPriceCents)}</td>
-                          <td className="border border-line/50 px-3 py-1 text-right font-mono tabular-nums">{formatKes(bi.qty * bi.unitPriceCents)}</td>
+                          <td className="border border-line/50 px-3 py-1 text-right font-mono tabular-nums">{formatCurrency(bi.unitPriceCents, company.currencyCode, company.currencySymbol)}</td>
+                          <td className="border border-line/50 px-3 py-1 text-right font-mono tabular-nums">{formatCurrency(bi.qty * bi.unitPriceCents, company.currencyCode, company.currencySymbol)}</td>
                         </>
                       )}
                     </tr>
@@ -974,10 +1020,10 @@ export function JobCardPaper({
           {!isTechnical && (
             <tr className="bg-paper font-bold">
               <td colSpan={4} className="border border-line px-3 py-2.5 text-right text-xs uppercase tracking-wider text-muted">
-                Total Amount (KES)
+                Total Amount ({company.currencyCode})
               </td>
               <td className="border border-line px-3 py-2.5 text-right font-mono text-base font-black text-action">
-                {formatKes(jobCard.grandCents)}
+                {formatCurrency(jobCard.grandCents, company.currencyCode, company.currencySymbol)}
               </td>
             </tr>
           )}
@@ -1218,7 +1264,7 @@ export function ReceiptPaper({
         <div className="flex flex-wrap justify-between items-baseline gap-2 border-b border-line/40 pb-3">
           <span className="text-xs font-bold uppercase tracking-wider text-muted">Amount Received</span>
           <span className="font-display text-2xl font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
-            KES {money(amountCents)}
+            {money(amountCents, company)}
           </span>
         </div>
         <div className="border-b border-line/40 pb-3">
@@ -1258,11 +1304,15 @@ function LineTable({
   vatMode,
   breakdownDisplayMode,
   showItemSpecs = true,
+  currencyCode = "KES",
+  currencySymbol = "",
 }: {
   lines: DocLine[];
   vatMode: string;
   breakdownDisplayMode?: "detailed" | "summary";
   showItemSpecs?: boolean;
+  currencyCode?: string;
+  currencySymbol?: string;
 }) {
   // Group lines by sectionTitle, preserving order of first appearance
   const sections: { title: string | null; lines: DocLine[] }[] = [];
@@ -1314,8 +1364,8 @@ function LineTable({
                 </td>
                 <td className="border border-line px-3 py-2.5 tabular-nums">1</td>
                 <td className="border border-line px-3 py-2.5 text-muted">package</td>
-                <td className="border border-line px-3 py-2.5 text-right tabular-nums font-medium">{money(sectionTotal)}</td>
-                <td className="border border-line px-3 py-2.5 text-right tabular-nums font-bold text-ink">{money(sectionTotal)}</td>
+                <td className="border border-line px-3 py-2.5 text-right tabular-nums font-medium">{money(sectionTotal, { currencyCode, currencySymbol })}</td>
+                <td className="border border-line px-3 py-2.5 text-right tabular-nums font-bold text-ink">{money(sectionTotal, { currencyCode, currencySymbol })}</td>
               </tr>
             );
           }
@@ -1349,8 +1399,8 @@ function LineTable({
                           : formatMilli(line.qtyMilli)}
                       </td>
                       <td className="border border-line px-3 py-2.5 text-muted">{line.unit}</td>
-                      <td className="border border-line px-3 py-2.5 text-right tabular-nums font-medium">{money(line.unitPriceCents)}</td>
-                      <td className="border border-line px-3 py-2.5 text-right tabular-nums font-bold text-ink">{money(amount)}</td>
+                      <td className="border border-line px-3 py-2.5 text-right tabular-nums font-medium">{money(line.unitPriceCents, { currencyCode, currencySymbol })}</td>
+                      <td className="border border-line px-3 py-2.5 text-right tabular-nums font-bold text-ink">{money(amount, { currencyCode, currencySymbol })}</td>
                     </tr>
                     {/* Breakdown items — only in detailed mode */}
                     {breakdownDisplayMode === "detailed" && customerVisibleBreakdownItems(breakdownItems).map((bi) => (
@@ -1375,7 +1425,7 @@ function LineTable({
                     Subtotal — {section.title}
                   </td>
                   <td className="border border-line px-3 py-2 text-right tabular-nums font-bold text-ink">
-                    {money(sectionTotal)}
+                    {money(sectionTotal, { currencyCode, currencySymbol })}
                   </td>
                 </tr>
               )}
@@ -1392,11 +1442,15 @@ function Totals({
   grand,
   discount: _discount,
   vatMode: _vatMode,
+  currencyCode = "KES",
+  currencySymbol = "",
 }: {
   rows: [string, number][];
   grand?: boolean;
   discount?: number;
   vatMode?: string;
+  currencyCode?: string;
+  currencySymbol?: string;
 }) {
   return (
     <div className="print-avoid-break mt-5 ml-auto w-full max-w-sm rounded-xl border border-line bg-background/20 p-3 text-sm">
@@ -1425,7 +1479,9 @@ function Totals({
                 isDeduction ? "text-emerald-700" : "",
               ].join(" ")}
             >
-              {isDeduction ? `− ${money(Math.abs(value))}` : money(value)}
+              {isDeduction
+                ? `− ${money(Math.abs(value), { currencyCode, currencySymbol })}`
+                : money(value, { currencyCode, currencySymbol })}
             </span>
           </p>
         );
@@ -1500,6 +1556,8 @@ export function RateCardPaper({
   const cardItems = card.items || [];
   const categories = Array.from(new Set(cardItems.map((i) => i.category || "General")));
   const cardDivision = card.division === "signage" ? "signage" : "branding";
+  const rateCurrency = card.currency || company.currencyCode;
+  const rateSymbol = rateCurrency === company.currencyCode ? company.currencySymbol : "";
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
@@ -1607,12 +1665,12 @@ export function RateCardPaper({
                           </td>
                           <td className="border border-line px-3 py-2.5 text-center font-mono text-muted">{item.unit}</td>
                           <td className="border border-line px-3 py-2.5 text-right font-mono font-bold text-ink">
-                            {formatKes(item.baseRateCents)}
+                            {formatCurrency(item.baseRateCents, rateCurrency, rateSymbol)}
                           </td>
                           {showInternalCosts && (
                             <>
                               <td className="border border-line px-3 py-2.5 text-right font-mono text-muted bg-amber-500/5">
-                                {(item.floorCostCents ?? 0) > 0 ? formatKes(item.floorCostCents!) : "—"}
+                                {(item.floorCostCents ?? 0) > 0 ? formatCurrency(item.floorCostCents!, rateCurrency, rateSymbol) : "—"}
                               </td>
                               <td className="border border-line px-3 py-2.5 text-center font-mono bg-amber-500/5">
                                 {(() => {
@@ -1642,7 +1700,7 @@ export function RateCardPaper({
                                       className="inline-flex items-center gap-1 rounded bg-action/10 px-2 py-0.5 font-mono text-2xs font-semibold text-ink"
                                     >
                                       <span>{t.minQty}+ {item.unit}:</span>
-                                      <span className="text-action font-bold">{formatKes(t.rateCents)}</span>
+                                      <span className="text-action font-bold">{formatCurrency(t.rateCents, rateCurrency, rateSymbol)}</span>
                                     </span>
                                   ))}
                                 </div>
@@ -1672,12 +1730,12 @@ export function RateCardPaper({
                                 {bi.unit}
                               </td>
                               <td className="border border-line/50 px-3 py-1 text-right font-mono text-xs tabular-nums text-muted">
-                                {formatKes(bi.unitPriceCents)}
+                                {formatCurrency(bi.unitPriceCents, rateCurrency, rateSymbol)}
                               </td>
                               {showInternalCosts && (
                                 <>
                                   <td className="border border-line/50 px-3 py-1 text-right font-mono text-2xs text-muted bg-amber-500/5">
-                                    {formatKes(bi.qty * bi.unitPriceCents)}
+                                    {formatCurrency(bi.qty * bi.unitPriceCents, rateCurrency, rateSymbol)}
                                   </td>
                                   <td className="border border-line/50 px-3 py-1 text-center text-2xs text-muted bg-amber-500/5">
                                     component
