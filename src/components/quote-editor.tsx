@@ -31,6 +31,7 @@ import {
   listJobCards,
   listQuotes,
   openJob,
+  promoteQuoteRevision,
   reviseQuote,
   saveClient,
   saveContact,
@@ -978,6 +979,8 @@ export function QuoteEditor({
   const [traceabilityLoadFailed, setTraceabilityLoadFailed] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [showPromotionModal, setShowPromotionModal] = useState(false);
+  const [promotionLoading, setPromotionLoading] = useState(false);
   const [breakdownDisplayMode, setBreakdownDisplayMode] = useState<"detailed" | "summary">("summary");
   const [showClientLogo, setShowClientLogo] = useState(true);
   const [clientRateCard, setClientRateCard] = useState<RateCard | null>(null);
@@ -1616,6 +1619,17 @@ export function QuoteEditor({
           {/* More actions for existing quote */}
           {!fresh && (
             <div className="flex items-center gap-1">
+              {canWriteQuote && revision > 1 && status === "draft" && (
+                <Button
+                  variant="ghost"
+                  className="h-9 text-xs px-2.5"
+                  disabled={dirty || promotionLoading}
+                  onClick={() => setShowPromotionModal(true)}
+                  title={dirty ? "Save or discard your edits before promoting this revision" : "Promote the latest unissued revision and remove earlier versions"}
+                >
+                  Promote as Original
+                </Button>
+              )}
               {locked && canWriteQuote && (
                 <Button
                   variant="ghost"
@@ -3025,6 +3039,33 @@ export function QuoteEditor({
           }
         }}
         onCancel={() => setShowDeleteModal(false)}
+      />
+      <ConfirmDeleteDialog
+        isOpen={showPromotionModal}
+        title={`Promote ${number} Revision ${revision} as the Original?`}
+        message="This keeps the current draft under the same quotation number and permanently removes earlier unissued versions. This cannot be undone."
+        confirmWord={number || "PROMOTE"}
+        warningDetails={[
+          "Promotion is blocked if any version was issued, shared, or linked to an operational record.",
+          "The current revision remains as the original quotation; its line items and client details are unchanged.",
+        ]}
+        loading={promotionLoading}
+        onConfirm={async () => {
+          setPromotionLoading(true);
+          try {
+            await run("Quotation promoted", async () => {
+              const promoted = await promoteQuoteRevision({ data: quoteId });
+              setRevision(promoted.quote.revision);
+              setStatus(promoted.quote.status);
+              setShowPromotionModal(false);
+              setDirty(false);
+              savedRef.current = true;
+            });
+          } finally {
+            setPromotionLoading(false);
+          }
+        }}
+        onCancel={() => setShowPromotionModal(false)}
       />
     </div>
   );

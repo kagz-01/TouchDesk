@@ -155,6 +155,9 @@ test("company export reports when the attachment size limit is exceeded", async 
     {
       query: async <T>(): Promise<T[]> =>
         [{ total_bytes: 25 * 1024 * 1024 + 1 }] as T[],
+      transaction: async () => {
+        throw new Error("Transactions are not used in this test.");
+      },
     },
   ) as Sql;
 

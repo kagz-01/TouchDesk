@@ -27,7 +27,12 @@ import {
   protectRateCardItemCosts,
 } from "./permissions.ts";
 import { buildCompanyExport } from "./company-export.server.ts";
-import { clientDeletionBlockers, quoteDeletionBlockers } from "./deletion-guards.ts";
+import {
+  clientDeletionBlockers,
+  draftDocumentDeletionBlockers,
+  quoteDeletionBlockers,
+  quotePromotionBlockers,
+} from "./deletion-guards.ts";
 import { normalizeKraPin } from "./client-identity.ts";
 import { z } from "zod";
 import {
@@ -1975,7 +1980,8 @@ export async function deleteQuote(userId: string, quoteId: string) {
       (select count(*) from job_cards where quote_id = ${quoteId} and company_id = ${c.companyId}) as job_cards,
       (select count(*) from requests where quote_id = ${quoteId} and company_id = ${c.companyId}) as requests,
       (select count(*) from files where entity_id = ${quoteId} and company_id = ${c.companyId}) as files,
-      (select count(*) from share_links where doc_id = ${quoteId} and company_id = ${c.companyId}) as share_links
+      (select count(*) from share_links where doc_id = ${quoteId} and company_id = ${c.companyId}) as share_links,
+      (select count(*) from quote_share_events where quote_id = ${quoteId} and company_id = ${c.companyId}) as share_events
   `)[0]!;
   const blockers = quoteDeletionBlockers({
     status: current.status,
@@ -1987,6 +1993,7 @@ export async function deleteQuote(userId: string, quoteId: string) {
     requests: n(dependencies, "requests"),
     files: n(dependencies, "files"),
     shareLinks: n(dependencies, "share_links"),
+    shareEvents: n(dependencies, "share_events"),
   });
   if (blockers.length > 0) {
     throw new Error(`Cannot delete quotation ${current.number || "draft"}. ${blockers.join(", ")}.`);
@@ -1996,6 +2003,94 @@ export async function deleteQuote(userId: string, quoteId: string) {
   await c.sql`delete from quotations where id = ${quoteId} and company_id = ${c.companyId}`;
   await audit(c, "delete", "quotation", quoteId, current.number || "draft");
   return listQuotes(userId);
+}
+
+export async function promoteQuoteRevision(userId: string, quoteId: string) {
+  const c = await contextFor(userId);
+  assertModuleWrite(c.effectivePermissions, "viewCommercialPricing");
+  await c.sql.transaction(async (sql) => {
+    const tx = { ...c, sql };
+    const snapshot = await quoteById(tx, quoteId);
+
+    const family = await sql<Row>`select id, revision, status from quotations
+      where company_id = ${c.companyId} and root_id = ${snapshot.rootId}
+      order by revision for update`;
+    const current = await quoteById(tx, quoteId);
+    if (current.rootId !== snapshot.rootId) {
+      throw new Error("Quotation history changed before promotion; refresh and try again.");
+    }
+    if (current.isTemplate) throw new Error("Templates are edited directly.");
+    const familyStatuses = family.map((row) => s(row, "status"));
+    const dependencies = (await sql<Row>`
+      select
+        count(*) as family_count,
+        coalesce(max(revision), 0) as latest_revision,
+        (select count(*) from jobs where company_id = ${c.companyId} and quote_id in (
+          select id from quotations where company_id = ${c.companyId} and root_id = ${current.rootId}
+        )) as jobs,
+        (select count(*) from invoices where company_id = ${c.companyId} and quote_id in (
+          select id from quotations where company_id = ${c.companyId} and root_id = ${current.rootId}
+        )) as invoices,
+        (select count(*) from delivery_notes where company_id = ${c.companyId} and source_quote_id in (
+          select id from quotations where company_id = ${c.companyId} and root_id = ${current.rootId}
+        )) as deliveries,
+        (select count(*) from job_cards where company_id = ${c.companyId} and quote_id in (
+          select id from quotations where company_id = ${c.companyId} and root_id = ${current.rootId}
+        )) as job_cards,
+        (select count(*) from requests where company_id = ${c.companyId} and quote_id in (
+          select id from quotations where company_id = ${c.companyId} and root_id = ${current.rootId}
+        )) as requests,
+        (select count(*) from quote_allocations where company_id = ${c.companyId} and quote_id in (
+          select id from quotations where company_id = ${c.companyId} and root_id = ${current.rootId}
+        )) as allocations,
+        (select count(*) from files where company_id = ${c.companyId} and entity_id in (
+          select id from quotations where company_id = ${c.companyId} and root_id = ${current.rootId}
+        )) as files,
+        (select count(*) from share_links where company_id = ${c.companyId} and doc_id in (
+          select id from quotations where company_id = ${c.companyId} and root_id = ${current.rootId}
+        )) as share_links,
+        (select count(*) from quote_share_events where company_id = ${c.companyId} and quote_id in (
+          select id from quotations where company_id = ${c.companyId} and root_id = ${current.rootId}
+        )) as share_events
+      from quotations
+      where company_id = ${c.companyId} and root_id = ${current.rootId}
+    `)[0];
+    if (!dependencies) throw new Error("Quotation history could not be checked.");
+
+    const blockers = quotePromotionBlockers({
+      status: current.status,
+      revision: current.revision,
+      latestRevision: n(dependencies, "latest_revision"),
+      familyStatuses,
+      jobs: n(dependencies, "jobs"),
+      invoices: n(dependencies, "invoices"),
+      deliveries: n(dependencies, "deliveries"),
+      jobCards: n(dependencies, "job_cards"),
+      requests: n(dependencies, "requests"),
+      allocations: n(dependencies, "allocations"),
+      files: n(dependencies, "files"),
+      shareLinks: n(dependencies, "share_links"),
+      shareEvents: n(dependencies, "share_events"),
+    });
+    if (blockers.length > 0) {
+      throw new Error(`Cannot promote quotation revision. ${blockers.join(", ")}.`);
+    }
+
+    const removed = await sql<Row>`delete from quotations
+      where company_id = ${c.companyId} and root_id = ${current.rootId} and id <> ${quoteId}
+      returning id`;
+    const promoted = await sql<Row>`update quotations set root_id = ${quoteId}, revision = 1, updated_at = now()
+      where id = ${quoteId} and company_id = ${c.companyId} and root_id = ${current.rootId}
+      returning id`;
+    if (promoted.length !== 1 || removed.length === 0) {
+      throw new Error("Quotation history changed before promotion; refresh and try again.");
+    }
+    for (const previous of removed) {
+      await audit(tx, "delete", "quotation", s(previous, "id"), "Prior revision removed during promotion");
+    }
+    await audit(tx, "promote", "quotation", quoteId, "Latest draft revision promoted to original");
+  });
+  return getQuote(userId, quoteId);
 }
 
 export async function reviseQuote(userId: string, quoteId: string) {
@@ -3223,6 +3318,63 @@ export async function saveDelivery(
   return getDelivery(userId, current.id);
 }
 
+export async function deleteDraftDelivery(userId: string, deliveryId: string) {
+  const c = await contextFor(userId);
+  assertOperationsWrite(c.effectivePermissions);
+  const result = (await c.sql<Row>`
+    with target as materialized (
+      select id, status, signed_at, signature_data, dispatched_at, driver_name
+      from delivery_notes where id = ${deliveryId} and company_id = ${c.companyId}
+    ),
+    dependencies as materialized (
+      select
+        target.status,
+        (coalesce(target.signed_at, '') <> '' or coalesce(target.signature_data, '') <> '') as signed,
+        (coalesce(target.dispatched_at, '') <> '' or coalesce(target.driver_name, '') <> '') as dispatched,
+        (select count(*) from files where company_id = ${c.companyId} and entity_id = target.id) as files,
+        (select count(*) from share_links where company_id = ${c.companyId} and doc_id = target.id) as share_links
+      from target
+    ),
+    eligible as materialized (
+      select * from dependencies
+      where status = 'draft' and not signed and not dispatched and files = 0 and share_links = 0
+    ),
+    allocations as (
+      delete from quote_allocations allocation using eligible
+      where allocation.company_id = ${c.companyId}
+        and allocation.child_type = 'delivery' and allocation.child_id = ${deliveryId}
+      returning allocation.id
+    ),
+    deleted as (
+      delete from delivery_notes delivery using eligible
+      where delivery.id = ${deliveryId} and delivery.company_id = ${c.companyId}
+        and (select count(*) from allocations) >= 0
+      returning delivery.id
+    ),
+    audit_event as (
+      insert into audit_log (company_id, user_id, action, entity, entity_id, detail)
+      select ${c.companyId}, ${c.userId}, 'delete', 'delivery', deleted.id, 'Unissued draft delivery note deleted'
+      from deleted
+      returning entity_id
+    )
+    select dependencies.*, (select count(*) from deleted) as deleted_count
+    from dependencies
+  `)[0];
+  if (!result) throw new Error("Delivery note not found.");
+  if (n(result, "deleted_count") !== 1) {
+    const blockers = draftDocumentDeletionBlockers({
+      status: s(result, "status"),
+      signed: b(result, "signed"),
+      dispatched: b(result, "dispatched"),
+      files: n(result, "files"),
+      shareLinks: n(result, "share_links"),
+    });
+    if (blockers.length > 0) throw new Error(`Cannot delete delivery note. ${blockers.join(", ")}.`);
+    throw new Error("Delivery note changed before deletion; refresh and try again.");
+  }
+  return listDeliveries(userId);
+}
+
 export async function signDelivery(userId: string, deliveryId: string, signedName: string, signatureData: string, receiverTitle?: string, stampData?: string, goodsCondition?: string) {
   const c = await contextFor(userId);
   assertOperationsWrite(c.effectivePermissions);
@@ -3856,6 +4008,53 @@ export async function saveJobCard(
   return getJobCard(userId, current.id);
 }
 
+export async function deleteDraftJobCard(userId: string, jobCardId: string) {
+  const c = await contextFor(userId);
+  assertOperationsWrite(c.effectivePermissions);
+  const result = (await c.sql<Row>`
+    with target as materialized (
+      select id, status, client_signature, client_signed_at
+      from job_cards where id = ${jobCardId} and company_id = ${c.companyId}
+    ),
+    dependencies as materialized (
+      select
+        target.status,
+        (coalesce(target.client_signature, '') <> '' or coalesce(target.client_signed_at, '') <> '') as signed,
+        (select count(*) from files where company_id = ${c.companyId} and entity_id = target.id) as files,
+        (select count(*) from share_links where company_id = ${c.companyId} and doc_id = target.id) as share_links
+      from target
+    ),
+    eligible as materialized (
+      select * from dependencies where status = 'draft' and not signed and files = 0 and share_links = 0
+    ),
+    deleted as (
+      delete from job_cards card using eligible
+      where card.id = ${jobCardId} and card.company_id = ${c.companyId}
+      returning card.id
+    ),
+    audit_event as (
+      insert into audit_log (company_id, user_id, action, entity, entity_id, detail)
+      select ${c.companyId}, ${c.userId}, 'delete', 'job_card', deleted.id, 'Unissued draft job card deleted'
+      from deleted
+      returning entity_id
+    )
+    select dependencies.*, (select count(*) from deleted) as deleted_count
+    from dependencies
+  `)[0];
+  if (!result) throw new Error("Job card not found.");
+  if (n(result, "deleted_count") !== 1) {
+    const blockers = draftDocumentDeletionBlockers({
+      status: s(result, "status"),
+      signed: b(result, "signed"),
+      files: n(result, "files"),
+      shareLinks: n(result, "share_links"),
+    });
+    if (blockers.length > 0) throw new Error(`Cannot delete job card. ${blockers.join(", ")}.`);
+    throw new Error("Job card changed before deletion; refresh and try again.");
+  }
+  return listJobCards(userId);
+}
+
 export async function publicSignJobCard(
   shareToken: string,
   clientName: string,
@@ -4307,6 +4506,58 @@ export async function issueInvoice(userId: string, invoiceId: string) {
     where id = ${invoiceId} and company_id = ${c.companyId}`;
   await audit(c, "issue", "invoice", invoiceId, number);
   return getInvoice(userId, invoiceId);
+}
+
+export async function deleteDraftInvoice(userId: string, invoiceId: string) {
+  const c = await contextFor(userId);
+  assertPermission(c.effectivePermissions, "manageFinance");
+  const result = (await c.sql<Row>`
+    with target as materialized (
+      select id, status from invoices where id = ${invoiceId} and company_id = ${c.companyId}
+    ),
+    dependencies as materialized (
+      select
+        target.status,
+        (select count(*) from payments where company_id = ${c.companyId} and invoice_id = target.id) as payments,
+        (select count(*) from receipts where company_id = ${c.companyId} and invoice_id = target.id) as receipts,
+        (select count(*) from credit_notes where company_id = ${c.companyId} and invoice_id = target.id) as credit_notes,
+        (select count(*) from files where company_id = ${c.companyId} and entity_id = target.id) as files,
+        (select count(*) from share_links where company_id = ${c.companyId} and doc_id = target.id) as share_links
+      from target
+    ),
+    eligible as materialized (
+      select * from dependencies
+      where status = 'draft' and payments = 0 and receipts = 0 and credit_notes = 0
+        and files = 0 and share_links = 0
+    ),
+    deleted as (
+      delete from invoices invoice using eligible
+      where invoice.id = ${invoiceId} and invoice.company_id = ${c.companyId}
+      returning invoice.id
+    ),
+    audit_event as (
+      insert into audit_log (company_id, user_id, action, entity, entity_id, detail)
+      select ${c.companyId}, ${c.userId}, 'delete', 'invoice', deleted.id, 'Unissued draft invoice deleted'
+      from deleted
+      returning entity_id
+    )
+    select dependencies.*, (select count(*) from deleted) as deleted_count
+    from dependencies
+  `)[0];
+  if (!result) throw new Error("Invoice not found.");
+  if (n(result, "deleted_count") !== 1) {
+    const blockers = draftDocumentDeletionBlockers({
+      status: s(result, "status"),
+      payments: n(result, "payments"),
+      receipts: n(result, "receipts"),
+      creditNotes: n(result, "credit_notes"),
+      files: n(result, "files"),
+      shareLinks: n(result, "share_links"),
+    });
+    if (blockers.length > 0) throw new Error(`Cannot delete invoice. ${blockers.join(", ")}.`);
+    throw new Error("Invoice changed before deletion; refresh and try again.");
+  }
+  return listInvoices(userId);
 }
 
 export async function createCreditNote(userId: string, invoiceId: string, amountCents: number, reason: string) {
