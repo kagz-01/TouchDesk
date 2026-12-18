@@ -87,6 +87,9 @@ import {
   deleteCatalogItem,
   deleteClient,
   deleteCompliance,
+  deleteDraftDelivery,
+  deleteDraftInvoice,
+  deleteDraftJobCard,
   deleteFile,
   deleteQuote,
   deleteRateCard,
@@ -3826,6 +3829,8 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
   const [stampData, setStampData] = useState("");
   const [err, setErr] = useState("");
   const [showDispatchModal, setShowDispatchModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteLoading, setDeleteLoading] = useState(false);
   const [printOptions, setPrintOptions] = useState<Required<DocumentPrintOptions>>({ ...DEFAULT_DOC_PRINT_OPTIONS });
 
   // New Delivery Note state
@@ -4435,6 +4440,11 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
             Quote {note.sourceQuoteNumber || "source"}
           </Link>
         ) : null}
+        {canWriteOperations && note.status === "draft" && (
+          <Button variant="ghost" onClick={() => setShowDeleteModal(true)}>
+            <Trash2 className="size-3.5" /> Delete Draft
+          </Button>
+        )}
         {note.status === "draft" && (
           <Button onClick={() => void run("Issued", () => saveDelivery({ data: { ...note, issue: true } }).then(setNote))}>
             Issue
@@ -4708,6 +4718,30 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
       ) : null}
 
       <AttachmentsPanel entity="delivery" entityId={note.id} />
+
+      <ConfirmDeleteDialog
+        isOpen={showDeleteModal}
+        title={`Delete Draft Delivery Note ${note.number}?`}
+        message="This unissued delivery note will be permanently removed. It cannot be recovered."
+        confirmWord={note.number || "DELETE"}
+        warningDetails={[
+          "Only unsigned, undispatched drafts without attachments or share links can be deleted.",
+          "Any reserved quotation quantities will be released.",
+        ]}
+        loading={deleteLoading}
+        onConfirm={async () => {
+          setDeleteLoading(true);
+          try {
+            await run("Draft delivery note deleted", async () => {
+              await deleteDraftDelivery({ data: note.id });
+              navigate({ to: "/deliveries" });
+            });
+          } finally {
+            setDeleteLoading(false);
+          }
+        }}
+        onCancel={() => setShowDeleteModal(false)}
+      />
 
       <DispatchModal
         isOpen={showDispatchModal}
@@ -5469,6 +5503,8 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
   const isNew = jobCardId === "new";
   const [card, setCard] = useState<Awaited<ReturnType<typeof getJobCard>> | null>(null);
   const [err, setErr] = useState("");
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteLoading, setDeleteLoading] = useState(false);
   const [signerName, setSignerName] = useState("");
   const [signerTitle, setSignerTitle] = useState("");
   const [signerComments, setSignerComments] = useState("");
@@ -5930,6 +5966,11 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
             <span>Quote {card.quoteNumber || ""}</span>
           </Link>
         ) : null}
+        {canWriteOperations && card.status === "draft" && !editing && (
+          <Button variant="ghost" onClick={() => setShowDeleteModal(true)}>
+            <Trash2 className="size-3.5" /> Delete Draft
+          </Button>
+        )}
         {!isSigned && canWriteOperations && (
           editing ? (
             <>
@@ -6259,6 +6300,30 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
       )}
 
       <AttachmentsPanel entity="job_card" entityId={card.id} />
+
+      <ConfirmDeleteDialog
+        isOpen={showDeleteModal}
+        title={`Delete Draft Job Card ${card.number}?`}
+        message="This unsigned draft job card will be permanently removed. It cannot be recovered."
+        confirmWord={card.number || "DELETE"}
+        warningDetails={[
+          "Only unsigned drafts without attachments or share links can be deleted.",
+          "The linked job and quotation, if any, will remain unchanged.",
+        ]}
+        loading={deleteLoading}
+        onConfirm={async () => {
+          setDeleteLoading(true);
+          try {
+            await run("Draft job card deleted", async () => {
+              await deleteDraftJobCard({ data: card.id });
+              navigate({ to: "/job-cards" });
+            });
+          } finally {
+            setDeleteLoading(false);
+          }
+        }}
+        onCancel={() => setShowDeleteModal(false)}
+      />
     </div>
   );
 }
@@ -6463,6 +6528,8 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   const isNew = invoiceId === "new";
   const [data, setData] = useState<Awaited<ReturnType<typeof getInvoice>> | null>(null);
   const [err, setErr] = useState("");
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteLoading, setDeleteLoading] = useState(false);
   const [amount, setAmount] = useState("");
   const [paidOn, setPaidOn] = useState(todayNairobi());
   const [method, setMethod] = useState("mpesa");
@@ -7242,6 +7309,11 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           </div>
         }
       >
+        {invoice.status === "draft" && canManageFinance && (
+          <Button variant="ghost" onClick={() => setShowDeleteModal(true)}>
+            <Trash2 className="size-3.5" /> Delete Draft
+          </Button>
+        )}
         {invoice.status === "draft" && canManageFinance ? (
           <Button onClick={() => void run("Invoice issued", () => issueInvoice({ data: invoice.id }).then(setData))}>
             🚀 Issue Official Invoice
@@ -7743,6 +7815,29 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
         </Panel>
         </div>
       ) : null}
+      <ConfirmDeleteDialog
+        isOpen={showDeleteModal}
+        title={`Delete Draft Invoice ${invoice.number || "Draft"}?`}
+        message="This unissued draft invoice will be permanently removed. It cannot be recovered."
+        confirmWord={invoice.number || "DELETE"}
+        warningDetails={[
+          "Only drafts without payments, receipts, credit notes, attachments, or share links can be deleted.",
+          "Issued invoices must be corrected with a credit note, not erased.",
+        ]}
+        loading={deleteLoading}
+        onConfirm={async () => {
+          setDeleteLoading(true);
+          try {
+            await run("Draft invoice deleted", async () => {
+              await deleteDraftInvoice({ data: invoice.id });
+              navigate({ to: "/invoices" });
+            });
+          } finally {
+            setDeleteLoading(false);
+          }
+        }}
+        onCancel={() => setShowDeleteModal(false)}
+      />
     </div>
   );
 }

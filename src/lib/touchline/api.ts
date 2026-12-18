@@ -223,6 +223,11 @@ export const deleteQuote = createServerFn({ method: "POST" })
   .validator((quoteId: string) => quoteId)
   .handler(async ({ context, data: quoteId }) => (await data()).deleteQuote(context.userId, quoteId));
 
+export const promoteQuoteRevision = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((quoteId: string) => quoteId)
+  .handler(async ({ context, data: quoteId }) => (await data()).promoteQuoteRevision(context.userId, quoteId));
+
 export const listJobs = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => (await data()).listJobs(context.userId));
@@ -438,6 +443,11 @@ export const saveDelivery = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) => (await data()).saveDelivery(context.userId, input as never));
 
+export const deleteDraftDelivery = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((deliveryId: string) => deliveryId)
+  .handler(async ({ context, data: deliveryId }) => (await data()).deleteDraftDelivery(context.userId, deliveryId));
+
 export const signDelivery = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { id: string; signedName: string; signatureData: string; receiverTitle?: string; stampData?: string; goodsCondition?: string }) => input)
@@ -501,6 +511,11 @@ export const saveJobCard = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) => (await data()).saveJobCard(context.userId, input as never));
+
+export const deleteDraftJobCard = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((jobCardId: string) => jobCardId)
+  .handler(async ({ context, data: jobCardId }) => (await data()).deleteDraftJobCard(context.userId, jobCardId));
 
 export const publicSignJobCard = createServerFn({ method: "POST" })
   .validator(
@@ -590,6 +605,11 @@ export const saveInvoice = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) => (await data()).saveInvoice(context.userId, input as never));
+
+export const deleteDraftInvoice = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((invoiceId: string) => invoiceId)
+  .handler(async ({ context, data: invoiceId }) => (await data()).deleteDraftInvoice(context.userId, invoiceId));
 
 export const issueInvoice = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

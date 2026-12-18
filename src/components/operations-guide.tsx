@@ -140,6 +140,11 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Confirm the client, division, specifications, dimensions, quantities, units, options, tax mode, validity date, delivery scope, and agreed payment terms before sending. Use the correct revision and avoid relying on default terms without checking them.",
       },
       {
+        title: "Edit drafts and consolidate revisions safely.",
+        detail:
+          "Edit an unissued draft in place. If the latest quotation revision is still a draft and no version was issued, shared, or linked to jobs, invoices, deliveries, requests, files, or allocations, use Promote as Original to keep its base number and remove earlier versions. Once a quotation has external or operational history, preserve the revision trail and create a new revision for changes.",
+      },
+      {
         title: "Use the approval chain.",
         detail:
           "Only Boss and Admin roles can approve or reject quotations. The Boss configures the Admin approval limit in Company Profile; Admins must refer higher-value quotations to the Boss. Custom-role permissions do not bypass this approval rule.",
@@ -242,6 +247,11 @@ const GUIDE_SECTIONS: GuideSection[] = [
         detail:
           "The recipient can provide a name, signature, title, optional stamp, and goods-condition note on the public delivery link. A stamp image is not independent identity verification. Signed delivery notes are locked; correct mistakes through the approved follow-up process.",
       },
+      {
+        title: "Remove an unused draft.",
+        detail:
+          "Delete Draft is available for unsigned, undispatched delivery notes and job cards without attachments or share links. Deleting a draft delivery releases its reserved quotation quantities. Issued, shared, dispatched, or signed records remain protected.",
+      },
     ],
   },
   {
@@ -253,6 +263,11 @@ const GUIDE_SECTIONS: GuideSection[] = [
         title: "Invoice from agreed terms.",
         detail:
           "Check the accepted scope, client tax details, invoice date, due date, tax treatment, and payment terms before issuing. Use the correct invoice type for the agreed milestone or balance; do not assume a default deposit or tax setting applies to every client.",
+      },
+      {
+        title: "Edit or remove a draft.",
+        detail:
+          "Draft invoices remain editable. Delete Draft is allowed only before issue and when there are no payments, receipts, credit notes, attachments, or share links. Issued invoices are corrected with credit notes, never erased.",
       },
       {
         title: "Verify funds before recording settlement.",
