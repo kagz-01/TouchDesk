@@ -1,18 +1,18 @@
-# TouchDesk Ops
+# TouchDesk
 ## Product, Value Proposition, and National SaaS Plan
 
-**Assessment date:** 5 December 2026<br>
-**Product name:** TouchDesk Ops (working commercial name)<br>
-**Prepared for:** [Company Name]<br>
-**Purpose:** Explain the product opportunity, value to customers, current
-capabilities, national growth strategy, and the improvements required to build
-a dependable SaaS business.
+**Assessment date:** 18 December 2026<br>
+**Product name:** TouchDesk<br>
+**Positioning:** Operations and job-management platform<br>
+**Prepared for:** Touchline Branding Limited and prospective design partners<br>
+**Status:** Internal commercial assessment; not an approved offer, price list,
+or service agreement.
 
 ---
 
 ## 1. Executive opportunity
 
-TouchDesk Ops is an operations platform for companies that quote work,
+TouchDesk is an operations platform for companies that quote work,
 coordinate its completion, deliver goods or services, and collect payment. It
 connects customer records, quotations, jobs, delivery documents, invoices, and
 payment history in one workspace.
@@ -23,21 +23,22 @@ the team manage the work between an agreed customer requirement and payment.
 It is not a website builder or a replacement for a company's existing
 accounting system.
 
-The product has a substantial working foundation. It began as a
-single-company application, however, and **is not yet ready to host independent
-companies as a commercial multi-tenant SaaS service**. The first priorities
-are safe company separation, reliable production data, reusable company
-configuration, and verified integrations.
+The product has a substantial working foundation. Tenant routing, company
+memberships, active-company selection, and selected cross-company isolation
+tests are implemented. However, **TouchDesk is not yet ready for routine
+commercial onboarding of unrelated companies**. Controlled new-company
+provisioning, full tenant-path verification, production backup and restore,
+repeatable onboarding/support, and customer validation remain open.
 
 ### The value proposition
 
-> **TouchDesk Ops helps your team manage customers, quotations, active work,
+> **TouchDesk helps your team manage customers, quotations, active work,
 > delivery, invoices, and payments in one connected workspace—configured for
 > the way your company operates.**
 
 ### Short company pitch
 
-> TouchDesk Ops connects the key records behind your work: customer details,
+> TouchDesk connects the key records behind your work: customer details,
 > agreed quotations, job progress, delivery documents, invoices, and payments.
 > Instead of reconstructing a job's history from several separate tools, staff
 > can work from one shared operational record. We propose starting with a
@@ -82,7 +83,8 @@ lifecycle.
 - Pricing calculations for supported piece, area, letter, linear, lump-sum,
   and apparel methods.
 - Quote revisions, duplication, reusable templates, status tracking, and
-  customer acceptance through a shared document link.
+  customer acceptance through a shared document link, including optional
+  customer signature and stamp capture.
 - Catalog entries, price breaks, client-specific rate cards, negotiated rates,
   and volume tiers.
 
@@ -99,7 +101,10 @@ lifecycle.
 
 - Delivery notes created from jobs or independently.
 - Partial delivery, dispatch details, recipient information, goods condition,
-  and signature capture.
+  signature capture, and optional stamp capture.
+- Prepared-by and approved-by display names on supported quotations, invoices,
+  delivery notes, and job cards. These are document sign-off fields, not
+  authorization controls or proof that a separate approval workflow occurred.
 - Shareable document links so customers can review or sign selected documents
   from a mobile device.
 
@@ -119,7 +124,7 @@ lifecycle.
 - CSV report output and supported document print, PDF, or DOCX output.
 - Compliance document storage and expiry information.
 - Company details, selected tax/payment settings, default terms, document
-  prefixes, logos, and team roles (`boss`, `admin`, and `viewer`).
+  prefixes, logos, and preset or custom role permissions.
 
 ### How the workflow connects
 
@@ -137,6 +142,11 @@ and statements can be shared through tokenized public links. Depending on the
 document, the recipient can view, download, accept, sign, or confirm delivery
 without a TouchDesk account. Staff can also copy links, open pre-filled
 WhatsApp messages, or send supported documents by email.
+
+The public acceptance/signature flow is available for quotations and eligible
+client rate agreements. Delivery sign-off is captured on the delivery
+workflow; staff-entered prepared-by/approved-by names remain separate from
+customer acceptance.
 
 ## 4. Who can benefit
 
@@ -273,15 +283,17 @@ reliable company isolation and data storage.
 
 The current application includes settings for company details, contact and
 payment information, selected tax details, default terms, deposit and quote
-validity settings, document prefixes, logos, user roles, catalog items, and
-client pricing.
+validity settings, document prefixes, logos, preset and custom role
+permissions, catalog items, and client pricing. Company memberships and
+tenant-database routing are implemented. Existing-company invitations and
+membership removal are supported.
 
 ### What still needs product work
 
 The app does not yet provide a general no-code workflow builder. Work stages,
-document fields, some labels, currency assumptions, and local rules are
-predefined. Arbitrary custom fields, customer-designed modules, and all
-possible integrations should not be promised as self-service features.
+document fields, some labels, and local rules are predefined. Arbitrary custom
+fields, customer-designed modules, self-service new-company provisioning, and
+all possible integrations should not be promised as self-service features.
 
 A sustainable customization model is:
 
@@ -306,9 +318,17 @@ need it and the ongoing support cost is understood.
   Safaricom.
 - Offline support currently replays selected queued actions; it is not full
   offline use.
-- KES, Kenyan tax fields, and Nairobi date handling exist; multi-currency and
-  multi-jurisdiction support are not complete.
+- Company currency can be configured for supported two-decimal currencies.
+  Kenyan tax fields and Nairobi date handling exist; multi-jurisdiction tax
+  support is not complete.
 - Website/marketing-site functionality is outside this product proposition.
+- Production backups and a successful restore rehearsal are not verified in
+  the operational record. Do not promise recovery targets as service
+  guarantees.
+- Subscription billing, approved service levels, published support hours, and
+  a repeatable customer support operation are not established.
+- A second-company live pilot and measured customer outcomes have not been
+  validated.
 
 ## 9. Startup SaaS business model
 
@@ -407,40 +427,49 @@ optional, and out-of-scope needs.
 **Done when:** There is a documented customer profile, workflow map, pilot
 goal, baseline, and agreed scope. No code change is required for this phase.
 
-### Feature 1 — Company isolation and membership model (release blocker)
+### Feature 1 — Company isolation and membership model (partially implemented)
 
-**Current gap:** The schema enforces one company, and a user can belong to
-only one company.
+**Implemented:** Separate tenant database routing, company-scoped
+memberships, active-company selection, and tests for selected cross-company
+reads and writes. Existing-company invitations and company-specific access
+removal are also implemented.
 
-**Work:** Support independent company workspaces and company-scoped
-memberships. Decide whether users may join more than one company. Check every
-record, file, report, export, public link, background action, and mutation.
+**Remaining gap:** Company provisioning with verified owner confirmation and
+tenant-database setup is not controlled end to end. The checklist to verify
+every company-owned record, report, attachment, export, public link,
+background action, and mutation is not complete. Export/deletion and recovery
+also remain open.
 
-**Done when:** Automated tests create two companies and prove users can only
-read or change their own data, including shared documents and files.
+**Done when:** A reviewed provisioning flow exists, the full tenant-path
+inventory has been tested, and company access, export/deletion, and recovery
+controls have passed their release gates.
 
 ### Feature 2 — Safe account onboarding and role permissions (release blocker)
 
-**Current gap:** First-time account assignment is designed for an internal
-team, not commercial company enrollment.
+**Current gap:** Existing-company team invitations and role permissions exist,
+but first-time setup of a new company with verified owner confirmation and
+tenant-database provisioning is not yet a controlled commercial enrollment
+flow.
 
-**Work:** Add explicit company creation and invitations, invitation
-acceptance, deactivation, and least-privilege defaults. Define a role
-capability matrix and enforce it on server operations as well as screens.
+**Work:** Add controlled company creation, verified owner confirmation, and
+tenant-database provisioning. Finish the onboarding and offboarding process,
+including data import/export/deletion and least-privilege role defaults.
+Continue reviewing role enforcement across server operations and screens.
 
 **Done when:** Users cannot join a company without an approved flow, and tests
 cover sensitive reads/writes for every role.
 
 ### Feature 3 — Durable production data and recovery (release blocker)
 
-**Current gap:** The current database layer may fall back to in-memory PGLite
-if its external PostgreSQL connection fails; production provider guidance is
-also inconsistent.
+**Implemented:** Production requires Supabase PostgreSQL and fails visibly
+when the configured production database is missing or unreachable rather
+than falling back to temporary PGLite storage.
 
-**Work:** Choose and document one production database setup. Make production
-database failure visible rather than switching to temporary storage. Configure
-backups, retention, alerting, and restore drills. Define data export and
-deletion.
+**Remaining gap:** The operational notes last verified on 16 December 2026
+report that the approved backup workflow is disabled and no successful backup
+or restore is evidenced. Re-verify the live status, then configure backup
+credentials, schedule, notifications, access restrictions, retention, and
+restore drills. Define and validate data export and deletion.
 
 **Done when:** A simulated database outage cannot produce a new or empty
 customer workspace, and a tested backup can restore known data.
@@ -608,7 +637,7 @@ supported sustainably.
 “Done” means TouchDesk can safely and sustainably serve the initial paying
 customers; it does not mean every conceivable feature is built.
 
-The initial SaaS release is ready when:
+TouchDesk is ready for an initial paid SaaS release only when:
 
 - independent companies have proven data separation;
 - onboarding, roles, and company configuration are safe and repeatable;
@@ -619,7 +648,26 @@ The initial SaaS release is ready when:
 - a paid pilot demonstrates customer value and willingness to pay; and
 - support, hosting, and acquisition costs can sustain the business.
 
-## 15. Closing proposition
+## 15. Commercial materials still requiring approval
+
+This assessment and the customer overview draft are discussion materials, not
+commercial terms. Before making an offer, the owner should approve:
+
+- pilot scope, fees, payment schedule, and any implementation charges;
+- supported customer onboarding, migration, training, and offboarding;
+- support hours, response expectations, maintenance communication, and
+  incident escalation;
+- privacy notice, data-processing terms, retention, export, deletion,
+  subprocessor/provider details, and jurisdictional obligations with
+  appropriate professional review;
+- service availability and recovery objectives, based on demonstrated
+  operations rather than targets alone; and
+- the exact integrations, features, and custom work included in the offer.
+
+Do not publish prices, legal terms, privacy guarantees, service levels, or
+recovery commitments until they have been reviewed and approved.
+
+## 16. Closing proposition
 
 TouchDesk's opportunity is to become the practical operations workspace that
 helps companies keep work moving and understand its status from commercial
@@ -638,10 +686,10 @@ support economics justify it.
 
 - [README.md](./README.md) — current product overview, technology, setup, and
   limitations.
-- [migrations/schema.sql](./migrations/schema.sql) — current company and
-  membership constraints.
+- [migrations/schema.sql](./migrations/schema.sql) — tenant and membership
+  schema.
 - [src/lib/touchline/data.server.ts](./src/lib/touchline/data.server.ts) —
-  company context and account assignment.
+  company-scoped workflows and business rules.
 - [src/lib/touchline/etims.ts](./src/lib/touchline/etims.ts) — current mock
   tax/payment adapter behavior.
 - [src/lib/db.ts](./src/lib/db.ts) — database selection and fallback behavior.
