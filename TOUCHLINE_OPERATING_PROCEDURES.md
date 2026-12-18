@@ -1,6 +1,8 @@
 # TouchDesk Operating Procedures
 
-**Scope:** Touchline's current single-company production workspace.
+**Scope:** Operational procedures for Touchline's workspace only. TouchDesk
+has technical multi-company routing and membership foundations, but this
+document is not an onboarding or support procedure for other companies.
 
 These procedures complement the in-app Operations Guide and the recovery
 runbook. Named staff owners and private contact details must be maintained in
@@ -17,6 +19,25 @@ Touchline's approved internal operations record, not in this public repository.
    procedures relevant to their role.
 5. For someone who is leaving or changing duties, remove or change access
    immediately and revoke active sessions.
+
+## Document sign-off and customer acceptance
+
+1. In a supported quotation, invoice, delivery note, or job card, use the
+   shared **Document sign-off** section to enter the prepared-by and
+   approved-by display names. Enter names only when the corresponding person
+   has actually prepared or approved the document under Touchline's process.
+2. In print options, choose whether those sign-off fields appear on the
+   output. Print visibility controls presentation; it does not create,
+   authorize, or verify an approval.
+3. Keep internal sign-off separate from customer acceptance. For quotations
+   and eligible client rate agreements, use the customer-facing acceptance
+   flow and review any submitted signature or optional stamp on the document.
+4. For deliveries, capture the recipient's acknowledgment on the delivery
+   workflow when appropriate. Do not treat a prepared-by/approved-by name as
+   customer acceptance or delivery evidence.
+5. If the wrong signatory or acceptance is recorded, preserve the original
+   document history and follow the correction procedure. Do not silently
+   replace a signed or accepted record.
 
 ## Customer or document correction
 

@@ -105,7 +105,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         title: "Website requests arrive in the staff queue.",
         detail:
-          "The public Touchline website remains the customer intake. A submitted request appears in TouchDesk → Requests; the intake does not create a client or quotation and this release does not send a staff notification. A designated team member should check the queue as part of the agreed daily handover. Do not direct customers to a staff sign-in or duplicate the website form in TouchDesk.",
+          "When your company's external website is configured to submit requests, each submission appears in TouchDesk → Requests; it does not create a client or quotation, and this release does not send a staff notification. A designated team member should check the queue as part of the agreed daily handover. Do not direct customers to a staff sign-in or duplicate the website form in TouchDesk.",
       },
       {
         title: "Verify the client before making a quotation.",
@@ -147,7 +147,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         title: "Share and record acceptance.",
         detail:
-          "Share the quotation’s document link with the intended customer contact. The customer can submit their name and optional LPO or notes. Acceptance is recorded against the quotation; an accepted quotation cannot be reclassified—create a revision for changed terms.",
+          "Share the quotation’s document link with the intended customer contact. The customer must enter their name and draw a signature to accept; they can also add an optional stamp, LPO, or note. Acceptance is recorded against the quotation; an accepted quotation cannot be reclassified—create a revision for changed terms. A submitted name, signature, or stamp is an operational record, not independent identity verification.",
       },
     ],
   },
@@ -295,6 +295,28 @@ const GUIDE_SECTIONS: GuideSection[] = [
   },
   {
     category: "controls",
+    title: "Document sign-off and print options",
+    icon: <FileText className="size-5 text-action" aria-hidden />,
+    topics: [
+      {
+        title: "Enter internal sign-off names in the document editor.",
+        detail:
+          "For quotations, invoices, delivery notes, and job cards, use the Document sign-off section to enter Prepared by and Approved by. Enter the actual person's name only when it matches your company's process; these fields are document labels and do not approve the record or verify the person's identity.",
+      },
+      {
+        title: "Choose whether sign-off names print.",
+        detail:
+          "Use the document's Print options to show or hide Prepared by and Approved by on the output. This controls document presentation only. It does not change the saved approval status or replace the quotation approval chain.",
+      },
+      {
+        title: "Keep customer sign-off separate.",
+        detail:
+          "Customer acceptance for quotations and eligible rate agreements is captured through the public document flow. Delivery acknowledgment is captured on the delivery flow. Do not use the internal Prepared by or Approved by fields as a customer signature, stamp, or delivery acknowledgment.",
+      },
+    ],
+  },
+  {
+    category: "controls",
     title: "Public document links and customer privacy",
     icon: <ShieldCheck className="size-5 text-action" aria-hidden />,
     topics: [
@@ -316,7 +338,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         title: "Acceptance is recorded, not independently authenticated.",
         detail:
-          "A name, note, LPO, or drawn signature submitted through a public link is an operational record. Follow company policy to verify the person’s authority for high-value commitments or disputed handovers.",
+          "A name, note, LPO, drawn signature, or stamp submitted through a public link is an operational record. Follow company policy to verify the person’s authority for high-value commitments or disputed handovers.",
       },
     ],
   },
@@ -558,7 +580,7 @@ export function OperationsGuide({ workspace }: { workspace: Workspace | null }) 
             deployment, or recovery problems to the authorized IT/release operator.
           </li>
           <li>
-            <strong className="text-ink">Feedback channel:</strong> use the Touchline-approved
+            <strong className="text-ink">Feedback channel:</strong> use the company-approved
             internal support channel. State the staff role, page, record type, browser,
             device, and time observed.
           </li>

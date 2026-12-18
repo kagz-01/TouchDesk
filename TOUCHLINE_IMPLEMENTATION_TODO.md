@@ -69,6 +69,20 @@ draft was left untouched. Verification confirmed the audit log has RLS enabled.
 Account-access verification, backup configuration, restore rehearsal, export
 validation, and the remaining operational safeguards are still open.
 
+**Productization status snapshot (18 December 2026):** The tenant-routing,
+multi-company membership, active-company selection, existing-company
+invitation/removal, and selected cross-company isolation work is implemented
+on the current main line (PR #7). This is a technical foundation, not approval
+to onboard another company's live data. Controlled new-company provisioning,
+full tenant-path review, export/deletion, production backup and restore, and a
+repeatable customer rollout remain open. The merged document-signoff work adds
+prepared-by/approved-by fields to supported internal documents and customer
+signature/optional stamp capture for quotations and eligible rate agreements;
+these capabilities do not replace role authorization or an approval workflow.
+The accompanying commercial documents are internal drafts. No price, pilot
+commitment, legal terms, privacy promise, support hours, or service level has
+been approved.
+
 ---
 
 ## The plan in one sentence
@@ -1284,9 +1298,12 @@ scoped, shareable document without an account or staff privileges.
 ### Gate C — Ready for a second company
 
 - Independent workspaces and memberships pass isolation tests.
-- Onboarding, company configuration, import/export, support, and recovery are
-  repeatable.
+- Controlled tenant provisioning and owner confirmation are reviewed.
+- Onboarding, company configuration, import/export/deletion, support, and
+  recovery are repeatable.
 - Touchline's configuration is not exposed as universal behavior.
+- Pilot scope, data handling, commercial terms, and service expectations are
+  approved before any live customer rollout.
 
 ### Gate D — Ready for app-store distribution
 
@@ -1298,21 +1315,25 @@ Passing one gate does not imply the later gates have passed.
 
 ## How to execute this backlog
 
-1. Start at Phase 0; confirm the process map with the people doing the work.
-2. Pick one small feature at a time and write its acceptance test before
+1. Keep Phase 0 open until the real-work walkthrough, process map, and
+   representative workflow acceptance are complete.
+2. Finish Phase 1's production data, backup, access, and recovery safeguards
+   before increasing reliance on live Touchline records.
+3. Pick one small feature at a time and write its acceptance test before
    implementation.
-3. Keep each change tied to a known role, record, workflow stage, and business
+4. Keep each change tied to a known role, record, workflow stage, and business
    outcome.
-4. Test realistic Touchline cases, including partial work, revisions,
+5. Test realistic Touchline cases, including partial work, revisions,
    exceptions, corrections, and failed integrations.
-5. Finish the feature, review the result with Touchline, and only then check
+6. Finish the feature, review the result with Touchline, and only then check
    it off or start the next dependent item.
-6. Keep application changes, configuration, training, and external-provider
+7. Keep application changes, configuration, training, and external-provider
    setup distinct so the actual completion state is clear.
 
-**Recommended first task:** Complete Phase 0's two-workflow walkthrough and
-approve the Touchline process map. Then begin Phase 1's production data and
-access safeguards before relying on TouchDesk for more live work.
+**Immediate priority:** Complete the configured backup path and a successful
+isolated restore rehearsal in Phase 1. In parallel, finish the outstanding
+Phase 0 workflow walkthrough and staff acceptance. Do not treat completed
+tenant-routing work as permission to onboard another company.
 
 ## Repository evidence
 

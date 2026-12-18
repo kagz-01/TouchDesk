@@ -1,7 +1,10 @@
 # TouchDesk Recovery Runbook
 
 **Scope:** Touchline's production TouchDesk deployment.
-**Status:** Recovery actions are documented, but production backup settings,
+**Status snapshot:** The available operational notes are dated through
+2026-12-16 and have not been independently refreshed for this documentation
+update. Re-verify live provider and repository settings before relying on
+them. Recovery actions are documented, but production backup settings,
 retention, responders, and restore capability have not yet been verified. The
 user selected Google Drive for daily encrypted off-site dumps on the Free plan
 with 30-day retention and reports that a dedicated Google account has now
@@ -15,9 +18,9 @@ independent approval; stale approvals are dismissed, approval is required after
 the last push, administrators are subject to the rule, and force pushes and
 branch deletion are disabled. The designated reviewer's write invitation is
 pending acceptance. This repository is public, so the account email and
-reviewer identity are intentionally kept out of its files. No production data
-has been backed up. Do not treat this runbook as evidence that a recoverable
-backup exists.
+reviewer identity are intentionally kept out of its files. This runbook does
+not evidence a successful production backup or restore. Do not treat the
+documented plan or prepared workflow as proof that recoverable backups exist.
 
 ## Recovery objectives
 
@@ -214,6 +217,26 @@ exports in this repository.
    to avoid accidental service lockout.
 4. Review available access and deployment records, restore the intended owner
    access, and verify sign-in and company data access before closing.
+
+## Suspected cross-company data exposure
+
+1. Treat any record, attachment, report, public link, or mutation appearing in
+   the wrong company as a security incident. Record the time, affected
+   companies, user roles, record types, and observed behavior without copying
+   customer content or secrets into a public issue or chat.
+2. Notify the incident lead and authorized database operator immediately.
+   Restrict affected access or public links through approved controls; do not
+   improvise database edits or switch tenant database mappings.
+3. Preserve relevant audit, application, and deployment evidence. Identify
+   whether the issue involves the control-plane company mapping, active
+   membership, tenant database routing, a public-link lookup, or a specific
+   data operation.
+4. The incident lead coordinates investigation, any required customer
+   communication, and advice from the appropriate privacy/security
+   professionals. Do not resume affected cross-company operations until the
+   cause is fixed and the relevant authorized/denied paths are verified.
+5. Record affected records, corrective actions, notification decisions, and
+   follow-up tests in the approved private incident record.
 
 ## Release verification and rollback
 
