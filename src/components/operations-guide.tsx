@@ -7,6 +7,7 @@ import {
   Building,
   CheckCircle2,
   CreditCard,
+  ClipboardList,
   FileText,
   KeyRound,
   PackageCheck,
@@ -197,6 +198,33 @@ const GUIDE_SECTIONS: GuideSection[] = [
         title: "Record quality evidence.",
         detail:
           "Create job-specific quality checkpoints and record pending, pass, fail, or a customer-approved exception with explanatory notes. Attach relevant photos to the job rather than leaving defects or rework only in chat.",
+      },
+    ],
+  },
+  {
+    category: "operations",
+    title: "Reusable forms and requisitions",
+    icon: <ClipboardList className="size-5 text-action" aria-hidden />,
+    topics: [
+      {
+        title: "Use the right form.",
+        detail:
+          "Open Forms & Requisitions for purchase requisitions, purchase orders, goods received/inspection, material requisitions, variation/change orders, and work/service requests. Choose the form that represents the real action; do not use a purchase requisition to record an already-issued purchase.",
+      },
+      {
+        title: "Follow the shared approval lifecycle.",
+        detail:
+          "A form starts as Draft, may be Submitted for approval, then becomes Approved or Rejected, or may be Cancelled. Approved, submitted, and cancelled forms retain traceability and cannot be silently rewritten. Rejected forms may be corrected and resubmitted.",
+      },
+      {
+        title: "Respect role permissions.",
+        detail:
+          "View and edit access comes from the Forms and Requisition permissions in the user's role. Staff may create and submit forms when granted Manage Forms; approval actions remain separate and should be limited to authorized managers. Viewers may inspect permitted forms but cannot change them.",
+      },
+      {
+        title: "Attach work to the correct record.",
+        detail:
+          "Where available, link a form to a supplier, job, quotation, or invoice. Keep quantities, purpose, due date, department, requester, reason, and prepared/approved names accurate. Print the form only after confirming the selected fields and status.",
       },
     ],
   },

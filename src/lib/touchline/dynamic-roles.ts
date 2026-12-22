@@ -17,6 +17,8 @@ export const PERMISSION_OPTIONS: readonly Permission[] = [
   "manageCompany",
   "manageTeam",
   "viewAudit",
+  "viewForms",
+  "manageForms",
 ];
 
 export function normalizeRoleSlug(name: string): string {
@@ -49,6 +51,10 @@ export function parsePermissionMap(value: unknown): EffectivePermissions {
         ? parsed.write === true
         : permission === "viewRequests" && !("viewRequests" in parsed)
           ? parsed.viewCommercialPricing === true
+        : permission === "viewForms" && !("viewForms" in parsed)
+          ? parsed.write === true || parsed.viewOperations === true || parsed.viewFinancials === true
+        : permission === "manageForms" && !("manageForms" in parsed)
+          ? parsed.write === true
         : parsed[permission] === true,
     ]),
   ) as EffectivePermissions;

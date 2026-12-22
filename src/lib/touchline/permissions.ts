@@ -13,7 +13,9 @@ export type Permission =
   | "editPricing"
   | "manageCompany"
   | "manageTeam"
-  | "viewAudit";
+  | "viewAudit"
+  | "viewForms"
+  | "manageForms";
 
 const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
   boss: {
@@ -29,6 +31,8 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
     manageCompany: true,
     manageTeam: true,
     viewAudit: true,
+    viewForms: true,
+    manageForms: true,
   },
   admin: {
     write: true,
@@ -43,6 +47,8 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
     manageCompany: false,
     manageTeam: false,
     viewAudit: true,
+    viewForms: true,
+    manageForms: true,
   },
   sales: {
     write: true,
@@ -57,6 +63,8 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
     manageCompany: false,
     manageTeam: false,
     viewAudit: false,
+    viewForms: true,
+    manageForms: true,
   },
   operations: {
     write: true,
@@ -71,6 +79,8 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
     manageCompany: false,
     manageTeam: false,
     viewAudit: false,
+    viewForms: true,
+    manageForms: true,
   },
   finance: {
     write: false,
@@ -85,6 +95,8 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
     manageCompany: false,
     manageTeam: false,
     viewAudit: true,
+    viewForms: true,
+    manageForms: true,
   },
   viewer: {
     write: false,
@@ -99,6 +111,8 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
     manageCompany: false,
     manageTeam: false,
     viewAudit: false,
+    viewForms: true,
+    manageForms: false,
   },
 };
 
@@ -119,6 +133,8 @@ const PERMISSION_ERRORS: Record<Permission, string> = {
   manageCompany: "Only the boss can change company settings.",
   manageTeam: "Only the boss can manage teammates.",
   viewAudit: "The audit log is not available for this role.",
+  viewForms: "Forms are not available for this role.",
+  manageForms: "You do not have permission to create or approve forms.",
 };
 
 export function hasPermission(

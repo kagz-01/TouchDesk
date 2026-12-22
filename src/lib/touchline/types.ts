@@ -501,6 +501,75 @@ export type Expense = {
   spentOn: string;
 };
 
+export type OperationalFormKind =
+  | "purchase_requisition"
+  | "purchase_order"
+  | "goods_received"
+  | "material_requisition"
+  | "variation_order"
+  | "work_service_request";
+
+export type OperationalFormStatus =
+  | "draft"
+  | "submitted"
+  | "approved"
+  | "rejected"
+  | "cancelled";
+
+export type OperationalFormLine = {
+  id: string;
+  description: string;
+  quantity: number;
+  unit: string;
+  amountCents: number;
+  notes: string;
+};
+
+export type OperationalForm = {
+  id: string;
+  companyId: string;
+  kind: OperationalFormKind;
+  number: string;
+  title: string;
+  status: OperationalFormStatus;
+  priority: "low" | "normal" | "high" | "urgent";
+  department: string;
+  requesterName: string;
+  requestedFor: string;
+  dueDate: string;
+  supplierId?: string;
+  supplierName?: string;
+  jobId?: string;
+  jobNumber?: string;
+  quoteId?: string;
+  invoiceId?: string;
+  payload: {
+    purpose?: string;
+    scope?: string;
+    reason?: string;
+    location?: string;
+    receivedFrom?: string;
+    receivedAt?: string;
+    condition?: string;
+    inspectorName?: string;
+    paymentTerms?: string;
+    approvalLimitCents?: number;
+    lines: OperationalFormLine[];
+    custom: Record<string, string>;
+  };
+  preparedBy: string;
+  submittedBy: string;
+  submittedAt: string;
+  approvedBy: string;
+  approvedByName: string;
+  approvedAt: string;
+  rejectedReason: string;
+  cancelledReason: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type ComplianceDoc = {
   id: string;
   name: string;

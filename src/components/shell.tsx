@@ -76,6 +76,14 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: "forms",
+    label: "Forms & Requisitions",
+    icon: ClipboardList,
+    items: [
+      { href: "/forms", label: "All Forms", icon: ClipboardList },
+    ],
+  },
+  {
     id: "finance",
     label: "Finance & Accounts",
     icon: Receipt,

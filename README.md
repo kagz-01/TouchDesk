@@ -50,6 +50,10 @@ contains the consolidated product, commercial, and feature-by-feature plan.
 - Track a job's stage, priority, deadline, assignee, internal notes, and
   selected costs and expenses.
 - Create job cards linked to jobs or as standalone work documents.
+- Use reusable Forms & Requisitions workflows for purchase requisitions,
+  purchase orders, goods received/inspection, material requests,
+  variation/change orders, and work/service requests. Supported statuses
+  cover draft, submitted, approved, rejected, and cancelled.
 - Create delivery notes from jobs, support partial delivery, record dispatch
   details, and capture recipient signature, optional stamp, and goods
   condition.

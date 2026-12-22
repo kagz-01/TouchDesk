@@ -33,6 +33,8 @@ const PRESET_ROLE_GRANTS: Record<Role, readonly Permission[]> = {
     "manageCompany",
     "manageTeam",
     "viewAudit",
+    "viewForms",
+    "manageForms",
   ],
   admin: [
     "write",
@@ -44,11 +46,13 @@ const PRESET_ROLE_GRANTS: Record<Role, readonly Permission[]> = {
     "viewCosts",
     "editPricing",
     "viewAudit",
+    "viewForms",
+    "manageForms",
   ],
-  sales: ["write", "viewRequests", "viewCommercialPricing", "editPricing"],
-  operations: ["write", "viewOperations"],
-  finance: ["viewCommercialPricing", "viewFinancials", "manageFinance", "viewAudit"],
-  viewer: ["viewOperations"],
+  sales: ["write", "viewRequests", "viewCommercialPricing", "editPricing", "viewForms", "manageForms"],
+  operations: ["write", "viewOperations", "viewForms", "manageForms"],
+  finance: ["viewCommercialPricing", "viewFinancials", "manageFinance", "viewAudit", "viewForms", "manageForms"],
+  viewer: ["viewOperations", "viewForms"],
 };
 
 test("preset role matrix stays complete and matches permission checks", () => {

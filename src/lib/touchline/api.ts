@@ -706,6 +706,38 @@ export const markPurchaseReceived = createServerFn({ method: "POST" })
     (await data()).markPurchaseReceived(context.userId, purchaseId),
   );
 
+export const listOperationalForms = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listOperationalForms(context.userId));
+
+export const getOperationalForm = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((formId: string) => formId)
+  .handler(async ({ context, data: formId }) =>
+    (await data()).getOperationalForm(context.userId, formId),
+  );
+
+export const saveOperationalForm = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).saveOperationalForm(context.userId, input as never),
+  );
+
+export const transitionOperationalForm = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).transitionOperationalForm(context.userId, input as never),
+  );
+
+export const deleteOperationalForm = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((formId: string) => formId)
+  .handler(async ({ context, data: formId }) =>
+    (await data()).deleteOperationalForm(context.userId, formId),
+  );
+
 export const listCompliance = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => (await data()).listCompliance(context.userId));

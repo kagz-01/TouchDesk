@@ -97,6 +97,15 @@ lifecycle.
 - Attachments and a related-record view for job cards, deliveries, invoices,
   receipts, and costs.
 
+### Operational forms and requisitions
+
+- Create purchase requisitions, purchase orders, goods received/inspection
+  records, material requisitions, variation/change orders, and work/service
+  requests from one role-controlled workflow.
+- Link forms to suppliers, jobs, quotations, and invoices where applicable.
+- Track draft, submitted, approved, rejected, and cancelled states with
+  requester, submitter, approver, rejection reason, and print-ready details.
+
 ### Delivery and sign-off
 
 - Delivery notes created from jobs or independently.

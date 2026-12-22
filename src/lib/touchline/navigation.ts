@@ -12,6 +12,7 @@ const VIEWER_PATHS = new Set([
   "/catalog",
   "/compliance",
   "/guide",
+  "/forms",
 ]);
 
 export function visibleNavigationGroups<TItem extends NavigableItem, TGroup extends NavigableGroup<TItem>>(
@@ -25,13 +26,17 @@ export function visibleNavigationGroups<TItem extends NavigableItem, TGroup exte
   return groups.flatMap((group) => {
     let items = group.items;
     if (role === "sales") {
-      items = group.id === "sales" ? items : [];
+      items = group.id === "sales" ? items : group.id === "forms" && permissions.viewForms ? items : [];
     } else if (role === "operations") {
-      items = group.id === "operations"
+      items = group.id === "forms" && permissions.viewForms
+        ? items
+        : group.id === "operations"
         ? items.filter((item) => OPERATIONS_ROLE_PATHS.has(item.href))
         : [];
     } else if (role === "finance") {
-      items = group.id === "finance"
+      items = group.id === "forms" && permissions.viewForms
+        ? items
+        : group.id === "finance"
         ? items
         : group.id === "company" && permissions.viewAudit
           ? items.filter((item) => item.href === "/settings")
@@ -39,6 +44,7 @@ export function visibleNavigationGroups<TItem extends NavigableItem, TGroup exte
     } else if (role === "viewer") {
       items = items.filter((item) => VIEWER_PATHS.has(item.href));
     } else if (isCustomRole) {
+      if (group.id === "forms" && !permissions.viewForms) items = [];
       if (group.id === "sales") {
         items = items.filter((item) =>
           item.href === "/requests"
