@@ -121,6 +121,7 @@ export function QuotePaper({
     preparedBy: printOptions?.preparedBy ?? quote.preparedBy,
     approvedByName: printOptions?.approvedByName ?? quote.approvedByName,
   };
+  const hidePriceLabels = !opts.showUnitPrice && !opts.showLineTotal;
   const number = quote.revision > 1 ? `${quote.number} Rev ${quote.revision}` : quote.number || "DRAFT";
   const acceptedDate = quote.acceptedAt
     ? new Date(quote.acceptedAt).toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi" })
@@ -154,7 +155,7 @@ export function QuotePaper({
             ...quotationSignoffRows(opts.preparedBy, opts.approvedByName).filter(({ label }) =>
               label === "Prepared by" ? opts.showPreparedBy : opts.showApprovedBy,
             ),
-            { label: "Prices", value: quotationPriceModeLabel(quote.vatMode) },
+            ...(hidePriceLabels ? [] : [{ label: "Prices", value: quotationPriceModeLabel(quote.vatMode) }]),
           ]} />
         </div>
       </div>
@@ -195,8 +196,8 @@ export function QuotePaper({
         ]}
         grand
       />}
-      <p className="mt-3 text-sm font-semibold text-ink">{words}</p>
-      {quote.totals.byVat.exempt.netCents || quote.totals.byVat.zero.netCents ? (
+      {opts.showLineTotal && <p className="mt-3 text-sm font-semibold text-ink">{words}</p>}
+      {opts.showLineTotal && (quote.totals.byVat.exempt.netCents || quote.totals.byVat.zero.netCents) ? (
         <p className="mt-1 text-xs text-muted">
           Zero-rated {money(quote.totals.byVat.zero.netCents, company)} · Exempt {money(quote.totals.byVat.exempt.netCents, company)}
         </p>
@@ -264,6 +265,7 @@ export function InvoicePaper({
     preparedBy: printOptions?.preparedBy ?? invoice.preparedBy ?? "",
     approvedByName: printOptions?.approvedByName ?? invoice.approvedByName ?? "",
   };
+  const hidePriceLabels = !opts.showUnitPrice && !opts.showLineTotal;
   const title = invoice.kind === "proforma" ? "PROFORMA INVOICE" : invoice.vatMode === "exempt" ? "INVOICE" : "TAX INVOICE";
   return (
     <article className="document-sheet mx-auto max-w-4xl rounded-2xl border border-line bg-card p-6 shadow-sm sm:p-8">
@@ -299,7 +301,7 @@ export function InvoicePaper({
             { label: "Invoice Kind", value: invoice.kind.toUpperCase() },
             ...(opts.showPreparedBy ? [{ label: "Prepared by", value: opts.preparedBy }] : []),
             ...(opts.showApprovedBy ? [{ label: "Approved by", value: opts.approvedByName }] : []),
-            { label: "Prices", value: invoice.vatMode === "inclusive" ? "VAT inclusive" : invoice.vatMode === "exempt" ? "No VAT" : "VAT exclusive" },
+            ...(hidePriceLabels ? [] : [{ label: "Prices", value: invoice.vatMode === "inclusive" ? "VAT inclusive" : invoice.vatMode === "exempt" ? "No VAT" : "VAT exclusive" }]),
           ]} />
         </div>
       </div>
@@ -350,10 +352,12 @@ export function InvoicePaper({
         ]}
         grand
       />}
-      <div className="mt-3 rounded-xl border border-line/60 bg-background/40 p-3">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Amount in Words</span>
-        <p className="text-sm font-bold text-ink">{words}</p>
-      </div>
+      {opts.showLineTotal && (
+        <div className="mt-3 rounded-xl border border-line/60 bg-background/40 p-3">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Amount in Words</span>
+          <p className="text-sm font-bold text-ink">{words}</p>
+        </div>
+      )}
       {receipts && receipts.length > 0 && (
         <section className="mt-5 text-sm">
           <div className="flex items-center justify-between border-b border-line pb-1.5 mb-2">

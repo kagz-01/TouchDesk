@@ -281,7 +281,7 @@ export async function generateQuotationDocxBlob(
                   ],
                 }),
               ),
-              new Paragraph({
+              ...(!showUnitPrice && !showLineTotal ? [] : [new Paragraph({
                 children: [
                   new TextRun({ text: "Price Mode: ", bold: true, size: 18, font: "Arial" }),
                   new TextRun({
@@ -290,7 +290,7 @@ export async function generateQuotationDocxBlob(
                     font: "Arial",
                   }),
                 ],
-              }),
+              })]),
             ],
           }),
         ],
