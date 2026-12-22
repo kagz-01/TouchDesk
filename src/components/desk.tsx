@@ -5974,7 +5974,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
           <PrintOptionsDropdown
             options={printOptions}
             onChange={setPrintOptions}
-            fields={["showAuthorityStamp", "showCustomerStamp", "showPreparedBy", "showApprovedBy"]}
+            fields={["showAuthorityStamp", "showCustomerStamp", "showPreparedBy", "showApprovedBy", "showUnitPrice", "showLineTotal"]}
             breakdownMode={breakdownDisplayMode}
             onBreakdownChange={setBreakdownDisplayMode}
             pricingMode={isTechnical ? "technical_no_prices" : "with_prices"}
@@ -7263,7 +7263,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           <PrintOptionsDropdown
             options={printOptions}
             onChange={setPrintOptions}
-            fields={["showItemSpecs", "showTerms", "showBankDetails", "showAuthorityStamp", "showPreparedBy", "showApprovedBy"]}
+            fields={["showItemSpecs", "showTerms", "showBankDetails", "showAuthorityStamp", "showPreparedBy", "showApprovedBy", "showUnitPrice", "showLineTotal"]}
             breakdownMode={canManageFinance ? (invoice.breakdownDisplayMode ?? "summary") : undefined}
             onBreakdownChange={
               canManageFinance
