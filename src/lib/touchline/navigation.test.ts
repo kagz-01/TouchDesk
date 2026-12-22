@@ -8,6 +8,7 @@ const groups = [
   { id: "sales", items: ["/clients", "/requests", "/quotes", "/rate-cards"].map((href) => ({ href })) },
   { id: "operations", items: ["/jobs", "/job-cards", "/deliveries", "/catalog", "/suppliers"].map((href) => ({ href })) },
   { id: "finance", items: ["/invoices", "/payments", "/reports"].map((href) => ({ href })) },
+  { id: "forms", items: [{ href: "/forms" }] },
   { id: "company", items: ["/stamps", "/compliance", "/guide", "/settings"].map((href) => ({ href })) },
 ];
 
@@ -20,18 +21,20 @@ test("the six preset roles see only their intended navigation modules", () => {
       "/clients", "/requests", "/quotes", "/rate-cards",
       "/jobs", "/job-cards", "/deliveries", "/catalog", "/suppliers",
       "/invoices", "/payments", "/reports",
+      "/forms",
       "/stamps", "/compliance", "/guide", "/settings",
     ],
     admin: [
       "/clients", "/requests", "/quotes", "/rate-cards",
       "/jobs", "/job-cards", "/deliveries", "/catalog", "/suppliers",
       "/invoices", "/payments", "/reports",
+      "/forms",
       "/stamps", "/compliance", "/guide", "/settings",
     ],
-    sales: ["/clients", "/requests", "/quotes", "/rate-cards"],
-    operations: ["/jobs", "/job-cards", "/deliveries", "/catalog"],
-    finance: ["/invoices", "/payments", "/reports", "/settings"],
-    viewer: ["/jobs", "/job-cards", "/deliveries", "/catalog", "/compliance", "/guide"],
+    sales: ["/clients", "/requests", "/quotes", "/rate-cards", "/forms"],
+    operations: ["/jobs", "/job-cards", "/deliveries", "/catalog", "/forms"],
+    finance: ["/invoices", "/payments", "/reports", "/forms", "/settings"],
+    viewer: ["/jobs", "/job-cards", "/deliveries", "/catalog", "/forms", "/compliance", "/guide"],
   };
 
   for (const role of Object.keys(expected) as Role[]) {

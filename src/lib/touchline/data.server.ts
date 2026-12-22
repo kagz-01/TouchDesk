@@ -115,6 +115,10 @@ import type {
   RateCard,
   RateCardItem,
   RateCardTier,
+  OperationalForm,
+  OperationalFormKind,
+  OperationalFormLine,
+  OperationalFormStatus,
   // Receipt, // removed unused import
   RequestRow,
   Role,
@@ -5431,6 +5435,302 @@ export async function markPurchaseReceived(userId: string, purchaseId: string) {
   );
   if (!changed) return listSuppliers(userId);
   return listSuppliers(userId);
+}
+
+const OPERATIONAL_FORM_PREFIXES: Record<OperationalFormKind, string> = {
+  purchase_requisition: "PR",
+  purchase_order: "PO",
+  goods_received: "GRN",
+  material_requisition: "MR",
+  variation_order: "VAR",
+  work_service_request: "WSR",
+};
+
+const OPERATIONAL_FORM_KINDS = new Set<OperationalFormKind>([
+  "purchase_requisition",
+  "purchase_order",
+  "goods_received",
+  "material_requisition",
+  "variation_order",
+  "work_service_request",
+]);
+
+function operationalFormKind(value: unknown): OperationalFormKind {
+  const kind = String(value || "") as OperationalFormKind;
+  if (!OPERATIONAL_FORM_KINDS.has(kind)) throw new Error("Choose a supported form type.");
+  return kind;
+}
+
+function mapOperationalForm(row: Row): OperationalForm {
+  const payload = j<{
+    purpose?: string;
+    scope?: string;
+    reason?: string;
+    location?: string;
+    receivedFrom?: string;
+    receivedAt?: string;
+    condition?: string;
+    inspectorName?: string;
+    paymentTerms?: string;
+    approvalLimitCents?: number;
+    lines?: OperationalFormLine[];
+    custom?: Record<string, string>;
+  }>(row.payload_json, {});
+  return {
+    id: s(row, "id"),
+    companyId: s(row, "company_id"),
+    kind: operationalFormKind(row.kind),
+    number: s(row, "number"),
+    title: s(row, "title"),
+    status: (["draft", "submitted", "approved", "rejected", "cancelled"].includes(s(row, "status"))
+      ? s(row, "status")
+      : "draft") as OperationalFormStatus,
+    priority: (["low", "normal", "high", "urgent"].includes(s(row, "priority"))
+      ? s(row, "priority")
+      : "normal") as OperationalForm["priority"],
+    department: s(row, "department"),
+    requesterName: s(row, "requester_name"),
+    requestedFor: s(row, "requested_for"),
+    dueDate: s(row, "due_date"),
+    supplierId: s(row, "supplier_id") || undefined,
+    supplierName: s(row, "supplier_name") || undefined,
+    jobId: s(row, "job_id") || undefined,
+    jobNumber: s(row, "job_number") || undefined,
+    quoteId: s(row, "quote_id") || undefined,
+    invoiceId: s(row, "invoice_id") || undefined,
+    payload: {
+      purpose: payload.purpose || "",
+      scope: payload.scope || "",
+      reason: payload.reason || "",
+      location: payload.location || "",
+      receivedFrom: payload.receivedFrom || "",
+      receivedAt: payload.receivedAt || "",
+      condition: payload.condition || "",
+      inspectorName: payload.inspectorName || "",
+      paymentTerms: payload.paymentTerms || "",
+      approvalLimitCents: int(payload.approvalLimitCents),
+      lines: Array.isArray(payload.lines) ? payload.lines : [],
+      custom: payload.custom && typeof payload.custom === "object" ? payload.custom : {},
+    },
+    preparedBy: s(row, "prepared_by"),
+    submittedBy: s(row, "submitted_by"),
+    submittedAt: s(row, "submitted_at"),
+    approvedBy: s(row, "approved_by"),
+    approvedByName: s(row, "approved_by_name"),
+    approvedAt: s(row, "approved_at"),
+    rejectedReason: s(row, "rejected_reason"),
+    cancelledReason: s(row, "cancelled_reason"),
+    createdBy: s(row, "created_by"),
+    createdAt: s(row, "created_at"),
+    updatedAt: s(row, "updated_at"),
+  };
+}
+
+export async function listOperationalForms(userId: string) {
+  const c = await contextFor(userId);
+  assertPermission(c.effectivePermissions, "viewForms");
+  const rows = await c.sql<Row>`
+    select f.*, sp.name as supplier_name, j.number as job_number
+    from operational_forms f
+    left join suppliers sp on sp.id = f.supplier_id and sp.company_id = f.company_id
+    left join jobs j on j.id = f.job_id and j.company_id = f.company_id
+    where f.company_id = ${c.companyId}
+    order by f.updated_at desc`;
+  return rows.map(mapOperationalForm);
+}
+
+export async function getOperationalForm(userId: string, formId: string) {
+  const c = await contextFor(userId);
+  assertPermission(c.effectivePermissions, "viewForms");
+  const row = (await c.sql<Row>`
+    select f.*, sp.name as supplier_name, j.number as job_number
+    from operational_forms f
+    left join suppliers sp on sp.id = f.supplier_id and sp.company_id = f.company_id
+    left join jobs j on j.id = f.job_id and j.company_id = f.company_id
+    where f.id = ${must(formId, "Form", 80)} and f.company_id = ${c.companyId}`)[0];
+  if (!row) throw new Error("Form not found.");
+  return mapOperationalForm(row);
+}
+
+export async function saveOperationalForm(userId: string, input: {
+  id?: string;
+  kind: OperationalFormKind;
+  title?: string;
+  priority?: OperationalForm["priority"];
+  department?: string;
+  requesterName?: string;
+  requestedFor?: string;
+  dueDate?: string;
+  supplierId?: string;
+  jobId?: string;
+  quoteId?: string;
+  invoiceId?: string;
+  payload?: OperationalForm["payload"];
+  preparedBy?: string;
+}) {
+  const c = await contextFor(userId);
+  assertPermission(c.effectivePermissions, "manageForms");
+  const kind = operationalFormKind(input.kind);
+  const formId = clip(input.id, 80) || id();
+  const current = clip(input.id, 80)
+    ? (await c.sql<Row>`select * from operational_forms
+        where id = ${clip(input.id, 80)} and company_id = ${c.companyId}`)[0]
+    : undefined;
+  if (current && s(current, "status") !== "draft" && s(current, "status") !== "rejected") {
+    throw new Error("Submitted, approved or cancelled forms cannot be edited.");
+  }
+
+  const supplierId = clip(input.supplierId, 80) || null;
+  if (supplierId) {
+    const supplier = (await c.sql<Row>`select id from suppliers
+      where id = ${supplierId} and company_id = ${c.companyId}`)[0];
+    if (!supplier) throw new Error("Supplier not found.");
+  }
+  const jobId = clip(input.jobId, 80) || null;
+  if (jobId) {
+    const job = (await c.sql<Row>`select id from jobs
+      where id = ${jobId} and company_id = ${c.companyId}`)[0];
+    if (!job) throw new Error("Job not found.");
+  }
+  const quoteId = clip(input.quoteId, 80) || null;
+  if (quoteId) {
+    const quote = (await c.sql<Row>`select id from quotations
+      where id = ${quoteId} and company_id = ${c.companyId}`)[0];
+    if (!quote) throw new Error("Quotation not found.");
+  }
+
+  const payload = input.payload ?? { lines: [], custom: {} };
+  const lines = (payload.lines ?? []).slice(0, 200).map((line) => ({
+    id: clip(line.id, 80) || id(),
+    description: clip(line.description, 500),
+    quantity: Math.max(0, Number(line.quantity) || 0),
+    unit: clip(line.unit, 30),
+    amountCents: Math.max(0, int(line.amountCents)),
+    notes: clip(line.notes, 1000),
+  })).filter((line) => line.description);
+  const safePayload = {
+    ...payload,
+    purpose: clip(payload.purpose, 2000),
+    scope: clip(payload.scope, 4000),
+    reason: clip(payload.reason, 2000),
+    location: clip(payload.location, 500),
+    receivedFrom: clip(payload.receivedFrom, 500),
+    receivedAt: clip(payload.receivedAt, 80),
+    condition: clip(payload.condition, 2000),
+    inspectorName: clip(payload.inspectorName, 200),
+    paymentTerms: clip(payload.paymentTerms, 1000),
+    approvalLimitCents: Math.max(0, int(payload.approvalLimitCents)),
+    lines,
+    custom: payload.custom ?? {},
+  };
+
+  if (current) {
+    await c.sql`update operational_forms set
+      kind = ${kind},
+      title = ${clip(input.title, 300) || s(current, "title") || operationalFormKindLabel(kind)},
+      status = 'draft',
+      priority = ${input.priority ?? s(current, "priority")},
+      department = ${clip(input.department, 200)},
+      requester_name = ${clip(input.requesterName, 200) || c.userName},
+      requested_for = ${clip(input.requestedFor, 300)},
+      due_date = ${dateOrNull(clip(input.dueDate, 10)) ?? ""},
+      supplier_id = ${supplierId},
+      job_id = ${jobId},
+      quote_id = ${quoteId},
+      invoice_id = ${clip(input.invoiceId, 80) || null},
+      payload_json = ${JSON.stringify(safePayload)},
+      prepared_by = ${clip(input.preparedBy, 120) || s(current, "prepared_by") || c.userName},
+      rejected_reason = '',
+      cancelled_reason = '',
+      updated_at = now()
+      where id = ${formId} and company_id = ${c.companyId}`;
+  } else {
+    const number = await nextNumber(c.sql, c.companyId, OPERATIONAL_FORM_PREFIXES[kind]);
+    await c.sql`insert into operational_forms (
+      id, company_id, kind, number, title, status, priority, department, requester_name,
+      requested_for, due_date, supplier_id, job_id, quote_id, invoice_id, payload_json,
+      prepared_by, created_by
+    ) values (
+      ${formId}, ${c.companyId}, ${kind}, ${number},
+      ${clip(input.title, 300) || operationalFormKindLabel(kind)},
+      'draft', ${input.priority ?? "normal"}, ${clip(input.department, 200)},
+      ${clip(input.requesterName, 200) || c.userName},
+      ${clip(input.requestedFor, 300)}, ${dateOrNull(clip(input.dueDate, 10)) ?? ""},
+      ${supplierId}, ${jobId}, ${quoteId}, ${clip(input.invoiceId, 80) || null},
+      ${JSON.stringify(safePayload)},
+      ${clip(input.preparedBy, 120) || c.userName}, ${c.userId}
+    )`;
+  }
+  await audit(c, current ? "update" : "create", "operational_form", formId, kind);
+  return getOperationalForm(userId, formId);
+}
+
+export async function transitionOperationalForm(userId: string, input: {
+  id: string;
+  action: "submit" | "approve" | "reject" | "cancel";
+  reason?: string;
+  approvedByName?: string;
+}) {
+  const c = await contextFor(userId);
+  assertPermission(c.effectivePermissions, "manageForms");
+  const formId = must(input.id, "Form", 80);
+  const current = (await c.sql<Row>`select * from operational_forms
+    where id = ${formId} and company_id = ${c.companyId}`)[0];
+  if (!current) throw new Error("Form not found.");
+  const status = s(current, "status");
+  if (input.action === "submit") {
+    if (!["draft", "rejected"].includes(status)) throw new Error("Only a draft or rejected form can be submitted.");
+    await c.sql`update operational_forms set status = 'submitted', submitted_by = ${c.userName},
+      submitted_at = now(), rejected_reason = '', approved_by = '', approved_by_name = '',
+      approved_at = null, cancelled_reason = '', updated_at = now()
+      where id = ${formId} and company_id = ${c.companyId}`;
+  } else if (input.action === "approve") {
+    if (status !== "submitted") throw new Error("Only a submitted form can be approved.");
+    await c.sql`update operational_forms set status = 'approved',
+      approved_by = ${c.userId}, approved_by_name = ${clip(input.approvedByName, 120) || c.userName},
+      approved_at = now(), rejected_reason = '', cancelled_reason = '', updated_at = now()
+      where id = ${formId} and company_id = ${c.companyId}`;
+  } else if (input.action === "reject") {
+    if (status !== "submitted") throw new Error("Only a submitted form can be rejected.");
+    await c.sql`update operational_forms set status = 'rejected',
+      rejected_reason = ${clip(input.reason, 1000)}, approved_by = '', approved_by_name = '',
+      approved_at = null, updated_at = now()
+      where id = ${formId} and company_id = ${c.companyId}`;
+  } else {
+    if (["approved", "cancelled"].includes(status)) throw new Error("This form cannot be cancelled.");
+    await c.sql`update operational_forms set status = 'cancelled',
+      cancelled_reason = ${clip(input.reason, 1000)}, updated_at = now()
+      where id = ${formId} and company_id = ${c.companyId}`;
+  }
+  await audit(c, input.action, "operational_form", formId, input.reason || input.action);
+  return getOperationalForm(userId, formId);
+}
+
+export async function deleteOperationalForm(userId: string, formId: string) {
+  const c = await contextFor(userId);
+  assertPermission(c.effectivePermissions, "manageForms");
+  const current = (await c.sql<Row>`select id, status, kind from operational_forms
+    where id = ${must(formId, "Form", 80)} and company_id = ${c.companyId}`)[0];
+  if (!current) throw new Error("Form not found.");
+  if (!["draft", "rejected", "cancelled"].includes(s(current, "status"))) {
+    throw new Error("Only draft, rejected or cancelled forms can be deleted.");
+  }
+  await c.sql`delete from operational_forms
+    where id = ${s(current, "id")} and company_id = ${c.companyId}`;
+  await audit(c, "delete", "operational_form", s(current, "id"), s(current, "kind"));
+  return listOperationalForms(userId);
+}
+
+export function operationalFormKindLabel(kind: OperationalFormKind): string {
+  const labels: Record<OperationalFormKind, string> = {
+    purchase_requisition: "Purchase Requisition",
+    purchase_order: "Purchase Order",
+    goods_received: "Goods Received / Inspection",
+    material_requisition: "Material Requisition",
+    variation_order: "Variation / Change Order",
+    work_service_request: "Work / Service Request",
+  };
+  return labels[kind];
 }
 
 export async function listCompliance(userId: string) {

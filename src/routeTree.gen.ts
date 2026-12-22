@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
 import { Route as CatalogRouteImport } from './routes/catalog'
 import { Route as ComplianceRouteImport } from './routes/compliance'
+import { Route as FormsRouteImport } from './routes/forms'
 import { Route as GuideRouteImport } from './routes/guide'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as ReportsRouteImport } from './routes/reports'
@@ -64,6 +65,11 @@ const CatalogRoute = CatalogRouteImport.update({
 const ComplianceRoute = ComplianceRouteImport.update({
   id: '/compliance',
   path: '/compliance',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FormsRoute = FormsRouteImport.update({
+  id: '/forms',
+  path: '/forms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GuideRoute = GuideRouteImport.update({
@@ -232,6 +238,7 @@ export interface FileRoutesByFullPath {
   '/$': typeof SplatRoute
   '/catalog': typeof CatalogRoute
   '/compliance': typeof ComplianceRoute
+  '/forms': typeof FormsRoute
   '/guide': typeof GuideRoute
   '/login': typeof LoginRoute
   '/reports': typeof ReportsRoute
@@ -270,6 +277,7 @@ export interface FileRoutesByTo {
   '/$': typeof SplatRoute
   '/catalog': typeof CatalogRoute
   '/compliance': typeof ComplianceRoute
+  '/forms': typeof FormsRoute
   '/guide': typeof GuideRoute
   '/login': typeof LoginRoute
   '/reports': typeof ReportsRoute
@@ -309,6 +317,7 @@ export interface FileRoutesById {
   '/$': typeof SplatRoute
   '/catalog': typeof CatalogRoute
   '/compliance': typeof ComplianceRoute
+  '/forms': typeof FormsRoute
   '/guide': typeof GuideRoute
   '/login': typeof LoginRoute
   '/reports': typeof ReportsRoute
@@ -349,6 +358,7 @@ export interface FileRouteTypes {
     | '/$'
     | '/catalog'
     | '/compliance'
+    | '/forms'
     | '/guide'
     | '/login'
     | '/reports'
@@ -387,6 +397,7 @@ export interface FileRouteTypes {
     | '/$'
     | '/catalog'
     | '/compliance'
+    | '/forms'
     | '/guide'
     | '/login'
     | '/reports'
@@ -425,6 +436,7 @@ export interface FileRouteTypes {
     | '/$'
     | '/catalog'
     | '/compliance'
+    | '/forms'
     | '/guide'
     | '/login'
     | '/reports'
@@ -464,6 +476,7 @@ export interface RootRouteChildren {
   SplatRoute: typeof SplatRoute
   CatalogRoute: typeof CatalogRoute
   ComplianceRoute: typeof ComplianceRoute
+  FormsRoute: typeof FormsRoute
   GuideRoute: typeof GuideRoute
   LoginRoute: typeof LoginRoute
   ReportsRoute: typeof ReportsRoute
@@ -526,6 +539,13 @@ declare module '@tanstack/react-router' {
       path: '/compliance'
       fullPath: '/compliance'
       preLoaderRoute: typeof ComplianceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/forms': {
+      id: '/forms'
+      path: '/forms'
+      fullPath: '/forms'
+      preLoaderRoute: typeof FormsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/guide': {
@@ -760,6 +780,7 @@ const rootRouteChildren: RootRouteChildren = {
   SplatRoute: SplatRoute,
   CatalogRoute: CatalogRoute,
   ComplianceRoute: ComplianceRoute,
+  FormsRoute: FormsRoute,
   GuideRoute: GuideRoute,
   LoginRoute: LoginRoute,
   ReportsRoute: ReportsRoute,

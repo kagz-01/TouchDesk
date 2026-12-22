@@ -11998,6 +11998,8 @@ export function SettingsPage() {
     manageCompany: false,
     manageTeam: false,
     viewAudit: false,
+    viewForms: true,
+    manageForms: true,
   });
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<string>("admin");
@@ -12447,6 +12449,8 @@ export function SettingsPage() {
                       ["manageCompany", "Company settings"],
                       ["manageTeam", "Manage team"],
                       ["viewAudit", "Activity audit"],
+                      ["viewForms", "View operational forms"],
+                      ["manageForms", "Create and approve forms"],
                     ].map(([key, label]) => (
                       <label key={key} className="flex items-center gap-2 rounded-lg border border-line px-2 py-1.5 text-xs text-muted">
                         <input
