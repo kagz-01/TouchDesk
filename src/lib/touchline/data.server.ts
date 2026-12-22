@@ -46,12 +46,18 @@ import {
   parseJobReadinessProgress,
 } from "./job-readiness.ts";
 import { parseJobQualityOutcome } from "./job-quality.ts";
+import { duplicateRateCardImportRows } from "./rate-card-import-review.ts";
 import {
   assertCanDecideJobArtwork,
   parseJobArtworkDecision,
   validateArtworkRevisionReference,
 } from "./job-artwork.ts";
-import { resolveJobStage } from "./job-stages.ts";
+import {
+  DEFAULT_JOB_STAGE_CONFIG,
+  parseJobStageConfig,
+  normalizeJobStageConfig,
+  resolveJobStage,
+} from "./job-stages.ts";
 import { parseDeliveryStatus } from "./delivery-status.ts";
 import { complianceWriteMode } from "./compliance.ts";
 import { companyScopedWriteMode } from "./company-ownership.ts";
@@ -236,6 +242,7 @@ function mapCompany(row: Row): Company {
     adminApprovalLimitCents: n(row, "admin_approval_limit_cents") || 0,
     quotePrefixBranding: s(row, "quote_prefix_branding") || "TBR-Q",
     quotePrefixSignage: s(row, "quote_prefix_signage") || "TSG-Q",
+    jobStages: parseJobStageConfig(s(row, "job_stage_config_json")),
     jobPrefix: s(row, "job_prefix") || "JOB",
     jcPrefix: s(row, "jc_prefix") || "JC",
     dnPrefix: s(row, "dn_prefix") || "DN",
@@ -1118,6 +1125,9 @@ export async function saveCompany(userId: string, patch: Partial<Company>) {
     adminApprovalLimitCents: Math.max(0, int(patch.adminApprovalLimitCents ?? cur.adminApprovalLimitCents, cur.adminApprovalLimitCents)),
     quotePrefixBranding: clip(patch.quotePrefixBranding ?? cur.quotePrefixBranding, 16) || "TBR-Q",
     quotePrefixSignage: clip(patch.quotePrefixSignage ?? cur.quotePrefixSignage, 16) || "TSG-Q",
+    jobStages: patch.jobStages === undefined
+      ? cur.jobStages ?? DEFAULT_JOB_STAGE_CONFIG
+      : normalizeJobStageConfig(patch.jobStages),
     etimsMode: patch.etimsMode === "off" || patch.etimsMode === "live" || patch.etimsMode === "mock" ? patch.etimsMode : cur.etimsMode,
   };
   if (!/^[A-Z]{3}$/.test(next.currencyCode)) {
@@ -1154,6 +1164,7 @@ export async function saveCompany(userId: string, patch: Partial<Company>) {
     default_deposit_percent = ${next.defaultDepositPercent}, session_idle_minutes = ${next.sessionIdleMinutes},
     admin_approval_limit_cents = ${next.adminApprovalLimitCents},
     quote_prefix_branding = ${next.quotePrefixBranding}, quote_prefix_signage = ${next.quotePrefixSignage},
+    job_stage_config_json = ${JSON.stringify(next.jobStages)},
     etims_mode = ${next.etimsMode}
     where id = ${c.companyId}`;
   await audit(c, "update", "company", c.companyId, "Company settings");
@@ -8344,6 +8355,47 @@ export async function importRateCardItems(
   assertPricingWrite(c.effectivePermissions);
   const canEditCosts = hasPermission(c.effectivePermissions, "editCosts");
 
+  if (input.mode !== "merge" && input.mode !== "replace") {
+    throw new Error("Choose merge or replace for the rate-card import.");
+  }
+  if (!Array.isArray(input.rows)) {
+    throw new Error("Rate-card import rows must be an array.");
+  }
+  const optionalText = (value: unknown, field: string) => {
+    if (value === undefined || value === null) return "";
+    if (typeof value !== "string") throw new Error(`${field} must be text.`);
+    return value.trim();
+  };
+  const rows = input.rows.flatMap((row) => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) {
+      throw new Error("Each rate-card import row must be an object.");
+    }
+    if (typeof row.name !== "string") throw new Error("Every rate-card import row must have a text item name.");
+    if (!row.name.trim()) return [];
+    const categoryText = optionalText(row.category, "Category");
+    const category = clip(categoryText || "General", 80);
+    const name = clip(row.name.trim(), 200);
+    const validTypes: PricingType[] = ["piece", "sqm", "letter", "linear", "lump", "apparel"];
+    const pricingType: PricingType = validTypes.includes(row.pricingType as PricingType)
+      ? row.pricingType as PricingType
+      : "piece";
+    return [{
+      category,
+      name,
+      description: clip(optionalText(row.description, "Description"), 600),
+      sizeSpec: clip(optionalText(row.sizeSpec, "Size/specification"), 100),
+      unit: clip(optionalText(row.unit, "Unit") || "pcs", 20),
+      baseRateCents: Math.max(0, int(row.baseRateCents)),
+      submittedFloorCostCents: Math.max(0, int(row.floorCostCents ?? 0)),
+      pricingType,
+    }];
+  });
+  if (rows.length === 0) throw new Error("The import contains no valid rate-card items.");
+  const duplicateRows = duplicateRateCardImportRows(rows);
+  if (duplicateRows.length > 0) {
+    throw new Error(`The import contains duplicate items in rows ${duplicateRows.join(", ")}.`);
+  }
+
   const rateCardId = must(input.rateCardId, "Rate Card ID", 80);
   const card = (await c.sql<Row>`select id from rate_cards where id = ${rateCardId} and company_id = ${c.companyId}`)[0];
   if (!card) throw new Error("Rate card not found.");
@@ -8356,17 +8408,8 @@ export async function importRateCardItems(
   }
 
   let sortOrder = 0;
-  for (const row of input.rows) {
-    if (!row.name?.trim()) continue;
-    const category = clip(row.category?.trim() || "General", 80);
-    const name = clip(row.name.trim(), 200);
-    const description = clip(row.description?.trim() || "", 600);
-    const sizeSpec = clip(row.sizeSpec?.trim() || "", 100);
-    const unit = clip(row.unit?.trim() || "pcs", 20);
-    const baseRateCents = Math.max(0, int(row.baseRateCents));
-    const submittedFloorCostCents = Math.max(0, int(row.floorCostCents ?? 0));
-    const validTypes: PricingType[] = ["piece", "sqm", "letter", "linear", "lump", "apparel"];
-    const pricingType: PricingType = validTypes.includes(row.pricingType as PricingType) ? (row.pricingType as PricingType) : "piece";
+  for (const row of rows) {
+    const { category, name, description, sizeSpec, unit, baseRateCents, submittedFloorCostCents, pricingType } = row;
 
     if (input.mode === "merge") {
       const existing = (await c.sql<Row>`select id, floor_cost_cents from rate_card_items where rate_card_id = ${rateCardId} and company_id = ${c.companyId} and lower(name) = ${name.toLowerCase()} and lower(category) = ${category.toLowerCase()}`)[0];

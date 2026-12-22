@@ -20,6 +20,20 @@ Touchline's approved internal operations record, not in this public repository.
 5. For someone who is leaving or changing duties, remove or change access
    immediately and revoke active sessions.
 
+## Company configuration and job workflow
+
+1. A company manager with Company Profile permission reviews the legal/trading
+   identity, contact details, currency, tax settings, payment details, terms,
+   document prefixes, and logo before the company issues documents.
+2. In Settings > Company Profile, rename and reorder the standard job stages
+   to match the team's terminology and sequence, then save company settings.
+   The stage identities and workflow rules remain fixed; do not treat labels as
+   new approval or permission controls.
+3. Check an existing job and the job list after changing labels or order.
+   Confirm the stage shown to staff still represents the actual work state.
+4. Do not add or remove stages or promise company-specific transition rules;
+   those are not configurable in this release.
+
 ## Document sign-off and customer acceptance
 
 1. In a supported quotation, invoice, delivery note, or job card, use the
@@ -38,6 +52,63 @@ Touchline's approved internal operations record, not in this public repository.
 5. If the wrong signatory or acceptance is recorded, preserve the original
    document history and follow the correction procedure. Do not silently
    replace a signed or accepted record.
+
+## Forms and requisitions
+
+1. Open **Forms & Requisitions** and select **New Form**. Choose the form that matches the action:
+   purchase requisition for approval to buy; purchase order to authorize a
+   supplier; goods received/inspection to record and check a delivery; material
+   requisition to allocate or issue materials; variation/change order to
+   approve a scope change; or work/service request to request work.
+2. A no-price quotation describes scope without showing prices; it is not a
+   purchase requisition and does not authorize spending.
+3. Complete the form in its dedicated editor. Use the sticky action bar to
+   save a draft, submit for approval, or open **Live preview**. Preview shows
+   the active company's header, form number, status, details, item lines, total,
+   and authorization lines; it updates as you edit. Returning to the register
+   prompts before discarding unsaved changes.
+4. Enter the requester, department, purpose, required date, quantities, and
+   reason accurately. Link the relevant supplier or job, quotation, or invoice
+   where applicable. Confirm the form reflects the real business decision
+   before submitting it. Print from Live preview only after confirming the
+   active company and form details.
+5. Follow the form status: save a draft while preparing; submit it for
+   approval; and let an authorized approver approve or reject it. Correct and
+   resubmit a rejected form where appropriate. Submitted, approved, and
+   cancelled forms cannot be edited; retain their history and create a
+   follow-up record if the decision or scope changes.
+6. Access to view, manage, and approve forms is permission-controlled. Grant
+   form-management access only to staff who need it, and keep approval with an
+   authorized manager.
+
+## Safe rate-card imports
+
+1. Choose the correct company rate card and inspect the parsed preview,
+   existing-item match count, and any duplicate-row warning before importing.
+   Correct duplicate category/item rows in the source file; the app blocks an
+   import that contains duplicate rows.
+2. **Merge** adds new category/item combinations and updates matching items.
+   Existing internal costs are preserved when the operator lacks cost-edit
+   permission.
+3. **Replace** removes every current item and saved internal cost in the target
+   card before importing. It requires cost-edit permission and a confirmation;
+   use it only after verifying the target card and keeping an approved copy of
+   its current data.
+4. After import, review the target card's item count, rates, units, categories,
+   and permitted cost data before using it in a quotation.
+
+## Price visibility on documents
+
+1. On supported quotations, invoices, and job cards, use **Print options** to
+   choose whether unit prices/rates and line totals appear. The saved visibility
+   choice applies to supported document and shared views and print/export
+   outputs, including quotation Word export.
+2. These options change the document presentation; they do not delete the
+   underlying commercial prices or replace staff access permissions. Hiding
+   line totals also hides the totals summary. Hiding both price columns also
+   removes price/VAT-mode labels and amount-in-words summaries.
+3. Review the rendered document or exported file before sharing it. A
+   no-price document is not a security boundary for the underlying record.
 
 ## Customer or document correction
 

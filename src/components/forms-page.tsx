@@ -59,6 +59,169 @@ function newLine(): OperationalFormLine {
   };
 }
 
+function displayDate(value: string) {
+  if (!value) return "";
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function FormPaper({
+  form,
+  company,
+}: {
+  form: OperationalForm;
+  company?: Workspace["company"];
+}) {
+  const logo = company?.logoCompany || company?.logoBranding || company?.logoSignage;
+  const total = form.payload.lines.reduce((sum, line) => sum + line.amountCents, 0);
+  const metadata = [
+    ["Requester", form.requesterName],
+    ["Department", form.department],
+    ["Requested for", form.requestedFor],
+    ["Priority", form.priority],
+    ["Date", displayDate(form.createdAt)],
+    ["Needed by", displayDate(form.dueDate)],
+    ["Supplier", form.supplierName],
+    ["Related job", form.jobNumber],
+    ["Location", form.payload.location],
+    ["Received from", form.payload.receivedFrom],
+    ["Received on", displayDate(form.payload.receivedAt ?? "")],
+    ["Inspected by", form.payload.inspectorName],
+    ["Condition", form.payload.condition],
+    ["Payment terms", form.payload.paymentTerms],
+  ].filter(([, value]) => Boolean(value));
+
+  return (
+    <article className="document-sheet mx-auto w-full max-w-4xl rounded-2xl border border-line p-5 shadow-sm sm:p-8">
+      <header className="flex flex-wrap items-start justify-between gap-5 border-b-2 border-line pb-5">
+        <div className="flex min-w-0 items-start gap-4">
+          {logo && (
+            <img
+              src={logo}
+              alt={company?.tradingName || company?.legalName || "Company logo"}
+              className="max-h-16 max-w-44 object-contain"
+            />
+          )}
+          <div className="min-w-0">
+            <p className="font-display text-lg font-black">
+              {company?.tradingName || company?.legalName || "Company"}
+            </p>
+            {company?.tradingName && company.legalName && company.tradingName !== company.legalName && (
+              <p className="text-xs">{company.legalName}</p>
+            )}
+            <p className="mt-1 text-xs">
+              {[company?.poBox, company?.city, company?.country].filter(Boolean).join(", ")}
+            </p>
+            {company?.phones && <p className="text-xs">Tel: {company.phones}</p>}
+            {[company?.email, company?.website].filter(Boolean).length > 0 && (
+              <p className="text-xs">{[company?.email, company?.website].filter(Boolean).join(" · ")}</p>
+            )}
+            {(company?.kraPin || company?.vatNumber) && (
+              <p className="mt-1 text-[10px]">
+                {[company?.kraPin && `KRA PIN: ${company.kraPin}`, company?.vatNumber && `VAT: ${company.vatNumber}`]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+          </div>
+        </div>
+        <div className="text-right">
+          <p className="inline-block rounded-lg bg-gold px-3 py-1 text-xs font-black uppercase tracking-widest text-on-gold">
+            {FORM_KIND_OPTIONS.find((option) => option.kind === form.kind)?.short}
+          </p>
+          <h1 className="mt-2 font-display text-xl font-black sm:text-2xl">{form.title}</h1>
+          <p className="mt-1 font-mono text-sm">{form.number}</p>
+          <p className="mt-1 text-xs font-bold uppercase">{form.status}</p>
+        </div>
+      </header>
+
+      <section className="mt-5 grid gap-x-8 gap-y-2 sm:grid-cols-2">
+        {metadata.map(([label, value]) => (
+          <p key={label} className="flex justify-between gap-4 border-b border-line/50 py-1.5 text-sm">
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</span>
+            <span className="text-right font-medium">{value}</span>
+          </p>
+        ))}
+      </section>
+
+      {(form.payload.purpose || form.payload.scope) && (
+        <section className="mt-5">
+          <h2 className="text-xs font-black uppercase tracking-wider">Purpose / scope</h2>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">
+            {form.payload.purpose || form.payload.scope}
+          </p>
+        </section>
+      )}
+      {form.payload.reason && (
+        <section className="mt-4">
+          <h2 className="text-xs font-black uppercase tracking-wider">Reason / justification</h2>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{form.payload.reason}</p>
+        </section>
+      )}
+
+      <section className="mt-6">
+        <h2 className="mb-2 text-sm font-black uppercase tracking-wider">Items / requirements</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-sm">
+            <thead>
+              <tr className="bg-paper/70">
+                <th className="border border-line px-2 py-2 text-left">Description</th>
+                <th className="border border-line px-2 py-2 text-right">Qty</th>
+                <th className="border border-line px-2 py-2 text-left">Unit</th>
+                <th className="border border-line px-2 py-2 text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {form.payload.lines.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="border border-line px-3 py-5 text-center text-muted">
+                    No items or requirements recorded.
+                  </td>
+                </tr>
+              ) : form.payload.lines.map((line) => (
+                <tr key={line.id}>
+                  <td className="border border-line px-2 py-2">
+                    <p>{line.description || "—"}</p>
+                    {line.notes && <p className="mt-1 text-xs text-muted">{line.notes}</p>}
+                  </td>
+                  <td className="border border-line px-2 py-2 text-right">{line.quantity}</td>
+                  <td className="border border-line px-2 py-2">{line.unit || "—"}</td>
+                  <td className="border border-line px-2 py-2 text-right">
+                    <Money cents={line.amountCents} currencyCode={company?.currencyCode} currencySymbol={company?.currencySymbol} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {form.payload.lines.length > 0 && (
+          <div className="mt-2 flex justify-end gap-3 border-t border-line pt-2 text-sm">
+            <span className="font-semibold">Total</span>
+            <Money cents={total} currencyCode={company?.currencyCode} currencySymbol={company?.currencySymbol} />
+          </div>
+        )}
+      </section>
+
+      <footer className="mt-10 grid gap-8 border-t border-line pt-5 sm:grid-cols-2">
+        <div>
+          <div className="h-8 border-b border-line" />
+          <p className="mt-2 text-xs font-semibold uppercase">Requested by</p>
+          <p className="text-sm">{form.requesterName || " "}</p>
+        </div>
+        <div>
+          <div className="h-8 border-b border-line" />
+          <p className="mt-2 text-xs font-semibold uppercase">
+            {form.approvedByName ? "Approved by" : "Authorised by"}
+          </p>
+          <p className="text-sm">{form.approvedByName || " "}</p>
+        </div>
+      </footer>
+    </article>
+  );
+}
+
 export function FormsPage() {
   const [ws, setWs] = useState<Workspace | null>(null);
   const [error, setError] = useState("");
@@ -72,6 +235,8 @@ export function FormsPage() {
   const [createKind, setCreateKind] = useState<OperationalFormKind | "">("");
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<OperationalForm | null>(null);
+  const [savedDraft, setSavedDraft] = useState<OperationalForm | null>(null);
+  const [viewMode, setViewMode] = useState<"edit" | "preview">("edit");
   const [reason, setReason] = useState("");
   useEffect(() => {
     getWorkspace().then(setWs).catch((err: unknown) =>
@@ -81,6 +246,9 @@ export function FormsPage() {
   const permissions = ws?.effectivePermissions ?? ws?.role;
   const canView = hasPermission(permissions, "viewForms");
   const canManage = hasPermission(permissions, "manageForms");
+  const hasUnsavedChanges = Boolean(
+    draft && savedDraft && JSON.stringify(draft) !== JSON.stringify(savedDraft),
+  );
 
   const load = () => {
     listOperationalForms().then(setForms).catch((err: unknown) =>
@@ -98,10 +266,14 @@ export function FormsPage() {
   useEffect(() => {
     if (!selectedId) {
       setDraft(null);
+      setSavedDraft(null);
       return;
     }
     getOperationalForm({ data: selectedId })
-      .then(setDraft)
+      .then((form) => {
+        setDraft(form);
+        setSavedDraft(form);
+      })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load form."));
   }, [selectedId]);
 
@@ -154,8 +326,10 @@ export function FormsPage() {
         },
       });
       setDraft(form);
+      setSavedDraft(form);
       setSelectedId(form.id);
       setCreateKind("");
+      setViewMode("edit");
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create form.");
@@ -165,31 +339,38 @@ export function FormsPage() {
   };
 
   const saveDraft = async () => {
-    if (!draft) return;
-    await run("Form saved", () =>
-      saveOperationalForm({
-        data: {
-          id: draft.id,
-          kind: draft.kind,
-          title: draft.title,
-          priority: draft.priority,
-          department: draft.department,
-          requesterName: draft.requesterName,
-          requestedFor: draft.requestedFor,
-          dueDate: draft.dueDate,
-          supplierId: draft.supplierId,
-          jobId: draft.jobId,
-          quoteId: draft.quoteId,
-          invoiceId: draft.invoiceId,
-          payload: draft.payload,
-          preparedBy: draft.preparedBy,
-        },
-      }).then((saved) => {
+    if (!draft) return null;
+    setSaving(true);
+    try {
+      const saved = await run("Form saved", () =>
+        saveOperationalForm({
+          data: {
+            id: draft.id,
+            kind: draft.kind,
+            title: draft.title,
+            priority: draft.priority,
+            department: draft.department,
+            requesterName: draft.requesterName,
+            requestedFor: draft.requestedFor,
+            dueDate: draft.dueDate,
+            supplierId: draft.supplierId,
+            jobId: draft.jobId,
+            quoteId: draft.quoteId,
+            invoiceId: draft.invoiceId,
+            payload: draft.payload,
+            preparedBy: draft.preparedBy,
+          },
+        }),
+      );
+      if (saved) {
         setDraft(saved);
+        setSavedDraft(saved);
         load();
-        return saved;
-      }),
-    );
+      }
+      return saved ?? null;
+    } finally {
+      setSaving(false);
+    }
   };
 
   const transition = async (action: "submit" | "approve" | "reject" | "cancel") => {
@@ -212,11 +393,17 @@ export function FormsPage() {
           },
         }).then((saved) => {
           setDraft(saved);
+          setSavedDraft(saved);
           setReason("");
           load();
           return saved;
         }),
     );
+  };
+
+  const submitDraft = async () => {
+    if (hasUnsavedChanges && !(await saveDraft())) return;
+    await transition("submit");
   };
 
   const removeDraft = async () => {
@@ -226,6 +413,7 @@ export function FormsPage() {
       deleteOperationalForm({ data: draft.id }).then((rows) => {
         setForms(rows);
         setDraft(null);
+        setSavedDraft(null);
         setSelectedId("");
         return rows;
       }),
@@ -243,11 +431,328 @@ export function FormsPage() {
     });
   };
 
+  const updateLine = (index: number, patch: Partial<OperationalFormLine>) => {
+    if (!draft) return;
+    const lines = [...draft.payload.lines];
+    lines[index] = { ...lines[index]!, ...patch };
+    setDraft({ ...draft, payload: { ...draft.payload, lines } });
+  };
+
   const editable = draft && ["draft", "rejected"].includes(draft.status) && canManage;
 
   const printForm = () => {
     window.print();
   };
+
+  const backToRegister = () => {
+    if (hasUnsavedChanges && !window.confirm("Discard your unsaved changes and return to the form register?")) {
+      return;
+    }
+    setSelectedId("");
+    setDraft(null);
+    setSavedDraft(null);
+    setCreateKind("");
+    setViewMode("edit");
+  };
+
+  if (createKind && canManage) {
+    return (
+      <div className="grid gap-5">
+        <PageTitle title="Create an operational form">
+          <Button variant="ghost" onClick={() => setCreateKind("")}>Back to forms</Button>
+        </PageTitle>
+        {error && (
+          <Panel title="Could not create form">
+            <p className="text-sm text-danger">{error}</p>
+          </Panel>
+        )}
+        <p className="text-sm text-muted">
+          Choose the document that matches the action. You can complete and preview it before submitting.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {FORM_KIND_OPTIONS.map((option) => (
+            <button
+              key={option.kind}
+              type="button"
+              disabled={saving}
+              onClick={() => void createForm(option.kind)}
+              className="min-h-36 rounded-2xl border border-line bg-card p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-gold/70 hover:bg-gold/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <span className="font-display text-base font-black text-ink">{option.label}</span>
+                <span className="shrink-0 rounded-lg bg-gold/15 px-2.5 py-1 text-xs font-black text-gold-deep">{option.short}</span>
+              </div>
+              <p className="mt-3 text-sm leading-relaxed text-muted">{option.description}</p>
+              <span className="mt-4 inline-flex text-xs font-bold text-action">
+                {saving ? "Creating…" : "Create draft →"}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  const getCurrentDraft = () => draft;
+  const editorDraft = getCurrentDraft();
+  if (editorDraft) {
+    const draft = editorDraft;
+    return (
+      <div className="grid gap-5 pb-24 lg:pb-6">
+        <div className="no-print sticky top-0 z-30 -mx-4 -mt-4 mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-card/95 px-4 py-2.5 shadow-2xs backdrop-blur-md sm:-mx-6 sm:px-6 sm:-mt-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Button variant="ghost" className="h-10 min-h-10 shrink-0 px-3 text-xs" onClick={backToRegister}>
+              ← <span className="hidden sm:inline">All forms</span><span className="sm:hidden">Back</span>
+            </Button>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="max-w-[42vw] truncate font-display text-sm font-extrabold text-ink sm:max-w-none sm:text-base">
+                  {draft.title}
+                </h1>
+                <Pill tone={statusTone(draft.status)}>{draft.status}</Pill>
+                {hasUnsavedChanges && <span className="text-[10px] font-bold text-gold-deep">Unsaved</span>}
+              </div>
+              <p className="truncate font-mono text-[11px] text-muted">{draft.number} · {kindLabel(draft.kind)}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              variant="ghost"
+              className="h-10 min-h-10 px-3 text-xs"
+              onClick={() => setViewMode(viewMode === "preview" ? "edit" : "preview")}
+            >
+              {viewMode === "preview" ? "Edit form" : "Live preview"}
+            </Button>
+            <Button
+              variant="ghost"
+              className="h-10 min-h-10 px-3 text-xs"
+              onClick={() => {
+                if (viewMode !== "preview") {
+                  setViewMode("preview");
+                  return;
+                }
+                printForm();
+              }}
+            >
+              {viewMode === "preview" ? "Print" : "Print preview"}
+            </Button>
+            {editable && (
+              <>
+                <Button className="h-10 min-h-10 px-3 text-xs" onClick={() => void saveDraft()} disabled={saving || !hasUnsavedChanges}>
+                  Save draft
+                </Button>
+                <Button variant="gold" className="h-10 min-h-10 px-3 text-xs" onClick={() => void submitDraft()} disabled={saving}>
+                  {hasUnsavedChanges ? "Save & submit" : "Submit"}
+                </Button>
+              </>
+            )}
+            {draft.status === "submitted" && canManage && (
+              <>
+                <Button variant="gold" className="h-10 min-h-10 px-3 text-xs" onClick={() => void transition("approve")}>
+                  Approve
+                </Button>
+                <Button variant="danger" className="h-10 min-h-10 px-3 text-xs" onClick={() => void transition("reject")}>
+                  Reject
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {error && (
+          <div className="no-print">
+            <Panel title="Could not complete the action">
+              <p className="text-sm text-danger">{error}</p>
+            </Panel>
+          </div>
+        )}
+
+        {viewMode === "preview" ? (
+          <FormPaper form={draft} company={ws?.company} />
+        ) : (
+          <div className="grid gap-4">
+            <Panel title="Form details">
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <Field label="Document title">
+                  <TextInput value={draft.title} disabled={!editable} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
+                </Field>
+                <Field label="Priority">
+                  <Select value={draft.priority} disabled={!editable} onChange={(event) => setDraft({ ...draft, priority: event.target.value as OperationalForm["priority"] })}>
+                    <option value="low">Low</option>
+                    <option value="normal">Normal</option>
+                    <option value="high">High</option>
+                    <option value="urgent">Urgent</option>
+                  </Select>
+                </Field>
+                <Field label="Requester">
+                  <TextInput value={draft.requesterName} disabled={!editable} onChange={(event) => setDraft({ ...draft, requesterName: event.target.value })} />
+                </Field>
+                <Field label="Department">
+                  <TextInput value={draft.department} disabled={!editable} onChange={(event) => setDraft({ ...draft, department: event.target.value })} />
+                </Field>
+                <Field label="Requested for">
+                  <TextInput value={draft.requestedFor} disabled={!editable} onChange={(event) => setDraft({ ...draft, requestedFor: event.target.value })} />
+                </Field>
+                <Field label="Needed / due date">
+                  <TextInput type="date" value={draft.dueDate} disabled={!editable} onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })} />
+                </Field>
+                {["purchase_requisition", "purchase_order", "goods_received"].includes(draft.kind) && (
+                  <Field label="Supplier">
+                    <Select value={draft.supplierId ?? ""} disabled={!editable} onChange={(event) => setDraft({ ...draft, supplierId: event.target.value || undefined })}>
+                      <option value="">No supplier selected</option>
+                      {suppliers.map((supplier) => (
+                        <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
+                      ))}
+                    </Select>
+                  </Field>
+                )}
+                <Field label="Related job">
+                  <Select value={draft.jobId ?? ""} disabled={!editable} onChange={(event) => setDraft({ ...draft, jobId: event.target.value || undefined })}>
+                    <option value="">No job selected</option>
+                    {jobs.map((job) => (
+                      <option key={job.id} value={job.id}>{job.number} — {job.title}</option>
+                    ))}
+                  </Select>
+                </Field>
+              </div>
+            </Panel>
+
+            <Panel title="Purpose and context">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Purpose / scope">
+                  <TextArea value={draft.payload.purpose ?? draft.payload.scope ?? ""} disabled={!editable} onChange={(event) => updatePayload("scope", event.target.value)} />
+                </Field>
+                <Field label="Reason / justification">
+                  <TextArea value={draft.payload.reason ?? ""} disabled={!editable} onChange={(event) => updatePayload("reason", event.target.value)} />
+                </Field>
+                {draft.kind === "work_service_request" && (
+                  <Field label="Work location">
+                    <TextInput value={draft.payload.location ?? ""} disabled={!editable} onChange={(event) => updatePayload("location", event.target.value)} />
+                  </Field>
+                )}
+                {draft.kind === "purchase_order" && (
+                  <Field label="Payment terms">
+                    <TextInput value={draft.payload.paymentTerms ?? ""} disabled={!editable} onChange={(event) => updatePayload("paymentTerms", event.target.value)} />
+                  </Field>
+                )}
+                {draft.kind === "goods_received" && (
+                  <>
+                    <Field label="Received from">
+                      <TextInput value={draft.payload.receivedFrom ?? ""} disabled={!editable} onChange={(event) => updatePayload("receivedFrom", event.target.value)} />
+                    </Field>
+                    <Field label="Received on">
+                      <TextInput type="date" value={draft.payload.receivedAt ?? ""} disabled={!editable} onChange={(event) => updatePayload("receivedAt", event.target.value)} />
+                    </Field>
+                    <Field label="Inspected by">
+                      <TextInput value={draft.payload.inspectorName ?? ""} disabled={!editable} onChange={(event) => updatePayload("inspectorName", event.target.value)} />
+                    </Field>
+                    <Field label="Condition">
+                      <TextInput value={draft.payload.condition ?? ""} disabled={!editable} onChange={(event) => updatePayload("condition", event.target.value)} />
+                    </Field>
+                  </>
+                )}
+              </div>
+            </Panel>
+
+            <Panel
+              title="Items / requirements"
+              action={editable && (
+                <Button
+                  variant="ghost"
+                  className="min-h-10 px-3 text-xs"
+                  onClick={() => setDraft({ ...draft, payload: { ...draft.payload, lines: [...draft.payload.lines, newLine()] } })}
+                >
+                  + Add line
+                </Button>
+              )}
+            >
+              {draft.payload.lines.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-line p-5 text-center text-sm text-muted">
+                  No items added yet. Add a line when this form needs a quantity or amount breakdown.
+                </p>
+              ) : (
+                <div className="grid gap-3">
+                  {draft.payload.lines.map((line, index) => (
+                    <div key={line.id} className="rounded-xl border border-line bg-background/40 p-3">
+                      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_6rem_8rem_9rem_auto] sm:items-end">
+                        <Field label="Description">
+                          <TextInput value={line.description} disabled={!editable} onChange={(event) => updateLine(index, { description: event.target.value })} />
+                        </Field>
+                        <Field label="Quantity">
+                          <TextInput type="number" min="0" value={line.quantity} disabled={!editable} onChange={(event) => updateLine(index, { quantity: Number(event.target.value) || 0 })} />
+                        </Field>
+                        <Field label="Unit">
+                          <TextInput value={line.unit} disabled={!editable} onChange={(event) => updateLine(index, { unit: event.target.value })} />
+                        </Field>
+                        <Field label="Amount">
+                          <TextInput type="number" min="0" step="0.01" value={(line.amountCents / 100).toFixed(2)} disabled={!editable} onChange={(event) => updateLine(index, { amountCents: Math.round((Number(event.target.value) || 0) * 100) })} />
+                        </Field>
+                        {editable && (
+                          <Button
+                            variant="danger"
+                            className="min-h-12 px-3 text-xs"
+                            onClick={() => setDraft({ ...draft, payload: { ...draft.payload, lines: draft.payload.lines.filter((_, lineIndex) => lineIndex !== index) } })}
+                          >
+                            Remove
+                          </Button>
+                        )}
+                      </div>
+                      {editable && (
+                        <Field label="Line notes">
+                          <TextInput value={line.notes} className="mt-3" onChange={(event) => updateLine(index, { notes: event.target.value })} />
+                        </Field>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {draft.payload.lines.length > 0 && (
+                <div className="mt-4 flex justify-end gap-3 border-t border-line pt-3 text-sm">
+                  <span className="font-semibold text-muted">Total</span>
+                  <Money
+                    cents={draft.payload.lines.reduce((sum, line) => sum + line.amountCents, 0)}
+                    currencyCode={ws?.company.currencyCode}
+                    currencySymbol={ws?.company.currencySymbol}
+                  />
+                </div>
+              )}
+            </Panel>
+
+            {draft.status === "submitted" && canManage && (
+              <Panel title="Approval decision">
+                <Field label="Decision note">
+                  <TextArea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Add a note when rejecting or cancelling (optional)" />
+                </Field>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button variant="ghost" onClick={() => void transition("cancel")}>Cancel form</Button>
+                </div>
+              </Panel>
+            )}
+            {draft.status === "rejected" && draft.rejectedReason && (
+              <Panel title="Returned for changes">
+                <p className="text-sm text-danger">{draft.rejectedReason}</p>
+              </Panel>
+            )}
+            {draft.status === "cancelled" && draft.cancelledReason && (
+              <Panel title="Cancellation note">
+                <p className="text-sm text-muted">{draft.cancelledReason}</p>
+              </Panel>
+            )}
+            {draft.status === "approved" && (
+              <Panel title="Approval complete">
+                <p className="text-sm text-ok">Approved by {draft.approvedByName || "the approver"}.</p>
+              </Panel>
+            )}
+            {editable && (
+              <div className="no-print flex justify-end">
+                <Button variant="danger" onClick={() => void removeDraft()}>Delete draft</Button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="grid gap-5">
@@ -312,7 +817,7 @@ export function FormsPage() {
         </div>
       </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(280px,.8fr)_minmax(0,1.4fr)]">
+      <div className="grid gap-4">
         <Panel title="Form register">
           {visibleForms.length === 0 ? (
             <p className="text-sm text-muted">No forms match this view.</p>
@@ -549,11 +1054,7 @@ export function FormsPage() {
               </p>
             )}
           </article>
-        ) : (
-          <Panel title="Select or create a form">
-            <p className="text-sm text-muted">Choose a form from the register or create a new one.</p>
-          </Panel>
-        )}
+        ) : null}
       </div>
     </div>
   );

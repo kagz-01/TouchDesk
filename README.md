@@ -196,6 +196,10 @@ operations, then preparing reusable company configuration for later customers.
   staff onboarding/offboarding, customer and document corrections, revisions,
   payment and delivery exceptions, outage handling, support routing, and
   release checks.
+- [TouchDesk Customer Onboarding and Pilot Toolkit](./TOUCHDESK_CUSTOMER_ONBOARDING_AND_PILOT.md)
+  provides a draft design-partner process, readiness gate, migration checks,
+  outcome measures, and offboarding steps. It is not evidence that an external
+  pilot has been completed.
 - [TouchDesk Recovery Runbook](./TOUCHLINE_RECOVERY_RUNBOOK.md) covers production
   recovery, database and account incidents, faulty releases, and rollback.
 - [TouchDesk Product Overview draft](./TOUCHDESK_PRODUCT_OVERVIEW_DRAFT.md) is

@@ -168,10 +168,15 @@ import { parseJobReadinessApplicability, parseJobReadinessProgress } from "@/lib
 import { parseJobArtworkDecision } from "@/lib/touchline/job-artwork";
 import { parseJobQualityOutcome } from "@/lib/touchline/job-quality";
 import { parseDeliveryStatus } from "@/lib/touchline/delivery-status";
-import { JOB_STAGES } from "@/lib/touchline/job-stages";
+import {
+  DEFAULT_JOB_STAGE_CONFIG,
+  jobStageLabel,
+} from "@/lib/touchline/job-stages";
 import { hasPermission } from "@/lib/touchline/permissions";
 import type { PricingType } from "@/lib/touchline/calc";
 import { parseRateFile, type ParsedRateRow } from "@/lib/touchline/import-parser";
+import { reviewRateCardImport } from "@/lib/touchline/rate-card-import-review";
+import { CompanySetupCard } from "./company-setup-card";
 
 const TEAM_ROLE_LABELS = {
   boss: "Boss",
@@ -988,7 +993,7 @@ export function DashboardPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs font-bold text-ink">{j.number}</span>
-                      <Pill tone={statusTone(j.stage)}>{j.stage}</Pill>
+                      <Pill tone={statusTone(j.stage)}>{jobStageLabel(j.stage, ws?.company.jobStages)}</Pill>
                     </div>
                     <p className="mt-0.5 truncate text-xs font-medium text-ink">{j.title}</p>
                     <p className="truncate text-[11px] text-muted">{j.clientName}</p>
@@ -2249,12 +2254,12 @@ const STAGE_CFG: Record<string, { icon: string; color: string; desc: string }> =
   "Cancelled":              { icon: "✕", color: "bg-red-500/15 text-red-700 border-red-300/40 dark:text-red-400", desc: "Cancelled" },
 };
 
-function StagePill({ stage }: { stage: string }) {
+function StagePill({ stage, label = stage }: { stage: string; label?: string }) {
   const cfg = STAGE_CFG[stage];
-  if (!cfg) return <span className="text-xs text-muted">{stage}</span>;
+  if (!cfg) return <span className="text-xs text-muted">{label}</span>;
   return (
     <span className={["inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold", cfg.color].join(" ")}>
-      {cfg.icon} {stage}
+      {cfg.icon} {label}
     </span>
   );
 }
@@ -2262,6 +2267,7 @@ function StagePill({ stage }: { stage: string }) {
 // ─── Jobs list page ───────────────────────────────────────────────────────────
 
 export function JobsPage() {
+  const { ws } = useWs();
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listJobs>> | null>(null);
   const [clients, setClients] = useState<Awaited<ReturnType<typeof listClients>>>([]);
   const [error, setError] = useState("");
@@ -2457,7 +2463,7 @@ export function JobsPage() {
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span className="font-mono text-xs font-black text-ink group-hover:text-action shrink-0">{job.number}</span>
-                  <StagePill stage={job.stage} />
+                  <StagePill stage={job.stage} label={jobStageLabel(job.stage, ws?.company.jobStages)} />
                   <span className="truncate font-medium text-sm text-ink">{job.title}</span>
                   <span className="hidden sm:block truncate text-xs text-muted max-w-44">· {job.clientName}</span>
                 </div>
@@ -2487,7 +2493,7 @@ export function JobsPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-display text-sm font-extrabold text-ink group-hover:text-action">{job.number}</span>
-                      <StagePill stage={job.stage} />
+                      <StagePill stage={job.stage} label={jobStageLabel(job.stage, ws?.company.jobStages)} />
                     </div>
                     <p className="mt-1 truncate text-sm font-medium text-ink/80">{job.title}</p>
                     <p className="text-xs text-muted">{job.clientName}</p>
@@ -2692,7 +2698,7 @@ export function JobPage({ jobId }: { jobId: string }) {
   const job = data.job;
   const isCompleted = ["Completed", "Cancelled"].includes(job.stage);
   const isDeliverable = ["Ready", "Delivery / Installation"].includes(job.stage);
-  const pipelineStages = JOB_STAGES;
+  const pipelineStages = (ws?.company.jobStages ?? DEFAULT_JOB_STAGE_CONFIG).map((stage) => stage.key);
 
   // Recommended next step based on current stage & existing documents
   const recommendedNext = canWrite && !isCompleted
@@ -2740,7 +2746,7 @@ export function JobPage({ jobId }: { jobId: string }) {
         backLabel="Production Jobs"
         title={job.number}
         subtitle={`${job.clientName || "Client"} · ${job.title}`}
-        badge={<StagePill stage={job.stage} />}
+        badge={<StagePill stage={job.stage} label={jobStageLabel(job.stage, ws?.company.jobStages)} />}
       >
         {canWrite && <GenerateDropdown
           options={[
@@ -2825,23 +2831,24 @@ export function JobPage({ jobId }: { jobId: string }) {
         <div className="flex flex-wrap gap-2">
           {pipelineStages.map((s) => {
             const active = s === job.stage;
+            const label = jobStageLabel(s, ws?.company.jobStages);
             return (
               <div key={s}>
                 {canWrite ? <button
                   type="button"
-                  onClick={() => void run(`Stage set to ${s}`, () => updateJob({ data: { ...job, stage: s } }).then(setData))}
+                  onClick={() => void run(`Stage set to ${label}`, () => updateJob({ data: { ...job, stage: s } }).then(setData))}
                   className={[
                     "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                     active ? "border-gold/50 bg-gold/10 text-ink" : "border-line bg-background text-muted hover:border-gold/50 hover:text-ink",
                   ].join(" ")}
-                  title={`Set stage to ${s}`}
+                  title={`Set stage to ${label}`}
                 >
-                  {s}
+                  {label}
                 </button> : <div className={[
                   "rounded-full border px-3 py-1.5 text-xs font-semibold",
                   active ? "border-gold/50 bg-gold/10 text-ink" : "border-line bg-background text-muted",
                 ].join(" ")}>
-                  {s}
+                  {label}
                 </div>}
               </div>
             );
@@ -11978,6 +11985,7 @@ type AuditCategory = "all" | "login" | "quotation" | "job" | "invoice" | "paymen
 
 export function SettingsPage() {
   const { ws, error } = useWs();
+  const navigate = useNavigate();
   const canManageCompany = hasPermission(ws?.effectivePermissions ?? ws?.role, "manageCompany");
   const canManageTeam = hasPermission(ws?.effectivePermissions ?? ws?.role, "manageTeam");
   const canViewAudit = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewAudit");
@@ -12034,6 +12042,14 @@ export function SettingsPage() {
   if (!ws || !form) return <Wait error={error} text="Opening settings…" />;
 
   const set = (key: keyof typeof form, value: unknown) => setForm({ ...form, [key]: value });
+  const companyJobStages = form.jobStages ?? DEFAULT_JOB_STAGE_CONFIG;
+  const moveCompanyJobStage = (index: number, offset: -1 | 1) => {
+    const target = index + offset;
+    if (target < 0 || target >= companyJobStages.length) return;
+    const reordered = [...companyJobStages];
+    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+    set("jobStages", reordered);
+  };
 
   // Filter audit records by category & search query
   const filteredAudit = (audit ?? []).filter((row) => {
@@ -12173,6 +12189,14 @@ export function SettingsPage() {
         </button>
       </div>
 
+      {canManageCompany && activeTab === "company" && (
+        <CompanySetupCard
+          company={form}
+          onOpenTeam={canManageTeam ? () => setActiveTab("team") : undefined}
+          onOpenRateCards={() => navigate({ to: "/rate-cards" })}
+        />
+      )}
+
       {/* ── 1. Company Profile ────────────────────────────────────────────── */}
       {canManageCompany && activeTab === "company" && (
         <div className="grid gap-4">
@@ -12285,6 +12309,48 @@ export function SettingsPage() {
                 <Field label="Default Terms &amp; Conditions (printed on all quotes; confirm per-job terms before sending)">
                   <TextArea rows={5} value={form.defaultTerms} onChange={(e) => set("defaultTerms", e.target.value)} />
                 </Field>
+              </div>
+
+              <div className="mt-6">
+                <h3 className="font-display text-sm font-bold tracking-wide text-ink">Job Workflow Stages</h3>
+                <p className="mt-1 text-xs text-muted">
+                  Rename and reorder the standard stages for this company. Existing jobs keep their stage identity and workflow rules; adding or removing stages is not supported.
+                </p>
+                <div className="mt-3 grid gap-2 sm:max-w-2xl">
+                  {companyJobStages.map((stage, index) => (
+                    <div key={stage.key} className="flex items-center gap-2 rounded-xl border border-line bg-background/40 p-2">
+                      <span className="w-6 shrink-0 text-center text-xs font-bold text-muted">{index + 1}</span>
+                      <TextInput
+                        aria-label={`Label for ${stage.key} job stage`}
+                        maxLength={48}
+                        value={stage.label}
+                        onChange={(event) => {
+                          const updated = [...companyJobStages];
+                          updated[index] = { ...stage, label: event.target.value };
+                          set("jobStages", updated);
+                        }}
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Move ${stage.label} up`}
+                        disabled={index === 0}
+                        onClick={() => moveCompanyJobStage(index, -1)}
+                        className="rounded-lg border border-line px-2 py-1.5 text-xs font-semibold text-muted enabled:hover:text-ink disabled:opacity-40"
+                      >
+                        Up
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Move ${stage.label} down`}
+                        disabled={index === companyJobStages.length - 1}
+                        onClick={() => moveCompanyJobStage(index, 1)}
+                        className="rounded-lg border border-line px-2 py-1.5 text-xs font-semibold text-muted enabled:hover:text-ink disabled:opacity-40"
+                      >
+                        Down
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {ws.role === "boss" && <div className="mt-6 max-w-sm">
@@ -13765,6 +13831,9 @@ export function RateCardsPage() {
   const [importParsed, setImportParsed] = useState<ParsedRateRow[] | null>(null);
   const [importError, setImportError] = useState("");
   const [importTargetCardId, setImportTargetCardId] = useState("");
+  const [importTargetItems, setImportTargetItems] = useState<NonNullable<RateCard["items"]>>([]);
+  const [importTargetLoading, setImportTargetLoading] = useState(false);
+  const [importTargetError, setImportTargetError] = useState("");
   const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
   const [importLoading, setImportLoading] = useState(false);
   const [importNewKind, setImportNewKind] = useState<"master" | "client">("client");
@@ -13783,6 +13852,37 @@ export function RateCardsPage() {
     refresh();
     listClients({ data: "" }).then(setClients).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!importTargetCardId || importTargetCardId === "__new__") {
+      setImportTargetItems([]);
+      setImportTargetLoading(false);
+      setImportTargetError("");
+      return;
+    }
+
+    let active = true;
+    setImportTargetLoading(true);
+    setImportTargetError("");
+    getRateCard({ data: importTargetCardId })
+      .then((card) => {
+        if (active) setImportTargetItems(card.items ?? []);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setImportTargetError(err instanceof Error ? err.message : "Could not inspect the target rate card.");
+        }
+      })
+      .finally(() => {
+        if (active) setImportTargetLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [importTargetCardId]);
+
+  const importReview = reviewRateCardImport(importParsed ?? [], importTargetItems);
 
   // ── Import handler ──────────────────────────────────────────────────────────
   const handleImportFile = async (file: File) => {
@@ -13832,6 +13932,17 @@ export function RateCardsPage() {
   const handleImportSubmit = async () => {
     if (!importParsed || importParsed.length === 0) return;
     if (!importTargetCardId) { setImportError("Please select a Rate Card to import into."); return; }
+    if (importTargetLoading || importTargetError) {
+      setImportError(importTargetError || "Wait for the selected rate card to finish loading.");
+      return;
+    }
+    if (importReview.duplicateRows.length > 0) {
+      setImportError(`Remove duplicate items from import rows ${importReview.duplicateRows.join(", ")} before importing.`);
+      return;
+    }
+    if (importMode === "replace" && !window.confirm(
+      "Replace will remove every existing item and saved internal cost from the target rate card before importing. Continue?",
+    )) return;
     setImportLoading(true);
     try {
       let targetId = importTargetCardId;
@@ -14221,6 +14332,27 @@ export function RateCardsPage() {
                 </span>
                 <span>Previewing first 5 rows</span>
               </div>
+              <div className="rounded-xl border border-line bg-background/50 p-3 text-xs text-muted">
+                {importTargetLoading ? (
+                  <p>Checking the selected rate card for existing items…</p>
+                ) : importTargetError ? (
+                  <p className="text-danger">{importTargetError}</p>
+                ) : (
+                  <>
+                    <p>
+                      {importReview.matchingExistingRows.length} imported item(s) match the selected card and will be updated in Merge mode; {importReview.newItemCount} are new.
+                    </p>
+                    <p className="mt-1">
+                      Merge updates matching Category + Item names. Replace removes every existing item and saved internal cost first.
+                    </p>
+                  </>
+                )}
+              </div>
+              {importReview.duplicateRows.length > 0 && (
+                <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-400">
+                  Duplicate items occur in import rows {importReview.duplicateRows.join(", ")}. Correct the file before importing.
+                </p>
+              )}
 
               {/* Preview Table */}
               <div className="overflow-x-auto rounded-xl border border-line bg-card max-h-48 overflow-y-auto">
@@ -14362,7 +14494,15 @@ export function RateCardsPage() {
             <Button
               variant="gold"
               onClick={() => void handleImportSubmit()}
-              disabled={importLoading || !importParsed || importParsed.length === 0 || !importTargetCardId}
+              disabled={
+                importLoading ||
+                importTargetLoading ||
+                Boolean(importTargetError) ||
+                importReview.duplicateRows.length > 0 ||
+                !importParsed ||
+                importParsed.length === 0 ||
+                !importTargetCardId
+              }
             >
               {importLoading ? "Ingesting Items…" : `Import ${importParsed ? importParsed.length : 0} Items`}
             </Button>
@@ -14727,6 +14867,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   }
 
   const cardItems = card.items || [];
+  const importReview = reviewRateCardImport(importParsed ?? [], cardItems);
 
   const isBossOrAdmin = canViewCosts;
 
@@ -15054,6 +15195,13 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
 
   const handleImportSubmit = async () => {
     if (!importParsed || importParsed.length === 0 || !card) return;
+    if (importReview.duplicateRows.length > 0) {
+      setImportError(`Remove duplicate items from import rows ${importReview.duplicateRows.join(", ")} before importing.`);
+      return;
+    }
+    if (importMode === "replace" && !window.confirm(
+      "Replace will remove every existing item and saved internal cost from this rate card before importing. Continue?",
+    )) return;
     setImportLoading(true);
     setImportError("");
     try {
@@ -16879,6 +17027,19 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                     </span>
                     <span>Previewing first 5 rows</span>
                   </div>
+                  <div className="rounded-xl border border-line bg-background/50 p-3 text-xs text-muted">
+                    <p>
+                      {importReview.matchingExistingRows.length} imported item(s) match this card and will be updated in Merge mode; {importReview.newItemCount} are new.
+                    </p>
+                    <p className="mt-1">
+                      Merge updates matching Category + Item names. Replace removes every existing item and saved internal cost first.
+                    </p>
+                  </div>
+                  {importReview.duplicateRows.length > 0 && (
+                    <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-400">
+                      Duplicate items occur in import rows {importReview.duplicateRows.join(", ")}. Correct the file before importing.
+                    </p>
+                  )}
 
                   {/* Preview Table */}
                   <div className="overflow-x-auto rounded-xl border border-line bg-card max-h-48 overflow-y-auto">
@@ -16957,7 +17118,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                     <Button
                       variant="gold"
                       onClick={() => void handleImportSubmit()}
-                      disabled={importLoading}
+                      disabled={importLoading || importReview.duplicateRows.length > 0}
                       className="font-bold flex items-center gap-1.5"
                     >
                       <FileSpreadsheet className="size-4" />

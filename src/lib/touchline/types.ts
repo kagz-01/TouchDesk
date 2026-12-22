@@ -12,6 +12,10 @@ export type CustomRole = {
 };
 export type Division = "branding" | "signage";
 export type ClientFlag = "active" | "slow" | "hold";
+export type CompanyJobStage = {
+  key: (typeof JOB_STAGES)[number];
+  label: string;
+};
 
 export type Company = {
   id: string;
@@ -46,6 +50,7 @@ export type Company = {
   adminApprovalLimitCents: number;
   quotePrefixBranding: string;
   quotePrefixSignage: string;
+  jobStages?: CompanyJobStage[];
   jobPrefix: string;
   jcPrefix: string;
   dnPrefix: string;
