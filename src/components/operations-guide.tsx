@@ -60,6 +60,16 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Staff who belong to more than one company can switch workspaces. Confirm the company shown in the app before creating or updating any record; business records are company-scoped.",
       },
       {
+        title: "Use the company setup checklist.",
+        detail:
+          "A company manager can review the First-company setup panel in Settings for identity, finance, numbering, and workflow fields, then use its links for team and rate-card setup. A completed check only means required fields are populated; it does not verify company details or provision a new company.",
+      },
+      {
+        title: "Personalize the job workflow.",
+        detail:
+          "A user with Company Profile permission can rename and reorder the standard job stages in Settings → Company Profile. Save Company Settings to apply the labels to job views. Stage identities and workflow rules remain fixed; stages cannot currently be added or removed.",
+      },
+      {
         title: "Protect your account.",
         detail:
           "Use only your own sign-in. Passkeys are available for supported devices. Sign out on shared devices and never share credentials or a staff session with a customer.",
@@ -165,7 +175,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         title: "Import carefully.",
         detail:
-          "Review spreadsheet or CSV rows in the import preview before saving. Verify quantities, units, client-facing rates, and any internal cost fields; confirm whether the import will merge or replace existing items.",
+          "Review the import preview, matching existing items, and duplicate-row warnings before saving. Merge updates items with matching category and name; duplicate rows in the file must be corrected. Replace deletes all items and saved internal costs in the target card and requires cost-edit permission and confirmation.",
       },
       {
         title: "Keep private figures private.",
@@ -209,7 +219,12 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         title: "Use the right form.",
         detail:
-          "Open Forms & Requisitions for purchase requisitions, purchase orders, goods received/inspection, material requisitions, variation/change orders, and work/service requests. Choose the form that represents the real action; do not use a purchase requisition to record an already-issued purchase.",
+          "Open Forms & Requisitions and choose New Form. Select the document that matches the action: a purchase requisition requests authorization before buying; a purchase order authorizes a supplier purchase; goods received records and checks delivery; material requisition allocates materials; variation/change order records an approved scope change; and work/service request asks for work. A technical/no-price quotation is not a requisition.",
+      },
+      {
+        title: "Edit, preview, then print.",
+        detail:
+          "Open a form in its dedicated editor. The sticky action bar keeps Save, Submit, and Live preview available while you work. Preview shows the active company's header, form number, status, details, item lines, total, and authorization lines; it updates as you edit. Print from the preview after checking the company and form details. Returning to the register prompts before discarding unsaved changes.",
       },
       {
         title: "Follow the shared approval lifecycle.",
@@ -339,7 +354,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         title: "Hide unit prices or line totals when appropriate.",
         detail:
-          "On supported priced documents, use Print options to hide the unit-price/rate column or the line-total column. This changes the print, PDF, and supported Word view only; it does not remove prices from the saved quotation or invoice, and the document totals remain available unless the specific column itself is hidden.",
+          "On supported quotations, invoices, and job cards, use Print options to hide the unit-price/rate column, the line-total column, or both. The saved visibility choice is used in the supported document and shared views and print/export outputs, including quotation Word export. It changes what the document presents; it does not remove the commercial prices from the underlying record or change authorized staff access. Hiding line totals also hides the totals summary; hiding both price columns also removes price/VAT-mode labels and amount-in-words summaries. Review the rendered document before sharing it.",
       },
       {
         title: "Keep customer sign-off separate.",

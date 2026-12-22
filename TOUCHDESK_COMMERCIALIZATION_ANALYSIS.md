@@ -492,12 +492,21 @@ customer workspace, and a tested backup can restore known data.
 
 ### Feature 4 — Tenant setup and reusable company configuration
 
-**Current gap:** Some company settings exist, but internal assumptions remain
-in the data model and interface.
+**Implemented foundation:** Company profile, logos, document prefixes,
+terms, tax/currency settings, catalogs, pricing, custom roles, and selected
+company-scoped data already exist. The current worktree adds per-company
+renaming and reordering of the standard job-stage labels, plus an
+existing-company setup checklist.
 
-**Work:** Make supported company details, document sequences, terms,
-tax/currency settings, and workflow labels tenant-specific. Add a guided setup
-flow and reusable templates.
+**Remaining gap:** Touchline divisions and other terminology remain
+industry-specific; new-company owner-confirmed provisioning, sample-data
+controls, reusable templates, configurable fields, and validated client/open
+work migration are not complete. The stage identities and workflow rules also
+remain fixed.
+
+The [Customer Onboarding and Pilot Toolkit](./TOUCHDESK_CUSTOMER_ONBOARDING_AND_PILOT.md)
+is a draft process document; it has not been validated with an external
+company.
 
 **Done when:** Two test companies can use different supported settings,
 catalogs, terms, and workflows without affecting one another or requiring a
@@ -505,10 +514,13 @@ separate code version.
 
 ### Feature 5 — Workflow stages, roles, and document templates
 
-**Current gap:** Job stages, some fields, and document layouts are predefined.
+**Implemented foundation:** Companies can rename and reorder the existing
+standard job stages without changing stable stage identities or transition
+rules.
 
-**Work:** Configure common work stages, terminology, required fields, approval
-steps, and supported document templates within safe product limits.
+**Remaining work:** Custom stages, stage-specific transition rules, required
+fields, approval thresholds, and reusable document templates still need a
+designed configuration model and multi-company validation.
 
 **Done when:** A pilot company can use its agreed process while transitions,
 permissions, reports, and printed documents remain correct.

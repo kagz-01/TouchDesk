@@ -58,6 +58,9 @@ TouchDesk already has a substantial working feature base:
   role-based access;
 - tenant routing, memberships, active-company selection, and selected
   cross-company isolation controls;
+- company-specific profile, document prefixes, terms, tax/currency settings,
+  custom roles, and editable labels/order for the standard job stages; new
+  company provisioning and full workflow customization remain unfinished;
 - reusable operational forms:
   purchase requisitions;
   purchase orders;
@@ -216,7 +219,8 @@ scale or recurring revenue base.
 
 ### 4. Configurable workflow engine
 
-- company stages;
+- extend current company-specific job-stage labels/order to support validated
+  configurable stages and transitions;
 - approval thresholds;
 - custom fields and forms;
 - numbering and document templates;

@@ -69,7 +69,7 @@ draft was left untouched. Verification confirmed the audit log has RLS enabled.
 Account-access verification, backup configuration, restore rehearsal, export
 validation, and the remaining operational safeguards are still open.
 
-**Productization status snapshot (18 December 2026):** The tenant-routing,
+**Productization status snapshot (22 December 2026):** The tenant-routing,
 multi-company membership, active-company selection, existing-company
 invitation/removal, and selected cross-company isolation work is implemented
 on the current main line (PR #7). This is a technical foundation, not approval
@@ -89,6 +89,10 @@ requisitions, variation/change orders, and work/service requests. It uses one
 draft/submitted/approved/rejected/cancelled lifecycle and role permissions;
 company-specific templates, field configuration, and approval thresholds are
 still product work rather than completed no-code configuration.
+The current worktree adds per-company rename/reorder settings for the fixed job
+stages, an existing-company setup checklist, and safer rate-card import
+previews. New-company provisioning, arbitrary stages, client/open-work
+migration, and a validated external rollout remain incomplete.
 
 ---
 
@@ -1139,18 +1143,26 @@ cross-company isolation, access controls, and recovery have passed review.
 
 ### Phase 10 — Turn Touchline choices into reusable configuration
 
-- [ ] Identify which Touchline settings should be editable per company:
-  profile, logo, terminology, document numbering, terms, tax/currency,
-  catalogs, pricing, roles, stages, and templates.
+- [X] Keep supported company profile, logo, terms, tax/currency, document
+  numbering, catalogs, pricing, and custom roles company-scoped.
+- [X] Allow company-specific labels and order for the standard job stages.
+  Stable stage identities and workflow rules remain fixed; arbitrary stages
+  are not supported.
 - [ ] Keep Touchline's branding/signage divisions and settings as a supported
   company configuration or reusable template—not assumptions applied to every
   company.
 - [ ] Separate shared product defaults from each company's data and
   configuration.
-- [ ] Provide guided onboarding with clear required fields, sample data
-  controls, document setup, team invitations, and import validation.
+- [X] Add an existing-company setup checklist for identity, finance, document
+  numbering, and workflow configuration, with routes to team and rate-card
+  setup.
+- [ ] Provide a complete guided onboarding flow with sample-data controls,
+  owner-confirmed provisioning, invitations, document setup, and validation.
 - [ ] Define a safe import process for clients, catalog/rate cards, and open
   work; preview duplicates and errors before writing data.
+  - [X] Rate-card imports now preview target matches, block duplicate rows, and
+    confirm destructive Replace behavior.
+  - [ ] Add validated client, catalog, and open-work batch migration.
 - [ ] Decide which requested customizations are standard settings, reusable
   product features, integrations, or separately scoped services.
 - [ ] Promote a Touchline-only change into the shared product only when it is
@@ -1167,10 +1179,12 @@ Touchline's data or requiring a separate code branch.
 - [ ] Select a second design partner whose workflow is close enough to test
   the configurable core, but different enough to reveal hidden Touchline-only
   assumptions.
-- [ ] Document discovery, onboarding, migration, training, support,
-  configuration, and offboarding as repeatable steps.
-- [ ] Record which requests are handled by settings, shared product changes,
-  integration work, or not supported.
+- [X] Draft a customer onboarding and pilot toolkit covering discovery,
+  readiness, setup, migration validation, training, measurement, support,
+  customization triage, and offboarding.
+- [ ] Validate that toolkit with a real pilot and record which requests are
+  handled by settings, shared product changes, integration work, or not
+  supported.
 - [ ] Measure time to onboard, support effort, active use, customer outcomes,
   retention intent, hosting cost, and integration cost.
 - [ ] Update the general value proposition and roadmap using verified pilot
@@ -1179,6 +1193,9 @@ Touchline's data or requiring a separate code branch.
 **Done when:** At least one company other than Touchline completes a real
 workflow with safe data separation, predictable setup, measurable value, and
 support effort the business can sustain.
+
+The onboarding and pilot toolkit is a draft, not proof of an external pilot or
+a customer-ready service.
 
 ## Later: Android Play Store distribution
 
