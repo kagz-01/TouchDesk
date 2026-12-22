@@ -36,6 +36,9 @@ Suitability should be confirmed through discovery before any pilot.
   customer acceptance through a shareable document link.
 - Jobs, job cards, work stages, assignees, deadlines, notes, and selected
   costs.
+- Purchase requisitions, purchase orders, goods received/inspection, material
+  requisitions, variation/change orders, and work/service requests through a
+  shared approval workflow.
 - Delivery notes, partial delivery, recipient details, and delivery
   acknowledgment.
 - Invoices, partial payments, receipts, balances, credit notes, and selected

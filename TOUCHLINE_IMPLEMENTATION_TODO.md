@@ -83,6 +83,13 @@ The accompanying commercial documents are internal drafts. No price, pilot
 commitment, legal terms, privacy promise, support hours, or service level has
 been approved.
 
+The reusable Forms & Requisitions foundation is now available for purchase
+requisitions, purchase orders, goods received/inspection, material
+requisitions, variation/change orders, and work/service requests. It uses one
+draft/submitted/approved/rejected/cancelled lifecycle and role permissions;
+company-specific templates, field configuration, and approval thresholds are
+still product work rather than completed no-code configuration.
+
 ---
 
 ## The plan in one sentence
@@ -103,7 +110,7 @@ scoped implementation—not advertised as standard for every future customer.
 
 - This is the **Touchline operating backlog**, not the general company pitch.
   The broad commercial proposition remains in
-  [COMMERCIALIZATION_ANALYSIS.md](./COMMERCIALIZATION_ANALYSIS.md).
+  [TOUCHDESK_COMMERCIALIZATION_ANALYSIS.md](./TOUCHDESK_COMMERCIALIZATION_ANALYSIS.md).
 - TouchDesk already has separate branding and signage divisions, quoting and
   pricing, jobs, artwork approval fields, job cards, suppliers and purchases,
   expenses, delivery notes, invoices, payments, receipts, and reports. The
