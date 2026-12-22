@@ -1,7 +1,7 @@
 # TouchDesk
 ## Product, Value Proposition, and National SaaS Plan
 
-**Assessment date:** 18 December 2026<br>
+**Assessment date:** 22 December 2026<br>
 **Product name:** TouchDesk<br>
 **Positioning:** Operations and job-management platform<br>
 **Prepared for:** Touchline Branding Limited and prospective design partners<br>
@@ -16,6 +16,12 @@ TouchDesk is an operations platform for companies that quote work,
 coordinate its completion, deliver goods or services, and collect payment. It
 connects customer records, quotations, jobs, delivery documents, invoices, and
 payment history in one workspace.
+
+It now also contains a reusable internal operational forms framework covering
+purchase requisitions, purchase orders, goods received/inspection, material
+requisitions, variation/change orders, and work/service requests. This
+strengthens the platform's broad operations value while keeping forms,
+quotation, job, finance, and role workflows in one company-controlled system.
 
 Many companies already use a website, accounting package, spreadsheets, and
 messaging tools. TouchDesk is intended to complement those systems by helping
@@ -33,13 +39,14 @@ repeatable onboarding/support, and customer validation remain open.
 ### The value proposition
 
 > **TouchDesk helps your team manage customers, quotations, active work,
-> delivery, invoices, and payments in one connected workspace—configured for
-> the way your company operates.**
+> procurement, approvals, delivery, invoices, and payments in one connected
+> workspace—configured for the way your company operates.**
 
 ### Short company pitch
 
 > TouchDesk connects the key records behind your work: customer details,
-> agreed quotations, job progress, delivery documents, invoices, and payments.
+> agreed quotations, job progress, operational forms, procurement, delivery
+> documents, invoices, and payments.
 > Instead of reconstructing a job's history from several separate tools, staff
 > can work from one shared operational record. We propose starting with a
 > focused pilot, configuring the supported workflows for your team, and
@@ -548,13 +555,38 @@ verified; otherwise the feature stays clearly marked manual or unavailable.
 
 ### Feature 10 — Suppliers, purchasing, and inventory (customer-dependent)
 
-**Work:** Validate whether customers need purchasing records or complete
-inventory control. If inventory is needed, design receiving, stock movements,
-reservations, adjustments, reorder levels, and costing before building screens.
+**Implemented foundation:** Reusable purchase requisitions, purchase orders,
+goods received/inspection records, material requisitions, supplier records,
+and purchase receiving status now exist across the form and purchasing
+workflows.
+
+**Work:** Validate whether customers need complete inventory control. If
+inventory is needed, design stock balances, receiving, issues, returns,
+transfers, reservations, adjustments, reorder levels, supplier history,
+purchase receipt matching, and costing before building the broader inventory
+screens.
 
 **Done when:** A pilot company can accurately trace the agreed purchase and
 stock workflows. Do not describe the product as inventory software until this
 is implemented and tested.
+
+### Feature 14 — Operational forms and configurable approval workflows
+
+**Implemented:** A shared operational form register supports purchase
+requisitions, purchase orders, goods received/inspection, material
+requisitions, variation/change orders, and work/service requests. Forms use a
+shared lifecycle, role grants, linked supplier/job/quotation/invoice
+references, line items, rejection/cancellation reasons, and submitted,
+approved, and prepared attribution.
+
+**Work:** Add company-specific form templates, custom fields, stage-specific
+approval limits, required evidence, notifications, numbering, signatures,
+version history, and report/export views. Promote proven form patterns into
+standard reusable templates rather than maintaining one-off layouts.
+
+**Done when:** A pilot company can configure its common internal forms without
+code changes and managers can trace a form from request through approval and
+linked operational or financial activity.
 
 ### Feature 11 — Reporting, exports, and management controls
 
@@ -657,7 +689,33 @@ TouchDesk is ready for an initial paid SaaS release only when:
 - a paid pilot demonstrates customer value and willingness to pay; and
 - support, hosting, and acquisition costs can sustain the business.
 
-## 15. Commercial materials still requiring approval
+## 15. Investor value-creation priorities
+
+Investor discussions should prioritize evidence and commercial risk reduction:
+
+1. **Paid pilot:** prove measured customer value and willingness to renew.
+2. **Repeatable onboarding:** controlled tenant creation, migration,
+   invitations, configuration, export, deletion, and offboarding.
+3. **Production recovery:** verified backups, restore rehearsals, monitoring,
+   incident response, and release rollback.
+4. **Accounting interoperability:** reconciled exports and verified provider
+   integrations, not mock or manually labelled tax/payment connections.
+5. **Inventory depth:** stock balances, issues, returns, transfers,
+   reorder levels, receiving, and purchase matching.
+6. **Scheduling:** crews, equipment, site visits, deadlines, and capacity.
+7. **Workflow configuration:** stages, approval thresholds, custom fields,
+   forms, terminology, and document templates.
+8. **Analytics:** margin, quote conversion, approval turnaround, work delay,
+   procurement variance, overdue collection, and support cost.
+9. **Portals and mobile operations:** supplier and customer confirmation,
+   field evidence, signatures, offline retry, and real-device validation.
+10. **Governed AI:** extraction and draft assistance only with human approval,
+    audit trails, privacy controls, and explicit workflow boundaries.
+
+The complete investor thesis is maintained in
+[TOUCHDESK_INVESTOR_PITCH.md](./TOUCHDESK_INVESTOR_PITCH.md).
+
+## 16. Commercial materials still requiring approval
 
 This assessment and the customer overview draft are discussion materials, not
 commercial terms. Before making an offer, the owner should approve:
@@ -676,7 +734,7 @@ commercial terms. Before making an offer, the owner should approve:
 Do not publish prices, legal terms, privacy guarantees, service levels, or
 recovery commitments until they have been reviewed and approved.
 
-## 16. Closing proposition
+## 17. Closing proposition
 
 TouchDesk's opportunity is to become the practical operations workspace that
 helps companies keep work moving and understand its status from commercial

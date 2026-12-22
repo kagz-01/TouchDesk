@@ -15,7 +15,7 @@ membership, tenant routing, and selected cross-company isolation controls.
 Controlled company provisioning, verified production recovery, repeatable
 onboarding, support operations, and customer validation remain open. The
 current limitations and release blockers are listed below and tracked in
-[COMMERCIALIZATION_ANALYSIS.md](./COMMERCIALIZATION_ANALYSIS.md), which
+[TOUCHDESK_COMMERCIALIZATION_ANALYSIS.md](./TOUCHDESK_COMMERCIALIZATION_ANALYSIS.md), which
 contains the consolidated product, commercial, and feature-by-feature plan.
 
 ## What TouchDesk does
@@ -201,6 +201,9 @@ operations, then preparing reusable company configuration for later customers.
 - [TouchDesk Product Overview draft](./TOUCHDESK_PRODUCT_OVERVIEW_DRAFT.md) is
   for prospective-customer conversations and clearly marks unapproved
   commercial terms and current product boundaries.
+- [TouchDesk Investor Pitch](./TOUCHDESK_INVESTOR_PITCH.md) presents the
+  commercial opportunity, implemented evidence, remaining launch blockers,
+  and product-led growth priorities. It is not a forecast or traction claim.
 
 ## Architecture
 
@@ -348,7 +351,7 @@ Current release priorities are:
 
 The product assessment, company value proposition, SaaS strategy, and
 feature-by-feature roadmap are maintained together in
-[COMMERCIALIZATION_ANALYSIS.md](./COMMERCIALIZATION_ANALYSIS.md).
+[TOUCHDESK_COMMERCIALIZATION_ANALYSIS.md](./TOUCHDESK_COMMERCIALIZATION_ANALYSIS.md).
 
 ## Product status
 
