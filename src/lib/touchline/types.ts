@@ -195,6 +195,8 @@ export type Quotation = {
   tender: boolean;
   /** Controls what the client sees on PDFs: "detailed" shows component breakdown rows, "summary" shows only deliverable totals. Boss/admin sets this. */
   breakdownDisplayMode?: "detailed" | "summary";
+  showUnitPrice?: boolean;
+  showLineTotal?: boolean;
   clientName?: string;
   clientLogoUrl?: string;
   showClientLogo?: boolean;
@@ -358,6 +360,8 @@ export type JobCard = {
   companyRep: string;
   companyRepDate: string;
   pricingMode: "with_prices" | "technical_no_prices";
+  showUnitPrice?: boolean;
+  showLineTotal?: boolean;
   lines: JobCardLine[];
   subtotalCents: number;
   vatCents: number;
@@ -414,6 +418,8 @@ export type Invoice = {
   etimsProvider: string;
   voidReason: string;
   breakdownDisplayMode?: "detailed" | "summary";
+  showUnitPrice?: boolean;
+  showLineTotal?: boolean;
   preparedBy?: string;
   approvedByName?: string;
   clientName?: string;

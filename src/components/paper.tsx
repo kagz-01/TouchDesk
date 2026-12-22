@@ -116,8 +116,8 @@ export function QuotePaper({
     showItemSpecs: printOptions?.showItemSpecs ?? true,
     showPreparedBy: printOptions?.showPreparedBy ?? true,
     showApprovedBy: printOptions?.showApprovedBy ?? true,
-    showUnitPrice: printOptions?.showUnitPrice ?? true,
-    showLineTotal: printOptions?.showLineTotal ?? true,
+    showUnitPrice: printOptions?.showUnitPrice ?? quote.showUnitPrice ?? true,
+    showLineTotal: printOptions?.showLineTotal ?? quote.showLineTotal ?? true,
     preparedBy: printOptions?.preparedBy ?? quote.preparedBy,
     approvedByName: printOptions?.approvedByName ?? quote.approvedByName,
   };
@@ -168,7 +168,7 @@ export function QuotePaper({
         currencyCode={company.currencyCode}
         currencySymbol={company.currencySymbol}
       />
-      <Totals
+      {opts.showLineTotal && <Totals
         discount={quote.totals.discountCents}
         vatMode={quote.vatMode}
         currencyCode={company.currencyCode}
@@ -194,7 +194,7 @@ export function QuotePaper({
           ["Grand total", quote.totals.grandCents],
         ]}
         grand
-      />
+      />}
       <p className="mt-3 text-sm font-semibold text-ink">{words}</p>
       {quote.totals.byVat.exempt.netCents || quote.totals.byVat.zero.netCents ? (
         <p className="mt-1 text-xs text-muted">
@@ -259,8 +259,8 @@ export function InvoicePaper({
     showItemSpecs: printOptions?.showItemSpecs ?? true,
     showPreparedBy: printOptions?.showPreparedBy ?? true,
     showApprovedBy: printOptions?.showApprovedBy ?? true,
-    showUnitPrice: printOptions?.showUnitPrice ?? true,
-    showLineTotal: printOptions?.showLineTotal ?? true,
+    showUnitPrice: printOptions?.showUnitPrice ?? invoice.showUnitPrice ?? true,
+    showLineTotal: printOptions?.showLineTotal ?? invoice.showLineTotal ?? true,
     preparedBy: printOptions?.preparedBy ?? invoice.preparedBy ?? "",
     approvedByName: printOptions?.approvedByName ?? invoice.approvedByName ?? "",
   };
@@ -313,7 +313,7 @@ export function InvoicePaper({
         currencyCode={company.currencyCode}
         currencySymbol={company.currencySymbol}
       />
-      <Totals
+      {opts.showLineTotal && <Totals
         discount={invoice.totals.discountCents}
         vatMode={invoice.vatMode}
         currencyCode={company.currencyCode}
@@ -349,7 +349,7 @@ export function InvoicePaper({
           ["Balance due", invoice.balanceCents ?? invoice.totals.balanceCents],
         ]}
         grand
-      />
+      />}
       <div className="mt-3 rounded-xl border border-line/60 bg-background/40 p-3">
         <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Amount in Words</span>
         <p className="text-sm font-bold text-ink">{words}</p>
@@ -882,8 +882,8 @@ export function JobCardPaper({
   const showCustomerStamp = printOptions?.showCustomerStamp ?? true;
   const showPreparedBy = printOptions?.showPreparedBy ?? true;
   const showApprovedBy = printOptions?.showApprovedBy ?? true;
-  const showUnitPrice = printOptions?.showUnitPrice ?? true;
-  const showLineTotal = printOptions?.showLineTotal ?? true;
+  const showUnitPrice = printOptions?.showUnitPrice ?? jobCard.showUnitPrice ?? true;
+  const showLineTotal = printOptions?.showLineTotal ?? jobCard.showLineTotal ?? true;
   const isTechnical = jobCard.pricingMode === "technical_no_prices";
 
   return (
@@ -995,7 +995,7 @@ export function JobCardPaper({
                     <td className="border border-line px-3 py-2.5 text-muted font-mono">{itemNumber}</td>
                     <td className="border border-line px-3 py-2.5 font-medium">{line.description}</td>
                     <td className="border border-line px-3 py-2.5 text-center font-bold tabular-nums">{line.qty}</td>
-                    {!isTechnical && (
+                    {!isTechnical && showLineTotal && (
                       <>
                         {showUnitPrice && (
                           <td className="border border-line px-3 py-2.5 text-right font-mono text-muted tabular-nums">

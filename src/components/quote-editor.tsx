@@ -1099,6 +1099,11 @@ export function QuoteEditor({
         setLocked(!quote.isTemplate && !["draft", "rejected"].includes(quote.status));
         if (quote.breakdownDisplayMode) setBreakdownDisplayMode(quote.breakdownDisplayMode);
         if (quote.showClientLogo !== undefined) setShowClientLogo(quote.showClientLogo);
+        setPrintOptions((current) => ({
+          ...current,
+          showUnitPrice: quote.showUnitPrice ?? true,
+          showLineTotal: quote.showLineTotal ?? true,
+        }));
       })
       .catch(() => undefined);
   }, [fresh, quoteId]);
@@ -1254,6 +1259,8 @@ export function QuoteEditor({
     tender,
     updatedAt: new Date().toISOString(),
     breakdownDisplayMode,
+    showUnitPrice: printOptions.showUnitPrice,
+    showLineTotal: printOptions.showLineTotal,
     showClientLogo,
   };
 
@@ -1487,6 +1494,8 @@ export function QuoteEditor({
           tender,
           lines: docs,
           breakdownDisplayMode,
+          showUnitPrice: printOptions.showUnitPrice,
+          showLineTotal: printOptions.showLineTotal,
           showClientLogo,
         },
       });
@@ -1523,6 +1532,10 @@ export function QuoteEditor({
             costNotes,
             tender,
             lines: docs,
+            breakdownDisplayMode,
+            showUnitPrice: printOptions.showUnitPrice,
+            showLineTotal: printOptions.showLineTotal,
+            showClientLogo,
           },
         });
         savedRef.current = true;
@@ -1742,7 +1755,10 @@ export function QuoteEditor({
             <div className="flex flex-wrap items-center gap-1.5">
               <PrintOptionsDropdown
                 options={{ ...printOptions, preparedBy, approvedByName }}
-                onChange={setPrintOptions}
+                onChange={(next) => {
+                  setPrintOptions(next);
+                  if (!fresh && !locked) setDirty(true);
+                }}
                 breakdownMode={canWriteQuote ? breakdownDisplayMode : undefined}
                 onBreakdownChange={
                   canWriteQuote
@@ -1769,6 +1785,8 @@ export function QuoteEditor({
                                 tender,
                                 lines: docs,
                                 breakdownDisplayMode: mode,
+                                showUnitPrice: printOptions.showUnitPrice,
+                                showLineTotal: printOptions.showLineTotal,
                               },
                             });
                           });

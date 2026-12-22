@@ -634,8 +634,10 @@ export async function generateQuotationDocxBlob(
           metaTable,
           new Paragraph({ spacing: { before: 200 } }),
           itemsTable,
-          new Paragraph({ spacing: { before: 200 } }),
-          totalsTable,
+          ...(showLineTotal ? [
+            new Paragraph({ spacing: { before: 200 } }),
+            totalsTable,
+          ] : []),
           new Paragraph({
             spacing: { before: 200, after: 300 },
             children: [
