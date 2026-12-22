@@ -640,6 +640,8 @@ export const DEFAULT_DOC_PRINT_OPTIONS: Required<DocumentPrintOptions> = {
   showItemSpecs: true,
   showPreparedBy: true,
   showApprovedBy: true,
+  showUnitPrice: true,
+  showLineTotal: true,
   preparedBy: "",
   approvedByName: "",
 };
@@ -654,6 +656,8 @@ const PRINT_OPTION_LABELS: Array<{ key: PrintVisibilityKey; label: string }> = [
   { key: "showCustomerStamp", label: "Customer acceptance block" },
   { key: "showPreparedBy", label: "Show Prepared by" },
   { key: "showApprovedBy", label: "Show Approved by" },
+  { key: "showUnitPrice", label: "Show unit price / rate" },
+  { key: "showLineTotal", label: "Show line total column" },
 ];
 
 /**
@@ -669,7 +673,7 @@ export function PrintOptionsDropdown({
   onBreakdownChange,
   pricingMode,
   onPricingModeChange,
-  fields = ["showItemSpecs", "showTerms", "showBankDetails", "showAuthorityStamp", "showCustomerStamp", "showPreparedBy", "showApprovedBy"],
+  fields = ["showItemSpecs", "showTerms", "showBankDetails", "showAuthorityStamp", "showCustomerStamp", "showPreparedBy", "showApprovedBy", "showUnitPrice", "showLineTotal"],
 }: {
   options: Required<DocumentPrintOptions>;
   onChange: (next: Required<DocumentPrintOptions>) => void;

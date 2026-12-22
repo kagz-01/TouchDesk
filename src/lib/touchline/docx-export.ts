@@ -108,6 +108,8 @@ export async function generateQuotationDocxBlob(
   const showBankDetails = printOptions?.showBankDetails ?? true;
   const showCustomerStamp = printOptions?.showCustomerStamp ?? true;
   const showItemSpecs = printOptions?.showItemSpecs ?? true;
+  const showUnitPrice = printOptions?.showUnitPrice ?? true;
+  const showLineTotal = printOptions?.showLineTotal ?? true;
   const signoffRows = quotationSignoffRows(
     printOptions?.preparedBy ?? quote.preparedBy,
     printOptions?.approvedByName ?? quote.approvedByName,
@@ -326,18 +328,18 @@ export async function generateQuotationDocxBlob(
           borders: cellBorders,
           children: [new Paragraph({ children: [new TextRun({ text: "Unit", bold: true, color: "FFFFFF", size: 17, font: "Arial" })] })],
         }),
-        new TableCell({
+        ...(showUnitPrice ? [new TableCell({
           width: { size: 14, type: WidthType.PERCENTAGE },
           shading: { fill: DARK, type: ShadingType.CLEAR },
           borders: cellBorders,
           children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: quote.vatMode === "inclusive" ? "Price (incl)" : "Unit Price", bold: true, color: "FFFFFF", size: 17, font: "Arial" })] })],
-        }),
-        new TableCell({
+        })] : []),
+        ...(showLineTotal ? [new TableCell({
           width: { size: 14, type: WidthType.PERCENTAGE },
           shading: { fill: DARK, type: ShadingType.CLEAR },
           borders: cellBorders,
-          children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: "Total (KES)", bold: true, color: "FFFFFF", size: 17, font: "Arial" })] })],
-        }),
+          children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `Total (${company.currencyCode})`, bold: true, color: "FFFFFF", size: 17, font: "Arial" })] })],
+        })] : []),
       ],
     }),
   ];
@@ -355,7 +357,7 @@ export async function generateQuotationDocxBlob(
         new TableRow({
           children: [
             new TableCell({
-              columnSpan: 6,
+              columnSpan: 4 + (showUnitPrice ? 1 : 0) + (showLineTotal ? 1 : 0),
               shading: { fill: LIGHT_BG, type: ShadingType.CLEAR },
               borders: cellBorders,
               children: [
@@ -425,14 +427,14 @@ export async function generateQuotationDocxBlob(
               borders: cellBorders,
               children: [new Paragraph({ children: [new TextRun({ text: line.unit, size: 18, color: GRAY, font: "Arial" })] })],
             }),
-            new TableCell({
+            ...(showUnitPrice ? [new TableCell({
               borders: cellBorders,
               children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatCurrency(line.unitPriceCents, company.currencyCode, company.currencySymbol), size: 18, font: "Arial" })] })],
-            }),
-            new TableCell({
+            })] : []),
+            ...(showLineTotal ? [new TableCell({
               borders: cellBorders,
               children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatCurrency(amount, company.currencyCode, company.currencySymbol), bold: true, size: 18, font: "Arial" })] })],
-            }),
+            })] : []),
           ],
         })
       );
@@ -461,8 +463,8 @@ export async function generateQuotationDocxBlob(
                   children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: `${bi.qty} ${bi.unit}`, size: 16, color: GRAY, font: "Arial" })] })],
                 }),
                 new TableCell({ borders: cellBorders, children: [new Paragraph("")] }),
-                new TableCell({ borders: cellBorders, children: [new Paragraph("")] }),
-                new TableCell({ borders: cellBorders, children: [new Paragraph("")] }),
+                ...(showUnitPrice ? [new TableCell({ borders: cellBorders, children: [new Paragraph("")] })] : []),
+                ...(showLineTotal ? [new TableCell({ borders: cellBorders, children: [new Paragraph("")] })] : []),
               ],
             })
           );
@@ -474,9 +476,9 @@ export async function generateQuotationDocxBlob(
     if (section.title) {
       tableRows.push(
         new TableRow({
-          children: [
+          children: showLineTotal ? [
             new TableCell({
-              columnSpan: 5,
+              columnSpan: 3 + (showUnitPrice ? 1 : 0),
               shading: { fill: LIGHT_BG, type: ShadingType.CLEAR },
               borders: cellBorders,
               children: [
@@ -506,6 +508,26 @@ export async function generateQuotationDocxBlob(
                       bold: true,
                       size: 18,
                       color: DARK,
+                      font: "Arial",
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          ] : [
+            new TableCell({
+              columnSpan: 4 + (showUnitPrice ? 1 : 0),
+              shading: { fill: LIGHT_BG, type: ShadingType.CLEAR },
+              borders: cellBorders,
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.RIGHT,
+                  children: [
+                    new TextRun({
+                      text: `Subtotal — ${section.title}: ${formatCurrency(sectionTotal, company.currencyCode, company.currencySymbol)}`,
+                      bold: true,
+                      size: 17,
+                      color: GRAY,
                       font: "Arial",
                     }),
                   ],
@@ -612,8 +634,10 @@ export async function generateQuotationDocxBlob(
           metaTable,
           new Paragraph({ spacing: { before: 200 } }),
           itemsTable,
-          new Paragraph({ spacing: { before: 200 } }),
-          totalsTable,
+          ...(showLineTotal ? [
+            new Paragraph({ spacing: { before: 200 } }),
+            totalsTable,
+          ] : []),
           new Paragraph({
             spacing: { before: 200, after: 300 },
             children: [

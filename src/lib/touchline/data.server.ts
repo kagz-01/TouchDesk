@@ -410,6 +410,8 @@ function mapQuote(row: Row): Quotation {
     showClientLogo: row.show_client_logo == null ? true : b(row, "show_client_logo"),
     updatedAt: s(row, "updated_at"),
     breakdownDisplayMode: (s(row, "breakdown_display_mode") || "summary") as "detailed" | "summary",
+    showUnitPrice: row.show_unit_price == null ? true : b(row, "show_unit_price"),
+    showLineTotal: row.show_line_total == null ? true : b(row, "show_line_total"),
   };
 }
 
@@ -1741,6 +1743,8 @@ export type QuoteInput = {
   asTemplate?: boolean;
   templateName?: string;
   breakdownDisplayMode?: "detailed" | "summary";
+  showUnitPrice?: boolean;
+  showLineTotal?: boolean;
   showClientLogo?: boolean;
 };
 
@@ -1786,7 +1790,7 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
   await c.sql`insert into quotations (
     id, company_id, root_id, number, revision, division, client_id, contact_id, project_title, client_ref, status,
     vat_mode, discount_kind, discount_value, selected_options, validity_until, terms, internal_notes, cost_notes,
-    prepared_by, approved_by_name, lines_json, totals_json, is_template, template_name, tender, created_by, breakdown_display_mode, show_client_logo
+    prepared_by, approved_by_name, lines_json, totals_json, is_template, template_name, tender, created_by, breakdown_display_mode, show_client_logo, show_unit_price, show_line_total
   ) values (
     ${quoteId}, ${c.companyId}, ${rootId}, ${template ? "" : number}, ${revision}, ${divisionOf(input.division)},
     ${input.clientId}, ${contactId || null}, ${clip(input.projectTitle, 200)}, ${clip(input.clientRef, 80)},
@@ -1794,7 +1798,9 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
     ${selected.join(",")}, ${validity}, ${clip(input.terms, 4000) || c.company.defaultTerms}, ${clip(input.internalNotes, 4000)},
     ${costNotes}, ${preparedBy}, ${approvedByName}, ${JSON.stringify(linesToStore)}, ${JSON.stringify(totals)},
     ${template}, ${clip(input.templateName, 120)}, ${Boolean(input.tender)}, ${c.userId}, ${input.breakdownDisplayMode ?? existing?.breakdownDisplayMode ?? "summary"},
-    ${input.showClientLogo !== undefined ? input.showClientLogo : existing?.showClientLogo ?? true}
+    ${input.showClientLogo !== undefined ? input.showClientLogo : existing?.showClientLogo ?? true},
+    ${input.showUnitPrice ?? existing?.showUnitPrice ?? true},
+    ${input.showLineTotal ?? existing?.showLineTotal ?? true}
   ) on conflict (id) do update set division = ${divisionOf(input.division)}, client_id = ${input.clientId},
     contact_id = ${contactId || null}, project_title = ${clip(input.projectTitle, 200)},
     client_ref = ${clip(input.clientRef, 80)}, vat_mode = ${vatMode}, discount_kind = ${discountKind},
@@ -1805,6 +1811,8 @@ async function writeQuote(c: Ctx, quoteId: string, input: QuoteInput, existing?:
     lines_json = ${JSON.stringify(linesToStore)}, totals_json = ${JSON.stringify(totals)},
     is_template = ${template}, template_name = ${clip(input.templateName, 120)}, tender = ${Boolean(input.tender)},
     breakdown_display_mode = coalesce(${input.breakdownDisplayMode ?? null}, quotations.breakdown_display_mode),
+    show_unit_price = coalesce(${input.showUnitPrice ?? null}, quotations.show_unit_price),
+    show_line_total = coalesce(${input.showLineTotal ?? null}, quotations.show_line_total),
     show_client_logo = coalesce(${input.showClientLogo ?? null}, quotations.show_client_logo),
     updated_at = now()`;
   return quoteById(c, quoteId);
@@ -1911,6 +1919,14 @@ export async function saveQuote(userId: string, input: QuoteInput) {
   if (input.id) {
     const current = await quoteById(c, input.id);
     if (!current.isTemplate && !["draft", "rejected"].includes(current.status)) {
+      if (input.showUnitPrice !== undefined || input.showLineTotal !== undefined) {
+        await c.sql`update quotations set
+          show_unit_price = coalesce(${input.showUnitPrice ?? null}, show_unit_price),
+          show_line_total = coalesce(${input.showLineTotal ?? null}, show_line_total),
+          updated_at = now()
+          where id = ${current.id} and company_id = ${c.companyId}`;
+        return getQuote(userId, current.id);
+      }
       throw new Error("This quotation is locked. Create a revision to change it.");
     }
     const saved = await writeQuote(c, current.id, { ...input, asTemplate: current.isTemplate }, current);
@@ -2100,6 +2116,8 @@ function mapInvoice(row: Row, paid = 0, credited = 0): Invoice {
     creditedCents: credited,
     balanceCents: balanceOf(totals, paid, credited),
     breakdownDisplayMode: (s(row, "breakdown_display_mode") || "summary") as "detailed" | "summary",
+    showUnitPrice: row.show_unit_price == null ? true : b(row, "show_unit_price"),
+    showLineTotal: row.show_line_total == null ? true : b(row, "show_line_total"),
   };
 }
 
@@ -3322,6 +3340,8 @@ function mapJobCard(row: Row, access?: Role | EffectivePermissions): JobCard {
     preparedBy: s(row, "prepared_by"),
     approvedByName: s(row, "approved_by_name"),
     pricingMode: !canViewFinancials || s(row, "pricing_mode") === "technical_no_prices" ? "technical_no_prices" : "with_prices",
+    showUnitPrice: row.show_unit_price == null ? true : b(row, "show_unit_price"),
+    showLineTotal: row.show_line_total == null ? true : b(row, "show_line_total"),
     lines: canViewFinancials ? lines : lines.map((line) => ({
       ...line,
       unitPriceCents: 0,
@@ -3845,6 +3865,8 @@ export async function saveJobCard(
     preparedBy?: string;
     approvedByName?: string;
     pricingMode?: "with_prices" | "technical_no_prices";
+    showUnitPrice?: boolean;
+    showLineTotal?: boolean;
     status?: string;
     lines?: JobCardLine[];
   }
@@ -3898,6 +3920,8 @@ export async function saveJobCard(
     prepared_by = ${preparedBy},
     approved_by_name = ${approvedByName},
     pricing_mode = ${pricingMode},
+    show_unit_price = coalesce(${input.showUnitPrice ?? null}, show_unit_price),
+    show_line_total = coalesce(${input.showLineTotal ?? null}, show_line_total),
     status = ${status},
     lines_json = ${JSON.stringify(lines)},
     subtotal_cents = ${subtotalCents},
@@ -4302,11 +4326,31 @@ export async function saveInvoice(
     preparedBy?: string;
     approvedByName?: string;
     breakdownDisplayMode?: "detailed" | "summary";
+    showUnitPrice?: boolean;
+    showLineTotal?: boolean;
   }
 ) {
   const c = await contextFor(userId);
   assertPermission(c.effectivePermissions, "manageFinance");
   const current = await invoiceById(c, must(input.id, "Invoice", 80));
+  const visibilityOnly = input.lines === undefined
+    && input.terms === undefined
+    && input.lpoNumber === undefined
+    && input.docDate === undefined
+    && input.dueDate === undefined
+    && input.projectTitle === undefined
+    && input.preparedBy === undefined
+    && input.approvedByName === undefined
+    && input.breakdownDisplayMode === undefined;
+  if (visibilityOnly && (input.showUnitPrice !== undefined || input.showLineTotal !== undefined)) {
+    await c.sql`update invoices set
+      show_unit_price = coalesce(${input.showUnitPrice ?? null}, show_unit_price),
+      show_line_total = coalesce(${input.showLineTotal ?? null}, show_line_total),
+      updated_at = now()
+      where id = ${current.id} and company_id = ${c.companyId}`;
+    await audit(c, "update", "invoice", current.id, "print visibility");
+    return getInvoice(userId, current.id);
+  }
   if (current.status !== "draft") throw new Error("Issued invoices are locked. Raise a credit note to correct one.");
   const clientRow = (await c.sql<Row>`select * from clients
     where id = ${current.clientId} and company_id = ${c.companyId}`)[0];
@@ -4321,6 +4365,8 @@ export async function saveInvoice(
     prepared_by = ${clip(input.preparedBy ?? current.preparedBy, 120)},
     approved_by_name = ${clip(input.approvedByName ?? current.approvedByName, 120)},
     breakdown_display_mode = coalesce(${input.breakdownDisplayMode ?? null}, breakdown_display_mode),
+    show_unit_price = coalesce(${input.showUnitPrice ?? null}, show_unit_price),
+    show_line_total = coalesce(${input.showLineTotal ?? null}, show_line_total),
     updated_at = now()
     where id = ${current.id} and company_id = ${c.companyId}`;
   await audit(c, "update", "invoice", current.id, "draft");
@@ -5779,6 +5825,7 @@ export async function loadPublic(shareToken: string) {
       i.quote_id, i.job_id, i.project_title, i.lpo_number, i.delivery_note_number, i.doc_date, i.due_date,
       i.vat_mode, i.discount_kind, i.discount_value, i.lines_json, i.totals_json, i.terms,
       i.etims_control, i.etims_qr, i.etims_provider, i.void_reason, i.breakdown_display_mode,
+      i.show_unit_price, i.show_line_total,
       i.created_by, i.created_at, i.updated_at,
       cl.name as client_name, cl.logo_url as client_logo_url, q.number as quote_number from invoices i
       left join clients cl on cl.id = i.client_id and cl.company_id = ${companyId}

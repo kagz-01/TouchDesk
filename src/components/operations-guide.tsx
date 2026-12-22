@@ -309,6 +309,11 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Use the document's Print options to show or hide Prepared by and Approved by on the output. This controls document presentation only. It does not change the saved approval status or replace the quotation approval chain.",
       },
       {
+        title: "Hide unit prices or line totals when appropriate.",
+        detail:
+          "On supported priced documents, use Print options to hide the unit-price/rate column or the line-total column. This changes the print, PDF, and supported Word view only; it does not remove prices from the saved quotation or invoice, and the document totals remain available unless the specific column itself is hidden.",
+      },
+      {
         title: "Keep customer sign-off separate.",
         detail:
           "Customer acceptance for quotations and eligible rate agreements is captured through the public document flow. Delivery acknowledgment is captured on the delivery flow. Do not use the internal Prepared by or Approved by fields as a customer signature, stamp, or delivery acknowledgment.",
