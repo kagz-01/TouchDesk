@@ -145,6 +145,13 @@ export const saveClient = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) => (await data()).saveClient(context.userId, input as never));
 
+export const importClients = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).importClients(context.userId, input),
+  );
+
 export const deleteClient = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((clientId: string) => clientId)

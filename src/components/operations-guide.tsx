@@ -124,6 +124,11 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Review the contact, company, phone/email, product, division, quantity, deadline, and message. Contact the customer to confirm missing scope. Search Clients before creating a record; make sure the client name matches the request's company name (or contact name when no company was supplied), because conversion reuses a matching name and otherwise creates a client. Add or correct client contacts before conversion; an existing client's contacts are not automatically updated from the request.",
       },
       {
+        title: "Import client records carefully.",
+        detail:
+          "Use Clients → Import CSV and the provided template for up to 500 new records. Review invalid rows and matches by client name or KRA PIN before confirming. The import creates new clients only; it never updates an existing client. It supports one primary contact but does not migrate sites, linked work, financial history, credit limits, withholding-tax settings, or logos. If a batch stops after a save error, check the Clients register before retrying because earlier rows may already have been created.",
+      },
+      {
         title: "Convert the request and complete the draft.",
         detail:
           "After confirming the customer and scope, use Make quotation. TouchDesk links the request to a new draft and marks it quoted; the initial line has a zero selling rate. Complete the client, specifications, dimensions, quantities, units, tax, validity, delivery scope, and terms, then follow the internal approval process before sending. If the record is already linked to a quotation, open that quotation rather than converting it again.",

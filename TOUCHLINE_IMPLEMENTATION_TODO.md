@@ -46,13 +46,14 @@ Phase 1 has started. Supabase PostgreSQL via the transaction pooler is now the
 documented production backend, and Vercel no longer falls back to temporary
 PGLite storage when the database is missing or unreachable. The user selected
 daily encrypted off-site dumps on the Free plan with 30-day retention and
-selected Google Drive on 2026-12-09. A backup script and scheduled workflow
-have been prepared but not configured or run: the Touchline-owned Drive
-account has been created but its security, folder, credentials, access
-restrictions, notifications, and restore rehearsal remain outstanding. The
-workflow is published but disabled; the `touchline-backup` environment is
-restricted to `main`; its non-secret Drive alias is configured, but credentials
-and the age recipient are not. As of 2026-12-16, `main` requires a pull request
+selected Google Drive on 2026-12-09. The user now reports that the dedicated
+Drive account is secured and its folder access reviewed; this has not been
+independently verified. The age key pair and GitHub environment secrets are
+still outstanding, so the prepared backup workflow has not been configured or
+run. The workflow is published but disabled; the `touchline-backup` environment
+is restricted to `main`; its non-secret Drive alias is configured, but the
+database URL and rclone config secrets, and the age recipient variable, are
+not. As of 2026-12-16, `main` requires a pull request
 and one independent approval; stale approvals are dismissed, approval is
 required after the last push, administrators are subject to the rule, and force
 pushes and branch deletion are disabled. The designated reviewer's write
@@ -90,9 +91,10 @@ draft/submitted/approved/rejected/cancelled lifecycle and role permissions;
 company-specific templates, field configuration, and approval thresholds are
 still product work rather than completed no-code configuration.
 The current worktree adds per-company rename/reorder settings for the fixed job
-stages, an existing-company setup checklist, and safer rate-card import
-previews. New-company provisioning, arbitrary stages, client/open-work
-migration, and a validated external rollout remain incomplete.
+stages, an existing-company setup checklist, safer rate-card import previews,
+and a create-only client CSV import with duplicate review. New-company
+provisioning, arbitrary stages, complete client/catalog/open-work migration,
+and a validated external rollout remain incomplete.
 
 ---
 
@@ -1160,9 +1162,12 @@ cross-company isolation, access controls, and recovery have passed review.
   owner-confirmed provisioning, invitations, document setup, and validation.
 - [ ] Define a safe import process for clients, catalog/rate cards, and open
   work; preview duplicates and errors before writing data.
+  - [X] Add create-only client CSV import with validation, name/KRA PIN
+    duplicate review, a 500-row cap, and explicit partial-failure reporting.
   - [X] Rate-card imports now preview target matches, block duplicate rows, and
     confirm destructive Replace behavior.
-  - [ ] Add validated client, catalog, and open-work batch migration.
+  - [ ] Add catalog and open-work batch migration with relationship and
+    reconciliation review.
 - [ ] Decide which requested customizations are standard settings, reusable
   product features, integrations, or separately scoped services.
 - [ ] Promote a Touchline-only change into the shared product only when it is

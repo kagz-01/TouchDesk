@@ -43,6 +43,7 @@ import { PageTitle, setGlobalAlarmCount } from "./shell";
 import { OperationsGuide } from "./operations-guide";
 import { QuoteEditor } from "./quote-editor";
 import { AttachmentsPanel } from "./attachments-panel";
+import { ClientImportPanel } from "./client-import-panel";
 import { NotificationSettings } from "./notification-settings";
 import {
   filterDashboardAlarms,
@@ -1295,6 +1296,7 @@ export function ClientsPage() {
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listClients>> | null>(null);
   const [error, setError] = useState("");
+  const [showClientImport, setShowClientImport] = useState(false);
   const [viewMode, setViewMode] = useViewMode("clients", "linear");
   const navigate = useNavigate();
 
@@ -1311,11 +1313,23 @@ export function ClientsPage() {
     <div className="grid gap-6">
       <PageTitle title="Clients" onRefresh={() => load(q)}>
         {canManageClients && (
+          <Button variant="ghost" onClick={() => setShowClientImport((visible) => !visible)}>
+            <FileSpreadsheet className="size-4" /> Import CSV
+          </Button>
+        )}
+        {canManageClients && (
           <Button variant="gold" onClick={() => navigate({ to: "/clients/$clientId", params: { clientId: "new" } })}>
             <Plus className="size-4" /> Add Client
           </Button>
         )}
       </PageTitle>
+
+      {showClientImport && canManageClients && (
+        <ClientImportPanel
+          onClose={() => setShowClientImport(false)}
+          onImported={() => void load("")}
+        />
+      )}
 
       {/* Search and Filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">

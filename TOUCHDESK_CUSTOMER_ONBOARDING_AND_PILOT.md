@@ -90,10 +90,24 @@ For rate-card imports:
 5. Reconcile imported row counts, units, categories, rates, and permitted cost
    data with the source owner.
 
-Client, catalog, and open-work batch migration is not yet a complete,
-customer-ready import capability. Do not promise it as an automated feature.
-Use an explicitly approved, tested migration process and retain a reconciliation
-record.
+For client CSV imports:
+
+1. Use the Clients CSV template and import no more than 500 clients per batch.
+   The supported fields are client/trading names, KRA PIN, type, addresses,
+   town, industry, notes, payment terms, and one primary contact.
+2. Review invalid rows and matches by client name or normalized KRA PIN.
+   Existing clients are skipped; this import is create-only and never merges
+   or updates existing records.
+3. Reconcile the imported count against the approved source. The import does
+   not migrate sites, linked quotations/jobs/invoices/payments, client credit
+   limits, withholding-tax settings, or logos.
+4. Rows are saved individually. If a save error stops a batch, earlier rows may
+   already have been created; review the Clients register before retrying.
+
+Client CSV creation is a limited migration aid, not a complete customer-ready
+migration. Catalog and open-work batch migration are not available. Do not
+promise these as automated migration capabilities; retain an approved
+reconciliation record for every import.
 
 ## 5. Training and pilot go-live
 

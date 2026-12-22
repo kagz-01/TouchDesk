@@ -29,6 +29,10 @@ import {
 import { buildCompanyExport } from "./company-export.server.ts";
 import { clientDeletionBlockers, quoteDeletionBlockers } from "./deletion-guards.ts";
 import { normalizeKraPin } from "./client-identity.ts";
+import {
+  reviewClientImport,
+  validateClientImportPayload,
+} from "./client-import.ts";
 import { z } from "zod";
 import {
   customerInvoiceStatus,
@@ -1360,16 +1364,14 @@ export async function getClient(userId: string, clientId: string) {
   };
 }
 
-export async function saveClient(
-  userId: string,
-  input: Partial<Client> & {
-    id?: string;
-    contactName?: string;
-    phone?: string;
-    email?: string;
-  },
-) {
-  const c = await contextFor(userId);
+type SaveClientInput = Partial<Client> & {
+  id?: string;
+  contactName?: string;
+  phone?: string;
+  email?: string;
+};
+
+async function saveClientInContext(c: Ctx, input: SaveClientInput): Promise<string> {
   assertModuleWrite(c.effectivePermissions, "viewRequests");
   const name = must(input.name, "Company name");
   let clientId = clip(input.id, 80);
@@ -1457,7 +1459,99 @@ export async function saveClient(
     }
     await audit(c, "create", "client", clientId, name);
   }
+  return clientId;
+}
+
+export async function saveClient(userId: string, input: SaveClientInput) {
+  const c = await contextFor(userId);
+  const clientId = await saveClientInContext(c, input);
   return getClient(userId, clientId);
+}
+
+export async function importClients(userId: string, input: unknown) {
+  const c = await contextFor(userId);
+  assertModuleWrite(c.effectivePermissions, "viewRequests");
+  const candidates = validateClientImportPayload(input);
+  const existingRows = await c.sql<Row>`
+    select name, kra_pin from clients where company_id = ${c.companyId}
+  `;
+  const reviewed = reviewClientImport(
+    candidates,
+    existingRows.map((row) => ({
+      name: s(row, "name"),
+      kraPin: s(row, "kra_pin"),
+    })),
+  );
+  const results: {
+    rowNumber: number;
+    status: "imported" | "duplicate" | "invalid" | "failed" | "not_attempted";
+    message: string;
+  }[] = reviewed.map((row) => ({
+    rowNumber: row.rowNumber,
+    status:
+      row.status === "invalid"
+        ? "invalid"
+        : row.status === "duplicate"
+          ? "duplicate"
+          : "not_attempted",
+    message:
+      row.status === "invalid"
+        ? row.issues.join(" ")
+        : row.status === "duplicate"
+          ? (row.duplicateReason ?? "Client already exists.")
+          : "Not attempted.",
+  }));
+
+  for (let index = 0; index < reviewed.length; index += 1) {
+    const row = reviewed[index];
+    if (row.status !== "ready") continue;
+    try {
+      await saveClientInContext(c, {
+        ...row.values,
+        paymentTermsDays: row.values.paymentTermsDays ?? 30,
+        flag: "active",
+      });
+      results[index] = {
+        rowNumber: row.rowNumber,
+        status: "imported",
+        message: "Client created.",
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (
+        message === "A client with this company name already exists." ||
+        message === "A client with this KRA PIN already exists."
+      ) {
+        results[index] = {
+          rowNumber: row.rowNumber,
+          status: "duplicate",
+          message,
+        };
+        continue;
+      }
+
+      results[index] = {
+        rowNumber: row.rowNumber,
+        status: "failed",
+        message: "The save failed. Import stopped; review the Clients register before retrying.",
+      };
+      for (let remaining = index + 1; remaining < reviewed.length; remaining += 1) {
+        if (reviewed[remaining].status === "ready") {
+          results[remaining] = {
+            rowNumber: reviewed[remaining].rowNumber,
+            status: "not_attempted",
+            message: "Not attempted because an earlier row failed.",
+          };
+        }
+      }
+      break;
+    }
+  }
+
+  return {
+    results,
+    importedCount: results.filter((result) => result.status === "imported").length,
+  };
 }
 
 export async function deleteClient(userId: string, clientId: string) {
