@@ -3,6 +3,7 @@ import { measureMilli } from "@/lib/touchline/calc";
 import { formatCurrency, formatMilli, mulDivRound, todayNairobi } from "@/lib/touchline/money";
 import type { Company, DeliveryNote, Division, DocLine, Invoice, JobCard, Quotation, RateCard, StatementLedgerEntry, StatementSummary } from "@/lib/touchline/types";
 import { CompanyAuthority, CustomerStampBox } from "./stamps";
+import { divisionDisplayName } from "@/lib/touchline/division-labels";
 import {
   customerVisibleBreakdownItems,
   quotationPriceModeLabel,
@@ -32,7 +33,7 @@ export function Letterhead({
         <div className="flex items-center gap-3">
           <img
             src={uploaded}
-            alt={division === "signage" ? "Touchline Signage" : "Touchline Branding"}
+            alt={divisionDisplayName(division, company)}
             className="h-16 w-auto max-w-72 object-contain"
           />
         </div>
@@ -51,6 +52,9 @@ export function Letterhead({
         </div>
       </div>
       <div className="text-right">
+        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted">
+          {divisionDisplayName(division, company)}
+        </p>
         <span className="inline-block rounded-lg bg-[#c4962c] px-4 py-1.5 font-display text-xs sm:text-sm font-black uppercase tracking-widest text-[#1c1914] shadow-xs">
           {title}
         </span>
@@ -87,6 +91,8 @@ export interface DocumentPrintOptions {
   showItemSpecs?: boolean;
   showPreparedBy?: boolean;
   showApprovedBy?: boolean;
+  showUnitPrice?: boolean;
+  showLineTotal?: boolean;
   preparedBy?: string;
   approvedByName?: string;
 }
@@ -114,10 +120,16 @@ export function QuotePaper({
     showItemSpecs: printOptions?.showItemSpecs ?? true,
     showPreparedBy: printOptions?.showPreparedBy ?? true,
     showApprovedBy: printOptions?.showApprovedBy ?? true,
+    showUnitPrice: printOptions?.showUnitPrice ?? quote.showUnitPrice ?? true,
+    showLineTotal: printOptions?.showLineTotal ?? quote.showLineTotal ?? true,
     preparedBy: printOptions?.preparedBy ?? quote.preparedBy,
     approvedByName: printOptions?.approvedByName ?? quote.approvedByName,
   };
+  const hidePriceLabels = !opts.showUnitPrice && !opts.showLineTotal;
   const number = quote.revision > 1 ? `${quote.number} Rev ${quote.revision}` : quote.number || "DRAFT";
+  const acceptedDate = quote.acceptedAt
+    ? new Date(quote.acceptedAt).toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi" })
+    : "";
   return (
     <article className="document-sheet mx-auto max-w-4xl rounded-2xl border border-line bg-card p-6 shadow-sm sm:p-8">
       <Letterhead company={company} division={quote.division} title="QUOTATION" number={number} />
@@ -147,7 +159,7 @@ export function QuotePaper({
             ...quotationSignoffRows(opts.preparedBy, opts.approvedByName).filter(({ label }) =>
               label === "Prepared by" ? opts.showPreparedBy : opts.showApprovedBy,
             ),
-            { label: "Prices", value: quotationPriceModeLabel(quote.vatMode) },
+            ...(hidePriceLabels ? [] : [{ label: "Prices", value: quotationPriceModeLabel(quote.vatMode) }]),
           ]} />
         </div>
       </div>
@@ -156,10 +168,12 @@ export function QuotePaper({
         vatMode={quote.vatMode}
         breakdownDisplayMode={quote.breakdownDisplayMode}
         showItemSpecs={opts.showItemSpecs}
+        showUnitPrice={opts.showUnitPrice}
+        showLineTotal={opts.showLineTotal}
         currencyCode={company.currencyCode}
         currencySymbol={company.currencySymbol}
       />
-      <Totals
+      {opts.showLineTotal && <Totals
         discount={quote.totals.discountCents}
         vatMode={quote.vatMode}
         currencyCode={company.currencyCode}
@@ -185,9 +199,9 @@ export function QuotePaper({
           ["Grand total", quote.totals.grandCents],
         ]}
         grand
-      />
-      <p className="mt-3 text-sm font-semibold text-ink">{words}</p>
-      {quote.totals.byVat.exempt.netCents || quote.totals.byVat.zero.netCents ? (
+      />}
+      {opts.showLineTotal && <p className="mt-3 text-sm font-semibold text-ink">{words}</p>}
+      {opts.showLineTotal && (quote.totals.byVat.exempt.netCents || quote.totals.byVat.zero.netCents) ? (
         <p className="mt-1 text-xs text-muted">
           Zero-rated {money(quote.totals.byVat.zero.netCents, company)} · Exempt {money(quote.totals.byVat.exempt.netCents, company)}
         </p>
@@ -207,11 +221,20 @@ export function QuotePaper({
         {opts.showCustomerStamp && (
           <section className="print-avoid-break mt-5 grid gap-3 rounded-xl border border-line bg-background/20 p-4 text-sm sm:grid-cols-2">
             <p className="sm:col-span-2 text-xs font-bold uppercase tracking-wider text-muted">Customer acceptance — signature and stamp</p>
-            <p className="text-muted">Accepted by: <span className="text-ink">______________________________</span></p>
-            <p className="text-muted">Date: <span className="text-ink">________________</span></p>
-            <p className="text-muted">Signature: <span className="text-ink">______________________________</span></p>
-            <p className="text-muted">LPO No.: <span className="text-ink">________________</span></p>
-            <CustomerStampBox />
+            <p className="text-muted">Accepted by: <span className="text-ink">{quote.acceptedBy || "______________________________"}</span></p>
+            <p className="text-muted">Date: <span className="text-ink">{acceptedDate || "________________"}</span></p>
+            <div className="text-muted">
+              Signature:
+              {quote.acceptedSignature ? (
+                <div className="mt-1 flex h-16 items-center">
+                  <img src={quote.acceptedSignature} alt="Customer signature" className="max-h-full max-w-56 object-contain" />
+                </div>
+              ) : (
+                <span className="text-ink"> ______________________________</span>
+              )}
+            </div>
+            <p className="text-muted">LPO No.: <span className="text-ink">{quote.acceptedLpo || "________________"}</span></p>
+            <CustomerStampBox stampData={quote.acceptedStampData} />
           </section>
         )}
       </div>
@@ -241,9 +264,12 @@ export function InvoicePaper({
     showItemSpecs: printOptions?.showItemSpecs ?? true,
     showPreparedBy: printOptions?.showPreparedBy ?? true,
     showApprovedBy: printOptions?.showApprovedBy ?? true,
+    showUnitPrice: printOptions?.showUnitPrice ?? invoice.showUnitPrice ?? true,
+    showLineTotal: printOptions?.showLineTotal ?? invoice.showLineTotal ?? true,
     preparedBy: printOptions?.preparedBy ?? invoice.preparedBy ?? "",
     approvedByName: printOptions?.approvedByName ?? invoice.approvedByName ?? "",
   };
+  const hidePriceLabels = !opts.showUnitPrice && !opts.showLineTotal;
   const title = invoice.kind === "proforma" ? "PROFORMA INVOICE" : invoice.vatMode === "exempt" ? "INVOICE" : "TAX INVOICE";
   return (
     <article className="document-sheet mx-auto max-w-4xl rounded-2xl border border-line bg-card p-6 shadow-sm sm:p-8">
@@ -279,7 +305,7 @@ export function InvoicePaper({
             { label: "Invoice Kind", value: invoice.kind.toUpperCase() },
             ...(opts.showPreparedBy ? [{ label: "Prepared by", value: opts.preparedBy }] : []),
             ...(opts.showApprovedBy ? [{ label: "Approved by", value: opts.approvedByName }] : []),
-            { label: "Prices", value: invoice.vatMode === "inclusive" ? "VAT inclusive" : invoice.vatMode === "exempt" ? "No VAT" : "VAT exclusive" },
+            ...(hidePriceLabels ? [] : [{ label: "Prices", value: invoice.vatMode === "inclusive" ? "VAT inclusive" : invoice.vatMode === "exempt" ? "No VAT" : "VAT exclusive" }]),
           ]} />
         </div>
       </div>
@@ -288,10 +314,12 @@ export function InvoicePaper({
         vatMode={invoice.vatMode}
         breakdownDisplayMode={invoice.breakdownDisplayMode}
         showItemSpecs={opts.showItemSpecs}
+        showUnitPrice={opts.showUnitPrice}
+        showLineTotal={opts.showLineTotal}
         currencyCode={company.currencyCode}
         currencySymbol={company.currencySymbol}
       />
-      <Totals
+      {opts.showLineTotal && <Totals
         discount={invoice.totals.discountCents}
         vatMode={invoice.vatMode}
         currencyCode={company.currencyCode}
@@ -327,11 +355,13 @@ export function InvoicePaper({
           ["Balance due", invoice.balanceCents ?? invoice.totals.balanceCents],
         ]}
         grand
-      />
-      <div className="mt-3 rounded-xl border border-line/60 bg-background/40 p-3">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Amount in Words</span>
-        <p className="text-sm font-bold text-ink">{words}</p>
-      </div>
+      />}
+      {opts.showLineTotal && (
+        <div className="mt-3 rounded-xl border border-line/60 bg-background/40 p-3">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Amount in Words</span>
+          <p className="text-sm font-bold text-ink">{words}</p>
+        </div>
+      )}
       {receipts && receipts.length > 0 && (
         <section className="mt-5 text-sm">
           <div className="flex items-center justify-between border-b border-line pb-1.5 mb-2">
@@ -860,6 +890,8 @@ export function JobCardPaper({
   const showCustomerStamp = printOptions?.showCustomerStamp ?? true;
   const showPreparedBy = printOptions?.showPreparedBy ?? true;
   const showApprovedBy = printOptions?.showApprovedBy ?? true;
+  const showUnitPrice = printOptions?.showUnitPrice ?? jobCard.showUnitPrice ?? true;
+  const showLineTotal = printOptions?.showLineTotal ?? jobCard.showLineTotal ?? true;
   const isTechnical = jobCard.pricingMode === "technical_no_prices";
 
   return (
@@ -936,8 +968,8 @@ export function JobCardPaper({
             <th className="border border-line px-3 py-2 text-center font-display text-xs uppercase tracking-wide w-20">QTY</th>
             {!isTechnical && (
               <>
-                <th className="border border-line px-3 py-2 text-right font-display text-xs uppercase tracking-wide w-28">@ RATE ({company.currencyCode})</th>
-                <th className="border border-line px-3 py-2 text-right font-display text-xs font-bold uppercase tracking-wide w-32">{company.currencyCode}</th>
+                {showUnitPrice && <th className="border border-line px-3 py-2 text-right font-display text-xs uppercase tracking-wide w-28">@ RATE ({company.currencyCode})</th>}
+                {showLineTotal && <th className="border border-line px-3 py-2 text-right font-display text-xs font-bold uppercase tracking-wide w-32">{company.currencyCode}</th>}
               </>
             )}
           </tr>
@@ -951,7 +983,7 @@ export function JobCardPaper({
               if (isLegacySection) {
                 return (
                   <tr key={line.id} className="bg-action/10">
-                    <td colSpan={isTechnical ? 3 : 5} className="border border-line px-3 py-2 font-display text-xs font-bold uppercase tracking-wide text-ink">
+                    <td colSpan={3 + (!isTechnical && showUnitPrice ? 1 : 0) + (!isTechnical && showLineTotal ? 1 : 0)} className="border border-line px-3 py-2 font-display text-xs font-bold uppercase tracking-wide text-ink">
                       {line.description.replace(/^──\s*/, "").replace(/\s*──$/, "")}
                     </td>
                   </tr>
@@ -962,7 +994,7 @@ export function JobCardPaper({
                 <React.Fragment key={line.id}>
                   {isNamedSection && (
                     <tr className="bg-action/10">
-                      <td colSpan={isTechnical ? 3 : 5} className="border border-line px-3 py-2 font-display text-xs font-bold uppercase tracking-wide text-ink">
+                      <td colSpan={3 + (!isTechnical && showUnitPrice ? 1 : 0) + (!isTechnical && showLineTotal ? 1 : 0)} className="border border-line px-3 py-2 font-display text-xs font-bold uppercase tracking-wide text-ink">
                         § {line.sectionTitle}
                       </td>
                     </tr>
@@ -971,21 +1003,25 @@ export function JobCardPaper({
                     <td className="border border-line px-3 py-2.5 text-muted font-mono">{itemNumber}</td>
                     <td className="border border-line px-3 py-2.5 font-medium">{line.description}</td>
                     <td className="border border-line px-3 py-2.5 text-center font-bold tabular-nums">{line.qty}</td>
-                    {!isTechnical && (
+                    {!isTechnical && showLineTotal && (
                       <>
-                        <td className="border border-line px-3 py-2.5 text-right font-mono text-muted tabular-nums">
-                          {formatCurrency(line.unitPriceCents, company.currencyCode, company.currencySymbol)}
-                        </td>
-                        <td className="border border-line px-3 py-2.5 text-right font-mono font-bold tabular-nums text-ink">
-                          {formatCurrency(line.totalCents, company.currencyCode, company.currencySymbol)}
-                        </td>
+                        {showUnitPrice && (
+                          <td className="border border-line px-3 py-2.5 text-right font-mono text-muted tabular-nums">
+                            {formatCurrency(line.unitPriceCents, company.currencyCode, company.currencySymbol)}
+                          </td>
+                        )}
+                        {showLineTotal && (
+                          <td className="border border-line px-3 py-2.5 text-right font-mono font-bold tabular-nums text-ink">
+                            {formatCurrency(line.totalCents, company.currencyCode, company.currencySymbol)}
+                          </td>
+                        )}
                       </>
                     )}
                   </tr>
                   {(line.siteName || line.apparelBreakdown?.length) && (
                     <tr className="bg-background/30 text-xs text-muted">
                       <td className="border border-line/50 px-3 py-1" />
-                      <td colSpan={isTechnical ? 2 : 4} className="border border-line/50 px-3 py-1">
+                      <td colSpan={2 + (!isTechnical && showUnitPrice ? 1 : 0) + (!isTechnical && showLineTotal ? 1 : 0)} className="border border-line/50 px-3 py-1">
                         {line.siteName && <span>Site: {line.siteName}</span>}
                         {line.siteName && line.apparelBreakdown?.length ? " · " : ""}
                         {line.apparelBreakdown?.length ? (
@@ -1007,8 +1043,8 @@ export function JobCardPaper({
                       <td className="border border-line/50 px-3 py-1 text-center tabular-nums">{bi.qty} {bi.unit}</td>
                       {!isTechnical && (
                         <>
-                          <td className="border border-line/50 px-3 py-1 text-right font-mono tabular-nums">{formatCurrency(bi.unitPriceCents, company.currencyCode, company.currencySymbol)}</td>
-                          <td className="border border-line/50 px-3 py-1 text-right font-mono tabular-nums">{formatCurrency(bi.qty * bi.unitPriceCents, company.currencyCode, company.currencySymbol)}</td>
+                          {showUnitPrice && <td className="border border-line/50 px-3 py-1 text-right font-mono tabular-nums">{formatCurrency(bi.unitPriceCents, company.currencyCode, company.currencySymbol)}</td>}
+                          {showLineTotal && <td className="border border-line/50 px-3 py-1 text-right font-mono tabular-nums">{formatCurrency(bi.qty * bi.unitPriceCents, company.currencyCode, company.currencySymbol)}</td>}
                         </>
                       )}
                     </tr>
@@ -1304,6 +1340,8 @@ function LineTable({
   vatMode,
   breakdownDisplayMode,
   showItemSpecs = true,
+  showUnitPrice = true,
+  showLineTotal = true,
   currencyCode = "KES",
   currencySymbol = "",
 }: {
@@ -1311,6 +1349,8 @@ function LineTable({
   vatMode: string;
   breakdownDisplayMode?: "detailed" | "summary";
   showItemSpecs?: boolean;
+  showUnitPrice?: boolean;
+  showLineTotal?: boolean;
   currencyCode?: string;
   currencySymbol?: string;
 }) {
@@ -1330,7 +1370,14 @@ function LineTable({
     <table className="mt-5 w-full border-collapse text-sm">
       <thead>
         <tr className="bg-background/40">
-          {["No.", "Description & Spec", "Qty", "Unit", vatMode === "inclusive" ? "Price (incl)" : "Unit Price", "Total"].map((head) => (
+          {[
+            "No.",
+            "Description & Spec",
+            "Qty",
+            "Unit",
+            ...(showUnitPrice ? [vatMode === "inclusive" ? "Price (incl)" : "Unit Price"] : []),
+            ...(showLineTotal ? ["Total"] : []),
+          ].map((head) => (
             <th key={head} className="border border-line px-3 py-2 text-left font-display text-xs uppercase tracking-wide text-ink">
               {head}
             </th>
@@ -1364,8 +1411,8 @@ function LineTable({
                 </td>
                 <td className="border border-line px-3 py-2.5 tabular-nums">1</td>
                 <td className="border border-line px-3 py-2.5 text-muted">package</td>
-                <td className="border border-line px-3 py-2.5 text-right tabular-nums font-medium">{money(sectionTotal, { currencyCode, currencySymbol })}</td>
-                <td className="border border-line px-3 py-2.5 text-right tabular-nums font-bold text-ink">{money(sectionTotal, { currencyCode, currencySymbol })}</td>
+                {showUnitPrice && <td className="border border-line px-3 py-2.5 text-right tabular-nums font-medium">{money(sectionTotal, { currencyCode, currencySymbol })}</td>}
+                {showLineTotal && <td className="border border-line px-3 py-2.5 text-right tabular-nums font-bold text-ink">{money(sectionTotal, { currencyCode, currencySymbol })}</td>}
               </tr>
             );
           }
@@ -1374,7 +1421,7 @@ function LineTable({
             <React.Fragment key={`section-${sectionIdx}`}>
               {hasSection && (
                 <tr className="bg-action/10">
-                  <td colSpan={6} className="border border-line px-3 py-2 font-display text-xs font-bold uppercase tracking-wide text-ink">
+                  <td colSpan={4 + (showUnitPrice ? 1 : 0) + (showLineTotal ? 1 : 0)} className="border border-line px-3 py-2 font-display text-xs font-bold uppercase tracking-wide text-ink">
                     {section.title}
                   </td>
                 </tr>
@@ -1399,8 +1446,8 @@ function LineTable({
                           : formatMilli(line.qtyMilli)}
                       </td>
                       <td className="border border-line px-3 py-2.5 text-muted">{line.unit}</td>
-                      <td className="border border-line px-3 py-2.5 text-right tabular-nums font-medium">{money(line.unitPriceCents, { currencyCode, currencySymbol })}</td>
-                      <td className="border border-line px-3 py-2.5 text-right tabular-nums font-bold text-ink">{money(amount, { currencyCode, currencySymbol })}</td>
+                      {showUnitPrice && <td className="border border-line px-3 py-2.5 text-right tabular-nums font-medium">{money(line.unitPriceCents, { currencyCode, currencySymbol })}</td>}
+                      {showLineTotal && <td className="border border-line px-3 py-2.5 text-right tabular-nums font-bold text-ink">{money(amount, { currencyCode, currencySymbol })}</td>}
                     </tr>
                     {/* Breakdown items — only in detailed mode */}
                     {breakdownDisplayMode === "detailed" && customerVisibleBreakdownItems(breakdownItems).map((bi) => (
@@ -1411,8 +1458,8 @@ function LineTable({
                         </td>
                         <td className="border border-line/50 px-3 py-1 tabular-nums">{bi.qty} {bi.unit}</td>
                         <td className="border border-line/50 px-3 py-1" />
-                        <td className="border border-line/50 px-3 py-1" />
-                        <td className="border border-line/50 px-3 py-1" />
+                        {showUnitPrice && <td className="border border-line/50 px-3 py-1" />}
+                        {showLineTotal && <td className="border border-line/50 px-3 py-1" />}
                       </tr>
                     ))}
                   </React.Fragment>
@@ -1575,7 +1622,7 @@ export function RateCardPaper({
               { label: "AGREEMENT / TITLE", value: card.title },
               { label: "TYPE", value: card.kind === "client" || card.kind === "client_contract" ? "Client Framework SLA" : "Master Standard Tariff" },
               { label: "CLIENT", value: card.clientName || "All Clients / Touchline Standard" },
-              { label: "DIVISION", value: card.division === "branding" ? "Touchline Branding" : card.division === "signage" ? "Touchline Signage" : "All Divisions" },
+              { label: "DIVISION", value: divisionDisplayName(card.division, company) },
             ]}
           />
           <Meta
@@ -1777,15 +1824,31 @@ export function RateCardPaper({
         {showStamps && (
           <section className="print-avoid-break mt-6 grid gap-6 border-t border-line/80 pt-6 sm:grid-cols-2">
             <CompanyAuthority caption="For Touchline Branding Ltd" />
-            {card.kind === "client" ? (
+            {card.kind === "client" || card.kind === "client_contract" ? (
               <div className="customer-stamp">
                 <p className="font-display text-xs font-bold uppercase tracking-wide text-ink mb-1">
                   {card.clientName || "Client"} Acceptance &amp; Chop
                 </p>
-                <p className="text-2xs text-muted mb-4">Confirmed agreement of contracted rate tariff</p>
-                <div className="h-20 border-2 border-dashed border-line/60 rounded-lg flex items-center justify-center text-xs text-muted/60">
-                  Company Stamp / Authorized Signatory
-                </div>
+                <p className="text-2xs text-muted mb-2">Confirmed agreement of contracted rate tariff</p>
+                {card.acceptedBy ? (
+                  <div className="grid gap-1 text-xs text-muted">
+                    <p>Accepted by: <strong className="text-ink">{card.acceptedBy}</strong></p>
+                    {card.acceptedDesignation ? <p>Designation: <strong className="text-ink">{card.acceptedDesignation}</strong></p> : null}
+                    <p>Date: <strong className="text-ink">{card.acceptedAt ? new Date(card.acceptedAt).toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi" }) : ""}</strong></p>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      <div className="flex h-20 items-center justify-center rounded-lg border border-line/60 bg-white p-2">
+                        {card.acceptedSignature ? <img src={card.acceptedSignature} alt="Client signature" className="max-h-full max-w-full object-contain" /> : <span>Signature</span>}
+                      </div>
+                      <div className="flex h-20 items-center justify-center rounded-lg border border-line/60 bg-white p-2">
+                        {card.acceptedStampData ? <img src={card.acceptedStampData} alt="Client company stamp" className="max-h-full max-w-full object-contain" /> : <span>Company stamp</span>}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="h-20 border-2 border-dashed border-line/60 rounded-lg flex items-center justify-center text-xs text-muted/60">
+                    Company Stamp / Authorized Signatory
+                  </div>
+                )}
               </div>
             ) : (
               <div className="rounded-xl border border-line/50 p-4 text-xs text-muted flex flex-col justify-between">

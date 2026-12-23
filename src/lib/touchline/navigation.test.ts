@@ -1,13 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { presetPermissions } from "./permissions.ts";
-import { visibleNavigationGroups } from "./navigation.ts";
+import { navigationItemMatchesLocation, visibleNavigationGroups } from "./navigation.ts";
 import type { Role } from "./types.ts";
 
 const groups = [
   { id: "sales", items: ["/clients", "/requests", "/quotes", "/rate-cards"].map((href) => ({ href })) },
   { id: "operations", items: ["/jobs", "/job-cards", "/deliveries", "/catalog", "/suppliers"].map((href) => ({ href })) },
   { id: "finance", items: ["/invoices", "/payments", "/reports"].map((href) => ({ href })) },
+  {
+    id: "forms",
+    items: [
+      { href: "/forms" },
+      { href: "/forms?create=purchase_requisition", requiresManageForms: true },
+      { href: "/forms?create=purchase_order", requiresManageForms: true },
+      { href: "/forms?create=goods_received", requiresManageForms: true },
+      { href: "/forms?create=material_requisition", requiresManageForms: true },
+      { href: "/forms?create=variation_order", requiresManageForms: true },
+      { href: "/forms?create=work_service_request", requiresManageForms: true },
+    ],
+  },
   { id: "company", items: ["/stamps", "/compliance", "/guide", "/settings"].map((href) => ({ href })) },
 ];
 
@@ -20,23 +32,63 @@ test("the six preset roles see only their intended navigation modules", () => {
       "/clients", "/requests", "/quotes", "/rate-cards",
       "/jobs", "/job-cards", "/deliveries", "/catalog", "/suppliers",
       "/invoices", "/payments", "/reports",
+      "/forms", "/forms?create=purchase_requisition", "/forms?create=purchase_order",
+      "/forms?create=goods_received", "/forms?create=material_requisition",
+      "/forms?create=variation_order", "/forms?create=work_service_request",
       "/stamps", "/compliance", "/guide", "/settings",
     ],
     admin: [
       "/clients", "/requests", "/quotes", "/rate-cards",
       "/jobs", "/job-cards", "/deliveries", "/catalog", "/suppliers",
       "/invoices", "/payments", "/reports",
+      "/forms", "/forms?create=purchase_requisition", "/forms?create=purchase_order",
+      "/forms?create=goods_received", "/forms?create=material_requisition",
+      "/forms?create=variation_order", "/forms?create=work_service_request",
       "/stamps", "/compliance", "/guide", "/settings",
     ],
-    sales: ["/clients", "/requests", "/quotes", "/rate-cards"],
-    operations: ["/jobs", "/job-cards", "/deliveries", "/catalog"],
-    finance: ["/invoices", "/payments", "/reports", "/settings"],
-    viewer: ["/jobs", "/job-cards", "/deliveries", "/catalog", "/compliance", "/guide"],
+    sales: [
+      "/clients", "/requests", "/quotes", "/rate-cards",
+      "/forms", "/forms?create=purchase_requisition", "/forms?create=purchase_order",
+      "/forms?create=goods_received", "/forms?create=material_requisition",
+      "/forms?create=variation_order", "/forms?create=work_service_request",
+    ],
+    operations: [
+      "/jobs", "/job-cards", "/deliveries", "/catalog",
+      "/forms", "/forms?create=purchase_requisition", "/forms?create=purchase_order",
+      "/forms?create=goods_received", "/forms?create=material_requisition",
+      "/forms?create=variation_order", "/forms?create=work_service_request",
+    ],
+    finance: [
+      "/invoices", "/payments", "/reports",
+      "/forms", "/forms?create=purchase_requisition", "/forms?create=purchase_order",
+      "/forms?create=goods_received", "/forms?create=material_requisition",
+      "/forms?create=variation_order", "/forms?create=work_service_request", "/settings",
+    ],
+    viewer: [
+      "/jobs", "/job-cards", "/deliveries", "/catalog", "/forms",
+      "/compliance", "/guide",
+    ],
   };
 
   for (const role of Object.keys(expected) as Role[]) {
     assert.deepEqual(paths(role, presetPermissions(role)), expected[role], role);
   }
+});
+
+test("filtered form navigation highlights only its matching form type", () => {
+  const search = { kind: "purchase_order" };
+  assert.equal(navigationItemMatchesLocation("/forms", "/forms", search, ["create"]), true);
+  assert.equal(navigationItemMatchesLocation("/forms?kind=purchase_order", "/forms", search), true);
+  assert.equal(navigationItemMatchesLocation("/forms?kind=goods_received", "/forms", search), false);
+  assert.equal(
+    navigationItemMatchesLocation("/forms?create=purchase_order", "/forms", { create: "purchase_order" }),
+    true,
+  );
+  assert.equal(
+    navigationItemMatchesLocation("/forms", "/forms", { create: "purchase_order" }, ["create"]),
+    false,
+  );
+  assert.equal(navigationItemMatchesLocation("/forms", "/forms", {}), true);
 });
 
 test("custom roles see only modules granted by their permission map", () => {
@@ -59,4 +111,8 @@ test("custom company links require the corresponding admin grants", () => {
     paths("access-manager", { manageTeam: true }),
     ["/settings"],
   );
+});
+
+test("form creation shortcuts require form-management permission", () => {
+  assert.deepEqual(paths("form-reader", { viewForms: true, manageForms: false }), ["/forms"]);
 });

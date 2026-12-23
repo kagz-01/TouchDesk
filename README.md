@@ -1,20 +1,21 @@
-# TouchDesk Ops
+# TouchDesk
 
 **A connected operations platform for managing customers, work, documents, and
 payments.**
 
-TouchDesk Ops is the proposed commercial positioning for TouchDesk: a
-company-configurable workspace for businesses that quote work, coordinate its
-completion, deliver goods or services, and collect payment. It connects
-customer records, quotations, jobs, delivery evidence, invoices, and payment
-history so staff can follow work through the business instead of relying on
-disconnected files and conversations.
+TouchDesk is a company-configurable workspace for businesses that quote work,
+coordinate its completion, deliver goods or services, and collect payment. It
+connects customer records, quotations, jobs, delivery evidence, invoices, and
+payment history so staff can follow work through the business instead of
+relying on disconnected files and conversations.
 
-The application in this repository has substantial working features, but it
-began as a single-company deployment. **It is not yet ready to host unrelated
-companies as a commercial multi-tenant SaaS service.** The current limitations
-and release blockers are listed below and tracked in
-[COMMERCIALIZATION_ANALYSIS.md](./COMMERCIALIZATION_ANALYSIS.md), which
+The application has substantial working features and now includes company
+membership, tenant routing, and selected cross-company isolation controls.
+**It is not yet ready for routine commercial onboarding of unrelated companies.**
+Controlled company provisioning, verified production recovery, repeatable
+onboarding, support operations, and customer validation remain open. The
+current limitations and release blockers are listed below and tracked in
+[TOUCHDESK_COMMERCIALIZATION_ANALYSIS.md](./TOUCHDESK_COMMERCIALIZATION_ANALYSIS.md), which
 contains the consolidated product, commercial, and feature-by-feature plan.
 
 ## What TouchDesk does
@@ -35,6 +36,8 @@ contains the consolidated product, commercial, and feature-by-feature plan.
   apparel calculations.
 - Create revisions, duplicate quotations, save templates, and track quote
   status and acceptance information.
+- Capture customer signatures and optional stamps when customers accept
+  quotations or eligible client rate agreements.
 - Maintain a product/service catalog, price breaks, client-specific rate cards,
   volume tiers, and negotiated pricing.
 - Import supported pricing data, then export or print supported company
@@ -47,8 +50,16 @@ contains the consolidated product, commercial, and feature-by-feature plan.
 - Track a job's stage, priority, deadline, assignee, internal notes, and
   selected costs and expenses.
 - Create job cards linked to jobs or as standalone work documents.
+- Use reusable Forms & Requisitions workflows for purchase requisitions,
+  purchase orders, goods received/inspection, material requests,
+  variation/change orders, and work/service requests. Supported statuses
+  cover draft, submitted, approved, rejected, and cancelled.
 - Create delivery notes from jobs, support partial delivery, record dispatch
-  details, and capture recipient signature and goods condition.
+  details, and capture recipient signature, optional stamp, and goods
+  condition.
+- Record internal prepared-by and approved-by display names on supported
+  quotations, invoices, delivery notes, and job cards. These names do not by
+  themselves constitute workflow approval.
 - View related job cards, deliveries, invoices, receipts, and costs together
   from job details.
 
@@ -72,7 +83,7 @@ contains the consolidated product, commercial, and feature-by-feature plan.
 - Store compliance documents and expiry dates.
 - Configure company details, supported tax and payment settings, default
   terms, deposit percentage, document number prefixes, and logos.
-- Manage team access with the current `boss`, `admin`, and `viewer` roles.
+- Manage team access with preset and configured role permissions.
 
 ## Typical operating flow
 
@@ -102,6 +113,11 @@ payment or delivery integration. Document-link expiry, revocation, and
 forwarding behavior should be confirmed as part of the commercial security
 review.
 
+Internal sign-off names and customer acceptance are separate: staff-entered
+prepared-by/approved-by names are document metadata. Customer acceptance for
+quotations and eligible rate agreements uses the public acceptance flow;
+delivery acknowledgment uses the delivery workflow.
+
 The web app includes an install-oriented PWA experience and mobile-friendly
 signatures. It is not a native iOS or Android application, and its limited
 offline action queue should not be treated as full offline operation.
@@ -116,18 +132,21 @@ inventory-control system or subscription billing for SaaS customers.
 
 Important current limitations:
 
-- The database schema enforces a single company. A user can only have one
-  company membership. Multi-company isolation and provisioning must be
-  implemented and tested before serving unrelated companies.
-- Existing company memberships are retained; accounts without an existing
-  membership must be on the company's email allow-list before receiving access.
-- The designated owner email is required to initialize an empty workspace.
-  Bootstrap sample records are limited to non-production environments.
+- Company-scoped memberships, active-company selection, tenant database
+  routing, and tests for selected cross-company reads and writes are
+  implemented. This does not prove every tenant-owned path is isolated.
+- Existing-company invitations and membership removal are supported. A
+  controlled new-company creation and tenant-database provisioning flow is
+  not yet complete; do not onboard another company's live data until the
+  provisioning, isolation, export/deletion, and recovery gates pass.
+- Accounts without an approved company membership or invitation are denied
+  workspace access. The designated owner identity is used to initialize an
+  empty workspace; bootstrap sample records are limited to non-production
+  environments.
 - Company configuration exists, but workflow stages, divisions, document
-  fields, currency, and tax assumptions are not yet a general no-code
-  customization system.
-- KES, Kenyan tax fields, and Nairobi date handling are present. Multi-currency
-  and multi-jurisdiction support are not complete.
+  fields, and tax assumptions are not yet a general no-code customization
+  system. Company currency can be configured for supported two-decimal
+  currencies, but multi-jurisdiction tax behavior is not complete.
 - The eTIMS adapter is mock-only; live eTIMS submission is not connected.
 - M-Pesa reference matching is mock-only and does not verify a payment with
   Safaricom. Payment entry is not equivalent to a confirmed payment.
@@ -135,6 +154,12 @@ Important current limitations:
   delivery signatures and expenses. It is not full offline access or editing.
 - Automated overdue-payment reminders and some client sign-back notification
   behavior remain roadmap work.
+- Subscription billing, approved service levels, customer support operations,
+  repeatable company onboarding, and a validated paid pilot are not yet
+  established.
+- Production backups and a successful restore rehearsal have not been
+  verified in the operational records. Persistent production storage alone is
+  not evidence of recoverability.
 - Production uses Supabase PostgreSQL through its transaction pooler. Vercel
   deployments require `DATABASE_URL`; a missing or unreachable database now
   fails visibly instead of switching to temporary storage.
@@ -165,14 +190,24 @@ The internal first-customer backlog is in
 focuses on validating and improving Touchline's branding and signage
 operations, then preparing reusable company configuration for later customers.
 
-## Operating documentation
+## Operating and commercial documentation
 
 - [TouchDesk Operating Procedures](./TOUCHLINE_OPERATING_PROCEDURES.md) covers
   staff onboarding/offboarding, customer and document corrections, revisions,
   payment and delivery exceptions, outage handling, support routing, and
   release checks.
+- [TouchDesk Customer Onboarding and Pilot Toolkit](./TOUCHDESK_CUSTOMER_ONBOARDING_AND_PILOT.md)
+  provides a draft design-partner process, readiness gate, migration checks,
+  outcome measures, and offboarding steps. It is not evidence that an external
+  pilot has been completed.
 - [TouchDesk Recovery Runbook](./TOUCHLINE_RECOVERY_RUNBOOK.md) covers production
   recovery, database and account incidents, faulty releases, and rollback.
+- [TouchDesk Product Overview draft](./TOUCHDESK_PRODUCT_OVERVIEW_DRAFT.md) is
+  for prospective-customer conversations and clearly marks unapproved
+  commercial terms and current product boundaries.
+- [TouchDesk Investor Pitch](./TOUCHDESK_INVESTOR_PITCH.md) presents the
+  commercial opportunity, implemented evidence, remaining launch blockers,
+  and product-led growth priorities. It is not a forecast or traction claim.
 
 ## Architecture
 
@@ -210,9 +245,12 @@ scripts/                    # Migration, environment, preview, and QA tooling
    them at startup and the deploy migrator applies pending migrations to an
    external database.
 
-This describes the current single-company implementation. It is not evidence
-that independent commercial tenants are isolated; multi-company isolation is
-an explicit launch blocker.
+The control plane maps companies to tenant databases; the data layer resolves
+the signed-in user's company memberships and routes authenticated operations
+to the selected tenant. Selected cross-company isolation tests exist, but
+these implementation details do not replace a complete security review,
+controlled tenant provisioning, or verification of every data path before
+commercial onboarding.
 
 ## Local development
 
@@ -250,7 +288,7 @@ commit `.env`, real credentials, API keys, or database URLs.
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google sign-in | Google sign-in is available only when credentials are configured |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Magic-link, password-reset, and document email delivery | Use a verified sending identity for production |
 | `TOUCHDESK_CONTACT_EMAIL` | Default TouchDesk reply-to and document email contact | Configure privately per environment; leave empty to use the Touchline business contact |
-| `TOUCHLINE_OWNER_EMAIL` | Designated owner identity | Configure privately per environment; used to bootstrap an empty workspace; new staff accounts still need to be allow-listed by the boss |
+| `TOUCHLINE_OWNER_EMAIL` | Designated owner identity | Configure privately per environment; used to bootstrap an empty workspace; new staff must have an approved company membership or invitation |
 
 Email/password reset, magic-link, and passkey flows are implemented. Google
 sign-in requires OAuth credentials; magic links, password recovery, and
@@ -290,40 +328,42 @@ npm test
 npm run build
 ```
 
-The test command runs script-level tests and focused tests for pricing/money
-calculations and import parsing. Browser smoke tooling is available at
+The test command runs script-level and focused domain tests, including
+selected tenant-isolation cases. These tests are evidence for covered paths,
+not proof that every commercial workflow or tenant boundary has been verified.
+Browser smoke tooling is available at
 `scripts/browser-smoke.mjs`. For the development smoke check, start the app
 with `sh ./startup.sh` and run `node scripts/browser-smoke.mjs`. Current
-automated tests do not establish end-to-end commercial tenant isolation or
-cover every business workflow; those tests are part of the commercialization
-roadmap.
+The automated suite does not cover every business workflow; additional
+end-to-end coverage remains part of the commercialization roadmap.
 
 ## Commercial-readiness roadmap
 
-The recommended implementation order is:
+Current release priorities are:
 
-1. Company isolation and membership model.
-2. Safe company creation, invitations, and role permissions.
-3. Durable production database behavior, backups, and tested recovery.
-4. Reusable company configuration and onboarding.
-5. Configurable workflows, roles, and document templates.
-6. End-to-end quote-to-work lifecycle quality and notifications.
-7. Delivery/mobile/offline reliability.
-8. Invoice/payment workflow and accounting boundaries.
-9. Verified external tax/payment integrations where required.
-10. Customer-validated scheduling, inventory, and reporting improvements.
-11. Subscription administration, customer support, and service operations.
-12. Regression, accessibility, performance, privacy, and security launch gates.
+1. Configure, monitor, and rehearse production backups and data recovery.
+2. Finish and review tenant provisioning, isolation, export/deletion, and
+   access lifecycle controls before accepting another company's live data.
+3. Validate Touchline's real workflows and document/customer acceptance paths
+   with staff and representative records.
+4. Define repeatable onboarding, support, data handling, and incident
+   procedures.
+5. Agree pilot scope, packaging, price, privacy terms, and service
+   expectations; validate these with a design partner.
+6. Prioritize further workflow, integration, mobile, accessibility,
+   performance, privacy, and security work using customer evidence.
 
 The product assessment, company value proposition, SaaS strategy, and
 feature-by-feature roadmap are maintained together in
-[COMMERCIALIZATION_ANALYSIS.md](./COMMERCIALIZATION_ANALYSIS.md).
+[TOUCHDESK_COMMERCIALIZATION_ANALYSIS.md](./TOUCHDESK_COMMERCIALIZATION_ANALYSIS.md).
 
 ## Product status
 
-TouchDesk has a strong operational feature base and can support internal
-workflow evaluation. It should not yet be represented as a production-ready,
-multi-company SaaS product. The first release gate is to support multiple
-independent company workspaces safely, with controlled onboarding and durable
-data storage. Subsequent improvements should be prioritized through customer
-discovery and delivered one feature at a time with tested acceptance criteria.
+TouchDesk has a strong operational feature base and implemented tenant-routing
+foundations. It can be demonstrated and evaluated internally. It should not
+yet be represented as a fully supported, production-ready SaaS offering for
+unrelated companies: controlled provisioning, verified recovery, complete
+tenant-path review, repeatable onboarding/support, and customer validation
+remain release gates. See
+[TOUCHDESK_PRODUCT_OVERVIEW_DRAFT.md](./TOUCHDESK_PRODUCT_OVERVIEW_DRAFT.md)
+for a cautious customer-facing overview draft.

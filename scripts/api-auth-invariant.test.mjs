@@ -8,6 +8,7 @@ const apiPath = fileURLToPath(new URL("../src/lib/touchline/api.ts", import.meta
 const publicTokenHandlers = new Set([
   "publicSignDelivery",
   "publicAcceptQuote",
+  "publicAcceptRateCard",
   "publicSignJobCard",
   "loadPublic",
 ]);

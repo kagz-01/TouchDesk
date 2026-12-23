@@ -39,11 +39,13 @@ import {
   setQuoteStatus,
 } from "@/lib/touchline/api";
 import type { CatalogItem, Client, Company, DocLine, Quotation, QuoteTraceability, RateCard, Role } from "@/lib/touchline/types";
+import { divisionDisplayName } from "@/lib/touchline/division-labels";
 import { hasPermission, type Permission } from "@/lib/touchline/permissions";
 import { canTransitionQuotationStatus } from "@/lib/touchline/field-sales";
 import { QuotePaper, type DocumentPrintOptions } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { DEFAULT_DOC_PRINT_OPTIONS, GenerateDropdown, PrintOptionsDropdown, SaveDropdown, triggerSavePdf } from "./print-dialog";
+import { DocumentSignoffFields } from "./document-signoff-fields";
 import { Button, Field, Money, Panel, Select, TextArea, TextInput, run } from "./ui";
 import { ConfirmDeleteDialog } from "./confirm-delete";
 import { downloadQuotationDocx } from "@/lib/touchline/docx-export";
@@ -962,6 +964,8 @@ export function QuoteEditor({
     acceptedAt: "",
     acceptedLpo: "",
     acceptedNotes: "",
+    acceptedSignature: "",
+    acceptedStampData: "",
   });
   const [number, setNumber] = useState("");
   const [revision, setRevision] = useState(1);
@@ -1091,12 +1095,19 @@ export function QuoteEditor({
           acceptedAt: quote.acceptedAt,
           acceptedLpo: quote.acceptedLpo,
           acceptedNotes: quote.acceptedNotes,
+          acceptedSignature: quote.acceptedSignature || "",
+          acceptedStampData: quote.acceptedStampData || "",
         });
         setNumber(quote.number);
         setRevision(quote.revision);
         setLocked(!quote.isTemplate && !["draft", "rejected"].includes(quote.status));
         if (quote.breakdownDisplayMode) setBreakdownDisplayMode(quote.breakdownDisplayMode);
         if (quote.showClientLogo !== undefined) setShowClientLogo(quote.showClientLogo);
+        setPrintOptions((current) => ({
+          ...current,
+          showUnitPrice: quote.showUnitPrice ?? true,
+          showLineTotal: quote.showLineTotal ?? true,
+        }));
       })
       .catch(() => undefined);
   }, [fresh, quoteId]);
@@ -1243,6 +1254,8 @@ export function QuoteEditor({
     acceptedAt: "",
     acceptedLpo: "",
     acceptedNotes: "",
+    acceptedSignature: "",
+    acceptedStampData: "",
     lines: docs,
     totals,
     isTemplate: false,
@@ -1250,6 +1263,8 @@ export function QuoteEditor({
     tender,
     updatedAt: new Date().toISOString(),
     breakdownDisplayMode,
+    showUnitPrice: printOptions.showUnitPrice,
+    showLineTotal: printOptions.showLineTotal,
     showClientLogo,
   };
 
@@ -1483,6 +1498,8 @@ export function QuoteEditor({
           tender,
           lines: docs,
           breakdownDisplayMode,
+          showUnitPrice: printOptions.showUnitPrice,
+          showLineTotal: printOptions.showLineTotal,
           showClientLogo,
         },
       });
@@ -1519,6 +1536,10 @@ export function QuoteEditor({
             costNotes,
             tender,
             lines: docs,
+            breakdownDisplayMode,
+            showUnitPrice: printOptions.showUnitPrice,
+            showLineTotal: printOptions.showLineTotal,
+            showClientLogo,
           },
         });
         savedRef.current = true;
@@ -1578,7 +1599,7 @@ export function QuoteEditor({
               )}
             </div>
             <p className="truncate text-[11px] text-muted">
-              {division === "signage" ? "Touchline Signage" : "Touchline Branding"}
+              {divisionDisplayName(division, company)}
               {selectedClient ? ` · ${selectedClient.name}` : ""}
               {projectTitle ? ` · ${projectTitle}` : ""}
             </p>
@@ -1751,8 +1772,7 @@ export function QuoteEditor({
                 options={{ ...printOptions, preparedBy, approvedByName }}
                 onChange={(next) => {
                   setPrintOptions(next);
-                  setPreparedBy(next.preparedBy);
-                  setApprovedByName(next.approvedByName);
+                  if (!fresh && !locked) setDirty(true);
                 }}
                 breakdownMode={canWriteQuote ? breakdownDisplayMode : undefined}
                 onBreakdownChange={
@@ -1780,6 +1800,8 @@ export function QuoteEditor({
                                 tender,
                                 lines: docs,
                                 breakdownDisplayMode: mode,
+                                showUnitPrice: printOptions.showUnitPrice,
+                                showLineTotal: printOptions.showLineTotal,
                               },
                             });
                           });
@@ -1892,12 +1914,12 @@ export function QuoteEditor({
                   <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
                     <img
                       src={division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
-                      alt={division}
+                      alt={divisionDisplayName(division, company)}
                       className="theme-light-only max-h-full max-w-full object-contain"
                     />
                     <img
                       src={division === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
-                      alt={division}
+                      alt={divisionDisplayName(division, company)}
                       className="theme-dark-only max-h-full max-w-full object-contain"
                     />
                   </div>
@@ -1908,8 +1930,8 @@ export function QuoteEditor({
                       setDivision(e.target.value === "signage" ? "signage" : "branding")
                     }
                   >
-                    <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
-                    <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
+                    <option value="branding">{divisionDisplayName("branding", company)} (Apparel, Promo, Print)</option>
+                    <option value="signage">{divisionDisplayName("signage", company)} (3D, LED, Boards, Outdoor)</option>
                   </Select>
                 </div>
               </Field>
@@ -2009,6 +2031,15 @@ export function QuoteEditor({
                 />
               </Field>
 
+              <DocumentSignoffFields
+                preparedBy={preparedBy}
+                approvedByName={approvedByName}
+                onChange={(field, value) =>
+                  field === "preparedBy" ? setPreparedBy(value) : setApprovedByName(value)
+                }
+                disabled={!canWriteQuote}
+              />
+
               {/* Tender flag */}
               <div className="sm:col-span-2">
                 <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
@@ -2069,7 +2100,7 @@ export function QuoteEditor({
                       .filter((item) => item.active)
                       .map((item) => (
                         <option key={item.id} value={item.id}>
-                          {item.division === "signage" ? "Signage" : "Branding"} · {item.name}
+                          {divisionDisplayName(item.division, company)} · {item.name}
                         </option>
                       ))}
                   </Select>
@@ -2662,6 +2693,18 @@ export function QuoteEditor({
                         <div>Accepted at: <strong className="text-ink">{acceptance.acceptedAt || "Not recorded"}</strong></div>
                         {acceptance.acceptedLpo ? <div>LPO: <strong className="text-ink">{acceptance.acceptedLpo}</strong></div> : null}
                         {acceptance.acceptedNotes ? <div className="sm:col-span-2">Customer notes: <strong className="text-ink">{acceptance.acceptedNotes}</strong></div> : null}
+                        {acceptance.acceptedSignature ? (
+                          <div className="grid gap-1">
+                            <span>Customer signature</span>
+                            <img src={acceptance.acceptedSignature} alt="Customer signature" className="h-16 max-w-48 rounded border border-line bg-white object-contain p-1" />
+                          </div>
+                        ) : null}
+                        {acceptance.acceptedStampData ? (
+                          <div className="grid gap-1">
+                            <span>Customer stamp</span>
+                            <img src={acceptance.acceptedStampData} alt="Customer company stamp" className="h-16 max-w-48 rounded border border-line bg-white object-contain p-1" />
+                          </div>
+                        ) : null}
                       </dl>
                     ) : null}
                     <div className="flex flex-wrap gap-2">

@@ -46,13 +46,14 @@ Phase 1 has started. Supabase PostgreSQL via the transaction pooler is now the
 documented production backend, and Vercel no longer falls back to temporary
 PGLite storage when the database is missing or unreachable. The user selected
 daily encrypted off-site dumps on the Free plan with 30-day retention and
-selected Google Drive on 2026-12-09. A backup script and scheduled workflow
-have been prepared but not configured or run: the Touchline-owned Drive
-account has been created but its security, folder, credentials, access
-restrictions, notifications, and restore rehearsal remain outstanding. The
-workflow is published but disabled; the `touchline-backup` environment is
-restricted to `main`; its non-secret Drive alias is configured, but credentials
-and the age recipient are not. As of 2026-12-16, `main` requires a pull request
+selected Google Drive on 2026-12-09. The user now reports that the dedicated
+Drive account is secured and its folder access reviewed; this has not been
+independently verified. The age key pair and GitHub environment secrets are
+still outstanding, so the prepared backup workflow has not been configured or
+run. The workflow is published but disabled; the `touchline-backup` environment
+is restricted to `main`; its non-secret Drive alias is configured, but the
+database URL and rclone config secrets, and the age recipient variable, are
+not. As of 2026-12-16, `main` requires a pull request
 and one independent approval; stale approvals are dismissed, approval is
 required after the last push, administrators are subject to the rule, and force
 pushes and branch deletion are disabled. The designated reviewer's write
@@ -68,6 +69,32 @@ record and seven audit entries were retained; the separate customer-linked QA
 draft was left untouched. Verification confirmed the audit log has RLS enabled.
 Account-access verification, backup configuration, restore rehearsal, export
 validation, and the remaining operational safeguards are still open.
+
+**Productization status snapshot (22 December 2026):** The tenant-routing,
+multi-company membership, active-company selection, existing-company
+invitation/removal, and selected cross-company isolation work is implemented
+on the current main line (PR #7). This is a technical foundation, not approval
+to onboard another company's live data. Controlled new-company provisioning,
+full tenant-path review, export/deletion, production backup and restore, and a
+repeatable customer rollout remain open. The merged document-signoff work adds
+prepared-by/approved-by fields to supported internal documents and customer
+signature/optional stamp capture for quotations and eligible rate agreements;
+these capabilities do not replace role authorization or an approval workflow.
+The accompanying commercial documents are internal drafts. No price, pilot
+commitment, legal terms, privacy promise, support hours, or service level has
+been approved.
+
+The reusable Forms & Requisitions foundation is now available for purchase
+requisitions, purchase orders, goods received/inspection, material
+requisitions, variation/change orders, and work/service requests. It uses one
+draft/submitted/approved/rejected/cancelled lifecycle and role permissions;
+company-specific templates, field configuration, and approval thresholds are
+still product work rather than completed no-code configuration.
+The current worktree adds per-company rename/reorder settings for the fixed job
+stages, an existing-company setup checklist, safer rate-card import previews,
+and a create-only client CSV import with duplicate review. New-company
+provisioning, arbitrary stages, complete client/catalog/open-work migration,
+and a validated external rollout remain incomplete.
 
 ---
 
@@ -89,7 +116,7 @@ scoped implementation—not advertised as standard for every future customer.
 
 - This is the **Touchline operating backlog**, not the general company pitch.
   The broad commercial proposition remains in
-  [COMMERCIALIZATION_ANALYSIS.md](./COMMERCIALIZATION_ANALYSIS.md).
+  [TOUCHDESK_COMMERCIALIZATION_ANALYSIS.md](./TOUCHDESK_COMMERCIALIZATION_ANALYSIS.md).
 - TouchDesk already has separate branding and signage divisions, quoting and
   pricing, jobs, artwork approval fields, job cards, suppliers and purchases,
   expenses, delivery notes, invoices, payments, receipts, and reports. The
@@ -1118,18 +1145,44 @@ cross-company isolation, access controls, and recovery have passed review.
 
 ### Phase 10 — Turn Touchline choices into reusable configuration
 
-- [ ] Identify which Touchline settings should be editable per company:
-  profile, logo, terminology, document numbering, terms, tax/currency,
-  catalogs, pricing, roles, stages, and templates.
+- [X] Keep supported company profile, logo, terms, tax/currency, document
+  numbering, catalogs, pricing, and custom roles company-scoped.
+- [X] Allow company-specific labels and order for the standard job stages.
+  Stable stage identities and workflow rules remain fixed; arbitrary stages
+  are not supported.
 - [ ] Keep Touchline's branding/signage divisions and settings as a supported
   company configuration or reusable template—not assumptions applied to every
   company.
+  - [X] Allow each company to rename the display labels of the two stable
+    divisions; stored division identities and workflow rules remain unchanged.
 - [ ] Separate shared product defaults from each company's data and
   configuration.
-- [ ] Provide guided onboarding with clear required fields, sample data
-  controls, document setup, team invitations, and import validation.
+- [X] Add an existing-company setup checklist for identity, finance, document
+  numbering, and workflow configuration, with routes to team and rate-card
+  setup.
+- [ ] Provide a complete guided onboarding flow with sample-data controls,
+  owner-confirmed provisioning, invitations, document setup, and validation.
 - [ ] Define a safe import process for clients, catalog/rate cards, and open
   work; preview duplicates and errors before writing data.
+  - [X] Add create-only client CSV import with validation, name/KRA PIN
+    duplicate review, a 500-row cap, and explicit partial-failure reporting.
+  - [X] Add create-only catalog CSV import with division/name duplicate review,
+    a 500-row cap, server-side rechecks, and explicit partial-failure reporting;
+    price breaks, photos, and linked work remain out of scope.
+  - [X] Extend create-only catalog imports to reconcile optional internal
+    default costs and BOM components, requiring cost-edit permission for rows
+    that contain cost data.
+  - [X] Rate-card imports now preview target matches, block duplicate rows, and
+    confirm destructive Replace behavior.
+  - [X] Add draft-only open quotation CSV import with existing-client matching,
+    duplicate source-reference checks, source-total comparison, and no automatic
+    approval or job creation.
+  - [X] Add open-job CSV import linked to one existing quotation per job,
+    reserve its included line quantities, and create jobs On Hold with source
+    metadata for review; do not import job cards or financial/delivery records.
+  - [ ] Complete linked-document migration and remaining catalog source
+    reconciliation; invoices, payments, delivery records, price breaks, and
+    product photos remain outside the supported imports.
 - [ ] Decide which requested customizations are standard settings, reusable
   product features, integrations, or separately scoped services.
 - [ ] Promote a Touchline-only change into the shared product only when it is
@@ -1146,10 +1199,12 @@ Touchline's data or requiring a separate code branch.
 - [ ] Select a second design partner whose workflow is close enough to test
   the configurable core, but different enough to reveal hidden Touchline-only
   assumptions.
-- [ ] Document discovery, onboarding, migration, training, support,
-  configuration, and offboarding as repeatable steps.
-- [ ] Record which requests are handled by settings, shared product changes,
-  integration work, or not supported.
+- [X] Draft a customer onboarding and pilot toolkit covering discovery,
+  readiness, setup, migration validation, training, measurement, support,
+  customization triage, and offboarding.
+- [ ] Validate that toolkit with a real pilot and record which requests are
+  handled by settings, shared product changes, integration work, or not
+  supported.
 - [ ] Measure time to onboard, support effort, active use, customer outcomes,
   retention intent, hosting cost, and integration cost.
 - [ ] Update the general value proposition and roadmap using verified pilot
@@ -1158,6 +1213,9 @@ Touchline's data or requiring a separate code branch.
 **Done when:** At least one company other than Touchline completes a real
 workflow with safe data separation, predictable setup, measurable value, and
 support effort the business can sustain.
+
+The onboarding and pilot toolkit is a draft, not proof of an external pilot or
+a customer-ready service.
 
 ## Later: Android Play Store distribution
 
@@ -1284,9 +1342,12 @@ scoped, shareable document without an account or staff privileges.
 ### Gate C — Ready for a second company
 
 - Independent workspaces and memberships pass isolation tests.
-- Onboarding, company configuration, import/export, support, and recovery are
-  repeatable.
+- Controlled tenant provisioning and owner confirmation are reviewed.
+- Onboarding, company configuration, import/export/deletion, support, and
+  recovery are repeatable.
 - Touchline's configuration is not exposed as universal behavior.
+- Pilot scope, data handling, commercial terms, and service expectations are
+  approved before any live customer rollout.
 
 ### Gate D — Ready for app-store distribution
 
@@ -1298,21 +1359,25 @@ Passing one gate does not imply the later gates have passed.
 
 ## How to execute this backlog
 
-1. Start at Phase 0; confirm the process map with the people doing the work.
-2. Pick one small feature at a time and write its acceptance test before
+1. Keep Phase 0 open until the real-work walkthrough, process map, and
+   representative workflow acceptance are complete.
+2. Finish Phase 1's production data, backup, access, and recovery safeguards
+   before increasing reliance on live Touchline records.
+3. Pick one small feature at a time and write its acceptance test before
    implementation.
-3. Keep each change tied to a known role, record, workflow stage, and business
+4. Keep each change tied to a known role, record, workflow stage, and business
    outcome.
-4. Test realistic Touchline cases, including partial work, revisions,
+5. Test realistic Touchline cases, including partial work, revisions,
    exceptions, corrections, and failed integrations.
-5. Finish the feature, review the result with Touchline, and only then check
+6. Finish the feature, review the result with Touchline, and only then check
    it off or start the next dependent item.
-6. Keep application changes, configuration, training, and external-provider
+7. Keep application changes, configuration, training, and external-provider
    setup distinct so the actual completion state is clear.
 
-**Recommended first task:** Complete Phase 0's two-workflow walkthrough and
-approve the Touchline process map. Then begin Phase 1's production data and
-access safeguards before relying on TouchDesk for more live work.
+**Immediate priority:** Complete the configured backup path and a successful
+isolated restore rehearsal in Phase 1. In parallel, finish the outstanding
+Phase 0 workflow walkthrough and staff acceptance. Do not treat completed
+tenant-routing work as permission to onboard another company.
 
 ## Repository evidence
 

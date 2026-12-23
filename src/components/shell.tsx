@@ -31,8 +31,12 @@ import { signOut } from "@/lib/auth/client";
 import { getWorkspace, noteLogin, dashboard, selectCompanyMembership } from "@/lib/touchline/api";
 import { usePasskeyPrompt, PasskeySetupBanner } from "@/components/passkey-prompt";
 import { NetworkBanner, Spinner } from "@/components/ui";
-import type { Workspace } from "@/lib/touchline/types";
-import { visibleNavigationGroups } from "@/lib/touchline/navigation";
+import {
+  OPERATIONAL_FORM_KINDS,
+  type OperationalFormKind,
+  type Workspace,
+} from "@/lib/touchline/types";
+import { navigationItemMatchesLocation, visibleNavigationGroups } from "@/lib/touchline/navigation";
 import { toast } from "sonner";
 import { notifyNewAlarms } from "@/lib/touchline/browser-notifications";
 
@@ -42,6 +46,8 @@ type NavItem = {
   label: string;
   icon: typeof Gauge;
   badge?: string;
+  excludeSearch?: string[];
+  requiresManageForms?: boolean;
 };
 
 type NavGroup = {
@@ -49,6 +55,15 @@ type NavGroup = {
   label: string;
   icon: typeof Gauge;
   items: NavItem[];
+};
+
+const FORM_NAV_LABELS: Record<OperationalFormKind, { label: string; icon: typeof Gauge }> = {
+  purchase_requisition: { label: "New Purchase Requisition", icon: ClipboardList },
+  purchase_order: { label: "New Purchase Order", icon: FileText },
+  goods_received: { label: "New Goods Received", icon: PackageCheck },
+  material_requisition: { label: "New Material Requisition", icon: Package },
+  variation_order: { label: "New Variation Order", icon: RotateCw },
+  work_service_request: { label: "New Work / Service Request", icon: Wrench },
 };
 
 const NAV_GROUPS: NavGroup[] = [
@@ -73,6 +88,19 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/deliveries", label: "Deliveries", icon: Truck },
       { href: "/catalog", label: "Catalog", icon: Package },
       { href: "/suppliers", label: "Suppliers", icon: PackageCheck },
+    ],
+  },
+  {
+    id: "forms",
+    label: "Forms & Requisitions",
+    icon: ClipboardList,
+    items: [
+      { href: "/forms", label: "Form Register", icon: ClipboardList, excludeSearch: ["create"] },
+      ...OPERATIONAL_FORM_KINDS.map((kind) => ({
+        href: `/forms?create=${kind}`,
+        ...FORM_NAV_LABELS[kind],
+        requiresManageForms: true,
+      })),
     ],
   },
   {
@@ -164,6 +192,7 @@ export function Shell({ children }: { children: ReactNode }) {
     return localStorage.getItem("tl-sidebar-collapsed") === "1";
   });
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const search = useRouterState({ select: (s) => s.location.search });
   const role = ws?.role;
   const visibleNavGroups = visibleNavigationGroups(NAV_GROUPS, role, ws?.effectivePermissions ?? {});
   const { showPasskeyPrompt, dismissPasskeyPrompt } = usePasskeyPrompt();
@@ -193,7 +222,9 @@ export function Shell({ children }: { children: ReactNode }) {
       company: false,
     };
     for (const group of NAV_GROUPS) {
-      if (group.items.some((item) => path === item.href || (item.href !== "/" && path.startsWith(`${item.href}/`)))) {
+      if (group.items.some((item) =>
+        navigationItemMatchesLocation(item.href, path, search, item.excludeSearch),
+      )) {
         init[group.id] = true;
       }
     }
@@ -203,11 +234,13 @@ export function Shell({ children }: { children: ReactNode }) {
   // Keep active route's group expanded when navigating
   useEffect(() => {
     for (const group of NAV_GROUPS) {
-      if (group.items.some((item) => path === item.href || (item.href !== "/" && path.startsWith(`${item.href}/`)))) {
+      if (group.items.some((item) =>
+        navigationItemMatchesLocation(item.href, path, search, item.excludeSearch),
+      )) {
         setOpenGroups((prev) => (prev[group.id] ? prev : { ...prev, [group.id]: true }));
       }
     }
-  }, [path]);
+  }, [path, search]);
 
   const toggleGroup = (groupId: string) => {
     setOpenGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
@@ -424,8 +457,8 @@ export function Shell({ children }: { children: ReactNode }) {
               <div className="space-y-1 pt-1 border-t border-line/40">
                 {visibleNavGroups.map((group) => {
                   const isGroupOpen = !!openGroups[group.id];
-                  const hasActiveChild = group.items.some(
-                    (item) => path === item.href || (item.href !== "/" && path.startsWith(`${item.href}/`))
+                  const hasActiveChild = group.items.some((item) =>
+                    navigationItemMatchesLocation(item.href, path, search, item.excludeSearch),
                   );
                   const GroupIcon = group.icon;
 
@@ -461,8 +494,7 @@ export function Shell({ children }: { children: ReactNode }) {
                       {isGroupOpen && (
                         <div className="relative ml-4 pl-3.5 border-l border-line/60 space-y-0.5 pt-1 pb-1 animate-in fade-in-50 slide-in-from-top-1 duration-150">
                           {group.items.map((item) => {
-                            const active =
-                              path === item.href || (item.href !== "/" && path.startsWith(`${item.href}/`));
+                            const active = navigationItemMatchesLocation(item.href, path, search, item.excludeSearch);
                             const ItemIcon = item.icon;
                             return (
                               <Link

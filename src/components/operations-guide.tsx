@@ -7,6 +7,7 @@ import {
   Building,
   CheckCircle2,
   CreditCard,
+  ClipboardList,
   FileText,
   KeyRound,
   PackageCheck,
@@ -59,6 +60,16 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Staff who belong to more than one company can switch workspaces. Confirm the company shown in the app before creating or updating any record; business records are company-scoped.",
       },
       {
+        title: "Use the company setup checklist.",
+        detail:
+          "A company manager can review the First-company setup panel in Settings for identity, finance, numbering, and workflow fields, then use its links for team and rate-card setup. A completed check only means required fields are populated; it does not verify company details or provision a new company.",
+      },
+      {
+        title: "Personalize the job workflow.",
+        detail:
+         "A user with Company Profile permission can set the two division display labels and rename or reorder the standard job stages in Settings → Company Profile. Save Company Settings to apply the labels throughout the workspace and on documents. Division identities, job-stage identities, and workflow rules remain fixed; adding or removing divisions or stages is not supported.",
+      },
+      {
         title: "Protect your account.",
         detail:
           "Use only your own sign-in. Passkeys are available for supported devices. Sign out on shared devices and never share credentials or a staff session with a customer.",
@@ -105,12 +116,17 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         title: "Website requests arrive in the staff queue.",
         detail:
-          "The public Touchline website remains the customer intake. A submitted request appears in TouchDesk → Requests; the intake does not create a client or quotation and this release does not send a staff notification. A designated team member should check the queue as part of the agreed daily handover. Do not direct customers to a staff sign-in or duplicate the website form in TouchDesk.",
+          "When your company's external website is configured to submit requests, each submission appears in TouchDesk → Requests; it does not create a client or quotation, and this release does not send a staff notification. A designated team member should check the queue as part of the agreed daily handover. Do not direct customers to a staff sign-in or duplicate the website form in TouchDesk.",
       },
       {
         title: "Verify the client before making a quotation.",
         detail:
           "Review the contact, company, phone/email, product, division, quantity, deadline, and message. Contact the customer to confirm missing scope. Search Clients before creating a record; make sure the client name matches the request's company name (or contact name when no company was supplied), because conversion reuses a matching name and otherwise creates a client. Add or correct client contacts before conversion; an existing client's contacts are not automatically updated from the request.",
+      },
+      {
+        title: "Import client records carefully.",
+        detail:
+          "Use Clients → Import CSV and the provided template for up to 500 new records. Review invalid rows and matches by client name or KRA PIN before confirming. The import creates new clients only; it never updates an existing client. It supports one primary contact but does not migrate sites, linked work, financial history, credit limits, withholding-tax settings, or logos. If a batch stops after a save error, check the Clients register before retrying because earlier rows may already have been created.",
       },
       {
         title: "Convert the request and complete the draft.",
@@ -152,7 +168,17 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         title: "Share and record acceptance.",
         detail:
-          "Share the quotation’s document link with the intended customer contact. The customer can submit their name and optional LPO or notes. Acceptance is recorded against the quotation; an accepted quotation cannot be reclassified—create a revision for changed terms.",
+          "Share the quotation’s document link with the intended customer contact. The customer must enter their name and draw a signature to accept; they can also add an optional stamp, LPO, or note. Acceptance is recorded against the quotation; an accepted quotation cannot be reclassified—create a revision for changed terms. A submitted name, signature, or stamp is an operational record, not independent identity verification.",
+      },
+      {
+        title: "Migrate open quotations for review.",
+        detail:
+          "Authorized pricing editors can use Quotations → Import open quotations for up to 100 source quotations and 500 lines. Each client name must match exactly one existing company client; source references are checked for duplicates. Imports create new drafts only; source status is internal context, never approval or acceptance, and no jobs are opened. Compare source and draft totals, then verify tax, dimensions, terms, and validity before sending or starting work. Open jobs and linked documents are not imported.",
+      },
+      {
+        title: "Migrate open jobs without releasing production.",
+        detail:
+          "Authorized operations and pricing editors can use Jobs → Import open jobs for up to 100 records. Each job must match one existing client and an existing source quotation; each quotation can be used once and must have no linked work or allocations. Included quote quantities are reserved for the job. Every imported job is On Hold; source stage and assignee are notes only, and the importing user is assigned. Review the source and readiness requirements before moving the job out of On Hold. Job cards, deliveries, invoices, payments, files, artwork approvals, and readiness decisions are not imported.",
       },
     ],
   },
@@ -167,9 +193,14 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Use the catalog and approved master or client rate cards for repeatable work. Check item specifications, units, minimum quantities, validity, and volume tiers before quoting; negotiated client rates should be attached to the right client.",
       },
       {
+        title: "Import approved catalog items.",
+        detail:
+          "Authorized pricing editors can use Catalog → Import CSV for up to 500 new items per batch. Review division/name duplicates and invalid rows before confirming. The import creates items only and never updates existing items. Optional default costs and BOM components (JSON in the BOM column) require cost-edit permission; price breaks, photos, and linked work are not imported. Rows save individually, so check the Catalog before retrying a batch that reports a save failure.",
+      },
+      {
         title: "Import carefully.",
         detail:
-          "Review spreadsheet or CSV rows in the import preview before saving. Verify quantities, units, client-facing rates, and any internal cost fields; confirm whether the import will merge or replace existing items.",
+          "Review the import preview, matching existing items, and duplicate-row warnings before saving. Merge updates items with matching category and name; duplicate rows in the file must be corrected. Replace deletes all items and saved internal costs in the target card and requires cost-edit permission and confirmation.",
       },
       {
         title: "Keep private figures private.",
@@ -202,6 +233,38 @@ const GUIDE_SECTIONS: GuideSection[] = [
         title: "Record quality evidence.",
         detail:
           "Create job-specific quality checkpoints and record pending, pass, fail, or a customer-approved exception with explanatory notes. Attach relevant photos to the job rather than leaving defects or rework only in chat.",
+      },
+    ],
+  },
+  {
+    category: "operations",
+    title: "Reusable forms and requisitions",
+    icon: <ClipboardList className="size-5 text-action" aria-hidden />,
+    topics: [
+      {
+        title: "Use the right form.",
+        detail:
+          "Open Forms & Requisitions and choose New Form. Select the document that matches the action: a purchase requisition requests authorization before buying; a purchase order authorizes a supplier purchase; goods received records and checks delivery; material requisition allocates materials; variation/change order records an approved scope change; and work/service request asks for work. A technical/no-price quotation is not a requisition.",
+      },
+      {
+        title: "Edit, preview, then print.",
+        detail:
+          "Open a form in its dedicated editor. The sticky action bar keeps Save, Submit, and Live preview available while you work. Preview shows the active company's header, form number, status, details, item lines, total, and authorization lines; it updates as you edit. Print from the preview after checking the company and form details. Returning to the register prompts before discarding unsaved changes.",
+      },
+      {
+        title: "Follow the shared approval lifecycle.",
+        detail:
+          "A form starts as Draft, may be Submitted for approval, then becomes Approved or Rejected, or may be Cancelled. Approved, submitted, and cancelled forms retain traceability and cannot be silently rewritten. Rejected forms may be corrected and resubmitted.",
+      },
+      {
+        title: "Respect role permissions.",
+        detail:
+          "View and edit access comes from the Forms and Requisition permissions in the user's role. Staff may create and submit forms when granted Manage Forms; approval actions remain separate and should be limited to authorized managers. Viewers may inspect permitted forms but cannot change them.",
+      },
+      {
+        title: "Attach work to the correct record.",
+        detail:
+          "Where available, link a form to a supplier, job, quotation, or invoice. Keep quantities, purpose, due date, department, requester, reason, and prepared/approved names accurate. Print the form only after confirming the selected fields and status.",
       },
     ],
   },
@@ -310,6 +373,33 @@ const GUIDE_SECTIONS: GuideSection[] = [
   },
   {
     category: "controls",
+    title: "Document sign-off and print options",
+    icon: <FileText className="size-5 text-action" aria-hidden />,
+    topics: [
+      {
+        title: "Enter internal sign-off names in the document editor.",
+        detail:
+          "For quotations, invoices, delivery notes, and job cards, use the Document sign-off section to enter Prepared by and Approved by. Enter the actual person's name only when it matches your company's process; these fields are document labels and do not approve the record or verify the person's identity.",
+      },
+      {
+        title: "Choose whether sign-off names print.",
+        detail:
+          "Use the document's Print options to show or hide Prepared by and Approved by on the output. This controls document presentation only. It does not change the saved approval status or replace the quotation approval chain.",
+      },
+      {
+        title: "Hide unit prices or line totals when appropriate.",
+        detail:
+          "On supported quotations, invoices, and job cards, use Print options to hide the unit-price/rate column, the line-total column, or both. The saved visibility choice is used in the supported document and shared views and print/export outputs, including quotation Word export. It changes what the document presents; it does not remove the commercial prices from the underlying record or change authorized staff access. Hiding line totals also hides the totals summary; hiding both price columns also removes price/VAT-mode labels and amount-in-words summaries. Review the rendered document before sharing it.",
+      },
+      {
+        title: "Keep customer sign-off separate.",
+        detail:
+          "Customer acceptance for quotations and eligible rate agreements is captured through the public document flow. Delivery acknowledgment is captured on the delivery flow. Do not use the internal Prepared by or Approved by fields as a customer signature, stamp, or delivery acknowledgment.",
+      },
+    ],
+  },
+  {
+    category: "controls",
     title: "Public document links and customer privacy",
     icon: <ShieldCheck className="size-5 text-action" aria-hidden />,
     topics: [
@@ -331,7 +421,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         title: "Acceptance is recorded, not independently authenticated.",
         detail:
-          "A name, note, LPO, or drawn signature submitted through a public link is an operational record. Follow company policy to verify the person’s authority for high-value commitments or disputed handovers.",
+          "A name, note, LPO, drawn signature, or stamp submitted through a public link is an operational record. Follow company policy to verify the person’s authority for high-value commitments or disputed handovers.",
       },
     ],
   },
@@ -573,7 +663,7 @@ export function OperationsGuide({ workspace }: { workspace: Workspace | null }) 
             deployment, or recovery problems to the authorized IT/release operator.
           </li>
           <li>
-            <strong className="text-ink">Feedback channel:</strong> use the Touchline-approved
+            <strong className="text-ink">Feedback channel:</strong> use the company-approved
             internal support channel. State the staff role, page, record type, browser,
             device, and time observed.
           </li>

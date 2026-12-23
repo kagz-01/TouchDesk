@@ -72,7 +72,7 @@ type Run = <T>(text: string, params: unknown[]) => Promise<T[]>;
 type Transaction = <T>(callback: (transactionSql: Sql) => Promise<T>) => Promise<T>;
 
 /** Wrap a query runner in the tagged-template + `.query()` `Sql` surface. */
-function toSql(run: Run, transaction?: Transaction): Sql {
+function toSql(run: Run, transaction: Transaction): Sql {
   const sql = (async <T = Record<string, unknown>>(
     strings: TemplateStringsArray,
     ...values: unknown[]
@@ -84,9 +84,7 @@ function toSql(run: Run, transaction?: Transaction): Sql {
   }) as unknown as Sql;
   sql.query = <T = Record<string, unknown>>(text: string, params: unknown[] = []) =>
     run<T>(text, params);
-  sql.transaction = transaction ?? (async () => {
-    throw new Error("Nested SQL transactions are not supported.");
-  });
+  sql.transaction = transaction;
   return sql;
 }
 
@@ -119,10 +117,15 @@ function createPostgresSql(): Promise<Sql> {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        const transactionSql = toSql(async <R>(text: string, params: unknown[]) => {
-          const result = await client.query(text, params);
-          return result.rows as R[];
-        });
+        const transactionSql = toSql(
+          async <R>(text: string, params: unknown[]) => {
+            const result = await client.query(text, params);
+            return result.rows as R[];
+          },
+          async () => {
+            throw new Error("Nested SQL transactions are not supported.");
+          },
+        );
         const result = await callback(transactionSql);
         await client.query("COMMIT");
         return result;
@@ -189,10 +192,15 @@ export function getTenantPostgresSql(
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        const transactionSql = toSql(async <R>(text: string, params: unknown[]) => {
-          const result = await client.query(text, params);
-          return result.rows as R[];
-        });
+        const transactionSql = toSql(
+          async <R>(text: string, params: unknown[]) => {
+            const result = await client.query(text, params);
+            return result.rows as R[];
+          },
+          async () => {
+            throw new Error("Nested SQL transactions are not supported.");
+          },
+        );
         const result = await callback(transactionSql);
         await client.query("COMMIT");
         return result;
@@ -280,10 +288,15 @@ async function createPgliteSql(): Promise<Sql> {
   };
   return toSql(run, async <T>(callback: (transactionSql: Sql) => Promise<T>) =>
     pg.transaction(async (tx) => {
-      const transactionSql = toSql(async <R>(text: string, params: unknown[]) => {
-        const result = await tx.query<R>(text, params);
-        return result.rows;
-      });
+      const transactionSql = toSql(
+        async <R>(text: string, params: unknown[]) => {
+          const result = await tx.query<R>(text, params);
+          return result.rows;
+        },
+        async () => {
+          throw new Error("Nested SQL transactions are not supported.");
+        },
+      );
       return callback(transactionSql);
     }),
   );

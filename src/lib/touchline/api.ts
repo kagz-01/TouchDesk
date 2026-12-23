@@ -145,6 +145,13 @@ export const saveClient = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) => (await data()).saveClient(context.userId, input as never));
 
+export const importClients = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).importClients(context.userId, input),
+  );
+
 export const deleteClient = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((clientId: string) => clientId)
@@ -179,6 +186,13 @@ export const saveCatalogItem = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) => (await data()).saveCatalogItem(context.userId, input as never));
 
+export const importCatalogItems = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).importCatalogItems(context.userId, input),
+  );
+
 export const deleteCatalogItem = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((itemId: string) => itemId)
@@ -202,6 +216,34 @@ export const saveQuote = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) => (await data()).saveQuote(context.userId, input as never));
+
+export const previewOpenQuoteImport = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).previewOpenQuoteImport(context.userId, input),
+  );
+
+export const importOpenQuotes = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).importOpenQuotes(context.userId, input),
+  );
+
+export const previewOpenJobImport = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).previewOpenJobImport(context.userId, input),
+  );
+
+export const importOpenJobs = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).importOpenJobs(context.userId, input),
+  );
 
 export const setQuoteStatus = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -358,6 +400,8 @@ export const createDirectDelivery = createServerFn({ method: "POST" })
       driverName?: string;
       driverPhone?: string;
       vehicleReg?: string;
+      preparedBy?: string;
+      approvedByName?: string;
       lines: { sourceLineId?: string; description: string; qtyMilli: number; sectionTitle?: string }[];
     }) => input,
   )
@@ -374,6 +418,8 @@ export const createDeliveryFromQuote = createServerFn({ method: "POST" })
       driverPhone?: string;
       vehicleReg?: string;
       lpoNumber?: string;
+      preparedBy?: string;
+      approvedByName?: string;
       lines?: { sourceLineId: string; qtyMilli: number }[];
     }) => input,
   )
@@ -397,8 +443,42 @@ export const publicSignDelivery = createServerFn({ method: "POST" })
   .handler(async ({ data: input }) => (await data()).publicSignDelivery(input.shareToken, input.signedName, input.signatureData, input.receiverTitle, input.stampData, input.goodsCondition));
 
 export const publicAcceptQuote = createServerFn({ method: "POST" })
-  .validator((input: { shareToken: string; acceptedName: string; lpoNumber?: string; notes?: string }) => input)
-  .handler(async ({ data: input }) => (await data()).publicAcceptQuote(input.shareToken, input.acceptedName, input.lpoNumber, input.notes));
+  .validator((input: {
+    shareToken: string;
+    acceptedName: string;
+    lpoNumber?: string;
+    notes?: string;
+    signatureData: string;
+    stampData?: string;
+  }) => input)
+  .handler(async ({ data: input }) =>
+    (await data()).publicAcceptQuote(
+      input.shareToken,
+      input.acceptedName,
+      input.lpoNumber,
+      input.notes,
+      input.signatureData,
+      input.stampData,
+    ),
+  );
+
+export const publicAcceptRateCard = createServerFn({ method: "POST" })
+  .validator((input: {
+    shareToken: string;
+    acceptedName: string;
+    designation?: string;
+    signatureData: string;
+    stampData?: string;
+  }) => input)
+  .handler(async ({ data: input }) =>
+    (await data()).publicAcceptRateCard(
+      input.shareToken,
+      input.acceptedName,
+      input.designation,
+      input.signatureData,
+      input.stampData,
+    ),
+  );
 
 export const saveDelivery = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -438,6 +518,8 @@ export const createDirectJobCard = createServerFn({ method: "POST" })
       repairsWorks?: string;
       siteMeasurements?: string;
       companyRep?: string;
+      preparedBy?: string;
+      approvedByName?: string;
       pricingMode?: "with_prices" | "technical_no_prices";
       lines: {
         description: string;
@@ -546,6 +628,8 @@ export const createInvoice = createServerFn({ method: "POST" })
       dueDate?: string;
       terms?: string;
       lpoNumber?: string;
+      preparedBy?: string;
+      approvedByName?: string;
       vatMode?: "exclusive" | "inclusive" | "exempt";
       lines?: Array<{
         description: string;
@@ -682,6 +766,38 @@ export const markPurchaseReceived = createServerFn({ method: "POST" })
   .validator((purchaseId: string) => purchaseId)
   .handler(async ({ context, data: purchaseId }) =>
     (await data()).markPurchaseReceived(context.userId, purchaseId),
+  );
+
+export const listOperationalForms = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listOperationalForms(context.userId));
+
+export const getOperationalForm = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((formId: string) => formId)
+  .handler(async ({ context, data: formId }) =>
+    (await data()).getOperationalForm(context.userId, formId),
+  );
+
+export const saveOperationalForm = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).saveOperationalForm(context.userId, input as never),
+  );
+
+export const transitionOperationalForm = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).transitionOperationalForm(context.userId, input as never),
+  );
+
+export const deleteOperationalForm = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((formId: string) => formId)
+  .handler(async ({ context, data: formId }) =>
+    (await data()).deleteOperationalForm(context.userId, formId),
   );
 
 export const listCompliance = createServerFn({ method: "GET" })

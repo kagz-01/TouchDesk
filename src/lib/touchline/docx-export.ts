@@ -88,6 +88,16 @@ async function quotationLogo(company: Company, division: Quotation["division"]):
   });
 }
 
+function quotationAcceptanceImage(dataUrl: string, width: number, height: number): ImageRun {
+  const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+  if (!match?.[1]) throw new Error("The customer signature or stamp image is invalid.");
+  return new ImageRun({
+    data: Uint8Array.from(atob(match[1]), (character) => character.charCodeAt(0)),
+    type: "png",
+    transformation: { width, height },
+  });
+}
+
 export async function generateQuotationDocxBlob(
   quote: Quotation,
   company: Company,
@@ -98,6 +108,8 @@ export async function generateQuotationDocxBlob(
   const showBankDetails = printOptions?.showBankDetails ?? true;
   const showCustomerStamp = printOptions?.showCustomerStamp ?? true;
   const showItemSpecs = printOptions?.showItemSpecs ?? true;
+  const showUnitPrice = printOptions?.showUnitPrice ?? true;
+  const showLineTotal = printOptions?.showLineTotal ?? true;
   const signoffRows = quotationSignoffRows(
     printOptions?.preparedBy ?? quote.preparedBy,
     printOptions?.approvedByName ?? quote.approvedByName,
@@ -269,7 +281,7 @@ export async function generateQuotationDocxBlob(
                   ],
                 }),
               ),
-              new Paragraph({
+              ...(!showUnitPrice && !showLineTotal ? [] : [new Paragraph({
                 children: [
                   new TextRun({ text: "Price Mode: ", bold: true, size: 18, font: "Arial" }),
                   new TextRun({
@@ -278,7 +290,7 @@ export async function generateQuotationDocxBlob(
                     font: "Arial",
                   }),
                 ],
-              }),
+              })]),
             ],
           }),
         ],
@@ -316,18 +328,18 @@ export async function generateQuotationDocxBlob(
           borders: cellBorders,
           children: [new Paragraph({ children: [new TextRun({ text: "Unit", bold: true, color: "FFFFFF", size: 17, font: "Arial" })] })],
         }),
-        new TableCell({
+        ...(showUnitPrice ? [new TableCell({
           width: { size: 14, type: WidthType.PERCENTAGE },
           shading: { fill: DARK, type: ShadingType.CLEAR },
           borders: cellBorders,
           children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: quote.vatMode === "inclusive" ? "Price (incl)" : "Unit Price", bold: true, color: "FFFFFF", size: 17, font: "Arial" })] })],
-        }),
-        new TableCell({
+        })] : []),
+        ...(showLineTotal ? [new TableCell({
           width: { size: 14, type: WidthType.PERCENTAGE },
           shading: { fill: DARK, type: ShadingType.CLEAR },
           borders: cellBorders,
-          children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: "Total (KES)", bold: true, color: "FFFFFF", size: 17, font: "Arial" })] })],
-        }),
+          children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `Total (${company.currencyCode})`, bold: true, color: "FFFFFF", size: 17, font: "Arial" })] })],
+        })] : []),
       ],
     }),
   ];
@@ -345,7 +357,7 @@ export async function generateQuotationDocxBlob(
         new TableRow({
           children: [
             new TableCell({
-              columnSpan: 6,
+              columnSpan: 4 + (showUnitPrice ? 1 : 0) + (showLineTotal ? 1 : 0),
               shading: { fill: LIGHT_BG, type: ShadingType.CLEAR },
               borders: cellBorders,
               children: [
@@ -415,14 +427,14 @@ export async function generateQuotationDocxBlob(
               borders: cellBorders,
               children: [new Paragraph({ children: [new TextRun({ text: line.unit, size: 18, color: GRAY, font: "Arial" })] })],
             }),
-            new TableCell({
+            ...(showUnitPrice ? [new TableCell({
               borders: cellBorders,
               children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatCurrency(line.unitPriceCents, company.currencyCode, company.currencySymbol), size: 18, font: "Arial" })] })],
-            }),
-            new TableCell({
+            })] : []),
+            ...(showLineTotal ? [new TableCell({
               borders: cellBorders,
               children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: formatCurrency(amount, company.currencyCode, company.currencySymbol), bold: true, size: 18, font: "Arial" })] })],
-            }),
+            })] : []),
           ],
         })
       );
@@ -451,8 +463,8 @@ export async function generateQuotationDocxBlob(
                   children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: `${bi.qty} ${bi.unit}`, size: 16, color: GRAY, font: "Arial" })] })],
                 }),
                 new TableCell({ borders: cellBorders, children: [new Paragraph("")] }),
-                new TableCell({ borders: cellBorders, children: [new Paragraph("")] }),
-                new TableCell({ borders: cellBorders, children: [new Paragraph("")] }),
+                ...(showUnitPrice ? [new TableCell({ borders: cellBorders, children: [new Paragraph("")] })] : []),
+                ...(showLineTotal ? [new TableCell({ borders: cellBorders, children: [new Paragraph("")] })] : []),
               ],
             })
           );
@@ -464,9 +476,9 @@ export async function generateQuotationDocxBlob(
     if (section.title) {
       tableRows.push(
         new TableRow({
-          children: [
+          children: showLineTotal ? [
             new TableCell({
-              columnSpan: 5,
+              columnSpan: 3 + (showUnitPrice ? 1 : 0),
               shading: { fill: LIGHT_BG, type: ShadingType.CLEAR },
               borders: cellBorders,
               children: [
@@ -496,6 +508,26 @@ export async function generateQuotationDocxBlob(
                       bold: true,
                       size: 18,
                       color: DARK,
+                      font: "Arial",
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          ] : [
+            new TableCell({
+              columnSpan: 4 + (showUnitPrice ? 1 : 0),
+              shading: { fill: LIGHT_BG, type: ShadingType.CLEAR },
+              borders: cellBorders,
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.RIGHT,
+                  children: [
+                    new TextRun({
+                      text: `Subtotal — ${section.title}: ${formatCurrency(sectionTotal, company.currencyCode, company.currencySymbol)}`,
+                      bold: true,
+                      size: 17,
+                      color: GRAY,
                       font: "Arial",
                     }),
                   ],
@@ -602,8 +634,10 @@ export async function generateQuotationDocxBlob(
           metaTable,
           new Paragraph({ spacing: { before: 200 } }),
           itemsTable,
-          new Paragraph({ spacing: { before: 200 } }),
-          totalsTable,
+          ...(showLineTotal ? [
+            new Paragraph({ spacing: { before: 200 } }),
+            totalsTable,
+          ] : []),
           new Paragraph({
             spacing: { before: 200, after: 300 },
             children: [
@@ -652,9 +686,24 @@ export async function generateQuotationDocxBlob(
                 }),
                 new Paragraph({
                   children: [
-                    new TextRun({ text: "Accepted By: __________________________________        Date: ________________________\n", size: 16, font: "Arial" }),
-                    new TextRun({ text: "Signature:   __________________________________        LPO No: ______________________\n", size: 16, font: "Arial" }),
-                    new TextRun({ text: "Official Company Stamp:\n\n\n", size: 16, font: "Arial" }),
+                    new TextRun({ text: `Accepted By: ${quote.acceptedBy || "__________________________________"}        Date: ${quote.acceptedAt ? new Date(quote.acceptedAt).toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi" }) : "______________________"}\n`, size: 16, font: "Arial" }),
+                    new TextRun({ text: `LPO No: ${quote.acceptedLpo || "____________________"}\n`, size: 16, font: "Arial" }),
+                  ],
+                }),
+                new Paragraph({
+                  children: [
+                    new TextRun({ text: "Signature: ", size: 16, font: "Arial" }),
+                    ...(quote.acceptedSignature
+                      ? [quotationAcceptanceImage(quote.acceptedSignature, 180, 48)]
+                      : [new TextRun({ text: "__________________________________", size: 16, font: "Arial" })]),
+                  ],
+                }),
+                new Paragraph({
+                  children: [
+                    new TextRun({ text: "Customer Company Stamp:\n", size: 16, font: "Arial" }),
+                    ...(quote.acceptedStampData
+                      ? [quotationAcceptanceImage(quote.acceptedStampData, 100, 70)]
+                      : [new TextRun({ text: "\n\n\n", size: 16, font: "Arial" })]),
                   ],
                 }),
               ]

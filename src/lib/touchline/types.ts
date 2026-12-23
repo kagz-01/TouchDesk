@@ -12,6 +12,10 @@ export type CustomRole = {
 };
 export type Division = "branding" | "signage";
 export type ClientFlag = "active" | "slow" | "hold";
+export type CompanyJobStage = {
+  key: (typeof JOB_STAGES)[number];
+  label: string;
+};
 
 export type Company = {
   id: string;
@@ -46,6 +50,9 @@ export type Company = {
   adminApprovalLimitCents: number;
   quotePrefixBranding: string;
   quotePrefixSignage: string;
+  divisionBrandingLabel: string;
+  divisionSignageLabel: string;
+  jobStages?: CompanyJobStage[];
   jobPrefix: string;
   jcPrefix: string;
   dnPrefix: string;
@@ -186,6 +193,8 @@ export type Quotation = {
   acceptedAt: string;
   acceptedLpo: string;
   acceptedNotes: string;
+  acceptedSignature?: string;
+  acceptedStampData?: string;
   lines: DocLine[];
   totals: CalcResult;
   isTemplate: boolean;
@@ -193,6 +202,8 @@ export type Quotation = {
   tender: boolean;
   /** Controls what the client sees on PDFs: "detailed" shows component breakdown rows, "summary" shows only deliverable totals. Boss/admin sets this. */
   breakdownDisplayMode?: "detailed" | "summary";
+  showUnitPrice?: boolean;
+  showLineTotal?: boolean;
   clientName?: string;
   clientLogoUrl?: string;
   showClientLogo?: boolean;
@@ -356,6 +367,8 @@ export type JobCard = {
   companyRep: string;
   companyRepDate: string;
   pricingMode: "with_prices" | "technical_no_prices";
+  showUnitPrice?: boolean;
+  showLineTotal?: boolean;
   lines: JobCardLine[];
   subtotalCents: number;
   vatCents: number;
@@ -412,6 +425,8 @@ export type Invoice = {
   etimsProvider: string;
   voidReason: string;
   breakdownDisplayMode?: "detailed" | "summary";
+  showUnitPrice?: boolean;
+  showLineTotal?: boolean;
   preparedBy?: string;
   approvedByName?: string;
   clientName?: string;
@@ -491,6 +506,84 @@ export type Expense = {
   description: string;
   amountCents: number;
   spentOn: string;
+};
+
+export type OperationalFormKind =
+  | "purchase_requisition"
+  | "purchase_order"
+  | "goods_received"
+  | "material_requisition"
+  | "variation_order"
+  | "work_service_request";
+
+export const OPERATIONAL_FORM_KINDS: readonly OperationalFormKind[] = [
+  "purchase_requisition",
+  "purchase_order",
+  "goods_received",
+  "material_requisition",
+  "variation_order",
+  "work_service_request",
+];
+
+export type OperationalFormStatus =
+  | "draft"
+  | "submitted"
+  | "approved"
+  | "rejected"
+  | "cancelled";
+
+export type OperationalFormLine = {
+  id: string;
+  description: string;
+  quantity: number;
+  unit: string;
+  amountCents: number;
+  notes: string;
+};
+
+export type OperationalForm = {
+  id: string;
+  companyId: string;
+  kind: OperationalFormKind;
+  number: string;
+  title: string;
+  status: OperationalFormStatus;
+  priority: "low" | "normal" | "high" | "urgent";
+  department: string;
+  requesterName: string;
+  requestedFor: string;
+  dueDate: string;
+  supplierId?: string;
+  supplierName?: string;
+  jobId?: string;
+  jobNumber?: string;
+  quoteId?: string;
+  invoiceId?: string;
+  payload: {
+    purpose?: string;
+    scope?: string;
+    reason?: string;
+    location?: string;
+    receivedFrom?: string;
+    receivedAt?: string;
+    condition?: string;
+    inspectorName?: string;
+    paymentTerms?: string;
+    approvalLimitCents?: number;
+    lines: OperationalFormLine[];
+    custom: Record<string, string>;
+  };
+  preparedBy: string;
+  submittedBy: string;
+  submittedAt: string;
+  approvedBy: string;
+  approvedByName: string;
+  approvedAt: string;
+  rejectedReason: string;
+  cancelledReason: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type ComplianceDoc = {
@@ -604,6 +697,11 @@ export type RateCard = {
   itemsCount?: number;
   categories?: string[];
   items?: RateCardItem[];
+  acceptedBy?: string;
+  acceptedDesignation?: string;
+  acceptedAt?: string;
+  acceptedSignature?: string;
+  acceptedStampData?: string;
   createdAt: string;
   updatedAt: string;
 };

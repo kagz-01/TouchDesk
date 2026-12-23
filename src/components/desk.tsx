@@ -43,6 +43,10 @@ import { PageTitle, setGlobalAlarmCount } from "./shell";
 import { OperationsGuide } from "./operations-guide";
 import { QuoteEditor } from "./quote-editor";
 import { AttachmentsPanel } from "./attachments-panel";
+import { ClientImportPanel } from "./client-import-panel";
+import { CatalogImportPanel } from "./catalog-import-panel";
+import { OpenQuoteImportPanel } from "./open-quote-import-panel";
+import { OpenJobImportPanel } from "./open-job-import-panel";
 import { NotificationSettings } from "./notification-settings";
 import {
   filterDashboardAlarms,
@@ -51,6 +55,7 @@ import {
 import { DeliveryPaper, InvoicePaper, JobCardPaper, QuotePaper, RateCardPaper, ReceiptPaper, StatementPaper, type DocumentPrintOptions } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { DEFAULT_DOC_PRINT_OPTIONS, DocumentActionsBar, GenerateDropdown, PrintButton, PrintOptionsDropdown, SaveDropdown, touchlineWhatsAppUrl, triggerSavePdf } from "./print-dialog";
+import { DocumentSignoffFields } from "./document-signoff-fields";
 import { downloadDocumentDocx, downloadQuotationDocx } from "@/lib/touchline/docx-export";
 import { serializeCsv } from "@/lib/csv-export";
 import { PublicDocError } from "./error-pages";
@@ -58,6 +63,7 @@ import { ConfirmDeleteDialog } from "./confirm-delete";
 import { SignatureCanvas } from "./signature-canvas";
 import { Button, BottomSheet, Empty, Field, Money, Panel, Pill, Select, Spinner, StampUploadField, StickyDetailBar, TextArea, TextInput, run, statusTone, useViewMode, ViewToggle } from "./ui";
 import { useFormDraft } from "@/lib/use-form-draft";
+import { divisionDisplayName } from "@/lib/touchline/division-labels";
 import {
   addExpense,
   archiveJobReadinessItem,
@@ -133,6 +139,7 @@ import {
   deleteCompanyRole,
   loadPublic,
   publicAcceptQuote,
+  publicAcceptRateCard,
   publicSignDelivery,
   publicSignJobCard,
   recordDirectPayment,
@@ -169,10 +176,15 @@ import { parseJobReadinessApplicability, parseJobReadinessProgress } from "@/lib
 import { parseJobArtworkDecision } from "@/lib/touchline/job-artwork";
 import { parseJobQualityOutcome } from "@/lib/touchline/job-quality";
 import { parseDeliveryStatus } from "@/lib/touchline/delivery-status";
-import { JOB_STAGES } from "@/lib/touchline/job-stages";
+import {
+  DEFAULT_JOB_STAGE_CONFIG,
+  jobStageLabel,
+} from "@/lib/touchline/job-stages";
 import { hasPermission } from "@/lib/touchline/permissions";
 import type { PricingType } from "@/lib/touchline/calc";
 import { parseRateFile, type ParsedRateRow } from "@/lib/touchline/import-parser";
+import { reviewRateCardImport } from "@/lib/touchline/rate-card-import-review";
+import { CompanySetupCard } from "./company-setup-card";
 
 const TEAM_ROLE_LABELS = {
   boss: "Boss",
@@ -644,11 +656,11 @@ export function DashboardPage() {
             { key: "all", label: "All Divisions" },
             {
               key: "branding",
-              label: `Branding (${(data as any).brandingStats?.jobs ?? 0})`,
+              label: `${divisionDisplayName("branding", ws?.company)} (${(data as any).brandingStats?.jobs ?? 0})`,
             },
             {
               key: "signage",
-              label: `Signage (${(data as any).signageStats?.jobs ?? 0})`,
+              label: `${divisionDisplayName("signage", ws?.company)} (${(data as any).signageStats?.jobs ?? 0})`,
             },
           ].map((tab) => (
             <button
@@ -879,7 +891,7 @@ export function DashboardPage() {
                               ? "Field / walk-in"
                               : request.source}
                         {" · "}
-                        {request.division === "branding" ? "Branding" : "Signage"}
+                        {divisionDisplayName(request.division, ws?.company)}
                       </p>
                       <p className="mt-0.5 text-[10px] text-muted">
                         {new Date(request.createdAt).toLocaleString("en-KE", {
@@ -989,7 +1001,7 @@ export function DashboardPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs font-bold text-ink">{j.number}</span>
-                      <Pill tone={statusTone(j.stage)}>{j.stage}</Pill>
+                      <Pill tone={statusTone(j.stage)}>{jobStageLabel(j.stage, ws?.company.jobStages)}</Pill>
                     </div>
                     <p className="mt-0.5 truncate text-xs font-medium text-ink">{j.title}</p>
                     <p className="truncate text-[11px] text-muted">{j.clientName}</p>
@@ -1291,6 +1303,7 @@ export function ClientsPage() {
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listClients>> | null>(null);
   const [error, setError] = useState("");
+  const [showClientImport, setShowClientImport] = useState(false);
   const [viewMode, setViewMode] = useViewMode("clients", "linear");
   const navigate = useNavigate();
 
@@ -1307,11 +1320,23 @@ export function ClientsPage() {
     <div className="grid gap-6">
       <PageTitle title="Clients" onRefresh={() => load(q)}>
         {canManageClients && (
+          <Button variant="ghost" onClick={() => setShowClientImport((visible) => !visible)}>
+            <FileSpreadsheet className="size-4" /> Import CSV
+          </Button>
+        )}
+        {canManageClients && (
           <Button variant="gold" onClick={() => navigate({ to: "/clients/$clientId", params: { clientId: "new" } })}>
             <Plus className="size-4" /> Add Client
           </Button>
         )}
       </PageTitle>
+
+      {showClientImport && canManageClients && (
+        <ClientImportPanel
+          onClose={() => setShowClientImport(false)}
+          onImported={() => void load("")}
+        />
+      )}
 
       {/* Search and Filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -2055,10 +2080,13 @@ export function QuotesPage() {
   const permissions = ws?.effectivePermissions ?? ws?.role;
   const canWriteQuotes =
     hasPermission(permissions, "write") && hasPermission(permissions, "viewCommercialPricing");
+  const canImportOpenQuotes =
+    canWriteQuotes && hasPermission(permissions, "editPricing");
   const canWriteOperations =
     hasPermission(permissions, "write") && hasPermission(permissions, "viewOperations");
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listQuotes>> | null>(null);
   const [error, setError] = useState("");
+  const [showOpenQuoteImport, setShowOpenQuoteImport] = useState(false);
   const [filter, setFilter] = useState<"all" | "accepted" | "viewed" | "sent" | "draft">("all");
   const [deletingQuote, setDeletingQuote] = useState<Awaited<ReturnType<typeof listQuotes>>[number] | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -2080,8 +2108,24 @@ export function QuotesPage() {
   return (
     <div className="grid gap-4">
       <PageTitle title="Quotations" onRefresh={refreshQuotes}>
+        {canImportOpenQuotes && (
+          <Button
+            variant="ghost"
+            onClick={() => setShowOpenQuoteImport((visible) => !visible)}
+          >
+            <FileSpreadsheet className="size-4" /> Import open quotations
+          </Button>
+        )}
         {canWriteQuotes && <Link to="/quotes/new"><Button>New quotation</Button></Link>}
       </PageTitle>
+
+      {showOpenQuoteImport && canImportOpenQuotes && (
+        <OpenQuoteImportPanel
+          company={ws?.company}
+          onClose={() => setShowOpenQuoteImport(false)}
+          onImported={refreshQuotes}
+        />
+      )}
 
       <div className="flex gap-1.5 flex-wrap items-center">
         {[
@@ -2250,12 +2294,12 @@ const STAGE_CFG: Record<string, { icon: string; color: string; desc: string }> =
   "Cancelled":              { icon: "✕", color: "bg-red-500/15 text-red-700 border-red-300/40 dark:text-red-400", desc: "Cancelled" },
 };
 
-function StagePill({ stage }: { stage: string }) {
+function StagePill({ stage, label = stage }: { stage: string; label?: string }) {
   const cfg = STAGE_CFG[stage];
-  if (!cfg) return <span className="text-xs text-muted">{stage}</span>;
+  if (!cfg) return <span className="text-xs text-muted">{label}</span>;
   return (
     <span className={["inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold", cfg.color].join(" ")}>
-      {cfg.icon} {stage}
+      {cfg.icon} {label}
     </span>
   );
 }
@@ -2263,6 +2307,13 @@ function StagePill({ stage }: { stage: string }) {
 // ─── Jobs list page ───────────────────────────────────────────────────────────
 
 export function JobsPage() {
+  const { ws } = useWs();
+  const permissions = ws?.effectivePermissions ?? ws?.role;
+  const canImportOpenJobs =
+    hasPermission(permissions, "write") &&
+    hasPermission(permissions, "viewOperations") &&
+    hasPermission(permissions, "viewCommercialPricing") &&
+    hasPermission(permissions, "editPricing");
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listJobs>> | null>(null);
   const [clients, setClients] = useState<Awaited<ReturnType<typeof listClients>>>([]);
   const [error, setError] = useState("");
@@ -2270,6 +2321,7 @@ export function JobsPage() {
   const [divisionFilter, setDivisionFilter] = useState<"all" | "branding" | "signage">("all");
   const [search, setSearch] = useState("");
   const [showNewJobModal, setShowNewJobModal] = useState(false);
+  const [showJobImport, setShowJobImport] = useState(false);
   const [creatingJob, setCreatingJob] = useState(false);
   const [viewMode, setViewMode] = useViewMode("jobs", "linear");
   const navigate = useNavigate();
@@ -2369,10 +2421,27 @@ export function JobsPage() {
           <h1 className="font-display text-2xl font-extrabold sm:text-3xl">Production Jobs</h1>
           <p className="text-sm text-muted">Track production through workshop sign-offs, deliveries, and invoicing</p>
         </div>
-        <Button variant="gold" onClick={openModal}>
-          <Plus className="size-4" /> New Job
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {canImportOpenJobs && (
+            <Button
+              variant="ghost"
+              onClick={() => setShowJobImport((visible) => !visible)}
+            >
+              <FileSpreadsheet className="size-4" /> Import open jobs
+            </Button>
+          )}
+          <Button variant="gold" onClick={openModal}>
+            <Plus className="size-4" /> New Job
+          </Button>
+        </div>
       </div>
+
+      {showJobImport && canImportOpenJobs && (
+        <OpenJobImportPanel
+          onClose={() => setShowJobImport(false)}
+          onImported={load}
+        />
+      )}
 
       {/* Unified Filter & Search Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -2393,7 +2462,7 @@ export function JobsPage() {
             ))}
           </div>
           <div className="inline-flex rounded-xl border border-line bg-card p-1">
-            {[{ key: "all", label: "All Divisions" }, { key: "branding", label: "Branding" }, { key: "signage", label: "Signage" }].map((d) => (
+            {[{ key: "all", label: divisionDisplayName("all") }, { key: "branding", label: divisionDisplayName("branding", ws?.company) }, { key: "signage", label: divisionDisplayName("signage", ws?.company) }].map((d) => (
               <button
                 key={d.key}
                 type="button"
@@ -2458,7 +2527,7 @@ export function JobsPage() {
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span className="font-mono text-xs font-black text-ink group-hover:text-action shrink-0">{job.number}</span>
-                  <StagePill stage={job.stage} />
+                  <StagePill stage={job.stage} label={jobStageLabel(job.stage, ws?.company.jobStages)} />
                   <span className="truncate font-medium text-sm text-ink">{job.title}</span>
                   <span className="hidden sm:block truncate text-xs text-muted max-w-44">· {job.clientName}</span>
                 </div>
@@ -2488,7 +2557,7 @@ export function JobsPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-display text-sm font-extrabold text-ink group-hover:text-action">{job.number}</span>
-                      <StagePill stage={job.stage} />
+                      <StagePill stage={job.stage} label={jobStageLabel(job.stage, ws?.company.jobStages)} />
                     </div>
                     <p className="mt-1 truncate text-sm font-medium text-ink/80">{job.title}</p>
                     <p className="text-xs text-muted">{job.clientName}</p>
@@ -2547,7 +2616,7 @@ export function JobsPage() {
                       className="theme-dark-only max-h-full max-w-full object-contain"
                     />
                   </div>
-                  <span>{div === "signage" ? "Touchline Signage" : "Touchline Branding"}</span>
+                  <span>{divisionDisplayName(div, ws?.company)}</span>
                 </button>
               ))}
             </div>
@@ -2693,7 +2762,7 @@ export function JobPage({ jobId }: { jobId: string }) {
   const job = data.job;
   const isCompleted = ["Completed", "Cancelled"].includes(job.stage);
   const isDeliverable = ["Ready", "Delivery / Installation"].includes(job.stage);
-  const pipelineStages = JOB_STAGES;
+  const pipelineStages = (ws?.company.jobStages ?? DEFAULT_JOB_STAGE_CONFIG).map((stage) => stage.key);
 
   // Recommended next step based on current stage & existing documents
   const recommendedNext = canWrite && !isCompleted
@@ -2741,7 +2810,7 @@ export function JobPage({ jobId }: { jobId: string }) {
         backLabel="Production Jobs"
         title={job.number}
         subtitle={`${job.clientName || "Client"} · ${job.title}`}
-        badge={<StagePill stage={job.stage} />}
+        badge={<StagePill stage={job.stage} label={jobStageLabel(job.stage, ws?.company.jobStages)} />}
       >
         {canWrite && <GenerateDropdown
           options={[
@@ -2826,23 +2895,24 @@ export function JobPage({ jobId }: { jobId: string }) {
         <div className="flex flex-wrap gap-2">
           {pipelineStages.map((s) => {
             const active = s === job.stage;
+            const label = jobStageLabel(s, ws?.company.jobStages);
             return (
               <div key={s}>
                 {canWrite ? <button
                   type="button"
-                  onClick={() => void run(`Stage set to ${s}`, () => updateJob({ data: { ...job, stage: s } }).then(setData))}
+                  onClick={() => void run(`Stage set to ${label}`, () => updateJob({ data: { ...job, stage: s } }).then(setData))}
                   className={[
                     "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                     active ? "border-gold/50 bg-gold/10 text-ink" : "border-line bg-background text-muted hover:border-gold/50 hover:text-ink",
                   ].join(" ")}
-                  title={`Set stage to ${s}`}
+                  title={`Set stage to ${label}`}
                 >
-                  {s}
+                  {label}
                 </button> : <div className={[
                   "rounded-full border px-3 py-1.5 text-xs font-semibold",
                   active ? "border-gold/50 bg-gold/10 text-ink" : "border-line bg-background text-muted",
                 ].join(" ")}>
-                  {s}
+                  {label}
                 </div>}
               </div>
             );
@@ -2936,11 +3006,11 @@ export function JobPage({ jobId }: { jobId: string }) {
         </div>
         <div className="mt-4 flex items-center gap-3 border-t border-line pt-3">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1 shadow-2xs">
-            <img src={job.division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"} alt={job.division} className="theme-light-only max-h-full max-w-full object-contain" />
-            <img src={job.division === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"} alt={job.division} className="theme-dark-only max-h-full max-w-full object-contain" />
+            <img src={job.division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"} alt={divisionDisplayName(job.division, ws?.company)} className="theme-light-only max-h-full max-w-full object-contain" />
+            <img src={job.division === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"} alt={divisionDisplayName(job.division, ws?.company)} className="theme-dark-only max-h-full max-w-full object-contain" />
           </div>
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-gold-deep">{job.division === "signage" ? "Touchline Signage" : "Touchline Branding"}</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-gold-deep">{divisionDisplayName(job.division, ws?.company)}</span>
             <p className="text-xs text-muted">{job.clientName}{job.quoteNumber ? ` · Quote ${job.quoteNumber}` : " · Direct Job"}</p>
           </div>
         </div>
@@ -3847,6 +3917,12 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
   const [vehicleReg, setVehicleReg] = useState("");
   const [newLines, setNewLines] = useState<EditableDeliveryLine[]>([]);
   const [creating, setCreating] = useState(false);
+  const [newPreparedBy, setNewPreparedBy] = useState(ws?.userName ?? "");
+  const [newApprovedByName, setNewApprovedByName] = useState("");
+
+  useEffect(() => {
+    if (isNew && !newPreparedBy && ws?.userName) setNewPreparedBy(ws.userName);
+  }, [isNew, newPreparedBy, ws?.userName]);
 
   useEffect(() => {
     if (isNew) {
@@ -3962,6 +4038,8 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
           driverName: driverName.trim(),
           driverPhone: driverPhone.trim(),
           vehicleReg: vehicleReg.trim().toUpperCase(),
+          preparedBy: newPreparedBy.trim(),
+          approvedByName: newApprovedByName.trim(),
         };
         const created = selectedQuoteId
           ? await createDeliveryFromQuote({
@@ -4034,7 +4112,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
           backTo="/deliveries"
           backLabel="Deliveries"
           title="New Delivery Note"
-          subtitle={`${newDivision === "signage" ? "Touchline Signage" : "Touchline Branding"}${selectedClient ? ` · ${selectedClient.name}` : ""}`}
+          subtitle={`${divisionDisplayName(newDivision, ws.company)}${selectedClient ? ` · ${selectedClient.name}` : ""}`}
         >
           <Button
             variant="gold"
@@ -4105,12 +4183,12 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
                 <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
                   <img
                     src={newDivision === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
-                    alt={newDivision}
+                    alt={divisionDisplayName(newDivision, ws?.company)}
                     className="theme-light-only max-h-full max-w-full object-contain"
                   />
                   <img
                     src={newDivision === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
-                    alt={newDivision}
+                    alt={divisionDisplayName(newDivision, ws?.company)}
                     className="theme-dark-only max-h-full max-w-full object-contain"
                   />
                 </div>
@@ -4119,8 +4197,8 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
                   value={newDivision}
                   onChange={(e) => setNewDivision(e.target.value as "branding" | "signage")}
                 >
-                  <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
-                  <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
+                  <option value="branding">{divisionDisplayName("branding", ws.company)} (Apparel, Promo, Print)</option>
+                  <option value="signage">{divisionDisplayName("signage", ws.company)} (3D, LED, Boards, Outdoor)</option>
                 </Select>
               </div>
             </Field>
@@ -4199,6 +4277,13 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
                 </Field>
               </div>
             </div>
+            <DocumentSignoffFields
+              preparedBy={newPreparedBy}
+              approvedByName={newApprovedByName}
+              onChange={(field, value) =>
+                field === "preparedBy" ? setNewPreparedBy(value) : setNewApprovedByName(value)
+              }
+            />
           </div>
         </Panel>
 
@@ -4505,16 +4590,6 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
           <PrintOptionsDropdown
             options={printOptions}
             onChange={setPrintOptions}
-            onSignoffChange={(field, value) =>
-              void run("Document sign-off saved", () =>
-                saveDelivery({
-                  data: field === "preparedBy"
-                    ? { id: note.id, preparedBy: value }
-                    : { id: note.id, approvedByName: value },
-                }).then(setNote)
-              )
-            }
-            signoffDisabled={!canWriteOperations || note.status === "signed"}
             fields={["showAuthorityStamp", "showCustomerStamp", "showPreparedBy", "showApprovedBy"]}
           />
           <SaveDropdown
@@ -4647,6 +4722,24 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
           </div>
         </div>
       ) : null}
+
+      <DocumentSignoffFields
+        preparedBy={printOptions.preparedBy}
+        approvedByName={printOptions.approvedByName}
+        onChange={(field, value) =>
+          setPrintOptions((current) => ({ ...current, [field]: value }))
+        }
+        onSave={(field, value) =>
+          void run("Document sign-off saved", () =>
+            saveDelivery({
+              data: field === "preparedBy"
+                ? { id: note.id, preparedBy: value }
+                : { id: note.id, approvedByName: value },
+            }).then(setNote)
+          )
+        }
+        disabled={!canWriteOperations || note.status === "signed"}
+      />
 
       <DeliveryPaper company={ws.company} note={note} printOptions={printOptions} />
 
@@ -4809,8 +4902,8 @@ export function JobCardsPage() {
           <div className="inline-flex rounded-xl border border-line bg-card p-1">
             {[
               { key: "all", label: "All Divisions" },
-              { key: "branding", label: "Branding" },
-              { key: "signage", label: "Signage" },
+              { key: "branding", label: divisionDisplayName("branding", ws?.company) },
+              { key: "signage", label: divisionDisplayName("signage", ws?.company) },
             ].map((d) => (
               <button
                 key={d.key}
@@ -5497,6 +5590,8 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
   const [newQuoteId, setNewQuoteId] = useState("");
   const [newDivision, setNewDivision] = useState<"branding" | "signage">("branding");
   const [newPricingMode, setNewPricingMode] = useState<"with_prices" | "technical_no_prices">("with_prices");
+  const [newPreparedBy, setNewPreparedBy] = useState(ws?.userName ?? "");
+  const [newApprovedByName, setNewApprovedByName] = useState("");
   const [creating, setCreating] = useState(false);
 
   // Edit / New Mode shared state
@@ -5506,6 +5601,10 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
   const [draftRepairsWorks, setDraftRepairsWorks] = useState("");
   const [draftSiteMeasurements, setDraftSiteMeasurements] = useState("");
   const [draftLines, setDraftLines] = useState<EditableJobCardLine[]>([]);
+
+  useEffect(() => {
+    if (isNew && !newPreparedBy && ws?.userName) setNewPreparedBy(ws.userName);
+  }, [isNew, newPreparedBy, ws?.userName]);
 
   useEffect(() => {
     if (isNew) {
@@ -5608,6 +5707,8 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
             repairsWorks: draftRepairsWorks.trim(),
             siteMeasurements: draftSiteMeasurements.trim(),
             companyRep: draftCompanyRep.trim(),
+            preparedBy: newPreparedBy.trim(),
+            approvedByName: newApprovedByName.trim(),
             pricingMode: newPricingMode,
             lines: validLines,
           },
@@ -5632,7 +5733,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
           backTo="/job-cards"
           backLabel="Job Cards"
           title="New Job Card"
-          subtitle={`${newDivision === "signage" ? "Touchline Signage" : "Touchline Branding"}${selectedClient ? ` · ${selectedClient.name}` : ""}`}
+          subtitle={`${divisionDisplayName(newDivision, ws.company)}${selectedClient ? ` · ${selectedClient.name}` : ""}`}
         >
           <Button
             variant="gold"
@@ -5703,12 +5804,12 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
                 <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
                   <img
                     src={newDivision === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
-                    alt={newDivision}
+                    alt={divisionDisplayName(newDivision, ws?.company)}
                     className="theme-light-only max-h-full max-w-full object-contain"
                   />
                   <img
                     src={newDivision === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
-                    alt={newDivision}
+                    alt={divisionDisplayName(newDivision, ws?.company)}
                     className="theme-dark-only max-h-full max-w-full object-contain"
                   />
                 </div>
@@ -5717,8 +5818,8 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
                   value={newDivision}
                   onChange={(e) => setNewDivision(e.target.value as "branding" | "signage")}
                 >
-                  <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
-                  <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
+                  <option value="branding">{divisionDisplayName("branding", ws.company)} (Apparel, Promo, Print)</option>
+                  <option value="signage">{divisionDisplayName("signage", ws.company)} (3D, LED, Boards, Outdoor)</option>
                 </Select>
               </div>
             </Field>
@@ -5780,6 +5881,13 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
                 />
               </Field>
             </div>
+            <DocumentSignoffFields
+              preparedBy={newPreparedBy}
+              approvedByName={newApprovedByName}
+              onChange={(field, value) =>
+                field === "preparedBy" ? setNewPreparedBy(value) : setNewApprovedByName(value)
+              }
+            />
           </div>
         </Panel>
 
@@ -5974,18 +6082,17 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
         <div className="flex flex-wrap items-center gap-1.5">
           <PrintOptionsDropdown
             options={printOptions}
-            onChange={setPrintOptions}
-            onSignoffChange={(field, value) =>
-              void run("Document sign-off saved", () =>
-                saveJobCard({
-                  data: field === "preparedBy"
-                    ? { id: card.id, preparedBy: value }
-                    : { id: card.id, approvedByName: value },
-                }).then(setCard)
-              )
-            }
-            signoffDisabled={!canWriteOperations || isSigned}
-            fields={["showAuthorityStamp", "showCustomerStamp", "showPreparedBy", "showApprovedBy"]}
+            onChange={(next) => {
+              setPrintOptions(next);
+              void saveJobCard({
+                data: {
+                  id: card.id,
+                  showUnitPrice: next.showUnitPrice,
+                  showLineTotal: next.showLineTotal,
+                },
+              }).then(setCard);
+            }}
+            fields={["showAuthorityStamp", "showCustomerStamp", "showPreparedBy", "showApprovedBy", "showUnitPrice", "showLineTotal"]}
             breakdownMode={breakdownDisplayMode}
             onBreakdownChange={setBreakdownDisplayMode}
             pricingMode={isTechnical ? "technical_no_prices" : "with_prices"}
@@ -6129,6 +6236,24 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
           </div>
         </div>
       )}
+
+      <DocumentSignoffFields
+        preparedBy={printOptions.preparedBy}
+        approvedByName={printOptions.approvedByName}
+        onChange={(field, value) =>
+          setPrintOptions((current) => ({ ...current, [field]: value }))
+        }
+        onSave={(field, value) =>
+          void run("Document sign-off saved", () =>
+            saveJobCard({
+              data: field === "preparedBy"
+                ? { id: card.id, preparedBy: value }
+                : { id: card.id, approvedByName: value },
+            }).then(setCard)
+          )
+        }
+        disabled={!canWriteOperations || isSigned}
+      />
 
       {/* Edit Mode vs Printable Sheet */}
       {editing ? (
@@ -6511,8 +6636,14 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   const [newLpo, setNewLpo] = useState("");
   const [newDueDate, setNewDueDate] = useState("");
   const [newTerms, setNewTerms] = useState("");
+  const [newPreparedBy, setNewPreparedBy] = useState(ws?.userName ?? "");
+  const [newApprovedByName, setNewApprovedByName] = useState("");
   const [newLines, setNewLines] = useState<EditableInvoiceLine[]>([]);
   const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    if (isNew && !newPreparedBy && ws?.userName) setNewPreparedBy(ws.userName);
+  }, [isNew, newPreparedBy, ws?.userName]);
 
   useEffect(() => {
     if (isNew) {
@@ -6529,6 +6660,8 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           ...current,
           preparedBy: invData.invoice.preparedBy ?? "",
           approvedByName: invData.invoice.approvedByName ?? "",
+          showUnitPrice: invData.invoice.showUnitPrice ?? true,
+          showLineTotal: invData.invoice.showLineTotal ?? true,
         }));
         setDraftDocDate(invData.invoice.docDate || todayNairobi());
         setDraftDueDate(invData.invoice.dueDate || todayNairobi());
@@ -6677,6 +6810,8 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
             lpoNumber: newLpo.trim() || undefined,
             dueDate: newDueDate,
             terms: newTerms.trim() || undefined,
+            preparedBy: newPreparedBy.trim(),
+            approvedByName: newApprovedByName.trim(),
             lines: validLines,
           },
         });
@@ -6749,7 +6884,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           backTo="/invoices"
           backLabel="Invoices"
           title="New Invoice"
-          subtitle={`${newDivision === "signage" ? "Touchline Signage" : "Touchline Branding"}${selectedClient ? ` · ${selectedClient.name}` : ""}`}
+          subtitle={`${divisionDisplayName(newDivision, ws.company)}${selectedClient ? ` · ${selectedClient.name}` : ""}`}
         >
           <Button
             variant="gold"
@@ -6820,12 +6955,12 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                 <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
                   <img
                     src={newDivision === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
-                    alt={newDivision}
+                    alt={divisionDisplayName(newDivision, ws?.company)}
                     className="theme-light-only max-h-full max-w-full object-contain"
                   />
                   <img
                     src={newDivision === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
-                    alt={newDivision}
+                    alt={divisionDisplayName(newDivision, ws?.company)}
                     className="theme-dark-only max-h-full max-w-full object-contain"
                   />
                 </div>
@@ -6834,8 +6969,8 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                   value={newDivision}
                   onChange={(e) => setNewDivision(e.target.value as "branding" | "signage")}
                 >
-                  <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
-                  <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
+                  <option value="branding">{divisionDisplayName("branding", ws.company)} (Apparel, Promo, Print)</option>
+                  <option value="signage">{divisionDisplayName("signage", ws.company)} (3D, LED, Boards, Outdoor)</option>
                 </Select>
               </div>
             </Field>
@@ -6960,6 +7095,13 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                 />
               </Field>
             </div>
+            <DocumentSignoffFields
+              preparedBy={newPreparedBy}
+              approvedByName={newApprovedByName}
+              onChange={(field, value) =>
+                field === "preparedBy" ? setNewPreparedBy(value) : setNewApprovedByName(value)
+              }
+            />
           </div>
         </Panel>
 
@@ -7271,18 +7413,17 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
         <div className="flex flex-wrap items-center gap-1.5">
           <PrintOptionsDropdown
             options={printOptions}
-            onChange={setPrintOptions}
-            onSignoffChange={(field, value) =>
-              void run("Document sign-off saved", () =>
-                saveInvoice({
-                  data: field === "preparedBy"
-                    ? { id: invoice.id, preparedBy: value }
-                    : { id: invoice.id, approvedByName: value },
-                }).then(setData)
-              )
-            }
-            signoffDisabled={!canManageFinance || invoice.status !== "draft"}
-            fields={["showItemSpecs", "showTerms", "showBankDetails", "showAuthorityStamp", "showPreparedBy", "showApprovedBy"]}
+            onChange={(next) => {
+              setPrintOptions(next);
+              void saveInvoice({
+                data: {
+                  id: invoice.id,
+                  showUnitPrice: next.showUnitPrice,
+                  showLineTotal: next.showLineTotal,
+                },
+              }).then(setData);
+            }}
+            fields={["showItemSpecs", "showTerms", "showBankDetails", "showAuthorityStamp", "showPreparedBy", "showApprovedBy", "showUnitPrice", "showLineTotal"]}
             breakdownMode={canManageFinance ? (invoice.breakdownDisplayMode ?? "summary") : undefined}
             onBreakdownChange={
               canManageFinance
@@ -7485,6 +7626,23 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
       )}
 
       {/* Printable Invoice Paper component */}
+      <DocumentSignoffFields
+        preparedBy={printOptions.preparedBy}
+        approvedByName={printOptions.approvedByName}
+        onChange={(field, value) =>
+          setPrintOptions((current) => ({ ...current, [field]: value }))
+        }
+        onSave={(field, value) =>
+          void run("Document sign-off saved", () =>
+            saveInvoice({
+              data: field === "preparedBy"
+                ? { id: invoice.id, preparedBy: value }
+                : { id: invoice.id, approvedByName: value },
+            }).then(setData)
+          )
+        }
+        disabled={!canManageFinance || invoice.status !== "draft"}
+      />
       <InvoicePaper company={ws.company} invoice={invoice} words={data.words} receipts={data.receipts} printOptions={printOptions} />
 
       {/* Official Receipts section if any */}
@@ -8636,6 +8794,7 @@ export function CatalogPage() {
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
   const [selectedItem, setSelectedItem] = useState<Awaited<ReturnType<typeof listCatalog>>[number] | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showCatalogImport, setShowCatalogImport] = useState(false);
   const [deletingItem, setDeletingItem] = useState<Awaited<ReturnType<typeof listCatalog>>[number] | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
@@ -8817,12 +8976,29 @@ export function CatalogPage() {
           </div>
 
           {canManagePricing && (
+            <Button
+              variant="ghost"
+              onClick={() => setShowCatalogImport((visible) => !visible)}
+            >
+              <FileSpreadsheet className="size-4" /> Import CSV
+            </Button>
+          )}
+          {canManagePricing && (
             <Button onClick={() => setShowAddModal(true)}>
               <Plus className="size-4" /> New Item
             </Button>
           )}
         </div>
       </div>
+
+      {showCatalogImport && canManagePricing && (
+        <CatalogImportPanel
+          company={ws?.company}
+          canEditCosts={canEditCosts}
+          onClose={() => setShowCatalogImport(false)}
+          onImported={refreshCatalog}
+        />
+      )}
 
       {/* ── Search & Filter Controls ── */}
       <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-3 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
@@ -8840,9 +9016,9 @@ export function CatalogPage() {
           {/* Division Filter */}
           <div className="flex rounded-xl border border-line bg-background/50 p-1 text-xs">
             {[
-              { key: "all", label: "All Divisions" },
-              { key: "branding", label: "Touchline Branding" },
-              { key: "signage", label: "Touchline Signage" },
+              { key: "all", label: divisionDisplayName("all") },
+              { key: "branding", label: divisionDisplayName("branding", ws?.company) },
+              { key: "signage", label: divisionDisplayName("signage", ws?.company) },
             ].map((d) => (
               <button
                 key={d.key}
@@ -8915,7 +9091,7 @@ export function CatalogPage() {
                     />
                     <div className="absolute top-2 left-2 flex items-center gap-1">
                       <span className="flex items-center gap-1 rounded-full bg-black/70 backdrop-blur-xs px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-                        {item.division === "signage" ? "📐 Signage" : "👕 Branding"}
+                        {item.division === "signage" ? "📐 " : "👕 "}{divisionDisplayName(item.division, ws?.company)}
                       </span>
                     </div>
                     <div className="absolute top-2 right-2">
@@ -8927,7 +9103,7 @@ export function CatalogPage() {
                 ) : (
                   <div className="flex items-start justify-between gap-2 p-4 pb-0 mb-2">
                     <span className="flex items-center gap-1 rounded-full border border-line bg-background/60 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted">
-                      {item.division === "signage" ? "📐 Signage" : "👕 Branding"}
+                      {item.division === "signage" ? "📐 " : "👕 "}{divisionDisplayName(item.division, ws?.company)}
                     </span>
                     <span className="rounded-lg bg-action/10 px-2 py-0.5 text-[11px] font-bold text-action capitalize">
                       {item.pricingType}
@@ -9059,7 +9235,7 @@ export function CatalogPage() {
           <div className="grid gap-5 max-h-[75vh] overflow-y-auto pr-1">
             {/* Division badge */}
             <span className="inline-flex self-start rounded-full bg-action/10 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-action">
-              {selectedItem.division === "signage" ? "Touchline Signage" : "Touchline Branding"}
+              {divisionDisplayName(selectedItem.division, ws?.company)}
             </span>
             {selectedItem.category && (
               <p className="-mt-4 text-xs font-semibold text-muted">{selectedItem.category}</p>
@@ -9240,8 +9416,8 @@ export function CatalogPage() {
                   value={catalogDraft.division}
                   onChange={(e) => updateCatalogField("division", e.target.value as "branding" | "signage")}
                 >
-                  <option value="branding">Touchline Branding</option>
-                  <option value="signage">Touchline Signage</option>
+                  <option value="branding">{divisionDisplayName("branding", ws?.company)}</option>
+                  <option value="signage">{divisionDisplayName("signage", ws?.company)}</option>
                 </Select>
               </Field>
 
@@ -10799,7 +10975,7 @@ export function ReportsPage() {
     let rows: string[][] = [];
     let filename = `touchline-report-${todayNairobi()}.csv`;
     if (reportTab === "overview") {
-      headers = ["Month", `Branding (${currencyCode})`, `Signage (${currencyCode})`, `Total Invoiced (${currencyCode})`, `Collected (${currencyCode})`, `Procurement (${currencyCode})`];
+      headers = ["Month", `${divisionDisplayName("branding", ws?.company)} (${currencyCode})`, `${divisionDisplayName("signage", ws?.company)} (${currencyCode})`, `Total Invoiced (${currencyCode})`, `Collected (${currencyCode})`, `Procurement (${currencyCode})`];
       rows = data.salesByMonth.map((m) => [
         m.month,
         (m.branding / 100).toFixed(2),
@@ -10882,12 +11058,12 @@ export function ReportsPage() {
                 company: ws.company,
                 meta: [
                   ["Period", fromDate || toDate ? `${fromDate || "Start"} → ${toDate || "Today"}` : "All Time"],
-                  ["Division", divisionFilter === "all" ? "All Divisions" : divisionFilter],
+                  ["Division", divisionDisplayName(divisionFilter, ws?.company)],
                   ["Taxable Turnover", formatCurrency(data.vat.taxableCents, currencyCode, currencySymbol)],
                   ["Cash Collected", formatCurrency(data.totals.collectedCents, currencyCode, currencySymbol)],
                   ["Uncollected Receivables", formatCurrency(totalAgingOutstanding, currencyCode, currencySymbol)],
                 ],
-                columns: ["Month", `Branding (${currencyCode})`, `Signage (${currencyCode})`, `Collected (${currencyCode})`, `Procurement (${currencyCode})`],
+                columns: ["Month", `${divisionDisplayName("branding", ws?.company)} (${currencyCode})`, `${divisionDisplayName("signage", ws?.company)} (${currencyCode})`, `Collected (${currencyCode})`, `Procurement (${currencyCode})`],
                 rows: data.salesByMonth.map((m) => [
                   m.month,
                   (m.branding / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 }),
@@ -10939,9 +11115,9 @@ export function ReportsPage() {
           )}
           <div className="inline-flex rounded-xl border border-line bg-background p-0.5">
             {[
-              { key: "all", label: "All Divisions" },
-              { key: "branding", label: "Branding" },
-              { key: "signage", label: "Signage" },
+              { key: "all", label: divisionDisplayName("all") },
+              { key: "branding", label: divisionDisplayName("branding", ws?.company) },
+              { key: "signage", label: divisionDisplayName("signage", ws?.company) },
             ].map((d) => (
               <button
                 key={d.key}
@@ -11983,6 +12159,7 @@ type AuditCategory = "all" | "login" | "quotation" | "job" | "invoice" | "paymen
 
 export function SettingsPage() {
   const { ws, error } = useWs();
+  const navigate = useNavigate();
   const canManageCompany = hasPermission(ws?.effectivePermissions ?? ws?.role, "manageCompany");
   const canManageTeam = hasPermission(ws?.effectivePermissions ?? ws?.role, "manageTeam");
   const canViewAudit = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewAudit");
@@ -12003,6 +12180,8 @@ export function SettingsPage() {
     manageCompany: false,
     manageTeam: false,
     viewAudit: false,
+    viewForms: true,
+    manageForms: true,
   });
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<string>("admin");
@@ -12037,6 +12216,14 @@ export function SettingsPage() {
   if (!ws || !form) return <Wait error={error} text="Opening settings…" />;
 
   const set = (key: keyof typeof form, value: unknown) => setForm({ ...form, [key]: value });
+  const companyJobStages = form.jobStages ?? DEFAULT_JOB_STAGE_CONFIG;
+  const moveCompanyJobStage = (index: number, offset: -1 | 1) => {
+    const target = index + offset;
+    if (target < 0 || target >= companyJobStages.length) return;
+    const reordered = [...companyJobStages];
+    [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
+    set("jobStages", reordered);
+  };
 
   // Filter audit records by category & search query
   const filteredAudit = (audit ?? []).filter((row) => {
@@ -12176,6 +12363,14 @@ export function SettingsPage() {
         </button>
       </div>
 
+      {canManageCompany && activeTab === "company" && (
+        <CompanySetupCard
+          company={form}
+          onOpenTeam={canManageTeam ? () => setActiveTab("team") : undefined}
+          onOpenRateCards={() => navigate({ to: "/rate-cards" })}
+        />
+      )}
+
       {/* ── 1. Company Profile ────────────────────────────────────────────── */}
       {canManageCompany && activeTab === "company" && (
         <div className="grid gap-4">
@@ -12262,12 +12457,33 @@ export function SettingsPage() {
                 </Field>
               </div>
 
+              <h3 className="mt-6 font-display text-sm font-bold tracking-wide text-ink">Division Labels</h3>
+              <p className="mt-1 text-xs text-muted">
+                Customize how these two fixed divisions appear across the workspace and documents. Their stored identities and workflows do not change.
+              </p>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2 sm:max-w-2xl">
+                <Field label="Branding division label">
+                  <TextInput
+                    value={form.divisionBrandingLabel}
+                    maxLength={48}
+                    onChange={(e) => set("divisionBrandingLabel", e.target.value)}
+                  />
+                </Field>
+                <Field label="Signage division label">
+                  <TextInput
+                    value={form.divisionSignageLabel}
+                    maxLength={48}
+                    onChange={(e) => set("divisionSignageLabel", e.target.value)}
+                  />
+                </Field>
+              </div>
+
               <h3 className="mt-6 font-display text-sm font-bold tracking-wide text-ink">Document Numbering Prefixes</h3>
               <div className="mt-2 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                <Field label="Branding Quote">
+                <Field label={`${divisionDisplayName("branding", form)} Quote`}>
                   <TextInput value={form.quotePrefixBranding} onChange={(e) => set("quotePrefixBranding", e.target.value)} />
                 </Field>
-                <Field label="Signage Quote">
+                <Field label={`${divisionDisplayName("signage", form)} Quote`}>
                   <TextInput value={form.quotePrefixSignage} onChange={(e) => set("quotePrefixSignage", e.target.value)} />
                 </Field>
                 <Field label="Job Prefix">
@@ -12288,6 +12504,48 @@ export function SettingsPage() {
                 <Field label="Default Terms &amp; Conditions (printed on all quotes; confirm per-job terms before sending)">
                   <TextArea rows={5} value={form.defaultTerms} onChange={(e) => set("defaultTerms", e.target.value)} />
                 </Field>
+              </div>
+
+              <div className="mt-6">
+                <h3 className="font-display text-sm font-bold tracking-wide text-ink">Job Workflow Stages</h3>
+                <p className="mt-1 text-xs text-muted">
+                  Rename and reorder the standard stages for this company. Existing jobs keep their stage identity and workflow rules; adding or removing stages is not supported.
+                </p>
+                <div className="mt-3 grid gap-2 sm:max-w-2xl">
+                  {companyJobStages.map((stage, index) => (
+                    <div key={stage.key} className="flex items-center gap-2 rounded-xl border border-line bg-background/40 p-2">
+                      <span className="w-6 shrink-0 text-center text-xs font-bold text-muted">{index + 1}</span>
+                      <TextInput
+                        aria-label={`Label for ${stage.key} job stage`}
+                        maxLength={48}
+                        value={stage.label}
+                        onChange={(event) => {
+                          const updated = [...companyJobStages];
+                          updated[index] = { ...stage, label: event.target.value };
+                          set("jobStages", updated);
+                        }}
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Move ${stage.label} up`}
+                        disabled={index === 0}
+                        onClick={() => moveCompanyJobStage(index, -1)}
+                        className="rounded-lg border border-line px-2 py-1.5 text-xs font-semibold text-muted enabled:hover:text-ink disabled:opacity-40"
+                      >
+                        Up
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Move ${stage.label} down`}
+                        disabled={index === companyJobStages.length - 1}
+                        onClick={() => moveCompanyJobStage(index, 1)}
+                        className="rounded-lg border border-line px-2 py-1.5 text-xs font-semibold text-muted enabled:hover:text-ink disabled:opacity-40"
+                      >
+                        Down
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {ws.role === "boss" && <div className="mt-6 max-w-sm">
@@ -12452,6 +12710,8 @@ export function SettingsPage() {
                       ["manageCompany", "Company settings"],
                       ["manageTeam", "Manage team"],
                       ["viewAudit", "Activity audit"],
+                      ["viewForms", "View operational forms"],
+                      ["manageForms", "Create and approve forms"],
                     ].map(([key, label]) => (
                       <label key={key} className="flex items-center gap-2 rounded-lg border border-line px-2 py-1.5 text-xs text-muted">
                         <input
@@ -12735,6 +12995,8 @@ export function PublicDoc({ token }: { token: string }) {
   const [quoteLpo, setQuoteLpo] = useState("");
   const [quoteNotes, setQuoteNotes] = useState("");
   const [acceptingQuote, setAcceptingQuote] = useState(false);
+  const [quoteSignature, setQuoteSignature] = useState("");
+  const [quoteStamp, setQuoteStamp] = useState("");
 
   // Job Card Public Sign State
   const [jobCardComments, setJobCardComments] = useState("");
@@ -12743,6 +13005,11 @@ export function PublicDoc({ token }: { token: string }) {
   const [jobCardSignature, setJobCardSignature] = useState("");
   const [jobCardStamp, setJobCardStamp] = useState("");
   const [signingJobCard, setSigningJobCard] = useState(false);
+  const [rateCardSignerName, setRateCardSignerName] = useState("");
+  const [rateCardSignerTitle, setRateCardSignerTitle] = useState("");
+  const [rateCardSignature, setRateCardSignature] = useState("");
+  const [rateCardStamp, setRateCardStamp] = useState("");
+  const [acceptingRateCard, setAcceptingRateCard] = useState(false);
 
   useEffect(() => {
     loadPublic({ data: token }).then(setDoc).catch((err: unknown) => setError(err instanceof Error ? err.message : "Link not valid"));
@@ -12811,6 +13078,10 @@ export function PublicDoc({ token }: { token: string }) {
       alert("Please enter your full name to accept this quotation.");
       return;
     }
+    if (!quoteSignature) {
+      alert("Please sign on screen before accepting this quotation.");
+      return;
+    }
     setAcceptingQuote(true);
     try {
       const updated = await publicAcceptQuote({
@@ -12819,6 +13090,8 @@ export function PublicDoc({ token }: { token: string }) {
           acceptedName: quoteSignerName.trim(),
           lpoNumber: quoteLpo.trim() || undefined,
           notes: quoteNotes.trim() || undefined,
+          signatureData: quoteSignature,
+          stampData: quoteStamp || undefined,
         },
       });
       setDoc(updated);
@@ -12827,6 +13100,35 @@ export function PublicDoc({ token }: { token: string }) {
       alert(err instanceof Error ? err.message : "Failed to record quotation acceptance");
     } finally {
       setAcceptingQuote(false);
+    }
+  };
+
+  const handleRateCardAccept = async () => {
+    if (!rateCardSignerName.trim()) {
+      alert("Please enter your full name to accept this rate agreement.");
+      return;
+    }
+    if (!rateCardSignature) {
+      alert("Please sign on screen before accepting this rate agreement.");
+      return;
+    }
+    setAcceptingRateCard(true);
+    try {
+      const updated = await publicAcceptRateCard({
+        data: {
+          shareToken: token,
+          acceptedName: rateCardSignerName.trim(),
+          designation: rateCardSignerTitle.trim() || undefined,
+          signatureData: rateCardSignature,
+          stampData: rateCardStamp || undefined,
+        },
+      });
+      setDoc(updated);
+      import("sonner").then(({ toast }) => toast.success("Rate agreement accepted & recorded!"));
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to record rate agreement acceptance");
+    } finally {
+      setAcceptingRateCard(false);
     }
   };
 
@@ -12862,7 +13164,7 @@ export function PublicDoc({ token }: { token: string }) {
 
   const docTitle =
     doc.kind === "ratecard" && (doc as any).rateCard
-      ? `${(doc as any).rateCard.kind === "client" ? "Framework Agreement" : "Master Tariff Card"} ${(doc as any).rateCard.code || ""}`
+      ? `${["client", "client_contract"].includes((doc as any).rateCard.kind) ? "Framework Agreement" : "Master Tariff Card"} ${(doc as any).rateCard.code || ""}`
       : doc.kind === "jobcard" && (doc as any).jobCard
         ? `Job Card ${(doc as any).jobCard.number || ""}`
         : doc.kind === "delivery" && doc.delivery
@@ -12895,6 +13197,8 @@ export function PublicDoc({ token }: { token: string }) {
   const isJobCardSigned = doc.kind === "jobcard" && (doc as any).jobCard?.status === "signed";
   const isDeliverySigned = doc.kind === "delivery" && doc.delivery?.status === "signed";
   const isQuoteAccepted = doc.kind === "quote" && doc.quote?.status === "accepted";
+  const publicRateCard = doc.kind === "ratecard" ? (doc as any).rateCard : undefined;
+  const isRateCardAccepted = Boolean(publicRateCard?.acceptedAt);
 
   const currentHref = typeof window !== "undefined" ? window.location.href : "";
 
@@ -12908,9 +13212,9 @@ export function PublicDoc({ token }: { token: string }) {
           docNumber={docNumber}
           clientName={clientName}
           companyPhones={doc.company.phones}
-          isSigned={isDeliverySigned || isQuoteAccepted || isJobCardSigned}
-          signerName={(doc as any).jobCard?.clientName || doc.delivery?.signedName}
-          signedAt={(doc as any).jobCard?.clientSignedAt || doc.delivery?.signedAt}
+          isSigned={isDeliverySigned || isQuoteAccepted || isJobCardSigned || isRateCardAccepted}
+          signerName={publicRateCard?.acceptedBy || (doc as any).jobCard?.clientName || doc.delivery?.signedName || doc.quote?.acceptedBy}
+          signedAt={publicRateCard?.acceptedAt || (doc as any).jobCard?.clientSignedAt || doc.delivery?.signedAt || doc.quote?.acceptedAt}
           onDownloadDocx={
             doc.kind === "quote" && doc.quote
               ? () => void downloadQuotationDocx(doc.quote!, doc.company, doc.quote!.clientName || clientName || "Client")
@@ -12931,7 +13235,7 @@ export function PublicDoc({ token }: { token: string }) {
                 <div>
                   <h3 className="font-display text-lg font-black text-ink">Accept &amp; Approve Quotation</h3>
                   <p className="text-xs text-muted">
-                    Ready to proceed? Enter your name and optional LPO number to officially accept this quotation online.
+                    Ready to proceed? Enter your name, sign, and optionally add an LPO number and company stamp to accept this quotation.
                   </p>
                 </div>
               </div>
@@ -12962,11 +13266,25 @@ export function PublicDoc({ token }: { token: string }) {
                   />
                 </Field>
 
+                <div>
+                  <label className="block text-xs font-semibold text-muted mb-1">
+                    Your Signature — sign with finger or stylus *
+                  </label>
+                  <SignatureCanvas value={quoteSignature} onChange={setQuoteSignature} />
+                </div>
+
+                <StampUploadField
+                  value={quoteStamp}
+                  onChange={setQuoteStamp}
+                  label="Company Stamp or Seal (optional)"
+                  hint="Upload your company stamp or seal, or take a photo. It will be added to the signed quotation."
+                />
+
                 <div className="pt-2">
                   <Button
                     variant="gold"
                     onClick={() => void handleQuoteAccept()}
-                    disabled={acceptingQuote || !quoteSignerName.trim()}
+                    disabled={acceptingQuote || !quoteSignerName.trim() || !quoteSignature}
                     className="w-full text-base py-3 shadow-md"
                   >
                     {acceptingQuote ? "Recording Acceptance…" : "✓ Accept & Confirm Quotation"}
@@ -13280,6 +13598,70 @@ export function PublicDoc({ token }: { token: string }) {
       {doc.kind === "ratecard" && (doc as any).rateCard ? (
         <div className="mx-auto max-w-4xl grid gap-5">
           <RateCardPaper company={doc.company} card={(doc as any).rateCard} showInternalCosts={false} />
+          {["client", "client_contract"].includes(publicRateCard.kind) && !isRateCardAccepted && publicRateCard.status === "active" ? (
+            <div className="no-print rounded-2xl border-2 border-action/40 bg-card p-5 shadow-lg">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="text-xl">🤝</span>
+                <div>
+                  <h3 className="font-display text-lg font-black text-ink">Accept Client Rate Agreement</h3>
+                  <p className="text-xs text-muted">
+                    Confirm the framework rates and terms by entering your name and signing below. A company stamp is optional.
+                  </p>
+                </div>
+              </div>
+              <div className="grid gap-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Your Full Name (Authorized Officer) *">
+                    <TextInput
+                      value={rateCardSignerName}
+                      onChange={(event) => setRateCardSignerName(event.target.value)}
+                      placeholder="e.g. Grace Wanjiku"
+                    />
+                  </Field>
+                  <Field label="Designation / Title">
+                    <TextInput
+                      value={rateCardSignerTitle}
+                      onChange={(event) => setRateCardSignerTitle(event.target.value)}
+                      placeholder="e.g. Procurement Officer"
+                    />
+                  </Field>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-muted mb-1">
+                    Your Signature — sign with finger or stylus *
+                  </label>
+                  <SignatureCanvas value={rateCardSignature} onChange={setRateCardSignature} />
+                </div>
+                <StampUploadField
+                  value={rateCardStamp}
+                  onChange={setRateCardStamp}
+                  label="Company Stamp or Seal (optional)"
+                  hint="Upload your company stamp or seal, or take a photo. It will be added to the signed rate agreement."
+                />
+                <Button
+                  variant="gold"
+                  onClick={() => void handleRateCardAccept()}
+                  disabled={acceptingRateCard || !rateCardSignerName.trim() || !rateCardSignature}
+                  className="w-full text-base py-3 shadow-md"
+                >
+                  {acceptingRateCard ? "Recording Acceptance…" : "✓ Accept & Sign Rate Agreement"}
+                </Button>
+              </div>
+            </div>
+          ) : isRateCardAccepted ? (
+            <div className="no-print rounded-2xl border-2 border-emerald-500/40 bg-emerald-50/90 p-5 text-center shadow-lg">
+              <h3 className="font-display text-lg font-black text-emerald-800 dark:text-emerald-300">
+                Rate Agreement Accepted &amp; Signed
+              </h3>
+              <p className="mt-1 text-xs text-muted">
+                Accepted by {publicRateCard.acceptedBy}
+                {publicRateCard.acceptedDesignation ? ` (${publicRateCard.acceptedDesignation})` : ""}.
+              </p>
+              <Button variant="gold" onClick={() => triggerSavePdf()} className="mt-3">
+                <Download className="size-3.5" /> Save Signed Copy
+              </Button>
+            </div>
+          ) : null}
           <PublicRateCardEstimator card={(doc as any).rateCard} company={doc.company} currentHref={currentHref} />
         </div>
       ) : null}
@@ -13644,6 +14026,9 @@ export function RateCardsPage() {
   const [importParsed, setImportParsed] = useState<ParsedRateRow[] | null>(null);
   const [importError, setImportError] = useState("");
   const [importTargetCardId, setImportTargetCardId] = useState("");
+  const [importTargetItems, setImportTargetItems] = useState<NonNullable<RateCard["items"]>>([]);
+  const [importTargetLoading, setImportTargetLoading] = useState(false);
+  const [importTargetError, setImportTargetError] = useState("");
   const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
   const [importLoading, setImportLoading] = useState(false);
   const [importNewKind, setImportNewKind] = useState<"master" | "client">("client");
@@ -13662,6 +14047,37 @@ export function RateCardsPage() {
     refresh();
     listClients({ data: "" }).then(setClients).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!importTargetCardId || importTargetCardId === "__new__") {
+      setImportTargetItems([]);
+      setImportTargetLoading(false);
+      setImportTargetError("");
+      return;
+    }
+
+    let active = true;
+    setImportTargetLoading(true);
+    setImportTargetError("");
+    getRateCard({ data: importTargetCardId })
+      .then((card) => {
+        if (active) setImportTargetItems(card.items ?? []);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setImportTargetError(err instanceof Error ? err.message : "Could not inspect the target rate card.");
+        }
+      })
+      .finally(() => {
+        if (active) setImportTargetLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [importTargetCardId]);
+
+  const importReview = reviewRateCardImport(importParsed ?? [], importTargetItems);
 
   // ── Import handler ──────────────────────────────────────────────────────────
   const handleImportFile = async (file: File) => {
@@ -13711,6 +14127,17 @@ export function RateCardsPage() {
   const handleImportSubmit = async () => {
     if (!importParsed || importParsed.length === 0) return;
     if (!importTargetCardId) { setImportError("Please select a Rate Card to import into."); return; }
+    if (importTargetLoading || importTargetError) {
+      setImportError(importTargetError || "Wait for the selected rate card to finish loading.");
+      return;
+    }
+    if (importReview.duplicateRows.length > 0) {
+      setImportError(`Remove duplicate items from import rows ${importReview.duplicateRows.join(", ")} before importing.`);
+      return;
+    }
+    if (importMode === "replace" && !window.confirm(
+      "Replace will remove every existing item and saved internal cost from the target rate card before importing. Continue?",
+    )) return;
     setImportLoading(true);
     try {
       let targetId = importTargetCardId;
@@ -13948,7 +14375,7 @@ export function RateCardsPage() {
                       </span>
                     </div>
                     <p className="text-xs text-muted truncate">
-                      {isClient ? (card.clientName || "Assigned Client") : (card.division === "signage" ? "Signage" : "Branding")}
+                      {isClient ? (card.clientName || "Assigned Client") : divisionDisplayName(card.division, ws?.company)}
                       {card.description ? ` · ${card.description}` : ""}
                     </p>
                   </div>
@@ -13992,7 +14419,7 @@ export function RateCardsPage() {
                           {isClient ? "🏢 Client SLA" : "🏷️ Master"}
                         </span>
                         <span className="text-[11px] text-muted">
-                          {card.division === "signage" ? "🔨 Signage" : "🎨 Branding"}
+                          {card.division === "signage" ? "🔨 " : "🎨 "}{divisionDisplayName(card.division, ws?.company)}
                         </span>
                         {isClient && card.clientName && (
                           <span className="text-[11px] text-muted truncate">· {card.clientName}</span>
@@ -14100,6 +14527,27 @@ export function RateCardsPage() {
                 </span>
                 <span>Previewing first 5 rows</span>
               </div>
+              <div className="rounded-xl border border-line bg-background/50 p-3 text-xs text-muted">
+                {importTargetLoading ? (
+                  <p>Checking the selected rate card for existing items…</p>
+                ) : importTargetError ? (
+                  <p className="text-danger">{importTargetError}</p>
+                ) : (
+                  <>
+                    <p>
+                      {importReview.matchingExistingRows.length} imported item(s) match the selected card and will be updated in Merge mode; {importReview.newItemCount} are new.
+                    </p>
+                    <p className="mt-1">
+                      Merge updates matching Category + Item names. Replace removes every existing item and saved internal cost first.
+                    </p>
+                  </>
+                )}
+              </div>
+              {importReview.duplicateRows.length > 0 && (
+                <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-400">
+                  Duplicate items occur in import rows {importReview.duplicateRows.join(", ")}. Correct the file before importing.
+                </p>
+              )}
 
               {/* Preview Table */}
               <div className="overflow-x-auto rounded-xl border border-line bg-card max-h-48 overflow-y-auto">
@@ -14241,7 +14689,15 @@ export function RateCardsPage() {
             <Button
               variant="gold"
               onClick={() => void handleImportSubmit()}
-              disabled={importLoading || !importParsed || importParsed.length === 0 || !importTargetCardId}
+              disabled={
+                importLoading ||
+                importTargetLoading ||
+                Boolean(importTargetError) ||
+                importReview.duplicateRows.length > 0 ||
+                !importParsed ||
+                importParsed.length === 0 ||
+                !importTargetCardId
+              }
             >
               {importLoading ? "Ingesting Items…" : `Import ${importParsed ? importParsed.length : 0} Items`}
             </Button>
@@ -14606,6 +15062,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
   }
 
   const cardItems = card.items || [];
+  const importReview = reviewRateCardImport(importParsed ?? [], cardItems);
 
   const isBossOrAdmin = canViewCosts;
 
@@ -14933,6 +15390,13 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
 
   const handleImportSubmit = async () => {
     if (!importParsed || importParsed.length === 0 || !card) return;
+    if (importReview.duplicateRows.length > 0) {
+      setImportError(`Remove duplicate items from import rows ${importReview.duplicateRows.join(", ")} before importing.`);
+      return;
+    }
+    if (importMode === "replace" && !window.confirm(
+      "Replace will remove every existing item and saved internal cost from this rate card before importing. Continue?",
+    )) return;
     setImportLoading(true);
     setImportError("");
     try {
@@ -15015,14 +15479,14 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 {rateCardId === "new" ? "New Rate Card" : title || "Rate Card"}
               </h1>
               <span className="rounded-full bg-action/10 border border-action/30 px-2.5 py-0.5 text-2xs font-bold uppercase text-action">
-                {division}
+                {divisionDisplayName(division, ws?.company)}
               </span>
               <span className="rounded-full bg-paper border border-line px-2 py-0.5 text-2xs font-semibold text-muted">
                 {cardKind === "client" ? "Client Framework SLA" : "Master Standard Tariff"}
               </span>
             </div>
             <p className="truncate text-[11px] text-muted">
-              {division === "signage" ? "Touchline Signage" : "Touchline Branding"}
+              {divisionDisplayName(division, ws?.company)}
               {clientId && clients.find((c) => c.id === clientId) ? ` · ${clients.find((c) => c.id === clientId)?.name}` : ""}
               {code ? ` · ${code}` : ""}
             </p>
@@ -15104,12 +15568,12 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
               <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
                 <img
                   src={division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
-                  alt={division}
+                  alt={divisionDisplayName(division, ws?.company)}
                   className="theme-light-only max-h-full max-w-full object-contain"
                 />
                 <img
                   src={division === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
-                  alt={division}
+                  alt={divisionDisplayName(division, ws?.company)}
                   className="theme-dark-only max-h-full max-w-full object-contain"
                 />
               </div>
@@ -15118,8 +15582,8 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 value={division}
                 onChange={(e) => setDivision(e.target.value as any)}
               >
-                <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
-                <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
+                <option value="branding">{divisionDisplayName("branding", ws?.company)} (Apparel, Promo, Print)</option>
+                <option value="signage">{divisionDisplayName("signage", ws?.company)} (3D, LED, Boards, Outdoor)</option>
               </Select>
             </div>
           </Field>
@@ -16758,6 +17222,19 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                     </span>
                     <span>Previewing first 5 rows</span>
                   </div>
+                  <div className="rounded-xl border border-line bg-background/50 p-3 text-xs text-muted">
+                    <p>
+                      {importReview.matchingExistingRows.length} imported item(s) match this card and will be updated in Merge mode; {importReview.newItemCount} are new.
+                    </p>
+                    <p className="mt-1">
+                      Merge updates matching Category + Item names. Replace removes every existing item and saved internal cost first.
+                    </p>
+                  </div>
+                  {importReview.duplicateRows.length > 0 && (
+                    <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-400">
+                      Duplicate items occur in import rows {importReview.duplicateRows.join(", ")}. Correct the file before importing.
+                    </p>
+                  )}
 
                   {/* Preview Table */}
                   <div className="overflow-x-auto rounded-xl border border-line bg-card max-h-48 overflow-y-auto">
@@ -16836,7 +17313,7 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                     <Button
                       variant="gold"
                       onClick={() => void handleImportSubmit()}
-                      disabled={importLoading}
+                      disabled={importLoading || importReview.duplicateRows.length > 0}
                       className="font-bold flex items-center gap-1.5"
                     >
                       <FileSpreadsheet className="size-4" />

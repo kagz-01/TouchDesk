@@ -640,6 +640,8 @@ export const DEFAULT_DOC_PRINT_OPTIONS: Required<DocumentPrintOptions> = {
   showItemSpecs: true,
   showPreparedBy: true,
   showApprovedBy: true,
+  showUnitPrice: true,
+  showLineTotal: true,
   preparedBy: "",
   approvedByName: "",
 };
@@ -654,6 +656,8 @@ const PRINT_OPTION_LABELS: Array<{ key: PrintVisibilityKey; label: string }> = [
   { key: "showCustomerStamp", label: "Customer acceptance block" },
   { key: "showPreparedBy", label: "Show Prepared by" },
   { key: "showApprovedBy", label: "Show Approved by" },
+  { key: "showUnitPrice", label: "Show unit price / rate" },
+  { key: "showLineTotal", label: "Show line total column" },
 ];
 
 /**
@@ -669,9 +673,7 @@ export function PrintOptionsDropdown({
   onBreakdownChange,
   pricingMode,
   onPricingModeChange,
-  onSignoffChange,
-  signoffDisabled = false,
-  fields = ["showItemSpecs", "showTerms", "showBankDetails", "showAuthorityStamp", "showCustomerStamp", "showPreparedBy", "showApprovedBy"],
+  fields = ["showItemSpecs", "showTerms", "showBankDetails", "showAuthorityStamp", "showCustomerStamp", "showPreparedBy", "showApprovedBy", "showUnitPrice", "showLineTotal"],
 }: {
   options: Required<DocumentPrintOptions>;
   onChange: (next: Required<DocumentPrintOptions>) => void;
@@ -679,8 +681,6 @@ export function PrintOptionsDropdown({
   onBreakdownChange?: (mode: "summary" | "detailed") => void;
   pricingMode?: "with_prices" | "technical_no_prices";
   onPricingModeChange?: (mode: "with_prices" | "technical_no_prices") => void;
-  onSignoffChange?: (field: "preparedBy" | "approvedByName", value: string) => void;
-  signoffDisabled?: boolean;
   fields?: PrintVisibilityKey[];
 }) {
   const [open, setOpen] = useState(false);
@@ -698,7 +698,6 @@ export function PrintOptionsDropdown({
 
   const visibleItems = PRINT_OPTION_LABELS.filter((item) => fields.includes(item.key));
   const hiddenCount = visibleItems.filter((item) => !options[item.key]).length;
-  const showSignoffInputs = fields.includes("showPreparedBy") || fields.includes("showApprovedBy");
 
   return (
     <div ref={ref} className="relative">
@@ -735,46 +734,6 @@ export function PrintOptionsDropdown({
             alignLeft ? "left-0" : "right-0",
           ].join(" ")}
         >
-          {showSignoffInputs && (
-            <div className="mb-3 space-y-2 border-b border-line/60 pb-3">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-muted">
-                Document sign-off
-              </p>
-              <p className="text-[10px] leading-relaxed text-muted">
-                Printed names only; setting them does not approve the document.
-              </p>
-              {fields.includes("showPreparedBy") && (
-                <label className="block text-xs font-medium text-ink">
-                  Prepared by
-                  <input
-                    type="text"
-                    value={options.preparedBy}
-                    onChange={(e) => onChange({ ...options, preparedBy: e.target.value.slice(0, 120) })}
-                    onBlur={(e) => onSignoffChange?.("preparedBy", e.currentTarget.value)}
-                    disabled={signoffDisabled}
-                    maxLength={120}
-                    placeholder="Name"
-                    className="mt-1 w-full rounded-lg border border-line bg-background px-2.5 py-1.5 text-xs text-ink outline-none focus:border-gold/60 disabled:opacity-60"
-                  />
-                </label>
-              )}
-              {fields.includes("showApprovedBy") && (
-                <label className="block text-xs font-medium text-ink">
-                  Approved by
-                  <input
-                    type="text"
-                    value={options.approvedByName}
-                    onChange={(e) => onChange({ ...options, approvedByName: e.target.value.slice(0, 120) })}
-                    onBlur={(e) => onSignoffChange?.("approvedByName", e.currentTarget.value)}
-                    disabled={signoffDisabled}
-                    maxLength={120}
-                    placeholder="Name"
-                    className="mt-1 w-full rounded-lg border border-line bg-background px-2.5 py-1.5 text-xs text-ink outline-none focus:border-gold/60 disabled:opacity-60"
-                  />
-                </label>
-              )}
-            </div>
-          )}
           {onPricingModeChange && (
             <div className="mb-3 border-b border-line/60 pb-3">
               <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted">

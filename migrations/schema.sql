@@ -111,6 +111,9 @@ CREATE TABLE IF NOT EXISTS companies (
   admin_approval_limit_cents bigint NOT NULL DEFAULT 0,
   quote_prefix_branding text NOT NULL DEFAULT 'TBR-Q',
   quote_prefix_signage text NOT NULL DEFAULT 'TSG-Q',
+  division_branding_label text NOT NULL DEFAULT 'Branding',
+  division_signage_label text NOT NULL DEFAULT 'Signage',
+  job_stage_config_json text NOT NULL DEFAULT '[]',
   job_prefix text NOT NULL DEFAULT 'JOB',
   jc_prefix text NOT NULL DEFAULT 'JC',
   dn_prefix text NOT NULL DEFAULT 'DN',
@@ -314,6 +317,8 @@ CREATE TABLE IF NOT EXISTS quotations (
   template_name text NOT NULL DEFAULT '',
   tender boolean NOT NULL DEFAULT false,
   breakdown_display_mode text NOT NULL DEFAULT 'summary',
+  show_unit_price boolean NOT NULL DEFAULT true,
+  show_line_total boolean NOT NULL DEFAULT true,
   show_client_logo boolean DEFAULT true,
   created_by text NOT NULL,
   submitted_by text NOT NULL DEFAULT '',
@@ -408,11 +413,22 @@ CREATE TABLE IF NOT EXISTS jobs (
   artwork_approved boolean NOT NULL DEFAULT false,
   artwork_approved_at text NOT NULL DEFAULT '',
   measurements text NOT NULL DEFAULT '',
+  migration_source_ref text NOT NULL DEFAULT '',
+  migration_quote_id text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS jobs_company_idx ON jobs (company_id);
+CREATE UNIQUE INDEX IF NOT EXISTS jobs_migration_source_ref_unique
+  ON jobs (
+    company_id,
+    lower(regexp_replace(btrim(migration_source_ref), '[[:space:]]+', ' ', 'g'))
+  )
+  WHERE btrim(migration_source_ref) <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS jobs_migration_quote_unique
+  ON jobs (company_id, migration_quote_id)
+  WHERE migration_quote_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS quote_allocations (
   id text PRIMARY KEY,
@@ -499,6 +515,8 @@ CREATE TABLE IF NOT EXISTS job_cards (
   company_rep text NOT NULL DEFAULT '',
   company_rep_date text NOT NULL DEFAULT '',
   pricing_mode text NOT NULL DEFAULT 'with_prices',
+  show_unit_price boolean NOT NULL DEFAULT true,
+  show_line_total boolean NOT NULL DEFAULT true,
   lines_json text NOT NULL,
   subtotal_cents bigint NOT NULL DEFAULT 0,
   vat_cents bigint NOT NULL DEFAULT 0,
@@ -583,6 +601,8 @@ CREATE TABLE IF NOT EXISTS invoices (
   etims_provider text NOT NULL DEFAULT '',
   void_reason text NOT NULL DEFAULT '',
   breakdown_display_mode text NOT NULL DEFAULT 'summary',
+  show_unit_price boolean NOT NULL DEFAULT true,
+  show_line_total boolean NOT NULL DEFAULT true,
   prepared_by text NOT NULL DEFAULT '',
   approved_by_name text NOT NULL DEFAULT '',
   created_by text NOT NULL,
@@ -670,6 +690,41 @@ CREATE TABLE IF NOT EXISTS requests (
 );
 
 CREATE INDEX IF NOT EXISTS requests_company_idx ON requests (company_id);
+
+CREATE TABLE IF NOT EXISTS operational_forms (
+  id text PRIMARY KEY,
+  company_id text NOT NULL,
+  kind text NOT NULL,
+  number text NOT NULL DEFAULT '',
+  title text NOT NULL,
+  status text NOT NULL DEFAULT 'draft',
+  priority text NOT NULL DEFAULT 'normal',
+  department text NOT NULL DEFAULT '',
+  requester_name text NOT NULL DEFAULT '',
+  requested_for text NOT NULL DEFAULT '',
+  due_date text NOT NULL DEFAULT '',
+  supplier_id text,
+  job_id text,
+  quote_id text,
+  invoice_id text,
+  payload_json text NOT NULL DEFAULT '{}',
+  prepared_by text NOT NULL DEFAULT '',
+  submitted_by text NOT NULL DEFAULT '',
+  submitted_at timestamptz,
+  approved_by text NOT NULL DEFAULT '',
+  approved_by_name text NOT NULL DEFAULT '',
+  approved_at timestamptz,
+  rejected_reason text NOT NULL DEFAULT '',
+  cancelled_reason text NOT NULL DEFAULT '',
+  created_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS operational_forms_company_kind_idx
+  ON operational_forms (company_id, kind);
+CREATE INDEX IF NOT EXISTS operational_forms_company_status_idx
+  ON operational_forms (company_id, status);
 
 CREATE TABLE IF NOT EXISTS suppliers (
   id text PRIMARY KEY,

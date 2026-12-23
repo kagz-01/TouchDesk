@@ -33,6 +33,8 @@ test("custom permission maps fail closed for unknown permissions", () => {
       manageCompany: false,
       manageTeam: false,
       viewAudit: false,
+      viewForms: true,
+      manageForms: true,
     },
   );
 });

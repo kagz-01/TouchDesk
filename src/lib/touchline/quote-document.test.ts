@@ -43,6 +43,8 @@ const company: Company = {
   adminApprovalLimitCents: 0,
   quotePrefixBranding: "TBR-Q",
   quotePrefixSignage: "TSG-Q",
+  divisionBrandingLabel: "Touchline Branding",
+  divisionSignageLabel: "Touchline Signage",
   jobPrefix: "JOB",
   jcPrefix: "JC",
   dnPrefix: "DN",
