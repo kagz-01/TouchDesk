@@ -53,12 +53,10 @@ still outstanding, so the prepared backup workflow has not been configured or
 run. The workflow is published but disabled; the `touchline-backup` environment
 is restricted to `main`; its non-secret Drive alias is configured, but the
 database URL and rclone config secrets, and the age recipient variable, are
-not. As of 2026-12-16, `main` requires a pull request
-and one independent approval; stale approvals are dismissed, approval is
-required after the last push, administrators are subject to the rule, and force
-pushes and branch deletion are disabled. The designated reviewer's write
-invitation is pending acceptance. The repository is public, so keep account and
-reviewer details in private operations records.
+not. Current GitHub settings allow direct pushes to `main` without required
+pull requests, reviews, or status checks. Administrator enforcement remains
+enabled; force pushes and branch deletion remain disabled. The repository is
+public, so keep account and reviewer details in private operations records.
 The Boss, Admin, and IT support roles share responsibility; named operators
 still need to be assigned. On 2026-12-07,
 after a dependency check and explicit approval, production cleanup removed
@@ -595,11 +593,10 @@ onboarding any unrelated company.
   The script and 05:29 Nairobi-time workflow are published, but the workflow
   is disabled; only its non-secret Drive alias is configured, with no
   credentials or age recipient. Its `touchline-backup` environment is
-  restricted to `main`. As of 2026-12-16, `main` requires a pull request and
-  one independent approval; stale approvals are dismissed, approval is
-  required after the last push, administrators are subject to the rule, and
-  force pushes and branch deletion are disabled. The designated reviewer's
-  write invitation is pending acceptance. Use a maintenance/session-pooler
+  restricted to `main`. Current GitHub settings allow direct pushes to `main`
+  without required pull requests, reviews, or status checks. Administrator
+  enforcement remains enabled; force pushes and branch deletion remain
+  disabled. Use a maintenance/session-pooler
   database connection, age recipient, and rclone config held only in its
   environment secrets and variables. Assign named people from the Boss, Admin,
   and IT support roles, configure alerts, and complete an isolated restore

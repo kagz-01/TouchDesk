@@ -14,14 +14,13 @@ environment secrets, active schedule, notification route, and restore
 capability are still outstanding. The
 workflow is published but disabled; its GitHub Actions environment is limited
 to `main`; only the non-secret Drive alias is configured, with no credentials
-or age recipient. As of 2026-12-16, `main` requires a pull request and one
-independent approval; stale approvals are dismissed, approval is required after
-the last push, administrators are subject to the rule, and force pushes and
-branch deletion are disabled. The designated reviewer's write invitation is
-pending acceptance. This repository is public, so the account email and
-reviewer identity are intentionally kept out of its files. This runbook does
-not evidence a successful production backup or restore. Do not treat the
-documented plan or prepared workflow as proof that recoverable backups exist.
+or age recipient. Current GitHub settings allow direct pushes to `main` without
+required pull requests, reviews, or status checks. Administrator enforcement
+remains enabled; force pushes and branch deletion remain disabled. This
+repository is public, so the account email and reviewer identity are
+intentionally kept out of its files. This runbook does not evidence a
+successful production backup or restore. Do not treat the documented plan or
+prepared workflow as proof that recoverable backups exist.
 
 ## Recovery objectives
 
@@ -56,12 +55,10 @@ is restricted to `main`. Only the non-secret Drive alias is configured; the
 database URL and rclone config secrets, age key pair, and age recipient are
 still outstanding. GitHub settings checked on 2026-12-22 confirm the workflow
 is manually disabled, no environment secrets are set, and only the
-`TOUCHLINE_BACKUP_RCLONE_REMOTE=touchline-drive` variable is configured. As of
-2026-12-16, `main` requires a pull request and one independent approval; stale
-approvals are dismissed, approval is required after the last push,
-administrators are subject to the rule, and force pushes and branch deletion
-are disabled. The designated reviewer's write invitation is pending
-acceptance.
+`TOUCHLINE_BACKUP_RCLONE_REMOTE=touchline-drive` variable is configured.
+Current GitHub settings allow direct pushes to `main` without required pull
+requests, reviews, or status checks. Administrator enforcement remains
+enabled; force pushes and branch deletion remain disabled.
 
 ### Options reviewed
 
