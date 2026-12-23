@@ -94,7 +94,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Forms & Requisitions",
     icon: ClipboardList,
     items: [
-      { href: "/forms", label: "All Forms", icon: ClipboardList, exactSearch: true },
+      { href: "/forms", label: "Form Register", icon: ClipboardList, exactSearch: true },
       ...OPERATIONAL_FORM_KINDS.map((kind) => ({
         href: `/forms?kind=${kind}`,
         ...FORM_NAV_LABELS[kind],
