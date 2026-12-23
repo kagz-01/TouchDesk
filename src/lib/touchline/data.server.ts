@@ -42,6 +42,11 @@ import {
   reviewOpenQuoteImport,
   validateOpenQuoteImportPayload,
 } from "./open-quote-import.ts";
+import {
+  reviewOpenJobImport,
+  validateOpenJobImportPayload,
+} from "./open-job-import.ts";
+import { insertImportedJobWithAllocations } from "./open-job-import.server.ts";
 import { z } from "zod";
 import {
   customerInvoiceStatus,
@@ -2820,6 +2825,24 @@ async function quoteCommittedQuantities(c: Ctx, quoteId: string): Promise<Map<st
   return committed;
 }
 
+async function withQuoteLock<T>(
+  c: Ctx,
+  quoteId: string,
+  operation: (lockedContext: Ctx) => Promise<T>,
+): Promise<T> {
+  if (!c.sql.transaction) throw new Error("Database transactions are unavailable.");
+  return c.sql.transaction(async (sql) => {
+    const lockedContext = { ...c, sql };
+    const quote = (
+      await sql<Row>`select id from quotations
+        where id = ${quoteId} and company_id = ${c.companyId}
+        for update`
+    )[0];
+    if (!quote) throw new Error("Quotation not found.");
+    return operation(lockedContext);
+  });
+}
+
 export async function openJob(
   userId: string,
   quoteId: string,
@@ -2829,47 +2852,318 @@ export async function openJob(
 ) {
   const c = await contextFor(userId);
   assertOperationsWrite(c.effectivePermissions);
-  const quote = await quoteById(c, quoteId);
-  if (quote.status !== "approved" && quote.status !== "accepted") {
-    throw new Error("Approve or have the client accept the quotation before opening a job.");
-  }
-  const includedLines = quote.lines.filter((line) => {
-    const summaryLine = quote.totals.lines.find((totalLine) => totalLine.id === line.id);
-    return summaryLine ? summaryLine.included : true;
+  const jobId = await withQuoteLock(c, quoteId, async (lockedContext) => {
+    const quote = await quoteById(lockedContext, quoteId);
+    if (quote.status !== "approved" && quote.status !== "accepted") {
+      throw new Error("Approve or have the client accept the quotation before opening a job.");
+    }
+    const includedLines = quote.lines.filter((line) => {
+      const summaryLine = quote.totals.lines.find((totalLine) => totalLine.id === line.id);
+      return summaryLine ? summaryLine.included : true;
+    });
+    const allocated = await quoteCommittedQuantities(lockedContext, quote.id);
+    const requested = allocations?.length
+      ? allocations
+      : includedLines.map((line) => ({
+          sourceLineId: line.id,
+          qtyMilli: Math.max(0, line.qtyMilli - (allocated.get(line.id) ?? 0)),
+        }));
+    assertQuoteSplitAllocation(
+      includedLines.map((line) => ({
+        id: line.id,
+        description: line.description,
+        qtyMilli: line.qtyMilli,
+      })),
+      Object.fromEntries(allocated.entries()),
+      requested,
+    );
+    const createdJobId = id();
+    const number = await nextNumber(lockedContext.sql, c.companyId, c.company.jobPrefix);
+    await lockedContext.sql`insert into jobs (id, company_id, number, quote_id, client_id, division, title, lpo_number, stage, priority, assignee, notes)
+      values (${createdJobId}, ${c.companyId}, ${number}, ${quoteId}, ${quote.clientId}, ${quote.division}, ${clip(title, 200) || quote.projectTitle || quote.number},
+        ${clip(lpoNumber, 80)}, ${"Approved"}, ${"normal"}, ${c.userName}, ${""})`;
+    for (const item of requested) {
+      const sourceLineId = clip(item.sourceLineId, 80);
+      const qtyMilli = Math.max(0, int(item.qtyMilli));
+      if (!sourceLineId || qtyMilli <= 0) continue;
+      await lockedContext.sql`insert into quote_allocations (
+        id, company_id, quote_id, child_type, child_id, source_line_id, qty_milli
+      ) values (
+        ${id()}, ${c.companyId}, ${quote.id}, ${"job"}, ${createdJobId}, ${sourceLineId}, ${qtyMilli}
+      )`;
+    }
+    await audit(lockedContext, "create", "job", createdJobId, number);
+    return createdJobId;
   });
-  const allocated = await quoteCommittedQuantities(c, quote.id);
-  const requested = allocations?.length
-    ? allocations
-    : includedLines.map((line) => ({
-        sourceLineId: line.id,
-        qtyMilli: Math.max(0, line.qtyMilli - (allocated.get(line.id) ?? 0)),
-      }));
-  assertQuoteSplitAllocation(
-    includedLines.map((line) => ({
-      id: line.id,
-      description: line.description,
-      qtyMilli: line.qtyMilli,
-    })),
-    Object.fromEntries(allocated.entries()),
-    requested,
-  );
-  const jobId = id();
-  const number = await nextNumber(c.sql, c.companyId, c.company.jobPrefix);
-  await c.sql`insert into jobs (id, company_id, number, quote_id, client_id, division, title, lpo_number, stage, priority, assignee, notes)
-    values (${jobId}, ${c.companyId}, ${number}, ${quoteId}, ${quote.clientId}, ${quote.division}, ${clip(title, 200) || quote.projectTitle || quote.number},
-      ${clip(lpoNumber, 80)}, ${"Approved"}, ${"normal"}, ${c.userName}, ${""})`;
-  for (const item of requested) {
-    const sourceLineId = clip(item.sourceLineId, 80);
-    const qtyMilli = Math.max(0, int(item.qtyMilli));
-    if (!sourceLineId || qtyMilli <= 0) continue;
-    await c.sql`insert into quote_allocations (
-      id, company_id, quote_id, child_type, child_id, source_line_id, qty_milli
-    ) values (
-      ${id()}, ${c.companyId}, ${quote.id}, ${"job"}, ${jobId}, ${sourceLineId}, ${qtyMilli}
-    )`;
-  }
-  await audit(c, "create", "job", jobId, number);
   return getJob(userId, jobId);
+}
+
+async function reviewOpenJobImportInContext(c: Ctx, input: unknown) {
+  const candidates = validateOpenJobImportPayload(input);
+  const clients = await c.sql<Row>`select id, name from clients where company_id = ${c.companyId}`;
+  const quoteRows = await c.sql<Row>`
+    select q.id, q.client_id, q.client_ref, q.number, q.lines_json, q.totals_json,
+      (
+        exists (
+          select 1 from jobs j
+          where j.company_id = q.company_id and j.quote_id = q.id
+        )
+        or exists (
+          select 1 from quote_allocations allocation
+          where allocation.company_id = q.company_id and allocation.quote_id = q.id
+        )
+        or exists (
+          select 1 from delivery_notes delivery
+          where delivery.company_id = q.company_id and delivery.source_quote_id = q.id
+            and delivery.status <> 'void'
+        )
+      ) as occupied
+    from quotations q
+    where q.company_id = ${c.companyId} and q.is_template = false
+  `;
+  const existingJobs = await c.sql<Row>`
+    select migration_source_ref from jobs
+    where company_id = ${c.companyId} and btrim(migration_source_ref) <> ''
+  `;
+  const quotes = quoteRows.map((row) => {
+    const lines = asLines(s(row, "lines_json"));
+    const included = new Set(
+      asTotals(s(row, "totals_json"))
+        .lines.filter((line) => line.included)
+        .map((line) => line.id),
+    );
+    return {
+      id: s(row, "id"),
+      clientId: s(row, "client_id"),
+      clientRef: s(row, "client_ref"),
+      number: s(row, "number"),
+      lineCount: lines.filter((line) => included.has(line.id) && line.qtyMilli > 0).length,
+      occupied: b(row, "occupied"),
+    };
+  });
+  return reviewOpenJobImport(
+    candidates,
+    clients.map((row) => ({ id: s(row, "id"), name: s(row, "name") })),
+    quotes,
+    existingJobs.map((row) => s(row, "migration_source_ref")),
+  );
+}
+
+export async function previewOpenJobImport(userId: string, input: unknown) {
+  const c = await contextFor(userId);
+  assertPricingWrite(c.effectivePermissions);
+  assertOperationsWrite(c.effectivePermissions);
+  return reviewOpenJobImportInContext(c, input);
+}
+
+export async function importOpenJobs(userId: string, input: unknown) {
+  const c = await contextFor(userId);
+  assertPricingWrite(c.effectivePermissions);
+  assertOperationsWrite(c.effectivePermissions);
+  const reviewed = await reviewOpenJobImportInContext(c, input);
+  if (!c.sql.transaction) throw new Error("Database transactions are unavailable.");
+  return c.sql.transaction(async (sql) => {
+    const lockedContext = { ...c, sql };
+    const quoteIds = reviewed
+      .filter((row) => row.status === "ready")
+      .map((row) => row.matchedQuote?.id)
+      .filter((quoteId): quoteId is string => Boolean(quoteId));
+    for (const quoteId of [...new Set(quoteIds)].sort()) {
+      await sql<Row>`select id from quotations
+      where id = ${quoteId} and company_id = ${c.companyId}
+      for update`;
+    }
+    const results: {
+      rowNumber: number;
+      status: "imported" | "duplicate" | "invalid" | "failed" | "not_attempted";
+      message: string;
+      jobId?: string;
+      jobNumber?: string;
+    }[] = reviewed.map((row) => ({
+      rowNumber: row.rowNumber,
+      status:
+        row.status === "invalid"
+          ? "invalid"
+          : row.status === "duplicate"
+            ? "duplicate"
+            : "not_attempted",
+      message:
+        row.status === "invalid"
+          ? row.issues.join(" ")
+          : row.status === "duplicate"
+            ? (row.duplicateReason ?? "Job source reference already exists.")
+            : "Not attempted.",
+    }));
+
+    for (let index = 0; index < reviewed.length; index += 1) {
+      const row = reviewed[index];
+      if (row.status !== "ready") continue;
+      let savepointOpen = false;
+      try {
+        const clientId = row.resolvedClientId;
+        const quoteId = row.matchedQuote?.id;
+        if (!clientId || !quoteId) {
+          results[index] = {
+            rowNumber: row.rowNumber,
+            status: "invalid",
+            message: "Client or source quotation could not be matched; preview the batch again.",
+          };
+          continue;
+        }
+
+        const quote = await quoteById(lockedContext, quoteId);
+        const sourceQuoteRef = row.values.sourceQuoteRef.trim().toLowerCase().replace(/\s+/g, " ");
+        const matchedQuoteRef = quote.clientRef.trim().toLowerCase().replace(/\s+/g, " ");
+        if (quote.clientId !== clientId || matchedQuoteRef !== sourceQuoteRef) {
+          results[index] = {
+            rowNumber: row.rowNumber,
+            status: "invalid",
+            message: "The source quotation changed before import; preview the batch again.",
+          };
+          continue;
+        }
+
+        const existingJob = (
+          await lockedContext.sql<Row>`
+          select id from jobs where company_id = ${c.companyId} and quote_id = ${quoteId} limit 1
+        `
+        )[0];
+        const existingAllocation = (
+          await lockedContext.sql<Row>`
+          select id from quote_allocations where company_id = ${c.companyId} and quote_id = ${quoteId} limit 1
+        `
+        )[0];
+        const existingDelivery = (
+          await lockedContext.sql<Row>`
+          select id from delivery_notes
+          where company_id = ${c.companyId} and source_quote_id = ${quoteId} and status <> 'void'
+          limit 1
+        `
+        )[0];
+        const existingSource = (
+          await lockedContext.sql<Row>`
+          select id from jobs
+          where company_id = ${c.companyId}
+            and lower(regexp_replace(btrim(migration_source_ref), '[[:space:]]+', ' ', 'g')) =
+              ${row.values.sourceJobRef.trim().toLowerCase().replace(/\s+/g, " ")}
+          limit 1
+        `
+        )[0];
+        if (existingJob || existingAllocation || existingDelivery || existingSource) {
+          results[index] = {
+            rowNumber: row.rowNumber,
+            status: "duplicate",
+            message: existingSource
+              ? "Source job reference already exists."
+              : "The source quotation gained linked work after preview; review it before importing.",
+          };
+          continue;
+        }
+
+        const included = new Set(
+          quote.totals.lines.filter((line) => line.included).map((line) => line.id),
+        );
+        const allocations = quote.lines
+          .filter((line) => included.has(line.id) && line.qtyMilli > 0)
+          .map((line) => ({ sourceLineId: line.id, qtyMilli: line.qtyMilli }));
+        if (allocations.length === 0) {
+          results[index] = {
+            rowNumber: row.rowNumber,
+            status: "invalid",
+            message: "The source quotation has no included lines to allocate.",
+          };
+          continue;
+        }
+
+        const jobId = id();
+        await sql.query("SAVEPOINT open_job_import_row");
+        savepointOpen = true;
+        const number = await nextNumber(lockedContext.sql, c.companyId, c.company.jobPrefix);
+        const migrationNotes = [
+          `Migration source job: ${row.values.sourceJobRef}.`,
+          `Source stage: ${row.values.sourceStage}.`,
+          row.values.assignee ? `Source assignee: ${row.values.assignee}.` : "",
+          row.values.notes ? `Source notes: ${row.values.notes}` : "",
+          "Imported On Hold for reconciliation. The source stage and assignee are context only; verify this job before releasing it to work.",
+        ]
+          .filter(Boolean)
+          .join("\n");
+        await insertImportedJobWithAllocations(lockedContext.sql, {
+          id: jobId,
+          companyId: c.companyId,
+          number,
+          quoteId,
+          clientId,
+          division: quote.division,
+          title: row.values.title,
+          lpoNumber: row.values.lpoNumber,
+          deadline: row.values.deadline || null,
+          priority: row.values.priority,
+          assignee: c.userName,
+          notes: migrationNotes,
+          sourceReference: row.values.sourceJobRef,
+          allocations: allocations.map((allocation) => ({
+            ...allocation,
+            id: id(),
+          })),
+        });
+        await audit(
+          lockedContext,
+          "create",
+          "job",
+          jobId,
+          `${number} · migrated ${row.values.sourceJobRef}`,
+        );
+        await sql.query("RELEASE SAVEPOINT open_job_import_row");
+        savepointOpen = false;
+        results[index] = {
+          rowNumber: row.rowNumber,
+          status: "imported",
+          message: "Created On Hold with quotation line allocations for reconciliation.",
+          jobId,
+          jobNumber: number,
+        };
+      } catch (error) {
+        if (savepointOpen) {
+          await sql.query("ROLLBACK TO SAVEPOINT open_job_import_row");
+          await sql.query("RELEASE SAVEPOINT open_job_import_row");
+        }
+        const code =
+          error && typeof error === "object" && "code" in error && typeof error.code === "string"
+            ? error.code
+            : "";
+        if (code === "23505") {
+          results[index] = {
+            rowNumber: row.rowNumber,
+            status: "duplicate",
+            message:
+              "A matching migration source or quotation was saved concurrently; preview again.",
+          };
+          continue;
+        }
+        results[index] = {
+          rowNumber: row.rowNumber,
+          status: "failed",
+          message: "The save failed. Import stopped; review Jobs and Quotations before retrying.",
+        };
+        for (let remaining = index + 1; remaining < reviewed.length; remaining += 1) {
+          if (reviewed[remaining].status === "ready") {
+            results[remaining] = {
+              rowNumber: reviewed[remaining].rowNumber,
+              status: "not_attempted",
+              message: "Not attempted because an earlier job failed.",
+            };
+          }
+        }
+        break;
+      }
+    }
+
+    return {
+      results,
+      importedCount: results.filter((result) => result.status === "imported").length,
+    };
+  });
 }
 
 export async function createDirectJob(
@@ -3315,8 +3609,13 @@ export async function createDirectDelivery(
     vehicleReg?: string;
     preparedBy?: string;
     approvedByName?: string;
-    lines: { sourceLineId?: string; description: string; qtyMilli: number; sectionTitle?: string }[];
-  }
+    lines: {
+      sourceLineId?: string;
+      description: string;
+      qtyMilli: number;
+      sectionTitle?: string;
+    }[];
+  },
 ) {
   const c = await contextFor(userId);
   assertOperationsWrite(c.effectivePermissions);
@@ -3327,7 +3626,9 @@ export async function createDirectDelivery(
   )[0];
   if (!selectedClient) throw new Error("Client not found.");
   if (input.sourceQuoteId && !input.jobId) {
-    throw new Error("Create quotation-based delivery notes from the quotation so remaining quantities are checked.");
+    throw new Error(
+      "Create quotation-based delivery notes from the quotation so remaining quantities are checked.",
+    );
   }
   const linkedJob = input.jobId ? await getJobForContext(userId, c, input.jobId) : null;
   if (linkedJob && linkedJob.job.clientId !== input.clientId) {
@@ -3337,7 +3638,9 @@ export async function createDirectDelivery(
     throw new Error("The source quotation must match the selected job.");
   }
   const sourceQuoteId = linkedJob?.job.quoteId || null;
-  const remainingByLine = new Map((linkedJob?.remaining ?? []).map((line) => [line.sourceLineId, line]));
+  const remainingByLine = new Map(
+    (linkedJob?.remaining ?? []).map((line) => [line.sourceLineId, line]),
+  );
   const requested = (input.lines || []).map((line) => ({
     sourceLineId: clip(line.sourceLineId, 80),
     qtyMilli: Math.max(0, int(line.qtyMilli)),
@@ -3407,91 +3710,100 @@ export async function createDeliveryFromQuote(
     preparedBy?: string;
     approvedByName?: string;
     lines?: { sourceLineId: string; qtyMilli: number }[];
-  }
+  },
 ) {
   const c = await contextFor(userId);
   assertOperationsWrite(c.effectivePermissions);
-  const quote = await quoteById(c, input.quoteId);
-  const clientRow = (await c.sql<Row>`select * from clients where id = ${quote.clientId} and company_id = ${c.companyId}`)[0];
-  const client = clientRow ? mapClient(clientRow) : null;
+  const deliveryId = await withQuoteLock(c, input.quoteId, async (lockedContext) => {
+    const quote = await quoteById(lockedContext, input.quoteId);
+    const clientRow = (
+      await lockedContext.sql<Row>`select * from clients where id = ${quote.clientId} and company_id = ${c.companyId}`
+    )[0];
+    const client = clientRow ? mapClient(clientRow) : null;
 
-  const includedIds = new Set(
-    quote.lines
-      .filter((line) => {
-        const summaryLine = quote.totals.lines.find((t) => t.id === line.id);
-        return summaryLine ? summaryLine.included : true;
-      })
-      .map((line) => line.id),
-  );
-  const allocated = await quoteCommittedQuantities(c, quote.id);
+    const includedIds = new Set(
+      quote.lines
+        .filter((line) => {
+          const summaryLine = quote.totals.lines.find((t) => t.id === line.id);
+          return summaryLine ? summaryLine.included : true;
+        })
+        .map((line) => line.id),
+    );
+    const allocated = await quoteCommittedQuantities(lockedContext, quote.id);
 
-  const requested = input.lines?.length
-    ? input.lines
-    : quote.lines
+    const requested = input.lines?.length
+      ? input.lines
+      : quote.lines
+          .filter((line) => includedIds.has(line.id))
+          .map((line) => ({
+            sourceLineId: line.id,
+            qtyMilli: Math.max(0, line.qtyMilli - (allocated.get(line.id) ?? 0)),
+          }));
+    assertQuoteSplitAllocation(
+      quote.lines
         .filter((line) => includedIds.has(line.id))
         .map((line) => ({
-          sourceLineId: line.id,
-          qtyMilli: Math.max(0, line.qtyMilli - (allocated.get(line.id) ?? 0)),
-        }));
-  assertQuoteSplitAllocation(
-    quote.lines.filter((line) => includedIds.has(line.id)).map((line) => ({
-      id: line.id,
-      description: line.description,
-      qtyMilli: line.qtyMilli,
-    })),
-    Object.fromEntries(allocated.entries()),
-    requested,
-  );
-  const requestedByLine = new Map<string, number>();
-  for (const item of requested) {
-    const sourceLineId = clip(item.sourceLineId, 80);
-    const qtyMilli = Math.max(0, int(item.qtyMilli));
-    if (!includedIds.has(sourceLineId)) throw new Error("A delivery item is not billable on this quotation.");
-    if (qtyMilli <= 0) continue;
-    requestedByLine.set(sourceLineId, (requestedByLine.get(sourceLineId) ?? 0) + qtyMilli);
-  }
-
-  const lines: DeliveryLine[] = [];
-  for (const line of quote.lines) {
-    if (!includedIds.has(line.id)) continue;
-    const qtyMilli = requestedByLine.get(line.id) ?? 0;
-    if (qtyMilli <= 0) continue;
-    const remaining = Math.max(0, line.qtyMilli - (allocated.get(line.id) ?? 0));
-    if (qtyMilli > remaining) {
-      throw new Error(`Delivery quantity exceeds the remaining quantity for "${line.description}".`);
+          id: line.id,
+          description: line.description,
+          qtyMilli: line.qtyMilli,
+        })),
+      Object.fromEntries(allocated.entries()),
+      requested,
+    );
+    const requestedByLine = new Map<string, number>();
+    for (const item of requested) {
+      const sourceLineId = clip(item.sourceLineId, 80);
+      const qtyMilli = Math.max(0, int(item.qtyMilli));
+      if (!includedIds.has(sourceLineId))
+        throw new Error("A delivery item is not billable on this quotation.");
+      if (qtyMilli <= 0) continue;
+      requestedByLine.set(sourceLineId, (requestedByLine.get(sourceLineId) ?? 0) + qtyMilli);
     }
-    let desc = line.description;
-    if (line.pricingType === "sqm" && line.widthMm && line.heightMm) {
-      desc += ` [${line.widthMm}×${line.heightMm} mm]`;
-    } else if (line.pricingType === "linear" && line.lengthMm) {
-      desc += ` [${line.lengthMm} mm]`;
+
+    const lines: DeliveryLine[] = [];
+    for (const line of quote.lines) {
+      if (!includedIds.has(line.id)) continue;
+      const qtyMilli = requestedByLine.get(line.id) ?? 0;
+      if (qtyMilli <= 0) continue;
+      const remaining = Math.max(0, line.qtyMilli - (allocated.get(line.id) ?? 0));
+      if (qtyMilli > remaining) {
+        throw new Error(
+          `Delivery quantity exceeds the remaining quantity for "${line.description}".`,
+        );
+      }
+      let desc = line.description;
+      if (line.pricingType === "sqm" && line.widthMm && line.heightMm) {
+        desc += ` [${line.widthMm}×${line.heightMm} mm]`;
+      } else if (line.pricingType === "linear" && line.lengthMm) {
+        desc += ` [${line.lengthMm} mm]`;
+      }
+      if (line.spec) desc += ` — ${line.spec}`;
+      lines.push({
+        id: id(),
+        sourceLineId: line.id,
+        description: desc,
+        qtyMilli,
+        orderedMilli: qtyMilli,
+        sectionTitle: line.sectionTitle || undefined,
+      });
     }
-    if (line.spec) desc += ` — ${line.spec}`;
-    lines.push({
-      id: id(),
-      sourceLineId: line.id,
-      description: desc,
-      qtyMilli,
-      orderedMilli: qtyMilli,
-      sectionTitle: line.sectionTitle || undefined,
-    });
-  }
 
-  if (lines.length === 0) {
-    throw new Error("This quotation has no billable items to deliver.");
-  }
+    if (lines.length === 0) {
+      throw new Error("This quotation has no billable items to deliver.");
+    }
 
-  const deliveryId = id();
-  const number = await nextNumber(c.sql, c.companyId, c.company.dnPrefix);
-  const driverName = clip(input.driverName, 120);
-  const driverPhone = clip(input.driverPhone, 40);
-  const vehicleReg = clip(input.vehicleReg, 40).toUpperCase();
-  const status = driverName ? "dispatched" : "draft";
-  const dispatchedAt = driverName ? new Date().toISOString() : "";
-  const recipient = input.recipientName || client?.primaryContactName || client?.name || "";
-  const address = input.deliveryAddress || (client ? `${client.physicalAddress || client.town || ""}` : "");
+    const deliveryId = id();
+    const number = await nextNumber(lockedContext.sql, c.companyId, c.company.dnPrefix);
+    const driverName = clip(input.driverName, 120);
+    const driverPhone = clip(input.driverPhone, 40);
+    const vehicleReg = clip(input.vehicleReg, 40).toUpperCase();
+    const status = driverName ? "dispatched" : "draft";
+    const dispatchedAt = driverName ? new Date().toISOString() : "";
+    const recipient = input.recipientName || client?.primaryContactName || client?.name || "";
+    const address =
+      input.deliveryAddress || (client ? `${client.physicalAddress || client.town || ""}` : "");
 
-  await c.sql`insert into delivery_notes (
+    await lockedContext.sql`insert into delivery_notes (
     id, company_id, number, job_id, source_quote_id, client_id, division, status, doc_date, lpo_number,
     recipient_name, delivery_address, driver_name, driver_phone, vehicle_reg, dispatched_at, lines_json, prepared_by, approved_by_name
   ) values (
@@ -3501,15 +3813,17 @@ export async function createDeliveryFromQuote(
     ${clip(input.preparedBy, 120) || c.userName || "Touchline"}, ${clip(input.approvedByName, 120)}
   )`;
 
-  for (const line of lines) {
-    await c.sql`insert into quote_allocations (
+    for (const line of lines) {
+      await lockedContext.sql`insert into quote_allocations (
       id, company_id, quote_id, child_type, child_id, source_line_id, qty_milli
     ) values (
       ${id()}, ${c.companyId}, ${quote.id}, ${"delivery"}, ${deliveryId}, ${line.sourceLineId}, ${line.qtyMilli}
     )`;
-  }
+    }
 
-  await audit(c, "create", "delivery", deliveryId, number);
+    await audit(lockedContext, "create", "delivery", deliveryId, number);
+    return deliveryId;
+  });
   return getDelivery(userId, deliveryId);
 }
 

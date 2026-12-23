@@ -413,11 +413,22 @@ CREATE TABLE IF NOT EXISTS jobs (
   artwork_approved boolean NOT NULL DEFAULT false,
   artwork_approved_at text NOT NULL DEFAULT '',
   measurements text NOT NULL DEFAULT '',
+  migration_source_ref text NOT NULL DEFAULT '',
+  migration_quote_id text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS jobs_company_idx ON jobs (company_id);
+CREATE UNIQUE INDEX IF NOT EXISTS jobs_migration_source_ref_unique
+  ON jobs (
+    company_id,
+    lower(regexp_replace(btrim(migration_source_ref), '[[:space:]]+', ' ', 'g'))
+  )
+  WHERE btrim(migration_source_ref) <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS jobs_migration_quote_unique
+  ON jobs (company_id, migration_quote_id)
+  WHERE migration_quote_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS quote_allocations (
   id text PRIMARY KEY,

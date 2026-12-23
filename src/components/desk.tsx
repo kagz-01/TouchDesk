@@ -46,6 +46,7 @@ import { AttachmentsPanel } from "./attachments-panel";
 import { ClientImportPanel } from "./client-import-panel";
 import { CatalogImportPanel } from "./catalog-import-panel";
 import { OpenQuoteImportPanel } from "./open-quote-import-panel";
+import { OpenJobImportPanel } from "./open-job-import-panel";
 import { NotificationSettings } from "./notification-settings";
 import {
   filterDashboardAlarms,
@@ -2304,6 +2305,12 @@ function StagePill({ stage, label = stage }: { stage: string; label?: string }) 
 
 export function JobsPage() {
   const { ws } = useWs();
+  const permissions = ws?.effectivePermissions ?? ws?.role;
+  const canImportOpenJobs =
+    hasPermission(permissions, "write") &&
+    hasPermission(permissions, "viewOperations") &&
+    hasPermission(permissions, "viewCommercialPricing") &&
+    hasPermission(permissions, "editPricing");
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listJobs>> | null>(null);
   const [clients, setClients] = useState<Awaited<ReturnType<typeof listClients>>>([]);
   const [error, setError] = useState("");
@@ -2311,6 +2318,7 @@ export function JobsPage() {
   const [divisionFilter, setDivisionFilter] = useState<"all" | "branding" | "signage">("all");
   const [search, setSearch] = useState("");
   const [showNewJobModal, setShowNewJobModal] = useState(false);
+  const [showJobImport, setShowJobImport] = useState(false);
   const [creatingJob, setCreatingJob] = useState(false);
   const [viewMode, setViewMode] = useViewMode("jobs", "linear");
   const navigate = useNavigate();
@@ -2410,10 +2418,27 @@ export function JobsPage() {
           <h1 className="font-display text-2xl font-extrabold sm:text-3xl">Production Jobs</h1>
           <p className="text-sm text-muted">Track production through workshop sign-offs, deliveries, and invoicing</p>
         </div>
-        <Button variant="gold" onClick={openModal}>
-          <Plus className="size-4" /> New Job
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {canImportOpenJobs && (
+            <Button
+              variant="ghost"
+              onClick={() => setShowJobImport((visible) => !visible)}
+            >
+              <FileSpreadsheet className="size-4" /> Import open jobs
+            </Button>
+          )}
+          <Button variant="gold" onClick={openModal}>
+            <Plus className="size-4" /> New Job
+          </Button>
+        </div>
       </div>
+
+      {showJobImport && canImportOpenJobs && (
+        <OpenJobImportPanel
+          onClose={() => setShowJobImport(false)}
+          onImported={load}
+        />
+      )}
 
       {/* Unified Filter & Search Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">

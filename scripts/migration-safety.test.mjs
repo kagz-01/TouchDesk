@@ -90,6 +90,57 @@ test("company division label migration backfills Touchline and is repeatable", a
   }
 });
 
+test("open-job source metadata migration preserves jobs and prevents duplicate migration links", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      CREATE TABLE jobs (
+        id text PRIMARY KEY,
+        company_id text NOT NULL,
+        quote_id text NOT NULL
+      );
+      INSERT INTO jobs (id, company_id, quote_id)
+      VALUES ('job-existing', 'company-1', 'quote-existing');
+    `);
+
+    const migration = await readFile(
+      migrationPath("zz_20261222_open_job_migration_metadata.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+    assert.deepEqual(
+      (await db.query(`
+        SELECT id, migration_source_ref, migration_quote_id
+        FROM jobs
+        ORDER BY id
+      `)).rows,
+      [{ id: "job-existing", migration_source_ref: "", migration_quote_id: null }],
+    );
+
+    await db.exec(`
+      INSERT INTO jobs (id, company_id, quote_id, migration_source_ref, migration_quote_id)
+      VALUES ('job-imported', 'company-1', 'quote-1', 'JOB-OLD-1', 'quote-1');
+    `);
+    await assert.rejects(
+      db.exec(`
+        INSERT INTO jobs (id, company_id, quote_id, migration_source_ref, migration_quote_id)
+        VALUES ('job-duplicate-ref', 'company-1', 'quote-2', ' job-old-1 ', 'quote-2');
+      `),
+      /jobs_migration_source_ref_unique/,
+    );
+    await assert.rejects(
+      db.exec(`
+        INSERT INTO jobs (id, company_id, quote_id, migration_source_ref, migration_quote_id)
+        VALUES ('job-duplicate-quote', 'company-1', 'quote-1', 'JOB-OLD-2', 'quote-1');
+      `),
+      /jobs_migration_quote_unique/,
+    );
+  } finally {
+    await db.close();
+  }
+});
+
 test("customer portal workflow migration preserves request data and creates scoped share events", async () => {
   const db = new PGlite();
   try {

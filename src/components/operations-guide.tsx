@@ -170,6 +170,11 @@ const GUIDE_SECTIONS: GuideSection[] = [
         detail:
           "Authorized pricing editors can use Quotations → Import open quotations for up to 100 source quotations and 500 lines. Each client name must match exactly one existing company client; source references are checked for duplicates. Imports create new drafts only; source status is internal context, never approval or acceptance, and no jobs are opened. Compare source and draft totals, then verify tax, dimensions, terms, and validity before sending or starting work. Open jobs and linked documents are not imported.",
       },
+      {
+        title: "Migrate open jobs without releasing production.",
+        detail:
+          "Authorized operations and pricing editors can use Jobs → Import open jobs for up to 100 records. Each job must match one existing client and an existing source quotation; each quotation can be used once and must have no linked work or allocations. Included quote quantities are reserved for the job. Every imported job is On Hold; source stage and assignee are notes only, and the importing user is assigned. Review the source and readiness requirements before moving the job out of On Hold. Job cards, deliveries, invoices, payments, files, artwork approvals, and readiness decisions are not imported.",
+      },
     ],
   },
   {

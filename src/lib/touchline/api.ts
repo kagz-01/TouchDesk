@@ -231,6 +231,20 @@ export const importOpenQuotes = createServerFn({ method: "POST" })
     (await data()).importOpenQuotes(context.userId, input),
   );
 
+export const previewOpenJobImport = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).previewOpenJobImport(context.userId, input),
+  );
+
+export const importOpenJobs = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).importOpenJobs(context.userId, input),
+  );
+
 export const setQuoteStatus = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { id: string; status: string }) => input)
