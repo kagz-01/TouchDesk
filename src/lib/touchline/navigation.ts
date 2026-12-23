@@ -1,6 +1,6 @@
 import type { Permission } from "./permissions.ts";
 
-type NavigableItem = { href: string };
+type NavigableItem = { href: string; requiresManageForms?: boolean };
 type NavigableGroup<TItem extends NavigableItem> = { id: string; items: TItem[] };
 type Permissions = Partial<Record<Permission, boolean>>;
 
@@ -8,7 +8,7 @@ export function navigationItemMatchesLocation(
   href: string,
   pathname: string,
   search: Record<string, unknown>,
-  exactSearch = false,
+  excludedSearchKeys: readonly string[] = [],
 ): boolean {
   const target = new URL(href, "https://touchdesk.local");
   const pathMatches = target.pathname === pathname
@@ -18,8 +18,7 @@ export function navigationItemMatchesLocation(
   const expectedParams = [...target.searchParams.entries()];
   if (!expectedParams.every(([key, value]) => search[key] === value)) return false;
 
-  const currentSearch = Object.entries(search).filter(([, value]) => value !== undefined);
-  return !exactSearch || currentSearch.length === expectedParams.length;
+  return !excludedSearchKeys.some((key) => search[key] !== undefined);
 }
 
 const OPERATIONS_ROLE_PATHS = new Set(["/jobs", "/job-cards", "/deliveries", "/catalog"]);
@@ -89,6 +88,7 @@ export function visibleNavigationGroups<TItem extends NavigableItem, TGroup exte
       );
     }
 
+    items = items.filter((item) => !item.requiresManageForms || permissions.manageForms === true);
     return items.length > 0 ? [{ ...group, items }] : [];
   });
 }

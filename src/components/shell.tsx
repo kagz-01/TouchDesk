@@ -46,7 +46,8 @@ type NavItem = {
   label: string;
   icon: typeof Gauge;
   badge?: string;
-  exactSearch?: boolean;
+  excludeSearch?: string[];
+  requiresManageForms?: boolean;
 };
 
 type NavGroup = {
@@ -57,12 +58,12 @@ type NavGroup = {
 };
 
 const FORM_NAV_LABELS: Record<OperationalFormKind, { label: string; icon: typeof Gauge }> = {
-  purchase_requisition: { label: "Purchase Requisitions", icon: ClipboardList },
-  purchase_order: { label: "Purchase Orders", icon: FileText },
-  goods_received: { label: "Goods Received", icon: PackageCheck },
-  material_requisition: { label: "Material Requisitions", icon: Package },
-  variation_order: { label: "Variation Orders", icon: RotateCw },
-  work_service_request: { label: "Work / Service Requests", icon: Wrench },
+  purchase_requisition: { label: "New Purchase Requisition", icon: ClipboardList },
+  purchase_order: { label: "New Purchase Order", icon: FileText },
+  goods_received: { label: "New Goods Received", icon: PackageCheck },
+  material_requisition: { label: "New Material Requisition", icon: Package },
+  variation_order: { label: "New Variation Order", icon: RotateCw },
+  work_service_request: { label: "New Work / Service Request", icon: Wrench },
 };
 
 const NAV_GROUPS: NavGroup[] = [
@@ -94,10 +95,11 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Forms & Requisitions",
     icon: ClipboardList,
     items: [
-      { href: "/forms", label: "Form Register", icon: ClipboardList, exactSearch: true },
+      { href: "/forms", label: "Form Register", icon: ClipboardList, excludeSearch: ["create"] },
       ...OPERATIONAL_FORM_KINDS.map((kind) => ({
-        href: `/forms?kind=${kind}`,
+        href: `/forms?create=${kind}`,
         ...FORM_NAV_LABELS[kind],
+        requiresManageForms: true,
       })),
     ],
   },
@@ -221,7 +223,7 @@ export function Shell({ children }: { children: ReactNode }) {
     };
     for (const group of NAV_GROUPS) {
       if (group.items.some((item) =>
-        navigationItemMatchesLocation(item.href, path, search, item.exactSearch),
+        navigationItemMatchesLocation(item.href, path, search, item.excludeSearch),
       )) {
         init[group.id] = true;
       }
@@ -233,7 +235,7 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     for (const group of NAV_GROUPS) {
       if (group.items.some((item) =>
-        navigationItemMatchesLocation(item.href, path, search, item.exactSearch),
+        navigationItemMatchesLocation(item.href, path, search, item.excludeSearch),
       )) {
         setOpenGroups((prev) => (prev[group.id] ? prev : { ...prev, [group.id]: true }));
       }
@@ -456,7 +458,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 {visibleNavGroups.map((group) => {
                   const isGroupOpen = !!openGroups[group.id];
                   const hasActiveChild = group.items.some((item) =>
-                    navigationItemMatchesLocation(item.href, path, search, item.exactSearch),
+                    navigationItemMatchesLocation(item.href, path, search, item.excludeSearch),
                   );
                   const GroupIcon = group.icon;
 
@@ -492,7 +494,7 @@ export function Shell({ children }: { children: ReactNode }) {
                       {isGroupOpen && (
                         <div className="relative ml-4 pl-3.5 border-l border-line/60 space-y-0.5 pt-1 pb-1 animate-in fade-in-50 slide-in-from-top-1 duration-150">
                           {group.items.map((item) => {
-                            const active = navigationItemMatchesLocation(item.href, path, search, item.exactSearch);
+                            const active = navigationItemMatchesLocation(item.href, path, search, item.excludeSearch);
                             const ItemIcon = item.icon;
                             return (
                               <Link

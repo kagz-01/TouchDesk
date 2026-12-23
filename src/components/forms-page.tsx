@@ -45,6 +45,27 @@ const FORM_KIND_OPTIONS: Array<{
   { kind: "work_service_request", label: "Work / Service Request", short: "WSR", description: "Request internal or external work, maintenance or a service." },
 ];
 
+type FormCreateMode = "choose" | OperationalFormKind | "";
+type GuidedFormKind = Extract<OperationalFormKind, "purchase_requisition" | "variation_order">;
+type GuidedFormStep = "details" | "items" | "review";
+
+const GUIDED_FORM_STEPS: Record<GuidedFormKind, {
+  id: GuidedFormStep;
+  label: string;
+  description: string;
+}[]> = {
+  purchase_requisition: [
+    { id: "details", label: "Request details", description: "Who needs it, and by when." },
+    { id: "items", label: "Items & justification", description: "What is needed, and why." },
+    { id: "review", label: "Review", description: "Check the document before submission." },
+  ],
+  variation_order: [
+    { id: "details", label: "Change details", description: "Which job is affected, and who is requesting the change." },
+    { id: "items", label: "Scope & impact", description: "Compare the agreed scope with the proposed change." },
+    { id: "review", label: "Review & approval", description: "Check the change and its impact before submitting." },
+  ],
+};
+
 function kindLabel(kind: OperationalFormKind) {
   return FORM_KIND_OPTIONS.find((option) => option.kind === kind)?.label ?? kind;
 }
@@ -147,7 +168,24 @@ function FormPaper({
         ))}
       </section>
 
-      {(form.payload.purpose || form.payload.scope) && (
+      {form.kind === "variation_order" ? (
+        <div className="mt-5 grid gap-4">
+          {form.payload.scope && (
+            <section>
+              <h2 className="text-xs font-black uppercase tracking-wider">
+                {form.payload.purpose ? "Current approved scope" : "Purpose / scope"}
+              </h2>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{form.payload.scope}</p>
+            </section>
+          )}
+          {form.payload.purpose && (
+            <section>
+              <h2 className="text-xs font-black uppercase tracking-wider">Change requested</h2>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{form.payload.purpose}</p>
+            </section>
+          )}
+        </div>
+      ) : (form.payload.purpose || form.payload.scope) && (
         <section className="mt-5">
           <h2 className="text-xs font-black uppercase tracking-wider">Purpose / scope</h2>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">
@@ -157,13 +195,17 @@ function FormPaper({
       )}
       {form.payload.reason && (
         <section className="mt-4">
-          <h2 className="text-xs font-black uppercase tracking-wider">Reason / justification</h2>
+          <h2 className="text-xs font-black uppercase tracking-wider">
+            {form.kind === "variation_order" ? "Reason for change" : "Reason / justification"}
+          </h2>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{form.payload.reason}</p>
         </section>
       )}
 
       <section className="mt-6">
-        <h2 className="mb-2 text-sm font-black uppercase tracking-wider">Items / requirements</h2>
+        <h2 className="mb-2 text-sm font-black uppercase tracking-wider">
+          {form.kind === "variation_order" ? "Change impacts" : "Items / requirements"}
+        </h2>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-sm">
             <thead>
@@ -171,14 +213,18 @@ function FormPaper({
                 <th className="border border-line px-2 py-2 text-left">Description</th>
                 <th className="border border-line px-2 py-2 text-right">Qty</th>
                 <th className="border border-line px-2 py-2 text-left">Unit</th>
-                <th className="border border-line px-2 py-2 text-right">Amount</th>
+                <th className="border border-line px-2 py-2 text-right">
+                  {form.kind === "variation_order" ? "Amount change" : "Amount"}
+                </th>
               </tr>
             </thead>
             <tbody>
               {form.payload.lines.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="border border-line px-3 py-5 text-center text-muted">
-                    No items or requirements recorded.
+                    {form.kind === "variation_order"
+                      ? "No change impacts recorded."
+                      : "No items or requirements recorded."}
                   </td>
                 </tr>
               ) : form.payload.lines.map((line) => (
@@ -199,7 +245,9 @@ function FormPaper({
         </div>
         {form.payload.lines.length > 0 && (
           <div className="mt-2 flex justify-end gap-3 border-t border-line pt-2 text-sm">
-            <span className="font-semibold">Total</span>
+            <span className="font-semibold">
+              {form.kind === "variation_order" ? "Net change" : "Total"}
+            </span>
             <Money cents={total} currencyCode={company?.currencyCode} currencySymbol={company?.currencySymbol} />
           </div>
         )}
@@ -225,10 +273,14 @@ function FormPaper({
 
 export function FormsPage({
   selectedKind: initialKind,
+  createMode: initialCreateMode,
   onSelectedKindChange,
+  onCreateModeChange,
 }: {
   selectedKind: "all" | OperationalFormKind;
+  createMode: FormCreateMode;
   onSelectedKindChange: (kind: "all" | OperationalFormKind) => void;
+  onCreateModeChange: (mode: FormCreateMode) => void;
 }) {
   const [ws, setWs] = useState<Workspace | null>(null);
   const [error, setError] = useState("");
@@ -239,13 +291,19 @@ export function FormsPage({
   const [selectedKind, setSelectedKind] = useState<"all" | OperationalFormKind>(initialKind);
   const [statusFilter, setStatusFilter] = useState<"all" | OperationalForm["status"]>("all");
   const [search, setSearch] = useState("");
-  const [createKind, setCreateKind] = useState<OperationalFormKind | "">("");
+  const [createMode, setCreateMode] = useState<FormCreateMode>(initialCreateMode);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<OperationalForm | null>(null);
   const [savedDraft, setSavedDraft] = useState<OperationalForm | null>(null);
   const [viewMode, setViewMode] = useState<"edit" | "preview">("edit");
+  const [guidedFormStep, setGuidedFormStep] = useState<GuidedFormStep>("details");
   const [reason, setReason] = useState("");
   useEffect(() => setSelectedKind(initialKind), [initialKind]);
+  useEffect(() => setCreateMode(initialCreateMode), [initialCreateMode]);
+  useEffect(() => {
+    setGuidedFormStep("details");
+    setViewMode("edit");
+  }, [draft?.id]);
 
   useEffect(() => {
     getWorkspace().then(setWs).catch((err: unknown) =>
@@ -263,6 +321,11 @@ export function FormsPage({
     listOperationalForms().then(setForms).catch((err: unknown) =>
       setError(err instanceof Error ? err.message : "Could not load forms."),
     );
+  };
+
+  const changeCreateMode = (mode: FormCreateMode) => {
+    setCreateMode(mode);
+    onCreateModeChange(mode);
   };
 
   useEffect(() => {
@@ -321,6 +384,9 @@ export function FormsPage({
   }
 
   const createForm = async (kind: OperationalFormKind) => {
+    if (hasUnsavedChanges && !window.confirm("Discard your unsaved changes and start a new form draft?")) {
+      return;
+    }
     setSaving(true);
     try {
       const form = await saveOperationalForm({
@@ -352,7 +418,7 @@ export function FormsPage({
       setDraft(form);
       setSavedDraft(form);
       setSelectedId(form.id);
-      setCreateKind("");
+      changeCreateMode("");
       setViewMode("edit");
       load();
     } catch (err) {
@@ -475,15 +541,96 @@ export function FormsPage({
     setSelectedId("");
     setDraft(null);
     setSavedDraft(null);
-    setCreateKind("");
+    changeCreateMode("");
     setViewMode("edit");
   };
 
-  if (createKind && canManage) {
+  const createOption = createMode && createMode !== "choose"
+    ? FORM_KIND_OPTIONS.find((option) => option.kind === createMode)
+    : undefined;
+
+  if (createMode && !canManage) {
     return (
       <div className="grid gap-5">
-        <PageTitle title="Create an operational form">
-          <Button variant="ghost" onClick={() => setCreateKind("")}>Back to forms</Button>
+        <PageTitle title="Form creation unavailable">
+          <Button variant="ghost" onClick={backToRegister}>Form Register</Button>
+        </PageTitle>
+        <Panel title="Access restricted">
+          <p className="text-sm text-muted">
+            You can view the form register, but your role cannot create operational forms.
+          </p>
+        </Panel>
+      </div>
+    );
+  }
+
+  if (createOption && canManage) {
+    return (
+      <div className="grid gap-5 pb-8">
+        <div className="no-print sticky top-0 z-30 -mx-4 -mt-4 mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-card/95 px-4 py-2.5 shadow-2xs backdrop-blur-md sm:-mx-6 sm:px-6 sm:-mt-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Button variant="ghost" className="h-10 min-h-10 shrink-0 px-3 text-xs" onClick={backToRegister}>
+              ← <span className="hidden sm:inline">Form Register</span><span className="sm:hidden">Back</span>
+            </Button>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-action">New operational form</p>
+              <h1 className="truncate font-display text-sm font-extrabold text-ink sm:text-base">
+                {createOption.label}
+              </h1>
+            </div>
+          </div>
+          <Button variant="gold" disabled={saving} onClick={() => void createForm(createOption.kind)}>
+            {saving ? "Creating draft…" : `Start ${createOption.short} draft`}
+          </Button>
+        </div>
+
+        {error && (
+          <Panel title="Could not create form">
+            <p className="text-sm text-danger">{error}</p>
+          </Panel>
+        )}
+
+        <div className="mx-auto grid w-full max-w-4xl gap-4">
+          <Panel>
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+              <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gold/15 font-display text-lg font-black text-gold-deep">
+                {createOption.short}
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-bold uppercase tracking-wide text-action">Focused draft</p>
+                <h2 className="mt-1 font-display text-xl font-black text-ink">{createOption.label}</h2>
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">{createOption.description}</p>
+                <p className="mt-4 text-sm text-muted">
+                  Add the details and requirements, preview the document, then submit it for approval.
+                  Starting creates a draft only.
+                </p>
+              </div>
+            </div>
+            <ol className="mt-6 grid gap-2 border-t border-line pt-4 text-sm sm:grid-cols-3">
+              <li className="rounded-xl bg-background/50 px-3 py-2">
+                <span className="mr-2 font-mono text-xs font-bold text-gold-deep">01</span>
+                Complete details
+              </li>
+              <li className="rounded-xl bg-background/50 px-3 py-2">
+                <span className="mr-2 font-mono text-xs font-bold text-gold-deep">02</span>
+                Add requirements
+              </li>
+              <li className="rounded-xl bg-background/50 px-3 py-2">
+                <span className="mr-2 font-mono text-xs font-bold text-gold-deep">03</span>
+                Preview and submit
+              </li>
+            </ol>
+          </Panel>
+        </div>
+      </div>
+    );
+  }
+
+  if (createMode === "choose" && canManage) {
+    return (
+      <div className="grid gap-5">
+        <PageTitle title="Choose a form type">
+          <Button variant="ghost" onClick={backToRegister}>Form Register</Button>
         </PageTitle>
         {error && (
           <Panel title="Could not create form">
@@ -521,6 +668,29 @@ export function FormsPage({
   const editorDraft = getCurrentDraft();
   if (editorDraft) {
     const draft = editorDraft;
+    const isPurchaseRequisition = draft.kind === "purchase_requisition";
+    const isVariationOrder = draft.kind === "variation_order";
+    const guidedFormKind: GuidedFormKind | undefined = isPurchaseRequisition
+      ? "purchase_requisition"
+      : isVariationOrder
+        ? "variation_order"
+        : undefined;
+    const guidedSteps = guidedFormKind ? GUIDED_FORM_STEPS[guidedFormKind] : undefined;
+    const isGuidedForm = Boolean(guidedSteps);
+    const guidedStepIndex = guidedSteps
+      ? Math.max(0, guidedSteps.findIndex((step) => step.id === guidedFormStep))
+      : 0;
+    const currentGuidedStep = guidedSteps?.[guidedStepIndex];
+    const describedLineCount = draft.payload.lines.filter((line) => line.description.trim()).length;
+    const hasProposedChange = Boolean(draft.payload.purpose?.trim());
+    const guidedFormCanSubmit = isPurchaseRequisition
+      ? describedLineCount > 0
+      : !isVariationOrder || hasProposedChange;
+    const goToGuidedStep = (index: number) => {
+      const step = guidedSteps?.[index];
+      if (step) setGuidedFormStep(step.id);
+    };
+
     return (
       <div className="grid gap-5 pb-24 lg:pb-6">
         <div className="no-print sticky top-0 z-30 -mx-4 -mt-4 mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-card/95 px-4 py-2.5 shadow-2xs backdrop-blur-md sm:-mx-6 sm:px-6 sm:-mt-6">
@@ -536,38 +706,63 @@ export function FormsPage({
                 <Pill tone={statusTone(draft.status)}>{draft.status}</Pill>
                 {hasUnsavedChanges && <span className="text-[10px] font-bold text-gold-deep">Unsaved</span>}
               </div>
-              <p className="truncate font-mono text-[11px] text-muted">{draft.number} · {kindLabel(draft.kind)}</p>
+              <p className="truncate font-mono text-[11px] text-muted">
+                {draft.number} · {kindLabel(draft.kind)}
+                {isGuidedForm && ` · Step ${guidedStepIndex + 1} of ${guidedSteps?.length}`}
+              </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <Button
-              variant="ghost"
-              className="h-10 min-h-10 px-3 text-xs"
-              onClick={() => setViewMode(viewMode === "preview" ? "edit" : "preview")}
-            >
-              {viewMode === "preview" ? "Edit form" : "Live preview"}
-            </Button>
-            <Button
-              variant="ghost"
-              className="h-10 min-h-10 px-3 text-xs"
-              onClick={() => {
-                if (viewMode !== "preview") {
-                  setViewMode("preview");
-                  return;
-                }
-                printForm();
-              }}
-            >
-              {viewMode === "preview" ? "Print" : "Print preview"}
-            </Button>
+            {!isGuidedForm && (
+              <>
+                <Button
+                  variant="ghost"
+                  className="h-10 min-h-10 px-3 text-xs"
+                  onClick={() => setViewMode(viewMode === "preview" ? "edit" : "preview")}
+                >
+                  {viewMode === "preview" ? "Edit form" : "Live preview"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="h-10 min-h-10 px-3 text-xs"
+                  onClick={() => {
+                    if (viewMode !== "preview") {
+                      setViewMode("preview");
+                      return;
+                    }
+                    printForm();
+                  }}
+                >
+                  {viewMode === "preview" ? "Print" : "Print preview"}
+                </Button>
+              </>
+            )}
+            {isGuidedForm && guidedFormStep === "review" && (
+              <Button variant="ghost" className="h-10 min-h-10 px-3 text-xs" onClick={printForm}>
+                Print
+              </Button>
+            )}
             {editable && (
               <>
                 <Button className="h-10 min-h-10 px-3 text-xs" onClick={() => void saveDraft()} disabled={saving || !hasUnsavedChanges}>
                   Save draft
                 </Button>
-                <Button variant="gold" className="h-10 min-h-10 px-3 text-xs" onClick={() => void submitDraft()} disabled={saving}>
-                  {hasUnsavedChanges ? "Save & submit" : "Submit"}
-                </Button>
+                {isGuidedForm
+                  ? guidedFormStep === "review" && (
+                    <Button
+                      variant="gold"
+                      className="h-10 min-h-10 px-3 text-xs"
+                      onClick={() => void submitDraft()}
+                      disabled={saving || !guidedFormCanSubmit}
+                    >
+                      {saving ? "Submitting…" : "Submit for approval"}
+                    </Button>
+                  )
+                  : (
+                    <Button variant="gold" className="h-10 min-h-10 px-3 text-xs" onClick={() => void submitDraft()} disabled={saving}>
+                      {hasUnsavedChanges ? "Save & submit" : "Submit"}
+                    </Button>
+                  )}
               </>
             )}
             {draft.status === "submitted" && canManage && (
@@ -591,62 +786,159 @@ export function FormsPage({
           </div>
         )}
 
-        {viewMode === "preview" ? (
+        {!isGuidedForm && viewMode === "preview" ? (
           <FormPaper form={draft} company={ws?.company} />
         ) : (
           <div className="grid gap-4">
-            <Panel title="Form details">
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <Field label="Document title">
-                  <TextInput value={draft.title} disabled={!editable} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
-                </Field>
-                <Field label="Priority">
-                  <Select value={draft.priority} disabled={!editable} onChange={(event) => setDraft({ ...draft, priority: event.target.value as OperationalForm["priority"] })}>
-                    <option value="low">Low</option>
-                    <option value="normal">Normal</option>
-                    <option value="high">High</option>
-                    <option value="urgent">Urgent</option>
-                  </Select>
-                </Field>
-                <Field label="Requester">
-                  <TextInput value={draft.requesterName} disabled={!editable} onChange={(event) => setDraft({ ...draft, requesterName: event.target.value })} />
-                </Field>
-                <Field label="Department">
-                  <TextInput value={draft.department} disabled={!editable} onChange={(event) => setDraft({ ...draft, department: event.target.value })} />
-                </Field>
-                <Field label="Requested for">
-                  <TextInput value={draft.requestedFor} disabled={!editable} onChange={(event) => setDraft({ ...draft, requestedFor: event.target.value })} />
-                </Field>
-                <Field label="Needed / due date">
-                  <TextInput type="date" value={draft.dueDate} disabled={!editable} onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })} />
-                </Field>
-                {["purchase_requisition", "purchase_order", "goods_received"].includes(draft.kind) && (
-                  <Field label="Supplier">
-                    <Select value={draft.supplierId ?? ""} disabled={!editable} onChange={(event) => setDraft({ ...draft, supplierId: event.target.value || undefined })}>
-                      <option value="">No supplier selected</option>
-                      {suppliers.map((supplier) => (
-                        <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
+            {isGuidedForm && guidedSteps && (
+              <>
+                <nav
+                  aria-label={isVariationOrder ? "Variation order steps" : "Purchase requisition steps"}
+                  className="no-print rounded-2xl border border-line bg-card p-3 shadow-2xs sm:p-4"
+                >
+                  <ol className="grid gap-2 sm:grid-cols-3">
+                    {guidedSteps.map((step, index) => {
+                      const active = step.id === guidedFormStep;
+                      return (
+                        <li key={step.id}>
+                          <button
+                            type="button"
+                            aria-current={active ? "step" : undefined}
+                            onClick={() => setGuidedFormStep(step.id)}
+                            className={[
+                              "flex min-h-12 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold",
+                              active
+                                ? "border-gold/60 bg-gold/10 text-ink"
+                                : "border-line bg-background/40 text-muted hover:border-gold/40 hover:text-ink",
+                            ].join(" ")}
+                          >
+                            <span
+                              className={[
+                                "grid size-8 shrink-0 place-items-center rounded-full font-mono text-xs font-bold",
+                                active ? "bg-gold text-on-gold" : "bg-paper text-muted",
+                              ].join(" ")}
+                            >
+                              {String(index + 1).padStart(2, "0")}
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block text-xs font-bold">{step.label}</span>
+                              <span className="mt-0.5 hidden text-[10px] leading-snug text-muted sm:block">
+                                {step.description}
+                              </span>
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </nav>
+                <div className="no-print" aria-live="polite">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-action">
+                    Step {guidedStepIndex + 1} of {guidedSteps.length}
+                  </p>
+                  <h2 className="mt-1 font-display text-xl font-black text-ink">
+                    {currentGuidedStep?.label}
+                  </h2>
+                  <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
+                    {currentGuidedStep?.description}
+                  </p>
+                </div>
+              </>
+            )}
+
+            {(!isGuidedForm || guidedFormStep === "details") && (
+              <Panel title={
+                isPurchaseRequisition
+                  ? "Request details"
+                  : isVariationOrder
+                    ? "Change details"
+                    : "Form details"
+              }>
+                {(isPurchaseRequisition || isVariationOrder) && (
+                  <p className="mb-4 text-sm leading-relaxed text-muted">
+                    {isPurchaseRequisition
+                      ? "Start with who is requesting the purchase and when it is needed. Supplier and job details can be left blank if they are not known yet."
+                      : "Link this change to the affected job and identify who is requesting it. Add a needed-by date when timing matters."}
+                  </p>
+                )}
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  <Field label="Document title">
+                    <TextInput value={draft.title} disabled={!editable} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
+                  </Field>
+                  <Field label="Priority">
+                    <Select value={draft.priority} disabled={!editable} onChange={(event) => setDraft({ ...draft, priority: event.target.value as OperationalForm["priority"] })}>
+                      <option value="low">Low</option>
+                      <option value="normal">Normal</option>
+                      <option value="high">High</option>
+                      <option value="urgent">Urgent</option>
+                    </Select>
+                  </Field>
+                  <Field label="Requester">
+                    <TextInput value={draft.requesterName} disabled={!editable} onChange={(event) => setDraft({ ...draft, requesterName: event.target.value })} />
+                  </Field>
+                  <Field label="Department">
+                    <TextInput value={draft.department} disabled={!editable} onChange={(event) => setDraft({ ...draft, department: event.target.value })} />
+                  </Field>
+                  <Field label="Requested for">
+                    <TextInput value={draft.requestedFor} disabled={!editable} onChange={(event) => setDraft({ ...draft, requestedFor: event.target.value })} />
+                  </Field>
+                  <Field label="Needed / due date">
+                    <TextInput type="date" value={draft.dueDate} disabled={!editable} onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })} />
+                  </Field>
+                  {["purchase_requisition", "purchase_order", "goods_received"].includes(draft.kind) && (
+                    <Field label="Supplier">
+                      <Select value={draft.supplierId ?? ""} disabled={!editable} onChange={(event) => setDraft({ ...draft, supplierId: event.target.value || undefined })}>
+                        <option value="">No supplier selected</option>
+                        {suppliers.map((supplier) => (
+                          <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
+                        ))}
+                      </Select>
+                    </Field>
+                  )}
+                  <Field label="Related job">
+                    <Select value={draft.jobId ?? ""} disabled={!editable} onChange={(event) => setDraft({ ...draft, jobId: event.target.value || undefined })}>
+                      <option value="">No job selected</option>
+                      {jobs.map((job) => (
+                        <option key={job.id} value={job.id}>{job.number} — {job.title}</option>
                       ))}
                     </Select>
                   </Field>
-                )}
-                <Field label="Related job">
-                  <Select value={draft.jobId ?? ""} disabled={!editable} onChange={(event) => setDraft({ ...draft, jobId: event.target.value || undefined })}>
-                    <option value="">No job selected</option>
-                    {jobs.map((job) => (
-                      <option key={job.id} value={job.id}>{job.number} — {job.title}</option>
-                    ))}
-                  </Select>
-                </Field>
-              </div>
-            </Panel>
+                </div>
+              </Panel>
+            )}
 
-            <Panel title="Purpose and context">
+            {(!isGuidedForm || guidedFormStep === "items") && (
+              <>
+            <Panel title={
+              isPurchaseRequisition
+                ? "Purpose and justification"
+                : isVariationOrder
+                  ? "Scope and change"
+                  : "Purpose and context"
+            }>
+              {(isPurchaseRequisition || isVariationOrder) && (
+                <p className="mb-4 text-sm leading-relaxed text-muted">
+                  {isPurchaseRequisition
+                    ? "Explain what the purchase supports and why it is needed. Add each requested product or service as its own item below."
+                    : "Record what was agreed, what needs to change, and why. Add cost or work impacts below; use the notes to explain schedule effects."}
+                </p>
+              )}
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Purpose / scope">
-                  <TextArea value={draft.payload.purpose ?? draft.payload.scope ?? ""} disabled={!editable} onChange={(event) => updatePayload("scope", event.target.value)} />
-                </Field>
-                <Field label="Reason / justification">
+                {isVariationOrder ? (
+                  <>
+                    <Field label="Current approved scope">
+                      <TextArea value={draft.payload.scope ?? ""} disabled={!editable} onChange={(event) => updatePayload("scope", event.target.value)} />
+                    </Field>
+                    <Field label="Change requested">
+                      <TextArea value={draft.payload.purpose ?? ""} disabled={!editable} onChange={(event) => updatePayload("purpose", event.target.value)} />
+                    </Field>
+                  </>
+                ) : (
+                  <Field label="Purpose / scope">
+                    <TextArea value={draft.payload.purpose ?? draft.payload.scope ?? ""} disabled={!editable} onChange={(event) => updatePayload("scope", event.target.value)} />
+                  </Field>
+                )}
+                <Field label={isVariationOrder ? "Reason for change" : "Reason / justification"}>
                   <TextArea value={draft.payload.reason ?? ""} disabled={!editable} onChange={(event) => updatePayload("reason", event.target.value)} />
                 </Field>
                 {draft.kind === "work_service_request" && (
@@ -679,21 +971,53 @@ export function FormsPage({
             </Panel>
 
             <Panel
-              title="Items / requirements"
-              action={editable && (
+              title={
+                isPurchaseRequisition
+                  ? `Requested items (${describedLineCount})`
+                  : isVariationOrder
+                    ? `Change impacts (${describedLineCount})`
+                    : "Items / requirements"
+              }
+              action={editable && (!isGuidedForm || draft.payload.lines.length > 0) && (
                 <Button
                   variant="ghost"
                   className="min-h-10 px-3 text-xs"
                   onClick={() => setDraft({ ...draft, payload: { ...draft.payload, lines: [...draft.payload.lines, newLine()] } })}
                 >
-                  + Add line
+                  {isPurchaseRequisition
+                    ? "+ Add item"
+                    : isVariationOrder
+                      ? "+ Add impact"
+                      : "+ Add line"}
                 </Button>
               )}
             >
               {draft.payload.lines.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-line p-5 text-center text-sm text-muted">
-                  No items added yet. Add a line when this form needs a quantity or amount breakdown.
-                </p>
+                <div className="rounded-xl border border-dashed border-line p-5 text-center">
+                  <p className="text-sm font-semibold text-ink">
+                    {isPurchaseRequisition
+                      ? "No items added to this request yet"
+                      : isVariationOrder
+                        ? "No impact items added yet"
+                        : "No items added yet"}
+                  </p>
+                  <p className="mx-auto mt-1 max-w-lg text-sm leading-relaxed text-muted">
+                    {isPurchaseRequisition
+                      ? "List each product or service, including its quantity and estimated amount where available."
+                      : isVariationOrder
+                        ? "Add costed work or other impacts when relevant. Use line notes for schedule or delivery changes."
+                        : "Add a line when this form needs a quantity or amount breakdown."}
+                  </p>
+                  {editable && isGuidedForm && (
+                    <Button
+                      variant="ghost"
+                      className="mt-4 min-h-11 px-4"
+                      onClick={() => setDraft({ ...draft, payload: { ...draft.payload, lines: [...draft.payload.lines, newLine()] } })}
+                    >
+                      {isPurchaseRequisition ? "+ Add first item" : "+ Add first impact"}
+                    </Button>
+                  )}
+                </div>
               ) : (
                 <div className="grid gap-3">
                   {draft.payload.lines.map((line, index) => (
@@ -708,8 +1032,15 @@ export function FormsPage({
                         <Field label="Unit">
                           <TextInput value={line.unit} disabled={!editable} onChange={(event) => updateLine(index, { unit: event.target.value })} />
                         </Field>
-                        <Field label="Amount">
-                          <TextInput type="number" min="0" step="0.01" value={(line.amountCents / 100).toFixed(2)} disabled={!editable} onChange={(event) => updateLine(index, { amountCents: Math.round((Number(event.target.value) || 0) * 100) })} />
+                        <Field label={isVariationOrder ? "Amount change (+/-)" : "Amount"}>
+                          <TextInput
+                            type="number"
+                            min={isVariationOrder ? undefined : "0"}
+                            step="0.01"
+                            value={(line.amountCents / 100).toFixed(2)}
+                            disabled={!editable}
+                            onChange={(event) => updateLine(index, { amountCents: Math.round((Number(event.target.value) || 0) * 100) })}
+                          />
                         </Field>
                         {editable && (
                           <Button
@@ -722,7 +1053,7 @@ export function FormsPage({
                         )}
                       </div>
                       {editable && (
-                        <Field label="Line notes">
+                        <Field label={isVariationOrder ? "Impact notes (schedule / delivery)" : "Line notes"}>
                           <TextInput value={line.notes} className="mt-3" onChange={(event) => updateLine(index, { notes: event.target.value })} />
                         </Field>
                       )}
@@ -741,32 +1072,150 @@ export function FormsPage({
                 </div>
               )}
             </Panel>
+              </>
+            )}
 
-            {draft.status === "submitted" && canManage && (
-              <Panel title="Approval decision">
-                <Field label="Decision note">
-                  <TextArea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Add a note when rejecting or cancelling (optional)" />
-                </Field>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Button variant="ghost" onClick={() => void transition("cancel")}>Cancel form</Button>
+            {isGuidedForm && guidedFormStep === "review" && (
+              <>
+                <div className="no-print">
+                  <Panel title={isVariationOrder ? "Review change order" : "Review before submitting"}>
+                    <p className="text-sm leading-relaxed text-muted">
+                      {isVariationOrder
+                        ? "Confirm the original scope, requested change and any cost or schedule impacts. Submit for approval before carrying out the changed work."
+                        : "Check the request details, justification and item quantities. Submitting sends this draft for approval; it does not create a purchase order."}
+                    </p>
+                    {isPurchaseRequisition ? (
+                      <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Requester</p>
+                          <p className="mt-1 text-sm font-semibold text-ink">{draft.requesterName || "Not entered"}</p>
+                          <p className="mt-1 text-xs text-muted">{draft.department || "No department selected"}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Purpose</p>
+                          <p className="mt-1 text-sm font-semibold text-ink">
+                            {draft.payload.purpose || draft.payload.scope || "Not entered"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Requested items</p>
+                          <p className="mt-1 text-sm font-semibold text-ink">
+                            {describedLineCount} {describedLineCount === 1 ? "item" : "items"}
+                          </p>
+                          <p className="mt-1 text-xs text-muted">
+                            {draft.dueDate ? `Needed by ${displayDate(draft.dueDate)}` : "No needed-by date"}
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Requester / job</p>
+                          <p className="mt-1 text-sm font-semibold text-ink">{draft.requesterName || "Not entered"}</p>
+                          <p className="mt-1 text-xs text-muted">
+                            {[draft.department, draft.jobNumber].filter(Boolean).join(" · ") || "No job linked"}
+                          </p>
+                          <p className="mt-1 text-xs text-muted">
+                            {draft.dueDate ? `Needed by ${displayDate(draft.dueDate)}` : "No needed-by date"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Change requested</p>
+                          <p className="mt-1 whitespace-pre-wrap text-sm font-semibold text-ink">
+                            {draft.payload.purpose || "Not entered"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Current approved scope</p>
+                          <p className="mt-1 whitespace-pre-wrap text-sm text-ink">
+                            {draft.payload.scope || "Not entered"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Impact estimate</p>
+                          <p className="mt-1 text-sm font-semibold text-ink">
+                            {describedLineCount} {describedLineCount === 1 ? "impact line" : "impact lines"}
+                          </p>
+                          <p className="mt-1 text-xs text-muted">
+                            Total change:{" "}
+                            <Money
+                              cents={draft.payload.lines.reduce((sum, line) => sum + line.amountCents, 0)}
+                              currencyCode={ws?.company.currencyCode}
+                              currencySymbol={ws?.company.currencySymbol}
+                            />
+                          </p>
+                        </div>
+                        {draft.payload.reason && (
+                          <div className="sm:col-span-2">
+                            <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Reason for change</p>
+                            <p className="mt-1 whitespace-pre-wrap text-sm text-ink">{draft.payload.reason}</p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {editable && !guidedFormCanSubmit && (
+                      <p className="mt-4 rounded-xl border border-gold/40 bg-gold/10 px-3 py-2 text-sm text-ink">
+                        {isPurchaseRequisition
+                          ? "Add at least one item in the Items & justification step to enable submission."
+                          : "Describe the proposed change in Scope & impact to enable submission."}
+                      </p>
+                    )}
+                  </Panel>
                 </div>
-              </Panel>
+                <FormPaper form={draft} company={ws?.company} />
+              </>
             )}
-            {draft.status === "rejected" && draft.rejectedReason && (
-              <Panel title="Returned for changes">
-                <p className="text-sm text-danger">{draft.rejectedReason}</p>
-              </Panel>
+
+            {isGuidedForm && guidedSteps && (
+              <div className="no-print flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+                {guidedStepIndex > 0 ? (
+                  <Button
+                    variant="ghost"
+                    className="min-h-11 px-4"
+                    onClick={() => goToGuidedStep(guidedStepIndex - 1)}
+                  >
+                    Back to {guidedSteps[guidedStepIndex - 1]?.label}
+                  </Button>
+                ) : <span />}
+                {guidedStepIndex < guidedSteps.length - 1 && (
+                  <Button
+                    variant="gold"
+                    className="min-h-11 px-4"
+                    onClick={() => goToGuidedStep(guidedStepIndex + 1)}
+                  >
+                    Continue to {guidedSteps[guidedStepIndex + 1]?.label}
+                  </Button>
+                )}
+              </div>
             )}
-            {draft.status === "cancelled" && draft.cancelledReason && (
-              <Panel title="Cancellation note">
-                <p className="text-sm text-muted">{draft.cancelledReason}</p>
-              </Panel>
-            )}
-            {draft.status === "approved" && (
-              <Panel title="Approval complete">
-                <p className="text-sm text-ok">Approved by {draft.approvedByName || "the approver"}.</p>
-              </Panel>
-            )}
+
+            <div className="no-print grid gap-4">
+              {draft.status === "submitted" && canManage && (
+                <Panel title="Approval decision">
+                  <Field label="Decision note">
+                    <TextArea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Add a note when rejecting or cancelling (optional)" />
+                  </Field>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button variant="ghost" onClick={() => void transition("cancel")}>Cancel form</Button>
+                  </div>
+                </Panel>
+              )}
+              {draft.status === "rejected" && draft.rejectedReason && (
+                <Panel title="Returned for changes">
+                  <p className="text-sm text-danger">{draft.rejectedReason}</p>
+                </Panel>
+              )}
+              {draft.status === "cancelled" && draft.cancelledReason && (
+                <Panel title="Cancellation note">
+                  <p className="text-sm text-muted">{draft.cancelledReason}</p>
+                </Panel>
+              )}
+              {draft.status === "approved" && (
+                <Panel title="Approval complete">
+                  <p className="text-sm text-ok">Approved by {draft.approvedByName || "the approver"}.</p>
+                </Panel>
+              )}
+            </div>
             {editable && (
               <div className="no-print flex justify-end">
                 <Button variant="danger" onClick={() => void removeDraft()}>Delete draft</Button>
@@ -782,7 +1231,7 @@ export function FormsPage({
     <div className="grid gap-5">
       <PageTitle title={selectedKind === "all" ? "Form Register" : kindLabel(selectedKind)}>
         {canManage && (
-          <Button variant="gold" onClick={() => setCreateKind(createKind ? "" : "purchase_requisition")}>
+          <Button variant="gold" onClick={() => changeCreateMode("choose")}>
             + New Form
           </Button>
         )}
@@ -802,28 +1251,6 @@ export function FormsPage({
       {error && (
         <Panel title="Could not complete the action">
           <p className="text-sm text-danger">{error}</p>
-        </Panel>
-      )}
-
-      {createKind && canManage && (
-        <Panel title="Choose a form type">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {FORM_KIND_OPTIONS.map((option) => (
-              <button
-                key={option.kind}
-                type="button"
-                disabled={saving}
-                onClick={() => void createForm(option.kind)}
-                className="rounded-2xl border border-line bg-background/40 p-4 text-left transition hover:border-gold/60 hover:bg-gold/5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-display text-base font-black text-ink">{option.label}</span>
-                  <span className="rounded-md bg-gold/15 px-2 py-1 text-[10px] font-black text-gold-deep">{option.short}</span>
-                </div>
-                <p className="mt-2 text-xs leading-relaxed text-muted">{option.description}</p>
-              </button>
-            ))}
-          </div>
         </Panel>
       )}
 
