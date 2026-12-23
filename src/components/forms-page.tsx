@@ -45,6 +45,8 @@ const FORM_KIND_OPTIONS: Array<{
   { kind: "work_service_request", label: "Work / Service Request", short: "WSR", description: "Request internal or external work, maintenance or a service." },
 ];
 
+type FormCreateMode = "choose" | OperationalFormKind | "";
+
 function kindLabel(kind: OperationalFormKind) {
   return FORM_KIND_OPTIONS.find((option) => option.kind === kind)?.label ?? kind;
 }
@@ -225,10 +227,14 @@ function FormPaper({
 
 export function FormsPage({
   selectedKind: initialKind,
+  createMode: initialCreateMode,
   onSelectedKindChange,
+  onCreateModeChange,
 }: {
   selectedKind: "all" | OperationalFormKind;
+  createMode: FormCreateMode;
   onSelectedKindChange: (kind: "all" | OperationalFormKind) => void;
+  onCreateModeChange: (mode: FormCreateMode) => void;
 }) {
   const [ws, setWs] = useState<Workspace | null>(null);
   const [error, setError] = useState("");
@@ -239,13 +245,14 @@ export function FormsPage({
   const [selectedKind, setSelectedKind] = useState<"all" | OperationalFormKind>(initialKind);
   const [statusFilter, setStatusFilter] = useState<"all" | OperationalForm["status"]>("all");
   const [search, setSearch] = useState("");
-  const [createKind, setCreateKind] = useState<OperationalFormKind | "">("");
+  const [createMode, setCreateMode] = useState<FormCreateMode>(initialCreateMode);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<OperationalForm | null>(null);
   const [savedDraft, setSavedDraft] = useState<OperationalForm | null>(null);
   const [viewMode, setViewMode] = useState<"edit" | "preview">("edit");
   const [reason, setReason] = useState("");
   useEffect(() => setSelectedKind(initialKind), [initialKind]);
+  useEffect(() => setCreateMode(initialCreateMode), [initialCreateMode]);
 
   useEffect(() => {
     getWorkspace().then(setWs).catch((err: unknown) =>
@@ -263,6 +270,11 @@ export function FormsPage({
     listOperationalForms().then(setForms).catch((err: unknown) =>
       setError(err instanceof Error ? err.message : "Could not load forms."),
     );
+  };
+
+  const changeCreateMode = (mode: FormCreateMode) => {
+    setCreateMode(mode);
+    onCreateModeChange(mode);
   };
 
   useEffect(() => {
@@ -321,6 +333,9 @@ export function FormsPage({
   }
 
   const createForm = async (kind: OperationalFormKind) => {
+    if (hasUnsavedChanges && !window.confirm("Discard your unsaved changes and start a new form draft?")) {
+      return;
+    }
     setSaving(true);
     try {
       const form = await saveOperationalForm({
@@ -352,7 +367,7 @@ export function FormsPage({
       setDraft(form);
       setSavedDraft(form);
       setSelectedId(form.id);
-      setCreateKind("");
+      changeCreateMode("");
       setViewMode("edit");
       load();
     } catch (err) {
@@ -475,15 +490,96 @@ export function FormsPage({
     setSelectedId("");
     setDraft(null);
     setSavedDraft(null);
-    setCreateKind("");
+    changeCreateMode("");
     setViewMode("edit");
   };
 
-  if (createKind && canManage) {
+  const createOption = createMode && createMode !== "choose"
+    ? FORM_KIND_OPTIONS.find((option) => option.kind === createMode)
+    : undefined;
+
+  if (createMode && !canManage) {
     return (
       <div className="grid gap-5">
-        <PageTitle title="Create an operational form">
-          <Button variant="ghost" onClick={() => setCreateKind("")}>Back to forms</Button>
+        <PageTitle title="Form creation unavailable">
+          <Button variant="ghost" onClick={backToRegister}>Form Register</Button>
+        </PageTitle>
+        <Panel title="Access restricted">
+          <p className="text-sm text-muted">
+            You can view the form register, but your role cannot create operational forms.
+          </p>
+        </Panel>
+      </div>
+    );
+  }
+
+  if (createOption && canManage) {
+    return (
+      <div className="grid gap-5 pb-8">
+        <div className="no-print sticky top-0 z-30 -mx-4 -mt-4 mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-card/95 px-4 py-2.5 shadow-2xs backdrop-blur-md sm:-mx-6 sm:px-6 sm:-mt-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Button variant="ghost" className="h-10 min-h-10 shrink-0 px-3 text-xs" onClick={backToRegister}>
+              ← <span className="hidden sm:inline">Form Register</span><span className="sm:hidden">Back</span>
+            </Button>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-action">New operational form</p>
+              <h1 className="truncate font-display text-sm font-extrabold text-ink sm:text-base">
+                {createOption.label}
+              </h1>
+            </div>
+          </div>
+          <Button variant="gold" disabled={saving} onClick={() => void createForm(createOption.kind)}>
+            {saving ? "Creating draft…" : `Start ${createOption.short} draft`}
+          </Button>
+        </div>
+
+        {error && (
+          <Panel title="Could not create form">
+            <p className="text-sm text-danger">{error}</p>
+          </Panel>
+        )}
+
+        <div className="mx-auto grid w-full max-w-4xl gap-4">
+          <Panel>
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+              <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gold/15 font-display text-lg font-black text-gold-deep">
+                {createOption.short}
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-bold uppercase tracking-wide text-action">Focused draft</p>
+                <h2 className="mt-1 font-display text-xl font-black text-ink">{createOption.label}</h2>
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">{createOption.description}</p>
+                <p className="mt-4 text-sm text-muted">
+                  Add the details and requirements, preview the document, then submit it for approval.
+                  Starting creates a draft only.
+                </p>
+              </div>
+            </div>
+            <ol className="mt-6 grid gap-2 border-t border-line pt-4 text-sm sm:grid-cols-3">
+              <li className="rounded-xl bg-background/50 px-3 py-2">
+                <span className="mr-2 font-mono text-xs font-bold text-gold-deep">01</span>
+                Complete details
+              </li>
+              <li className="rounded-xl bg-background/50 px-3 py-2">
+                <span className="mr-2 font-mono text-xs font-bold text-gold-deep">02</span>
+                Add requirements
+              </li>
+              <li className="rounded-xl bg-background/50 px-3 py-2">
+                <span className="mr-2 font-mono text-xs font-bold text-gold-deep">03</span>
+                Preview and submit
+              </li>
+            </ol>
+          </Panel>
+        </div>
+      </div>
+    );
+  }
+
+  if (createMode === "choose" && canManage) {
+    return (
+      <div className="grid gap-5">
+        <PageTitle title="Choose a form type">
+          <Button variant="ghost" onClick={backToRegister}>Form Register</Button>
         </PageTitle>
         {error && (
           <Panel title="Could not create form">
@@ -782,7 +878,7 @@ export function FormsPage({
     <div className="grid gap-5">
       <PageTitle title={selectedKind === "all" ? "Form Register" : kindLabel(selectedKind)}>
         {canManage && (
-          <Button variant="gold" onClick={() => setCreateKind(createKind ? "" : "purchase_requisition")}>
+          <Button variant="gold" onClick={() => changeCreateMode("choose")}>
             + New Form
           </Button>
         )}
@@ -802,28 +898,6 @@ export function FormsPage({
       {error && (
         <Panel title="Could not complete the action">
           <p className="text-sm text-danger">{error}</p>
-        </Panel>
-      )}
-
-      {createKind && canManage && (
-        <Panel title="Choose a form type">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {FORM_KIND_OPTIONS.map((option) => (
-              <button
-                key={option.kind}
-                type="button"
-                disabled={saving}
-                onClick={() => void createForm(option.kind)}
-                className="rounded-2xl border border-line bg-background/40 p-4 text-left transition hover:border-gold/60 hover:bg-gold/5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-display text-base font-black text-ink">{option.label}</span>
-                  <span className="rounded-md bg-gold/15 px-2 py-1 text-[10px] font-black text-gold-deep">{option.short}</span>
-                </div>
-                <p className="mt-2 text-xs leading-relaxed text-muted">{option.description}</p>
-              </button>
-            ))}
-          </div>
         </Panel>
       )}
 
