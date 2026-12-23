@@ -46,17 +46,25 @@ const FORM_KIND_OPTIONS: Array<{
 ];
 
 type FormCreateMode = "choose" | OperationalFormKind | "";
-type PurchaseRequisitionStep = "details" | "items" | "review";
+type GuidedFormKind = Extract<OperationalFormKind, "purchase_requisition" | "variation_order">;
+type GuidedFormStep = "details" | "items" | "review";
 
-const PURCHASE_REQUISITION_STEPS: {
-  id: PurchaseRequisitionStep;
+const GUIDED_FORM_STEPS: Record<GuidedFormKind, {
+  id: GuidedFormStep;
   label: string;
   description: string;
-}[] = [
-  { id: "details", label: "Request details", description: "Who needs it, and by when." },
-  { id: "items", label: "Items & justification", description: "What is needed, and why." },
-  { id: "review", label: "Review", description: "Check the document before submission." },
-];
+}[]> = {
+  purchase_requisition: [
+    { id: "details", label: "Request details", description: "Who needs it, and by when." },
+    { id: "items", label: "Items & justification", description: "What is needed, and why." },
+    { id: "review", label: "Review", description: "Check the document before submission." },
+  ],
+  variation_order: [
+    { id: "details", label: "Change details", description: "Which job is affected, and who is requesting the change." },
+    { id: "items", label: "Scope & impact", description: "Compare the agreed scope with the proposed change." },
+    { id: "review", label: "Review & approval", description: "Check the change and its impact before submitting." },
+  ],
+};
 
 function kindLabel(kind: OperationalFormKind) {
   return FORM_KIND_OPTIONS.find((option) => option.kind === kind)?.label ?? kind;
@@ -160,7 +168,24 @@ function FormPaper({
         ))}
       </section>
 
-      {(form.payload.purpose || form.payload.scope) && (
+      {form.kind === "variation_order" ? (
+        <div className="mt-5 grid gap-4">
+          {form.payload.scope && (
+            <section>
+              <h2 className="text-xs font-black uppercase tracking-wider">
+                {form.payload.purpose ? "Current approved scope" : "Purpose / scope"}
+              </h2>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{form.payload.scope}</p>
+            </section>
+          )}
+          {form.payload.purpose && (
+            <section>
+              <h2 className="text-xs font-black uppercase tracking-wider">Change requested</h2>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{form.payload.purpose}</p>
+            </section>
+          )}
+        </div>
+      ) : (form.payload.purpose || form.payload.scope) && (
         <section className="mt-5">
           <h2 className="text-xs font-black uppercase tracking-wider">Purpose / scope</h2>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">
@@ -170,13 +195,17 @@ function FormPaper({
       )}
       {form.payload.reason && (
         <section className="mt-4">
-          <h2 className="text-xs font-black uppercase tracking-wider">Reason / justification</h2>
+          <h2 className="text-xs font-black uppercase tracking-wider">
+            {form.kind === "variation_order" ? "Reason for change" : "Reason / justification"}
+          </h2>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{form.payload.reason}</p>
         </section>
       )}
 
       <section className="mt-6">
-        <h2 className="mb-2 text-sm font-black uppercase tracking-wider">Items / requirements</h2>
+        <h2 className="mb-2 text-sm font-black uppercase tracking-wider">
+          {form.kind === "variation_order" ? "Change impacts" : "Items / requirements"}
+        </h2>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-sm">
             <thead>
@@ -184,14 +213,18 @@ function FormPaper({
                 <th className="border border-line px-2 py-2 text-left">Description</th>
                 <th className="border border-line px-2 py-2 text-right">Qty</th>
                 <th className="border border-line px-2 py-2 text-left">Unit</th>
-                <th className="border border-line px-2 py-2 text-right">Amount</th>
+                <th className="border border-line px-2 py-2 text-right">
+                  {form.kind === "variation_order" ? "Amount change" : "Amount"}
+                </th>
               </tr>
             </thead>
             <tbody>
               {form.payload.lines.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="border border-line px-3 py-5 text-center text-muted">
-                    No items or requirements recorded.
+                    {form.kind === "variation_order"
+                      ? "No change impacts recorded."
+                      : "No items or requirements recorded."}
                   </td>
                 </tr>
               ) : form.payload.lines.map((line) => (
@@ -212,7 +245,9 @@ function FormPaper({
         </div>
         {form.payload.lines.length > 0 && (
           <div className="mt-2 flex justify-end gap-3 border-t border-line pt-2 text-sm">
-            <span className="font-semibold">Total</span>
+            <span className="font-semibold">
+              {form.kind === "variation_order" ? "Net change" : "Total"}
+            </span>
             <Money cents={total} currencyCode={company?.currencyCode} currencySymbol={company?.currencySymbol} />
           </div>
         )}
@@ -261,13 +296,12 @@ export function FormsPage({
   const [draft, setDraft] = useState<OperationalForm | null>(null);
   const [savedDraft, setSavedDraft] = useState<OperationalForm | null>(null);
   const [viewMode, setViewMode] = useState<"edit" | "preview">("edit");
-  const [purchaseRequisitionStep, setPurchaseRequisitionStep] =
-    useState<PurchaseRequisitionStep>("details");
+  const [guidedFormStep, setGuidedFormStep] = useState<GuidedFormStep>("details");
   const [reason, setReason] = useState("");
   useEffect(() => setSelectedKind(initialKind), [initialKind]);
   useEffect(() => setCreateMode(initialCreateMode), [initialCreateMode]);
   useEffect(() => {
-    setPurchaseRequisitionStep("details");
+    setGuidedFormStep("details");
     setViewMode("edit");
   }, [draft?.id]);
 
@@ -635,16 +669,26 @@ export function FormsPage({
   if (editorDraft) {
     const draft = editorDraft;
     const isPurchaseRequisition = draft.kind === "purchase_requisition";
-    const purchaseRequisitionStepIndex = Math.max(
-      0,
-      PURCHASE_REQUISITION_STEPS.findIndex((step) => step.id === purchaseRequisitionStep),
-    );
-    const currentPurchaseRequisitionStep =
-      PURCHASE_REQUISITION_STEPS[purchaseRequisitionStepIndex] ?? PURCHASE_REQUISITION_STEPS[0]!;
-    const requisitionItemCount = draft.payload.lines.filter((line) => line.description.trim()).length;
-    const goToPurchaseRequisitionStep = (index: number) => {
-      const step = PURCHASE_REQUISITION_STEPS[index];
-      if (step) setPurchaseRequisitionStep(step.id);
+    const isVariationOrder = draft.kind === "variation_order";
+    const guidedFormKind: GuidedFormKind | undefined = isPurchaseRequisition
+      ? "purchase_requisition"
+      : isVariationOrder
+        ? "variation_order"
+        : undefined;
+    const guidedSteps = guidedFormKind ? GUIDED_FORM_STEPS[guidedFormKind] : undefined;
+    const isGuidedForm = Boolean(guidedSteps);
+    const guidedStepIndex = guidedSteps
+      ? Math.max(0, guidedSteps.findIndex((step) => step.id === guidedFormStep))
+      : 0;
+    const currentGuidedStep = guidedSteps?.[guidedStepIndex];
+    const describedLineCount = draft.payload.lines.filter((line) => line.description.trim()).length;
+    const hasProposedChange = Boolean(draft.payload.purpose?.trim());
+    const guidedFormCanSubmit = isPurchaseRequisition
+      ? describedLineCount > 0
+      : !isVariationOrder || hasProposedChange;
+    const goToGuidedStep = (index: number) => {
+      const step = guidedSteps?.[index];
+      if (step) setGuidedFormStep(step.id);
     };
 
     return (
@@ -664,12 +708,12 @@ export function FormsPage({
               </div>
               <p className="truncate font-mono text-[11px] text-muted">
                 {draft.number} · {kindLabel(draft.kind)}
-                {isPurchaseRequisition && ` · Step ${purchaseRequisitionStepIndex + 1} of ${PURCHASE_REQUISITION_STEPS.length}`}
+                {isGuidedForm && ` · Step ${guidedStepIndex + 1} of ${guidedSteps?.length}`}
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            {!isPurchaseRequisition && (
+            {!isGuidedForm && (
               <>
                 <Button
                   variant="ghost"
@@ -693,7 +737,7 @@ export function FormsPage({
                 </Button>
               </>
             )}
-            {isPurchaseRequisition && purchaseRequisitionStep === "review" && (
+            {isGuidedForm && guidedFormStep === "review" && (
               <Button variant="ghost" className="h-10 min-h-10 px-3 text-xs" onClick={printForm}>
                 Print
               </Button>
@@ -703,13 +747,13 @@ export function FormsPage({
                 <Button className="h-10 min-h-10 px-3 text-xs" onClick={() => void saveDraft()} disabled={saving || !hasUnsavedChanges}>
                   Save draft
                 </Button>
-                {isPurchaseRequisition
-                  ? purchaseRequisitionStep === "review" && (
+                {isGuidedForm
+                  ? guidedFormStep === "review" && (
                     <Button
                       variant="gold"
                       className="h-10 min-h-10 px-3 text-xs"
                       onClick={() => void submitDraft()}
-                      disabled={saving || requisitionItemCount === 0}
+                      disabled={saving || !guidedFormCanSubmit}
                     >
                       {saving ? "Submitting…" : "Submit for approval"}
                     </Button>
@@ -742,25 +786,25 @@ export function FormsPage({
           </div>
         )}
 
-        {!isPurchaseRequisition && viewMode === "preview" ? (
+        {!isGuidedForm && viewMode === "preview" ? (
           <FormPaper form={draft} company={ws?.company} />
         ) : (
           <div className="grid gap-4">
-            {isPurchaseRequisition && (
+            {isGuidedForm && guidedSteps && (
               <>
                 <nav
-                  aria-label="Purchase requisition steps"
+                  aria-label={isVariationOrder ? "Variation order steps" : "Purchase requisition steps"}
                   className="no-print rounded-2xl border border-line bg-card p-3 shadow-2xs sm:p-4"
                 >
                   <ol className="grid gap-2 sm:grid-cols-3">
-                    {PURCHASE_REQUISITION_STEPS.map((step, index) => {
-                      const active = step.id === purchaseRequisitionStep;
+                    {guidedSteps.map((step, index) => {
+                      const active = step.id === guidedFormStep;
                       return (
                         <li key={step.id}>
                           <button
                             type="button"
                             aria-current={active ? "step" : undefined}
-                            onClick={() => setPurchaseRequisitionStep(step.id)}
+                            onClick={() => setGuidedFormStep(step.id)}
                             className={[
                               "flex min-h-12 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold",
                               active
@@ -790,24 +834,31 @@ export function FormsPage({
                 </nav>
                 <div className="no-print" aria-live="polite">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-action">
-                    Step {purchaseRequisitionStepIndex + 1} of {PURCHASE_REQUISITION_STEPS.length}
+                    Step {guidedStepIndex + 1} of {guidedSteps.length}
                   </p>
                   <h2 className="mt-1 font-display text-xl font-black text-ink">
-                    {currentPurchaseRequisitionStep.label}
+                    {currentGuidedStep?.label}
                   </h2>
                   <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
-                    {currentPurchaseRequisitionStep.description}
+                    {currentGuidedStep?.description}
                   </p>
                 </div>
               </>
             )}
 
-            {(!isPurchaseRequisition || purchaseRequisitionStep === "details") && (
-              <Panel title={isPurchaseRequisition ? "Request details" : "Form details"}>
-                {isPurchaseRequisition && (
+            {(!isGuidedForm || guidedFormStep === "details") && (
+              <Panel title={
+                isPurchaseRequisition
+                  ? "Request details"
+                  : isVariationOrder
+                    ? "Change details"
+                    : "Form details"
+              }>
+                {(isPurchaseRequisition || isVariationOrder) && (
                   <p className="mb-4 text-sm leading-relaxed text-muted">
-                    Start with who is requesting the purchase and when it is needed. Supplier and
-                    job details can be left blank if they are not known yet.
+                    {isPurchaseRequisition
+                      ? "Start with who is requesting the purchase and when it is needed. Supplier and job details can be left blank if they are not known yet."
+                      : "Link this change to the affected job and identify who is requesting it. Add a needed-by date when timing matters."}
                   </p>
                 )}
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -856,20 +907,38 @@ export function FormsPage({
               </Panel>
             )}
 
-            {(!isPurchaseRequisition || purchaseRequisitionStep === "items") && (
+            {(!isGuidedForm || guidedFormStep === "items") && (
               <>
-            <Panel title={isPurchaseRequisition ? "Purpose and justification" : "Purpose and context"}>
-              {isPurchaseRequisition && (
+            <Panel title={
+              isPurchaseRequisition
+                ? "Purpose and justification"
+                : isVariationOrder
+                  ? "Scope and change"
+                  : "Purpose and context"
+            }>
+              {(isPurchaseRequisition || isVariationOrder) && (
                 <p className="mb-4 text-sm leading-relaxed text-muted">
-                  Explain what the purchase supports and why it is needed. Add each requested
-                  product or service as its own item below.
+                  {isPurchaseRequisition
+                    ? "Explain what the purchase supports and why it is needed. Add each requested product or service as its own item below."
+                    : "Record what was agreed, what needs to change, and why. Add cost or work impacts below; use the notes to explain schedule effects."}
                 </p>
               )}
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Purpose / scope">
-                  <TextArea value={draft.payload.purpose ?? draft.payload.scope ?? ""} disabled={!editable} onChange={(event) => updatePayload("scope", event.target.value)} />
-                </Field>
-                <Field label="Reason / justification">
+                {isVariationOrder ? (
+                  <>
+                    <Field label="Current approved scope">
+                      <TextArea value={draft.payload.scope ?? ""} disabled={!editable} onChange={(event) => updatePayload("scope", event.target.value)} />
+                    </Field>
+                    <Field label="Change requested">
+                      <TextArea value={draft.payload.purpose ?? ""} disabled={!editable} onChange={(event) => updatePayload("purpose", event.target.value)} />
+                    </Field>
+                  </>
+                ) : (
+                  <Field label="Purpose / scope">
+                    <TextArea value={draft.payload.purpose ?? draft.payload.scope ?? ""} disabled={!editable} onChange={(event) => updatePayload("scope", event.target.value)} />
+                  </Field>
+                )}
+                <Field label={isVariationOrder ? "Reason for change" : "Reason / justification"}>
                   <TextArea value={draft.payload.reason ?? ""} disabled={!editable} onChange={(event) => updatePayload("reason", event.target.value)} />
                 </Field>
                 {draft.kind === "work_service_request" && (
@@ -902,34 +971,50 @@ export function FormsPage({
             </Panel>
 
             <Panel
-              title={isPurchaseRequisition ? `Requested items (${requisitionItemCount})` : "Items / requirements"}
-              action={editable && (!isPurchaseRequisition || draft.payload.lines.length > 0) && (
+              title={
+                isPurchaseRequisition
+                  ? `Requested items (${describedLineCount})`
+                  : isVariationOrder
+                    ? `Change impacts (${describedLineCount})`
+                    : "Items / requirements"
+              }
+              action={editable && (!isGuidedForm || draft.payload.lines.length > 0) && (
                 <Button
                   variant="ghost"
                   className="min-h-10 px-3 text-xs"
                   onClick={() => setDraft({ ...draft, payload: { ...draft.payload, lines: [...draft.payload.lines, newLine()] } })}
                 >
-                  {isPurchaseRequisition ? "+ Add item" : "+ Add line"}
+                  {isPurchaseRequisition
+                    ? "+ Add item"
+                    : isVariationOrder
+                      ? "+ Add impact"
+                      : "+ Add line"}
                 </Button>
               )}
             >
               {draft.payload.lines.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-line p-5 text-center">
                   <p className="text-sm font-semibold text-ink">
-                    {isPurchaseRequisition ? "No items added to this request yet" : "No items added yet"}
+                    {isPurchaseRequisition
+                      ? "No items added to this request yet"
+                      : isVariationOrder
+                        ? "No impact items added yet"
+                        : "No items added yet"}
                   </p>
                   <p className="mx-auto mt-1 max-w-lg text-sm leading-relaxed text-muted">
                     {isPurchaseRequisition
                       ? "List each product or service, including its quantity and estimated amount where available."
-                      : "Add a line when this form needs a quantity or amount breakdown."}
+                      : isVariationOrder
+                        ? "Add costed work or other impacts when relevant. Use line notes for schedule or delivery changes."
+                        : "Add a line when this form needs a quantity or amount breakdown."}
                   </p>
-                  {editable && isPurchaseRequisition && (
+                  {editable && isGuidedForm && (
                     <Button
                       variant="ghost"
                       className="mt-4 min-h-11 px-4"
                       onClick={() => setDraft({ ...draft, payload: { ...draft.payload, lines: [...draft.payload.lines, newLine()] } })}
                     >
-                      + Add first item
+                      {isPurchaseRequisition ? "+ Add first item" : "+ Add first impact"}
                     </Button>
                   )}
                 </div>
@@ -947,8 +1032,15 @@ export function FormsPage({
                         <Field label="Unit">
                           <TextInput value={line.unit} disabled={!editable} onChange={(event) => updateLine(index, { unit: event.target.value })} />
                         </Field>
-                        <Field label="Amount">
-                          <TextInput type="number" min="0" step="0.01" value={(line.amountCents / 100).toFixed(2)} disabled={!editable} onChange={(event) => updateLine(index, { amountCents: Math.round((Number(event.target.value) || 0) * 100) })} />
+                        <Field label={isVariationOrder ? "Amount change (+/-)" : "Amount"}>
+                          <TextInput
+                            type="number"
+                            min={isVariationOrder ? undefined : "0"}
+                            step="0.01"
+                            value={(line.amountCents / 100).toFixed(2)}
+                            disabled={!editable}
+                            onChange={(event) => updateLine(index, { amountCents: Math.round((Number(event.target.value) || 0) * 100) })}
+                          />
                         </Field>
                         {editable && (
                           <Button
@@ -961,7 +1053,7 @@ export function FormsPage({
                         )}
                       </div>
                       {editable && (
-                        <Field label="Line notes">
+                        <Field label={isVariationOrder ? "Impact notes (schedule / delivery)" : "Line notes"}>
                           <TextInput value={line.notes} className="mt-3" onChange={(event) => updateLine(index, { notes: event.target.value })} />
                         </Field>
                       )}
@@ -983,40 +1075,89 @@ export function FormsPage({
               </>
             )}
 
-            {isPurchaseRequisition && purchaseRequisitionStep === "review" && (
+            {isGuidedForm && guidedFormStep === "review" && (
               <>
                 <div className="no-print">
-                  <Panel title="Review before submitting">
+                  <Panel title={isVariationOrder ? "Review change order" : "Review before submitting"}>
                     <p className="text-sm leading-relaxed text-muted">
-                      Check the request details, justification and item quantities. Submitting sends
-                      this draft for approval; it does not create a purchase order.
+                      {isVariationOrder
+                        ? "Confirm the original scope, requested change and any cost or schedule impacts. Submit for approval before carrying out the changed work."
+                        : "Check the request details, justification and item quantities. Submitting sends this draft for approval; it does not create a purchase order."}
                     </p>
-                    <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Requester</p>
-                        <p className="mt-1 text-sm font-semibold text-ink">{draft.requesterName || "Not entered"}</p>
-                        <p className="mt-1 text-xs text-muted">{draft.department || "No department selected"}</p>
+                    {isPurchaseRequisition ? (
+                      <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Requester</p>
+                          <p className="mt-1 text-sm font-semibold text-ink">{draft.requesterName || "Not entered"}</p>
+                          <p className="mt-1 text-xs text-muted">{draft.department || "No department selected"}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Purpose</p>
+                          <p className="mt-1 text-sm font-semibold text-ink">
+                            {draft.payload.purpose || draft.payload.scope || "Not entered"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Requested items</p>
+                          <p className="mt-1 text-sm font-semibold text-ink">
+                            {describedLineCount} {describedLineCount === 1 ? "item" : "items"}
+                          </p>
+                          <p className="mt-1 text-xs text-muted">
+                            {draft.dueDate ? `Needed by ${displayDate(draft.dueDate)}` : "No needed-by date"}
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Purpose</p>
-                        <p className="mt-1 text-sm font-semibold text-ink">
-                          {draft.payload.purpose || draft.payload.scope || "Not entered"}
-                        </p>
+                    ) : (
+                      <div className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Requester / job</p>
+                          <p className="mt-1 text-sm font-semibold text-ink">{draft.requesterName || "Not entered"}</p>
+                          <p className="mt-1 text-xs text-muted">
+                            {[draft.department, draft.jobNumber].filter(Boolean).join(" · ") || "No job linked"}
+                          </p>
+                          <p className="mt-1 text-xs text-muted">
+                            {draft.dueDate ? `Needed by ${displayDate(draft.dueDate)}` : "No needed-by date"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Change requested</p>
+                          <p className="mt-1 whitespace-pre-wrap text-sm font-semibold text-ink">
+                            {draft.payload.purpose || "Not entered"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Current approved scope</p>
+                          <p className="mt-1 whitespace-pre-wrap text-sm text-ink">
+                            {draft.payload.scope || "Not entered"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Impact estimate</p>
+                          <p className="mt-1 text-sm font-semibold text-ink">
+                            {describedLineCount} {describedLineCount === 1 ? "impact line" : "impact lines"}
+                          </p>
+                          <p className="mt-1 text-xs text-muted">
+                            Total change:{" "}
+                            <Money
+                              cents={draft.payload.lines.reduce((sum, line) => sum + line.amountCents, 0)}
+                              currencyCode={ws?.company.currencyCode}
+                              currencySymbol={ws?.company.currencySymbol}
+                            />
+                          </p>
+                        </div>
+                        {draft.payload.reason && (
+                          <div className="sm:col-span-2">
+                            <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Reason for change</p>
+                            <p className="mt-1 whitespace-pre-wrap text-sm text-ink">{draft.payload.reason}</p>
+                          </div>
+                        )}
                       </div>
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Requested items</p>
-                        <p className="mt-1 text-sm font-semibold text-ink">
-                          {requisitionItemCount} {requisitionItemCount === 1 ? "item" : "items"}
-                        </p>
-                        <p className="mt-1 text-xs text-muted">
-                          {draft.dueDate ? `Needed by ${displayDate(draft.dueDate)}` : "No needed-by date"}
-                        </p>
-                      </div>
-                    </div>
-                    {editable && requisitionItemCount === 0 && (
+                    )}
+                    {editable && !guidedFormCanSubmit && (
                       <p className="mt-4 rounded-xl border border-gold/40 bg-gold/10 px-3 py-2 text-sm text-ink">
-                        Add at least one item in the Items &amp; justification step to enable
-                        submission.
+                        {isPurchaseRequisition
+                          ? "Add at least one item in the Items & justification step to enable submission."
+                          : "Describe the proposed change in Scope & impact to enable submission."}
                       </p>
                     )}
                   </Panel>
@@ -1025,24 +1166,24 @@ export function FormsPage({
               </>
             )}
 
-            {isPurchaseRequisition && (
+            {isGuidedForm && guidedSteps && (
               <div className="no-print flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
-                {purchaseRequisitionStepIndex > 0 ? (
+                {guidedStepIndex > 0 ? (
                   <Button
                     variant="ghost"
                     className="min-h-11 px-4"
-                    onClick={() => goToPurchaseRequisitionStep(purchaseRequisitionStepIndex - 1)}
+                    onClick={() => goToGuidedStep(guidedStepIndex - 1)}
                   >
-                    Back to {PURCHASE_REQUISITION_STEPS[purchaseRequisitionStepIndex - 1]?.label}
+                    Back to {guidedSteps[guidedStepIndex - 1]?.label}
                   </Button>
                 ) : <span />}
-                {purchaseRequisitionStepIndex < PURCHASE_REQUISITION_STEPS.length - 1 && (
+                {guidedStepIndex < guidedSteps.length - 1 && (
                   <Button
                     variant="gold"
                     className="min-h-11 px-4"
-                    onClick={() => goToPurchaseRequisitionStep(purchaseRequisitionStepIndex + 1)}
+                    onClick={() => goToGuidedStep(guidedStepIndex + 1)}
                   >
-                    Continue to {PURCHASE_REQUISITION_STEPS[purchaseRequisitionStepIndex + 1]?.label}
+                    Continue to {guidedSteps[guidedStepIndex + 1]?.label}
                   </Button>
                 )}
               </div>
