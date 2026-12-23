@@ -7,10 +7,11 @@ update. Re-verify live provider and repository settings before relying on
 them. Recovery actions are documented, but production backup settings,
 retention, responders, and restore capability have not yet been verified. The
 user selected Google Drive for daily encrypted off-site dumps on the Free plan
-with 30-day retention and reports that a dedicated Google account has now
-been created for backups. Automation files are prepared, but account security,
-Drive folder and access, OAuth credentials, active schedule, notification
-route, and restore capability have not been configured or verified. The
+with 30-day retention and reports that the dedicated account is secured and
+folder access reviewed; this report has not been independently verified.
+Automation files are prepared, but the age key pair, OAuth credentials, GitHub
+environment secrets, active schedule, notification route, and restore
+capability are still outstanding. The
 workflow is published but disabled; its GitHub Actions environment is limited
 to `main`; only the non-secret Drive alias is configured, with no credentials
 or age recipient. As of 2026-12-16, `main` requires a pull request and one
@@ -39,24 +40,28 @@ guarantees until a restore rehearsal demonstrates them.
 The Supabase dashboard was inspected on 2026-12-07. The organization is on the
 Free plan, and the scheduled-backups page reports no backups. No plan or backup
 setting was changed. On 2026-12-07 the user selected the Free plan with daily
-encrypted off-site dumps and 30-day retention. That approves the direction
-only: no verified company-controlled Drive destination, automation,
-credentials, or restore process has been configured. The current setup does
-not meet the selected recovery targets.
+encrypted off-site dumps and 30-day retention. The user now reports that the
+dedicated Drive account is secured and folder access reviewed; this has not
+been independently verified. The backup workflow remains disabled and
+unconfigured, and no restore process has been demonstrated. The current setup
+does not meet the selected recovery targets.
 
 On 2026-12-09 the user reported creating and designating a dedicated Google
-account for backups. This confirms account creation only; account security,
-Drive folder ownership and permissions, OAuth authorization, and workflow
-credentials remain to be configured and verified. Keep the account email in
-private operational records rather than this public repository. The backup
-workflow has since been published to GitHub and disabled pending credentials.
-The `touchline-backup` environment exists and is restricted to `main`. Only
-the non-secret Drive alias is configured; no credentials or age recipient are
-set. As of 2026-12-16, `main` requires a pull request and one independent
-approval; stale approvals are dismissed, approval is required after the last
-push, administrators are subject to the rule, and force pushes and branch
-deletion are disabled. The designated reviewer's write invitation is pending
-acceptance. No GitHub environment secrets are set.
+account for backups. The user now reports that account security and Drive
+folder access are complete, but these have not been independently verified.
+Keep the account email in private operational records rather than this public
+repository. The backup workflow has since been published to GitHub and
+disabled pending credentials. The `touchline-backup` environment exists and
+is restricted to `main`. Only the non-secret Drive alias is configured; the
+database URL and rclone config secrets, age key pair, and age recipient are
+still outstanding. GitHub settings checked on 2026-12-22 confirm the workflow
+is manually disabled, no environment secrets are set, and only the
+`TOUCHLINE_BACKUP_RCLONE_REMOTE=touchline-drive` variable is configured. As of
+2026-12-16, `main` requires a pull request and one independent approval; stale
+approvals are dismissed, approval is required after the last push,
+administrators are subject to the rule, and force pushes and branch deletion
+are disabled. The designated reviewer's write invitation is pending
+acceptance.
 
 ### Options reviewed
 
@@ -77,9 +82,9 @@ The user-selected path is Free plus daily encrypted dumps to a
 Touchline-controlled Google Drive account. The prepared workflow targets a
 dedicated `TouchDesk-Production-Backups` folder, runs at 05:29 Nairobi time,
 and verifies the encrypted upload before applying 30-day retention. This is
-not yet an active backup: it still requires the account, protected
-credentials, access restrictions, a monitored schedule, a notification
-route, and a successful restore rehearsal. Storage and automation costs
+not yet an active backup: it still requires protected credentials, an age key
+pair, a monitored schedule, a notification route, and a successful restore
+rehearsal. Storage and automation costs
 depend on database size and the selected destination; they have not been
 estimated. Pro plus independent 30-day dumps remains an alternative, but was
 not selected. For a managed-only solution, request Enterprise pricing and
@@ -93,8 +98,8 @@ model once Touchline provisions and secures the destination:
 
 - Store backups in the Touchline-controlled Google Drive account, in the
   dedicated `TouchDesk-Production-Backups` folder, independent of production
-  Supabase. Verify account ownership, MFA and recovery access, folder
-  permissions, and retention permissions before transferring any production
+  Supabase. The user reports that account security and folder access have been
+  set up; record the verification privately before transferring any production
   dump.
 - Create one encrypted database dump every 24 hours at 05:29 Nairobi time.
   The prepared workflow is designed to use `pg_dump` with a supplied
@@ -108,7 +113,7 @@ model once Touchline provisions and secures the destination:
 - The user selected the Boss, Admin, and IT support as the responsible roles.
   Record named individuals and their specific duties; require MFA, separate
   accounts, least privilege, and access/audit logs. Configure the GitHub
-Actions `touchline-backup` environment, which allows `main` only. `main`
+  Actions `touchline-backup` environment, which allows `main` only. `main`
 requires a pull request and one independent approval; stale approvals are
 dismissed, approval is required after the last push, administrators are
 subject to the rule, and force pushes and branch deletion are disabled. Wait
@@ -125,6 +130,36 @@ repository-wide secrets. Then set the
 - Before relying on the process, restore a backup to an isolated environment
   and verify the database and attached files. Repeat the restore rehearsal
   quarterly and securely remove temporary recovery copies afterward.
+
+### First-run credential setup
+
+Complete these steps on company-controlled devices and provider consoles. Never
+paste credentials, OAuth tokens, database URLs, or private keys into this
+repository, issues, chat, or workflow logs.
+
+1. Generate an age key pair on a trusted operations device. Store the private
+   identity in the approved secret manager, separate from Google Drive, and
+   arrange a controlled recovery copy. Treat loss of the private identity as
+   loss of access to every encrypted backup. Only the public recipient belongs
+   in the GitHub environment variable `TOUCHLINE_BACKUP_AGE_RECIPIENT`.
+2. Configure the dedicated Google Drive remote with rclone on a trusted
+   operations device. Its configuration contains an OAuth refresh token; store
+   the complete configuration only as the `TOUCHLINE_BACKUP_RCLONE_CONFIG`
+   secret in the `touchline-backup` GitHub environment.
+3. Add `TOUCHLINE_BACKUP_DATABASE_URL` as an environment secret using the
+   approved maintenance/session-pooler connection compatible with the
+   production PostgreSQL version. Do not use the application's transaction
+   pooler URL. Keep `TOUCHLINE_BACKUP_RCLONE_REMOTE=touchline-drive` as an
+   environment variable; do not make secrets repository-wide.
+4. Confirm the environment allows only the intended protected branch and that
+   its required reviewers and access restrictions are current. Then enable the
+   workflow and manually dispatch one run. Check the workflow result and the
+   Drive folder for the expected encrypted `.dump.age` file. Do not treat a
+   successful upload/checksum as proof that the backup can be restored.
+5. Perform and record an isolated restore rehearsal before relying on the
+   backup schedule or calling Phase 1 complete. Keep the age private identity
+   available to the authorized recovery operator without storing it beside the
+   backups.
 
 Recommended accountability (people still need to be named): the Boss owns
 business approval and recovery go/no-go; the Admin coordinates operational

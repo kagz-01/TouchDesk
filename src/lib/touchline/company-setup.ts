@@ -11,6 +11,8 @@ type CompanySetupFields = Pick<
   | "defaultTerms"
   | "quotePrefixBranding"
   | "quotePrefixSignage"
+  | "divisionBrandingLabel"
+  | "divisionSignageLabel"
   | "jobPrefix"
   | "jcPrefix"
   | "dnPrefix"
@@ -62,6 +64,15 @@ export function getCompanySetupChecks(company: CompanySetupFields) {
       id: "documents",
       label: "Document numbering",
       complete: prefixes.every((prefix) => Boolean(prefix.trim())),
+    },
+    {
+      id: "divisions",
+      label: "Division labels",
+      complete:
+        Boolean(company.divisionBrandingLabel.trim()) &&
+        Boolean(company.divisionSignageLabel.trim()) &&
+        company.divisionBrandingLabel.trim().toLowerCase() !==
+          company.divisionSignageLabel.trim().toLowerCase(),
     },
     {
       id: "workflow",

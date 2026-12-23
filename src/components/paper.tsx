@@ -3,6 +3,7 @@ import { measureMilli } from "@/lib/touchline/calc";
 import { formatCurrency, formatMilli, mulDivRound, todayNairobi } from "@/lib/touchline/money";
 import type { Company, DeliveryNote, Division, DocLine, Invoice, JobCard, Quotation, RateCard, StatementLedgerEntry, StatementSummary } from "@/lib/touchline/types";
 import { CompanyAuthority, CustomerStampBox } from "./stamps";
+import { divisionDisplayName } from "@/lib/touchline/division-labels";
 import {
   customerVisibleBreakdownItems,
   quotationPriceModeLabel,
@@ -32,7 +33,7 @@ export function Letterhead({
         <div className="flex items-center gap-3">
           <img
             src={uploaded}
-            alt={division === "signage" ? "Touchline Signage" : "Touchline Branding"}
+            alt={divisionDisplayName(division, company)}
             className="h-16 w-auto max-w-72 object-contain"
           />
         </div>
@@ -51,6 +52,9 @@ export function Letterhead({
         </div>
       </div>
       <div className="text-right">
+        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted">
+          {divisionDisplayName(division, company)}
+        </p>
         <span className="inline-block rounded-lg bg-[#c4962c] px-4 py-1.5 font-display text-xs sm:text-sm font-black uppercase tracking-widest text-[#1c1914] shadow-xs">
           {title}
         </span>
@@ -1618,7 +1622,7 @@ export function RateCardPaper({
               { label: "AGREEMENT / TITLE", value: card.title },
               { label: "TYPE", value: card.kind === "client" || card.kind === "client_contract" ? "Client Framework SLA" : "Master Standard Tariff" },
               { label: "CLIENT", value: card.clientName || "All Clients / Touchline Standard" },
-              { label: "DIVISION", value: card.division === "branding" ? "Touchline Branding" : card.division === "signage" ? "Touchline Signage" : "All Divisions" },
+              { label: "DIVISION", value: divisionDisplayName(card.division, company) },
             ]}
           />
           <Meta

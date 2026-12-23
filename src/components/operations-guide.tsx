@@ -67,7 +67,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         title: "Personalize the job workflow.",
         detail:
-          "A user with Company Profile permission can rename and reorder the standard job stages in Settings → Company Profile. Save Company Settings to apply the labels to job views. Stage identities and workflow rules remain fixed; stages cannot currently be added or removed.",
+         "A user with Company Profile permission can set the two division display labels and rename or reorder the standard job stages in Settings → Company Profile. Save Company Settings to apply the labels throughout the workspace and on documents. Division identities, job-stage identities, and workflow rules remain fixed; adding or removing divisions or stages is not supported.",
       },
       {
         title: "Protect your account.",
@@ -124,6 +124,11 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Review the contact, company, phone/email, product, division, quantity, deadline, and message. Contact the customer to confirm missing scope. Search Clients before creating a record; make sure the client name matches the request's company name (or contact name when no company was supplied), because conversion reuses a matching name and otherwise creates a client. Add or correct client contacts before conversion; an existing client's contacts are not automatically updated from the request.",
       },
       {
+        title: "Import client records carefully.",
+        detail:
+          "Use Clients → Import CSV and the provided template for up to 500 new records. Review invalid rows and matches by client name or KRA PIN before confirming. The import creates new clients only; it never updates an existing client. It supports one primary contact but does not migrate sites, linked work, financial history, credit limits, withholding-tax settings, or logos. If a batch stops after a save error, check the Clients register before retrying because earlier rows may already have been created.",
+      },
+      {
         title: "Convert the request and complete the draft.",
         detail:
           "After confirming the customer and scope, use Make quotation. TouchDesk links the request to a new draft and marks it quoted; the initial line has a zero selling rate. Complete the client, specifications, dimensions, quantities, units, tax, validity, delivery scope, and terms, then follow the internal approval process before sending. If the record is already linked to a quotation, open that quotation rather than converting it again.",
@@ -160,6 +165,16 @@ const GUIDE_SECTIONS: GuideSection[] = [
         detail:
           "Share the quotation’s document link with the intended customer contact. The customer must enter their name and draw a signature to accept; they can also add an optional stamp, LPO, or note. Acceptance is recorded against the quotation; an accepted quotation cannot be reclassified—create a revision for changed terms. A submitted name, signature, or stamp is an operational record, not independent identity verification.",
       },
+      {
+        title: "Migrate open quotations for review.",
+        detail:
+          "Authorized pricing editors can use Quotations → Import open quotations for up to 100 source quotations and 500 lines. Each client name must match exactly one existing company client; source references are checked for duplicates. Imports create new drafts only; source status is internal context, never approval or acceptance, and no jobs are opened. Compare source and draft totals, then verify tax, dimensions, terms, and validity before sending or starting work. Open jobs and linked documents are not imported.",
+      },
+      {
+        title: "Migrate open jobs without releasing production.",
+        detail:
+          "Authorized operations and pricing editors can use Jobs → Import open jobs for up to 100 records. Each job must match one existing client and an existing source quotation; each quotation can be used once and must have no linked work or allocations. Included quote quantities are reserved for the job. Every imported job is On Hold; source stage and assignee are notes only, and the importing user is assigned. Review the source and readiness requirements before moving the job out of On Hold. Job cards, deliveries, invoices, payments, files, artwork approvals, and readiness decisions are not imported.",
+      },
     ],
   },
   {
@@ -171,6 +186,11 @@ const GUIDE_SECTIONS: GuideSection[] = [
         title: "Maintain the source of pricing.",
         detail:
           "Use the catalog and approved master or client rate cards for repeatable work. Check item specifications, units, minimum quantities, validity, and volume tiers before quoting; negotiated client rates should be attached to the right client.",
+      },
+      {
+        title: "Import approved catalog items.",
+        detail:
+          "Authorized pricing editors can use Catalog → Import CSV for up to 500 new items per batch. Review division/name duplicates and invalid rows before confirming. The import creates items only and never updates existing items. Optional default costs and BOM components (JSON in the BOM column) require cost-edit permission; price breaks, photos, and linked work are not imported. Rows save individually, so check the Catalog before retrying a batch that reports a save failure.",
       },
       {
         title: "Import carefully.",

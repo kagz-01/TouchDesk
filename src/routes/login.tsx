@@ -418,7 +418,7 @@ function Login() {
               <p className="mt-1 text-xs leading-relaxed text-muted">
                 Ask your company&apos;s Boss to add the work email you want to use under Team &amp;
                 Access. Then sign in with that same email. If you use Google, choose the matching
-                account.
+                account. Google may have reused an account already signed in to this browser.
               </p>
             </div>
             <p className="mt-3 text-[11px] leading-relaxed text-muted">

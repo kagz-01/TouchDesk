@@ -145,6 +145,13 @@ export const saveClient = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) => (await data()).saveClient(context.userId, input as never));
 
+export const importClients = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).importClients(context.userId, input),
+  );
+
 export const deleteClient = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((clientId: string) => clientId)
@@ -179,6 +186,13 @@ export const saveCatalogItem = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) => (await data()).saveCatalogItem(context.userId, input as never));
 
+export const importCatalogItems = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).importCatalogItems(context.userId, input),
+  );
+
 export const deleteCatalogItem = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((itemId: string) => itemId)
@@ -202,6 +216,34 @@ export const saveQuote = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) => (await data()).saveQuote(context.userId, input as never));
+
+export const previewOpenQuoteImport = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).previewOpenQuoteImport(context.userId, input),
+  );
+
+export const importOpenQuotes = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).importOpenQuotes(context.userId, input),
+  );
+
+export const previewOpenJobImport = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).previewOpenJobImport(context.userId, input),
+  );
+
+export const importOpenJobs = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).importOpenJobs(context.userId, input),
+  );
 
 export const setQuoteStatus = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

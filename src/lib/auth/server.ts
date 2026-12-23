@@ -31,6 +31,7 @@ import { ensureDbReady, getPglite, getSql } from "../db";
 import { emailAndPasswordEnabled } from "./email-password";
 import { isInvitedEmail } from "./invitations.server";
 import { pgliteDialect } from "./pglite-dialect";
+import { googleSignInOptions } from "./google-signin";
 
 // Kick (and share) PGLite bootstrap as soon as the auth server module loads.
 void ensureDbReady();
@@ -190,10 +191,7 @@ export const auth = betterAuth({
   ...(env("GOOGLE_CLIENT_ID") && env("GOOGLE_CLIENT_SECRET")
     ? {
         socialProviders: {
-          google: {
-            clientId: env("GOOGLE_CLIENT_ID")!,
-            clientSecret: env("GOOGLE_CLIENT_SECRET")!,
-          },
+          google: googleSignInOptions(env("GOOGLE_CLIENT_ID")!, env("GOOGLE_CLIENT_SECRET")!),
         },
       }
     : {}),

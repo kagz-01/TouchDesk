@@ -50,6 +50,8 @@ export type Company = {
   adminApprovalLimitCents: number;
   quotePrefixBranding: string;
   quotePrefixSignage: string;
+  divisionBrandingLabel: string;
+  divisionSignageLabel: string;
   jobStages?: CompanyJobStage[];
   jobPrefix: string;
   jcPrefix: string;
@@ -513,6 +515,15 @@ export type OperationalFormKind =
   | "material_requisition"
   | "variation_order"
   | "work_service_request";
+
+export const OPERATIONAL_FORM_KINDS: readonly OperationalFormKind[] = [
+  "purchase_requisition",
+  "purchase_order",
+  "goods_received",
+  "material_requisition",
+  "variation_order",
+  "work_service_request",
+];
 
 export type OperationalFormStatus =
   | "draft"
