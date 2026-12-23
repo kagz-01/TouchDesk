@@ -24,6 +24,7 @@ import {
   Panel,
   Pill,
   Select,
+  Spinner,
   TextArea,
   TextInput,
   run,
@@ -295,6 +296,21 @@ export function FormsPage({
           .toLowerCase().includes(query)),
     );
   }, [forms, search, selectedKind, statusFilter]);
+
+  if (!ws) {
+    return (
+      <Panel title={error ? "Could not open forms" : "Loading forms"}>
+        {error ? (
+          <p className="text-sm text-danger">{error}</p>
+        ) : (
+          <div className="flex items-center gap-2 text-sm text-muted" role="status" aria-live="polite">
+            <Spinner className="size-4" />
+            <span>Checking your access and loading the form register…</span>
+          </div>
+        )}
+      </Panel>
+    );
+  }
 
   if (!canView) {
     return (
@@ -764,7 +780,7 @@ export function FormsPage({
 
   return (
     <div className="grid gap-5">
-      <PageTitle title={selectedKind === "all" ? "Forms & Requisitions" : kindLabel(selectedKind)}>
+      <PageTitle title={selectedKind === "all" ? "Form Register" : kindLabel(selectedKind)}>
         {canManage && (
           <Button variant="gold" onClick={() => setCreateKind(createKind ? "" : "purchase_requisition")}>
             + New Form
@@ -776,6 +792,12 @@ export function FormsPage({
           </Button>
         )}
       </PageTitle>
+
+      <p className="-mt-2 max-w-3xl text-sm leading-relaxed text-muted">
+        {selectedKind === "all"
+          ? "All operational forms in one place. Choose a type in the sidebar or use the filters below to narrow the register."
+          : `Showing ${kindLabel(selectedKind)} forms. Select All form types below to return to the full register.`}
+      </p>
 
       {error && (
         <Panel title="Could not complete the action">
@@ -805,9 +827,9 @@ export function FormsPage({
         </Panel>
       )}
 
-      <Panel title="Find a form">
+      <Panel title="Filter forms">
         <div className="grid gap-3 md:grid-cols-[1fr_220px_180px]">
-          <TextInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search number, title or requester" />
+          <TextInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by number, title, or requester" />
           <Select
             value={selectedKind}
             onChange={(event) => {
