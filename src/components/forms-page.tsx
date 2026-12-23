@@ -46,7 +46,10 @@ const FORM_KIND_OPTIONS: Array<{
 ];
 
 type FormCreateMode = "choose" | OperationalFormKind | "";
-type GuidedFormKind = Extract<OperationalFormKind, "purchase_requisition" | "purchase_order" | "variation_order">;
+type GuidedFormKind = Extract<
+  OperationalFormKind,
+  "purchase_requisition" | "purchase_order" | "goods_received" | "variation_order"
+>;
 type GuidedFormStep = "details" | "items" | "review";
 
 const GUIDED_FORM_STEPS: Record<GuidedFormKind, {
@@ -63,6 +66,11 @@ const GUIDED_FORM_STEPS: Record<GuidedFormKind, {
     { id: "details", label: "Supplier & order", description: "Choose the supplier, related job and delivery timing." },
     { id: "items", label: "Items & terms", description: "List the goods or services and agreed amounts." },
     { id: "review", label: "Review & approval", description: "Check the supplier, items, terms and total before requesting approval." },
+  ],
+  goods_received: [
+    { id: "details", label: "Delivery details", description: "Record the source, receipt date and inspector." },
+    { id: "items", label: "Inspection & items", description: "Record received quantities, condition and any discrepancies." },
+    { id: "review", label: "Review receipt", description: "Check the delivery record before submitting it for approval." },
   ],
   variation_order: [
     { id: "details", label: "Change details", description: "Which job is affected, and who is requesting the change." },
@@ -207,6 +215,8 @@ function FormPaper({
               ? "Reason for change"
               : form.kind === "purchase_order"
                 ? "Order note / justification"
+                : form.kind === "goods_received"
+                  ? "Discrepancies / notes"
                 : "Reason / justification"}
           </h2>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{form.payload.reason}</p>
@@ -217,6 +227,8 @@ function FormPaper({
         <h2 className="mb-2 text-sm font-black uppercase tracking-wider">
           {form.kind === "purchase_order"
             ? "Order items"
+            : form.kind === "goods_received"
+              ? "Received items"
             : form.kind === "variation_order"
               ? "Change impacts"
               : "Items / requirements"}
@@ -231,6 +243,8 @@ function FormPaper({
                 <th className="border border-line px-2 py-2 text-right">
                   {form.kind === "purchase_order"
                     ? "Line total"
+                    : form.kind === "goods_received"
+                      ? "Value"
                     : form.kind === "variation_order"
                       ? "Amount change"
                       : "Amount"}
@@ -243,6 +257,8 @@ function FormPaper({
                   <td colSpan={4} className="border border-line px-3 py-5 text-center text-muted">
                       {form.kind === "purchase_order"
                         ? "No order items recorded."
+                        : form.kind === "goods_received"
+                          ? "No received items recorded."
                         : form.kind === "variation_order"
                           ? "No change impacts recorded."
                           : "No items or requirements recorded."}
@@ -267,7 +283,11 @@ function FormPaper({
         {form.payload.lines.length > 0 && (
           <div className="mt-2 flex justify-end gap-3 border-t border-line pt-2 text-sm">
             <span className="font-semibold">
-              {form.kind === "variation_order" ? "Net change" : "Total"}
+              {form.kind === "variation_order"
+                ? "Net change"
+                : form.kind === "goods_received"
+                  ? "Total value"
+                  : "Total"}
             </span>
             <Money cents={total} currencyCode={company?.currencyCode} currencySymbol={company?.currencySymbol} />
           </div>
@@ -691,14 +711,17 @@ export function FormsPage({
     const draft = editorDraft;
     const isPurchaseRequisition = draft.kind === "purchase_requisition";
     const isPurchaseOrder = draft.kind === "purchase_order";
+    const isGoodsReceived = draft.kind === "goods_received";
     const isVariationOrder = draft.kind === "variation_order";
     const guidedFormKind: GuidedFormKind | undefined = isPurchaseRequisition
       ? "purchase_requisition"
       : isPurchaseOrder
         ? "purchase_order"
-        : isVariationOrder
-          ? "variation_order"
-          : undefined;
+        : isGoodsReceived
+          ? "goods_received"
+          : isVariationOrder
+            ? "variation_order"
+            : undefined;
     const guidedSteps = guidedFormKind ? GUIDED_FORM_STEPS[guidedFormKind] : undefined;
     const isGuidedForm = Boolean(guidedSteps);
     const guidedStepIndex = guidedSteps
@@ -706,17 +729,32 @@ export function FormsPage({
       : 0;
     const currentGuidedStep = guidedSteps?.[guidedStepIndex];
     const describedLineCount = draft.payload.lines.filter((line) => line.description.trim()).length;
+    const receivedItemCount = draft.payload.lines.filter(
+      (line) => line.description.trim() && line.quantity > 0,
+    ).length;
     const hasProposedChange = Boolean(draft.payload.purpose?.trim());
     const hasSupplier = Boolean(draft.supplierId);
+    const hasReceiptSource = hasSupplier || Boolean(draft.payload.receivedFrom?.trim());
     const selectedSupplierName = suppliers.find((supplier) => supplier.id === draft.supplierId)?.name
       ?? draft.supplierName;
+    const missingReceiptFields = isGoodsReceived
+      ? [
+        ...(!hasReceiptSource ? ["Choose a supplier or enter who the goods were received from."] : []),
+        ...(!draft.payload.receivedAt?.trim() ? ["Enter the date received."] : []),
+        ...(!draft.payload.inspectorName?.trim() ? ["Name the inspector."] : []),
+        ...(!draft.payload.condition?.trim() ? ["Record the condition of the delivery."] : []),
+        ...(receivedItemCount === 0 ? ["Add an item with a description and received quantity."] : []),
+      ]
+      : [];
     const guidedFormCanSubmit = isPurchaseRequisition
       ? describedLineCount > 0
       : isPurchaseOrder
         ? hasSupplier && describedLineCount > 0
-        : isVariationOrder
-          ? hasProposedChange
-          : true;
+        : isGoodsReceived
+          ? missingReceiptFields.length === 0
+          : isVariationOrder
+            ? hasProposedChange
+            : true;
     const goToGuidedStep = (index: number) => {
       const step = guidedSteps?.[index];
       if (step) setGuidedFormStep(step.id);
@@ -827,6 +865,8 @@ export function FormsPage({
                   aria-label={
                     isPurchaseOrder
                       ? "Purchase order steps"
+                      : isGoodsReceived
+                        ? "Goods received steps"
                       : isVariationOrder
                         ? "Variation order steps"
                         : "Purchase requisition steps"
@@ -889,17 +929,21 @@ export function FormsPage({
                   ? "Request details"
                   : isPurchaseOrder
                     ? "Supplier & order details"
-                    : isVariationOrder
-                      ? "Change details"
-                      : "Form details"
+                    : isGoodsReceived
+                      ? "Delivery details"
+                      : isVariationOrder
+                        ? "Change details"
+                        : "Form details"
               }>
-                {(isPurchaseRequisition || isPurchaseOrder || isVariationOrder) && (
+                {(isPurchaseRequisition || isPurchaseOrder || isGoodsReceived || isVariationOrder) && (
                   <p className="mb-4 text-sm leading-relaxed text-muted">
                     {isPurchaseRequisition
                       ? "Start with who is requesting the purchase and when it is needed. Supplier and job details can be left blank if they are not known yet."
                       : isPurchaseOrder
                         ? "Choose who will supply the order, connect it to the relevant job, and confirm when the goods or services are needed."
-                        : "Link this change to the affected job and identify who is requesting it. Add a needed-by date when timing matters."}
+                        : isGoodsReceived
+                          ? "Identify the source of the delivery, when it arrived, and who checked it. Add the supplier when known, or enter who it was received from."
+                          : "Link this change to the affected job and identify who is requesting it. Add a needed-by date when timing matters."}
                   </p>
                 )}
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -917,15 +961,19 @@ export function FormsPage({
                   <Field label="Requester">
                     <TextInput value={draft.requesterName} disabled={!editable} onChange={(event) => setDraft({ ...draft, requesterName: event.target.value })} />
                   </Field>
-                  <Field label="Department">
+                  <Field label={isGoodsReceived ? "Receiving department" : "Department"}>
                     <TextInput value={draft.department} disabled={!editable} onChange={(event) => setDraft({ ...draft, department: event.target.value })} />
                   </Field>
-                  <Field label="Requested for">
-                    <TextInput value={draft.requestedFor} disabled={!editable} onChange={(event) => setDraft({ ...draft, requestedFor: event.target.value })} />
-                  </Field>
-                  <Field label={isPurchaseOrder ? "Required delivery date" : "Needed / due date"}>
-                    <TextInput type="date" value={draft.dueDate} disabled={!editable} onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })} />
-                  </Field>
+                  {!isGoodsReceived && (
+                    <>
+                      <Field label="Requested for">
+                        <TextInput value={draft.requestedFor} disabled={!editable} onChange={(event) => setDraft({ ...draft, requestedFor: event.target.value })} />
+                      </Field>
+                      <Field label={isPurchaseOrder ? "Required delivery date" : "Needed / due date"}>
+                        <TextInput type="date" value={draft.dueDate} disabled={!editable} onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })} />
+                      </Field>
+                    </>
+                  )}
                   {["purchase_requisition", "purchase_order", "goods_received"].includes(draft.kind) && (
                     <Field label="Supplier">
                       <Select value={draft.supplierId ?? ""} disabled={!editable} onChange={(event) => setDraft({ ...draft, supplierId: event.target.value || undefined })}>
@@ -935,6 +983,19 @@ export function FormsPage({
                         ))}
                       </Select>
                     </Field>
+                  )}
+                  {isGoodsReceived && (
+                    <>
+                      <Field label="Received from">
+                        <TextInput value={draft.payload.receivedFrom ?? ""} disabled={!editable} onChange={(event) => updatePayload("receivedFrom", event.target.value)} />
+                      </Field>
+                      <Field label="Received on">
+                        <TextInput type="date" value={draft.payload.receivedAt ?? ""} disabled={!editable} onChange={(event) => updatePayload("receivedAt", event.target.value)} />
+                      </Field>
+                      <Field label="Inspected by">
+                        <TextInput value={draft.payload.inspectorName ?? ""} disabled={!editable} onChange={(event) => updatePayload("inspectorName", event.target.value)} />
+                      </Field>
+                    </>
                   )}
                   {isPurchaseOrder && (
                     <Field label="Delivery location">
@@ -960,21 +1021,29 @@ export function FormsPage({
                 ? "Purpose and justification"
                 : isPurchaseOrder
                   ? "Order purpose & terms"
-                  : isVariationOrder
-                    ? "Scope and change"
-                    : "Purpose and context"
+                  : isGoodsReceived
+                    ? "Inspection & discrepancies"
+                    : isVariationOrder
+                      ? "Scope and change"
+                      : "Purpose and context"
             }>
-              {(isPurchaseRequisition || isPurchaseOrder || isVariationOrder) && (
+              {(isPurchaseRequisition || isPurchaseOrder || isGoodsReceived || isVariationOrder) && (
                 <p className="mb-4 text-sm leading-relaxed text-muted">
                   {isPurchaseRequisition
                     ? "Explain what the purchase supports and why it is needed. Add each requested product or service as its own item below."
                     : isPurchaseOrder
                       ? "Describe what this order is for, then add the agreed goods or services and payment terms."
-                      : "Record what was agreed, what needs to change, and why. Add cost or work impacts below; use the notes to explain schedule effects."}
+                      : isGoodsReceived
+                        ? "Record the overall condition and any discrepancies. Add each received item below using the actual quantity delivered."
+                        : "Record what was agreed, what needs to change, and why. Add cost or work impacts below; use the notes to explain schedule effects."}
                 </p>
               )}
               <div className="grid gap-4 sm:grid-cols-2">
-                {isVariationOrder ? (
+                {isGoodsReceived ? (
+                  <Field label="Overall condition">
+                    <TextArea value={draft.payload.condition ?? ""} disabled={!editable} onChange={(event) => updatePayload("condition", event.target.value)} />
+                  </Field>
+                ) : isVariationOrder ? (
                   <>
                     <Field label="Current approved scope">
                       <TextArea value={draft.payload.scope ?? ""} disabled={!editable} onChange={(event) => updatePayload("scope", event.target.value)} />
@@ -993,6 +1062,8 @@ export function FormsPage({
                     ? "Reason for change"
                     : isPurchaseOrder
                       ? "Order note / justification"
+                      : isGoodsReceived
+                        ? "Discrepancies / notes"
                       : "Reason / justification"
                 }>
                   <TextArea value={draft.payload.reason ?? ""} disabled={!editable} onChange={(event) => updatePayload("reason", event.target.value)} />
@@ -1007,22 +1078,6 @@ export function FormsPage({
                     <TextInput value={draft.payload.paymentTerms ?? ""} disabled={!editable} onChange={(event) => updatePayload("paymentTerms", event.target.value)} />
                   </Field>
                 )}
-                {draft.kind === "goods_received" && (
-                  <>
-                    <Field label="Received from">
-                      <TextInput value={draft.payload.receivedFrom ?? ""} disabled={!editable} onChange={(event) => updatePayload("receivedFrom", event.target.value)} />
-                    </Field>
-                    <Field label="Received on">
-                      <TextInput type="date" value={draft.payload.receivedAt ?? ""} disabled={!editable} onChange={(event) => updatePayload("receivedAt", event.target.value)} />
-                    </Field>
-                    <Field label="Inspected by">
-                      <TextInput value={draft.payload.inspectorName ?? ""} disabled={!editable} onChange={(event) => updatePayload("inspectorName", event.target.value)} />
-                    </Field>
-                    <Field label="Condition">
-                      <TextInput value={draft.payload.condition ?? ""} disabled={!editable} onChange={(event) => updatePayload("condition", event.target.value)} />
-                    </Field>
-                  </>
-                )}
               </div>
             </Panel>
 
@@ -1032,9 +1087,11 @@ export function FormsPage({
                   ? `Requested items (${describedLineCount})`
                   : isPurchaseOrder
                     ? `Order items (${describedLineCount})`
-                    : isVariationOrder
-                      ? `Change impacts (${describedLineCount})`
-                      : "Items / requirements"
+                    : isGoodsReceived
+                      ? `Received items (${describedLineCount})`
+                      : isVariationOrder
+                        ? `Change impacts (${describedLineCount})`
+                        : "Items / requirements"
               }
               action={editable && (!isGuidedForm || draft.payload.lines.length > 0) && (
                 <Button
@@ -1046,9 +1103,11 @@ export function FormsPage({
                     ? "+ Add item"
                     : isPurchaseOrder
                       ? "+ Add item"
-                      : isVariationOrder
-                        ? "+ Add impact"
-                        : "+ Add line"}
+                      : isGoodsReceived
+                        ? "+ Add received item"
+                        : isVariationOrder
+                          ? "+ Add impact"
+                          : "+ Add line"}
                 </Button>
               )}
             >
@@ -1059,18 +1118,22 @@ export function FormsPage({
                       ? "No items added to this request yet"
                       : isPurchaseOrder
                         ? "No items on this order yet"
-                        : isVariationOrder
-                          ? "No impact items added yet"
-                          : "No items added yet"}
+                        : isGoodsReceived
+                          ? "No received items added yet"
+                          : isVariationOrder
+                            ? "No impact items added yet"
+                            : "No items added yet"}
                   </p>
                   <p className="mx-auto mt-1 max-w-lg text-sm leading-relaxed text-muted">
                     {isPurchaseRequisition
                       ? "List each product or service, including its quantity and estimated amount where available."
                       : isPurchaseOrder
                         ? "List each good or service, with its agreed quantity, unit and line amount."
-                        : isVariationOrder
-                          ? "Add costed work or other impacts when relevant. Use line notes for schedule or delivery changes."
-                          : "Add a line when this form needs a quantity or amount breakdown."}
+                          : isGoodsReceived
+                            ? "Record the quantity actually delivered. Add notes for damaged, missing, or substituted items."
+                            : isVariationOrder
+                              ? "Add costed work or other impacts when relevant. Use line notes for schedule or delivery changes."
+                              : "Add a line when this form needs a quantity or amount breakdown."}
                   </p>
                   {editable && isGuidedForm && (
                     <Button
@@ -1078,7 +1141,7 @@ export function FormsPage({
                       className="mt-4 min-h-11 px-4"
                       onClick={() => setDraft({ ...draft, payload: { ...draft.payload, lines: [...draft.payload.lines, newLine()] } })}
                     >
-                      {isVariationOrder ? "+ Add first impact" : "+ Add first item"}
+                      {isVariationOrder ? "+ Add first impact" : isGoodsReceived ? "+ Add first received item" : "+ Add first item"}
                     </Button>
                   )}
                 </div>
@@ -1090,7 +1153,7 @@ export function FormsPage({
                         <Field label="Description">
                           <TextInput value={line.description} disabled={!editable} onChange={(event) => updateLine(index, { description: event.target.value })} />
                         </Field>
-                        <Field label="Quantity">
+                        <Field label={isGoodsReceived ? "Quantity received" : "Quantity"}>
                           <TextInput type="number" min="0" value={line.quantity} disabled={!editable} onChange={(event) => updateLine(index, { quantity: Number(event.target.value) || 0 })} />
                         </Field>
                         <Field label="Unit">
@@ -1101,7 +1164,9 @@ export function FormsPage({
                             ? "Amount change (+/-)"
                             : isPurchaseOrder
                               ? "Line total"
-                              : "Amount"
+                              : isGoodsReceived
+                                ? "Value (optional)"
+                                : "Amount"
                         }>
                           <TextInput
                             type="number"
@@ -1123,7 +1188,13 @@ export function FormsPage({
                         )}
                       </div>
                       {editable && (
-                        <Field label={isVariationOrder ? "Impact notes (schedule / delivery)" : "Line notes"}>
+                        <Field label={
+                          isVariationOrder
+                            ? "Impact notes (schedule / delivery)"
+                            : isGoodsReceived
+                              ? "Inspection / discrepancy notes"
+                              : "Line notes"
+                        }>
                           <TextInput value={line.notes} className="mt-3" onChange={(event) => updateLine(index, { notes: event.target.value })} />
                         </Field>
                       )}
@@ -1153,16 +1224,20 @@ export function FormsPage({
                   <Panel title={
                     isPurchaseOrder
                       ? "Review purchase order"
-                      : isVariationOrder
-                        ? "Review change order"
-                        : "Review before submitting"
+                      : isGoodsReceived
+                        ? "Review goods received"
+                        : isVariationOrder
+                          ? "Review change order"
+                          : "Review before submitting"
                   }>
                     <p className="text-sm leading-relaxed text-muted">
                       {isPurchaseOrder
                         ? "Confirm the supplier, delivery timing, terms and line totals. Approval authorizes the order; submitting only sends it for review."
-                        : isVariationOrder
-                          ? "Confirm the original scope, requested change and any cost or schedule impacts. Submit for approval before carrying out the changed work."
-                          : "Check the request details, justification and item quantities. Submitting sends this draft for approval; it does not create a purchase order."}
+                        : isGoodsReceived
+                          ? "Confirm the source, date, inspector, received quantities and condition before submitting this receipt for approval."
+                          : isVariationOrder
+                            ? "Confirm the original scope, requested change and any cost or schedule impacts. Submit for approval before carrying out the changed work."
+                            : "Check the request details, justification and item quantities. Submitting sends this draft for approval; it does not create a purchase order."}
                     </p>
                     {isPurchaseRequisition ? (
                       <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
@@ -1221,6 +1296,53 @@ export function FormsPage({
                           </p>
                         </div>
                       </div>
+                    ) : isGoodsReceived ? (
+                      <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Source & job</p>
+                          <p className="mt-1 text-sm font-semibold text-ink">
+                            {selectedSupplierName || draft.payload.receivedFrom || "Not recorded"}
+                          </p>
+                          {draft.payload.receivedFrom && selectedSupplierName && (
+                            <p className="mt-1 text-xs text-muted">Received from {draft.payload.receivedFrom}</p>
+                          )}
+                          <p className="mt-1 text-xs text-muted">
+                            {draft.jobNumber ? `For ${draft.jobNumber}` : "No related job"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Receipt & inspection</p>
+                          <p className="mt-1 text-sm font-semibold text-ink">
+                            {draft.payload.receivedAt ? displayDate(draft.payload.receivedAt) : "Date not entered"}
+                          </p>
+                          <p className="mt-1 text-xs text-muted">
+                            {draft.payload.inspectorName ? `Inspected by ${draft.payload.inspectorName}` : "Inspector not entered"}
+                          </p>
+                          <p className="mt-1 text-xs text-muted">
+                            {draft.payload.condition || "Condition not recorded"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Received items</p>
+                          <p className="mt-1 text-sm font-semibold text-ink">
+                            {receivedItemCount} {receivedItemCount === 1 ? "item" : "items"}
+                          </p>
+                          <p className="mt-1 text-xs text-muted">
+                            Total value:{" "}
+                            <Money
+                              cents={draft.payload.lines.reduce((sum, line) => sum + line.amountCents, 0)}
+                              currencyCode={ws?.company.currencyCode}
+                              currencySymbol={ws?.company.currencySymbol}
+                            />
+                          </p>
+                        </div>
+                        {draft.payload.reason && (
+                          <div className="sm:col-span-3">
+                            <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Discrepancies / notes</p>
+                            <p className="mt-1 whitespace-pre-wrap text-sm text-ink">{draft.payload.reason}</p>
+                          </div>
+                        )}
+                      </div>
                     ) : (
                       <div className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
                         <div>
@@ -1268,13 +1390,22 @@ export function FormsPage({
                       </div>
                     )}
                     {editable && !guidedFormCanSubmit && (
-                      <p className="mt-4 rounded-xl border border-gold/40 bg-gold/10 px-3 py-2 text-sm text-ink">
-                        {isPurchaseRequisition
-                          ? "Add at least one item in the Items & justification step to enable submission."
-                          : isPurchaseOrder
-                            ? "Select a supplier and add at least one described item to enable submission."
-                            : "Describe the proposed change in Scope & impact to enable submission."}
-                      </p>
+                      isGoodsReceived ? (
+                        <div className="mt-4 rounded-xl border border-gold/40 bg-gold/10 px-3 py-3 text-sm text-ink">
+                          <p className="font-semibold">Complete these details before submitting:</p>
+                          <ul className="mt-2 list-disc space-y-1 pl-5">
+                            {missingReceiptFields.map((message) => <li key={message}>{message}</li>)}
+                          </ul>
+                        </div>
+                      ) : (
+                        <p className="mt-4 rounded-xl border border-gold/40 bg-gold/10 px-3 py-2 text-sm text-ink">
+                          {isPurchaseRequisition
+                            ? "Add at least one item in the Items & justification step to enable submission."
+                            : isPurchaseOrder
+                              ? "Select a supplier and add at least one described item to enable submission."
+                              : "Describe the proposed change in Scope & impact to enable submission."}
+                        </p>
+                      )
                     )}
                   </Panel>
                 </div>
