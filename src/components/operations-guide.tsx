@@ -190,7 +190,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         title: "Import approved catalog items.",
         detail:
-          "Authorized pricing editors can use Catalog → Import CSV for up to 500 new items per batch. Review division/name duplicates and invalid rows before confirming. The import creates items only; it does not update existing items or import costs, bills of materials, price breaks, photos, or linked work. Rows save individually, so check the Catalog before retrying a batch that reports a save failure.",
+          "Authorized pricing editors can use Catalog → Import CSV for up to 500 new items per batch. Review division/name duplicates and invalid rows before confirming. The import creates items only and never updates existing items. Optional default costs and BOM components (JSON in the BOM column) require cost-edit permission; price breaks, photos, and linked work are not imported. Rows save individually, so check the Catalog before retrying a batch that reports a save failure.",
       },
       {
         title: "Import carefully.",

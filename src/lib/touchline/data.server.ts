@@ -1821,6 +1821,15 @@ export async function importCatalogItems(userId: string, input: unknown) {
       name: s(row, "name"),
     })),
   );
+  if (
+    reviewed.some(
+      (row) =>
+        row.status === "ready" &&
+        (row.values.defaultCostCents > 0 || row.values.breakdownItems.length > 0),
+    )
+  ) {
+    assertPermission(c.effectivePermissions, "editCosts");
+  }
   const results: {
     rowNumber: number;
     status: "imported" | "duplicate" | "invalid" | "failed" | "not_attempted";
@@ -1871,8 +1880,9 @@ export async function importCatalogItems(userId: string, input: unknown) {
       ) values (
         ${itemId}, ${c.companyId}, ${row.values.division}, ${row.values.name},
         ${row.values.description}, ${row.values.category}, ${row.values.pricingType},
-        ${row.values.unit}, ${row.values.defaultPriceCents}, 0, ${row.values.vatCategory},
-        ${row.values.setupFeeCents}, '[]', '[]', ${row.values.active}
+        ${row.values.unit}, ${row.values.defaultPriceCents}, ${row.values.defaultCostCents},
+        ${row.values.vatCategory}, ${row.values.setupFeeCents}, '[]',
+        ${JSON.stringify(row.values.breakdownItems)}, ${row.values.active}
       )`;
       await audit(c, "create", "catalog", itemId, row.values.name);
       results[index] = {

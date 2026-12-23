@@ -14,6 +14,7 @@ import { Button, Money, Panel, Pill, Spinner } from "./ui";
 
 type Props = {
   company?: Company;
+  canEditCosts: boolean;
   onClose: () => void;
   onImported: () => void;
 };
@@ -26,9 +27,11 @@ const TEMPLATE_HEADERS = [
   "Pricing type",
   "Unit",
   "Default price",
+  "Default cost",
   "VAT category",
   "Setup fee",
   "Active",
+  "BOM",
 ];
 
 const STATUS_TONE = {
@@ -37,7 +40,7 @@ const STATUS_TONE = {
   invalid: "danger",
 } as const;
 
-export function CatalogImportPanel({ company, onClose, onImported }: Props) {
+export function CatalogImportPanel({ company, canEditCosts, onClose, onImported }: Props) {
   const [fileName, setFileName] = useState("");
   const [preview, setPreview] = useState<ReviewedCatalogImportRow[] | null>(null);
   const [error, setError] = useState("");
@@ -54,6 +57,12 @@ export function CatalogImportPanel({ company, onClose, onImported }: Props) {
     }),
     [preview],
   );
+  const containsCostData =
+    preview?.some(
+      (row) =>
+        row.status === "ready" &&
+        (row.values.defaultCostCents > 0 || row.values.breakdownItems.length > 0),
+    ) ?? false;
 
   const loadPreview = async (file: File) => {
     setError("");
@@ -66,7 +75,9 @@ export function CatalogImportPanel({ company, onClose, onImported }: Props) {
       return;
     }
     if (file.size > 2_000_000) {
-      setError(`The CSV is too large. Keep it under 2 MB and import at most ${MAX_CATALOG_IMPORT_ROWS} items.`);
+      setError(
+        `The CSV is too large. Keep it under 2 MB and import at most ${MAX_CATALOG_IMPORT_ROWS} items.`,
+      );
       return;
     }
 
@@ -144,15 +155,15 @@ export function CatalogImportPanel({ company, onClose, onImported }: Props) {
               and division are skipped; this import never updates existing records.
             </p>
             <p className="mt-1">
-              Division values should use{" "}
-              {divisionDisplayName("branding", company)} or{" "}
-              {divisionDisplayName("signage", company)}. Default price is required; VAT defaults
-              to standard, setup fee to zero, and Active to true.
+              Division values should use {divisionDisplayName("branding", company)} or{" "}
+              {divisionDisplayName("signage", company)}. Default price is required; VAT defaults to
+              standard, setup fee to zero, and Active to true.
             </p>
             <p className="mt-1">
-              Costs, bills of materials, price breaks, product photos, and linked work are not
-              imported. Rows are saved one at a time; if a save fails, review the Catalog before
-              retrying.
+              Default cost is optional. BOM is an optional JSON array, for example{" "}
+              <code>{'[{"name":"Vinyl","qty":2,"unit":"m","unitPrice":3.5}]'}</code>; components
+              include their unit cost. Price breaks, photos, and linked work are not imported. Rows
+              are saved one at a time; if a save fails, review the Catalog before retrying.
             </p>
           </div>
           <Button variant="ghost" className="min-h-9 px-3" onClick={downloadTemplate}>
@@ -184,6 +195,13 @@ export function CatalogImportPanel({ company, onClose, onImported }: Props) {
         {error && (
           <p role="alert" className="text-sm text-danger">
             {error}
+          </p>
+        )}
+
+        {containsCostData && !canEditCosts && (
+          <p role="alert" className="text-sm text-danger">
+            This file contains internal cost or BOM data. Use an account with cost-edit permission
+            to import these rows.
           </p>
         )}
 
@@ -231,7 +249,7 @@ export function CatalogImportPanel({ company, onClose, onImported }: Props) {
           <div>
             <Button
               variant="gold"
-              disabled={saving || loadingPreview}
+              disabled={saving || loadingPreview || (containsCostData && !canEditCosts)}
               onClick={() => setConfirming(true)}
             >
               <FileSpreadsheet className="size-4" /> Review import of {counts.ready} new items
@@ -282,9 +300,7 @@ export function CatalogImportPanel({ company, onClose, onImported }: Props) {
             {result.results.some(
               (row) => row.status === "failed" || row.status === "not_attempted",
             ) && (
-              <p className="text-xs font-medium text-danger">
-                Review the Catalog before retrying.
-              </p>
+              <p className="text-xs font-medium text-danger">Review the Catalog before retrying.</p>
             )}
           </div>
         )}

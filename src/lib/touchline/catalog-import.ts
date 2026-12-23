@@ -13,8 +13,16 @@ export type CatalogImportValues = {
   pricingType: PricingType;
   unit: string;
   defaultPriceCents: number;
+  defaultCostCents: number;
   vatCategory: VatCategory;
   setupFeeCents: number;
+  breakdownItems: {
+    id: string;
+    name: string;
+    qty: number;
+    unit: string;
+    unitPriceCents: number;
+  }[];
   active: boolean;
 };
 
@@ -31,7 +39,8 @@ export type ReviewedCatalogImportRow = CatalogImportRow & {
 
 export type CatalogImportExisting = Pick<CatalogImportValues, "division" | "name">;
 type DivisionLabelFields = Pick<Company, "divisionBrandingLabel" | "divisionSignageLabel">;
-type CatalogCsvField = keyof CatalogImportValues | "defaultPrice" | "setupFee";
+type CatalogCsvField =
+  keyof CatalogImportValues | "defaultPrice" | "defaultCost" | "setupFee" | "bom";
 
 const HEADER_FIELDS: Record<string, CatalogCsvField> = {
   division: "division",
@@ -52,8 +61,13 @@ const HEADER_FIELDS: Record<string, CatalogCsvField> = {
   "default price": "defaultPrice",
   "unit price": "defaultPrice",
   price: "defaultPrice",
+  "default cost": "defaultCost",
+  "unit cost": "defaultCost",
   "vat category": "vatCategory",
   "setup fee": "setupFee",
+  bom: "bom",
+  components: "bom",
+  "bill of materials": "bom",
   active: "active",
   status: "active",
 };
@@ -122,6 +136,80 @@ function moneyCents(
   return value;
 }
 
+function breakdownItems(
+  value: unknown,
+  issues: string[],
+  fromCsv: boolean,
+): CatalogImportValues["breakdownItems"] {
+  if (value === undefined || value === null || value === "") return [];
+
+  let items: unknown = value;
+  if (fromCsv) {
+    if (typeof value !== "string" || value.length > 30_000) {
+      issues.push("BOM must be a JSON array no larger than 30,000 characters.");
+      return [];
+    }
+    try {
+      items = JSON.parse(value);
+    } catch {
+      issues.push("BOM must be valid JSON.");
+      return [];
+    }
+  }
+  if (!Array.isArray(items)) {
+    issues.push("BOM must be a JSON array.");
+    return [];
+  }
+  if (items.length > 100) {
+    issues.push("BOM can contain at most 100 components per catalog item.");
+    return [];
+  }
+
+  return items.map((item, index) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      issues.push(`BOM component ${index + 1} must be an object.`);
+      return { id: `component-${index + 1}`, name: "", qty: 0, unit: "", unitPriceCents: 0 };
+    }
+    const raw = item as Record<string, unknown>;
+    const name = typeof raw.name === "string" ? raw.name.trim() : "";
+    const unit = typeof raw.unit === "string" ? raw.unit.trim() : "";
+    const qty = raw.qty;
+    if (!name) issues.push(`BOM component ${index + 1} name is required.`);
+    else if (name.length > 240)
+      issues.push(`BOM component ${index + 1} name must be 240 characters or fewer.`);
+    if (!unit) issues.push(`BOM component ${index + 1} unit is required.`);
+    else if (unit.length > 24)
+      issues.push(`BOM component ${index + 1} unit must be 24 characters or fewer.`);
+    if (typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0 || qty > 1_000_000) {
+      issues.push(
+        `BOM component ${index + 1} quantity must be a positive number no greater than 1,000,000.`,
+      );
+    }
+
+    const costIssues: string[] = [];
+    const rawCost = fromCsv
+      ? typeof raw.unitPrice === "number"
+        ? String(raw.unitPrice)
+        : raw.unitPrice
+      : raw.unitPriceCents;
+    const unitPriceCents = moneyCents(
+      rawCost,
+      `BOM component ${index + 1} cost`,
+      costIssues,
+      fromCsv,
+      true,
+    );
+    issues.push(...costIssues);
+    return {
+      id: `component-${index + 1}`,
+      name: name.slice(0, 240),
+      qty: typeof qty === "number" && Number.isFinite(qty) ? qty : 0,
+      unit: unit.slice(0, 24),
+      unitPriceCents,
+    };
+  });
+}
+
 function validateCandidate(
   rowNumber: number,
   raw: Record<string, unknown>,
@@ -152,9 +240,7 @@ function validateCandidate(
   const description = text("description", false, 400);
   const category = text("category", false, 80);
   const pricingTypeText = text("pricingType", true, 24).toLowerCase();
-  const pricingType = PRICING_FIELD.has(pricingTypeText)
-    ? (pricingTypeText as PricingType)
-    : null;
+  const pricingType = PRICING_FIELD.has(pricingTypeText) ? (pricingTypeText as PricingType) : null;
   if (!pricingType) {
     issues.push("Pricing type must be piece, sqm, letter, linear, lump, or apparel.");
   }
@@ -167,6 +253,13 @@ function validateCandidate(
     fromCsv,
     true,
   );
+  const defaultCostCents = moneyCents(
+    fromCsv ? raw.defaultCost : raw.defaultCostCents,
+    "Default cost",
+    issues,
+    fromCsv,
+    false,
+  );
   const setupFeeCents = moneyCents(
     fromCsv ? raw.setupFee : raw.setupFeeCents,
     "Setup fee",
@@ -174,6 +267,7 @@ function validateCandidate(
     fromCsv,
     false,
   );
+  const components = breakdownItems(fromCsv ? raw.bom : raw.breakdownItems, issues, fromCsv);
 
   const vatCategoryText =
     raw.vatCategory === undefined || raw.vatCategory === null || raw.vatCategory === ""
@@ -181,9 +275,7 @@ function validateCandidate(
       : typeof raw.vatCategory === "string"
         ? raw.vatCategory.trim().toLowerCase()
         : "";
-  const vatCategory = VAT_FIELD.has(vatCategoryText)
-    ? (vatCategoryText as VatCategory)
-    : null;
+  const vatCategory = VAT_FIELD.has(vatCategoryText) ? (vatCategoryText as VatCategory) : null;
   if (!vatCategory) issues.push("VAT category must be standard, zero, or exempt.");
 
   const rawActive = raw.active;
@@ -215,18 +307,17 @@ function validateCandidate(
       pricingType: pricingType ?? "piece",
       unit,
       defaultPriceCents,
+      defaultCostCents,
       vatCategory: vatCategory ?? "standard",
       setupFeeCents,
+      breakdownItems: components,
       active,
     },
     issues,
   };
 }
 
-export function parseCatalogCsv(
-  source: string,
-  labels?: DivisionLabelFields,
-): CatalogImportRow[] {
+export function parseCatalogCsv(source: string, labels?: DivisionLabelFields): CatalogImportRow[] {
   const records = parseCsvRecords(source);
   const headerIndex = records.findIndex((record) => record.some((value) => value.trim()));
   if (headerIndex < 0) throw new Error("The CSV is empty.");

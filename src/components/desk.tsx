@@ -8899,6 +8899,7 @@ export function CatalogPage() {
       {showCatalogImport && canManagePricing && (
         <CatalogImportPanel
           company={ws?.company}
+          canEditCosts={canEditCosts}
           onClose={() => setShowCatalogImport(false)}
           onImported={refreshCatalog}
         />
