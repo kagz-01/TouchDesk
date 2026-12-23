@@ -104,10 +104,46 @@ For client CSV imports:
 4. Rows are saved individually. If a save error stops a batch, earlier rows may
    already have been created; review the Clients register before retrying.
 
-Client CSV creation is a limited migration aid, not a complete customer-ready
-migration. Catalog and open-work batch migration are not available. Do not
-promise these as automated migration capabilities; retain an approved
-reconciliation record for every import.
+For catalog CSV imports:
+
+1. Use the Catalog CSV template and import no more than 500 items per batch.
+   Supported fields are division, item name, description, category, pricing
+   type, unit, default selling price, VAT category, setup fee, and active state.
+2. Review invalid rows and duplicate matches by division and item name.
+   Existing items are skipped; the import is create-only and never updates
+   existing records. Confirm that each division value matches the company's
+   configured division label.
+3. Costs, bills of materials, price breaks, product photos, and linked work
+   are not imported. Reconcile imported names, divisions, units, prices, VAT,
+   and setup fees against the approved source.
+4. Rows are saved individually. If a save error stops a batch, earlier rows may
+   already have been created; review the Catalog before retrying.
+
+For open quotation CSV imports:
+
+1. Use the Quotations CSV template for up to 500 lines and 100 source
+   quotations per batch. Lines are grouped by source reference and client; each
+   client must already exist exactly once in the active company.
+2. Review duplicate references, source statuses, line counts, and client
+   matches before confirming. The source reference is stored as the client
+   reference, and the original source status is kept in internal notes.
+3. Every imported quotation is a new TouchDesk draft. Source statuses do not
+   approve or accept it, and the importer does not open jobs. Compare any
+   supplied source total with the imported draft total before further use.
+   Prices and totals are interpreted in the active company's currency; there is
+   no currency conversion.
+4. Line description, billed quantity, unit, unit price, VAT mode/category, and
+   setup fee are imported. Dimensional specifications, discounts, original
+   terms/validity, jobs, deliveries, invoices, payments, attachments, and
+   source-system history are not. Confirm tax and terms before sending or
+   opening work from an imported draft.
+5. Rows are saved one quotation at a time. If a save error stops a batch,
+   earlier drafts may already exist; review Quotations before retrying.
+
+Client, catalog, and draft-quotation CSV imports are limited migration aids,
+not complete customer-ready migrations. Open jobs and linked-document batch
+migration are not available. Do not promise broader automated migration
+capabilities; retain an approved reconciliation record for every import.
 
 ## 5. Training and pilot go-live
 

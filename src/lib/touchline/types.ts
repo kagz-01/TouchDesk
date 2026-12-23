@@ -50,6 +50,8 @@ export type Company = {
   adminApprovalLimitCents: number;
   quotePrefixBranding: string;
   quotePrefixSignage: string;
+  divisionBrandingLabel: string;
+  divisionSignageLabel: string;
   jobStages?: CompanyJobStage[];
   jobPrefix: string;
   jcPrefix: string;

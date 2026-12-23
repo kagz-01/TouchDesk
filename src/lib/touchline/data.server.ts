@@ -29,10 +29,19 @@ import {
 import { buildCompanyExport } from "./company-export.server.ts";
 import { clientDeletionBlockers, quoteDeletionBlockers } from "./deletion-guards.ts";
 import { normalizeKraPin } from "./client-identity.ts";
+import { divisionDisplayName, normalizeDivisionLabels } from "./division-labels.ts";
 import {
   reviewClientImport,
   validateClientImportPayload,
 } from "./client-import.ts";
+import {
+  reviewCatalogImport,
+  validateCatalogImportPayload,
+} from "./catalog-import.ts";
+import {
+  reviewOpenQuoteImport,
+  validateOpenQuoteImportPayload,
+} from "./open-quote-import.ts";
 import { z } from "zod";
 import {
   customerInvoiceStatus,
@@ -246,6 +255,8 @@ function mapCompany(row: Row): Company {
     adminApprovalLimitCents: n(row, "admin_approval_limit_cents") || 0,
     quotePrefixBranding: s(row, "quote_prefix_branding") || "TBR-Q",
     quotePrefixSignage: s(row, "quote_prefix_signage") || "TSG-Q",
+    divisionBrandingLabel: s(row, "division_branding_label") || "Branding",
+    divisionSignageLabel: s(row, "division_signage_label") || "Signage",
     jobStages: parseJobStageConfig(s(row, "job_stage_config_json")),
     jobPrefix: s(row, "job_prefix") || "JOB",
     jcPrefix: s(row, "jc_prefix") || "JC",
@@ -527,7 +538,8 @@ async function insertCompany(sql: Sql, companyId: string) {
     kra_pin, vat_number, vat_rate_bps, bank_name, bank_branch, bank_po_box, bank_account_name,
     bank_account_number, bank_code, mpesa_paybill, mpesa_account, mpesa_business_name, mpesa_contact,
     default_terms, default_validity_days, default_deposit_percent, session_idle_minutes,
-    quote_prefix_branding, quote_prefix_signage, job_prefix, dn_prefix, inv_prefix, rct_prefix, cn_prefix, po_prefix,
+    quote_prefix_branding, quote_prefix_signage, division_branding_label, division_signage_label,
+    job_prefix, dn_prefix, inv_prefix, rct_prefix, cn_prefix, po_prefix,
     public_request_token, etims_mode
   ) values (
     ${companyId},
@@ -559,6 +571,8 @@ async function insertCompany(sql: Sql, companyId: string) {
     ${60},
     ${"TBR-Q"},
     ${"TSG-Q"},
+    ${"Touchline Branding"},
+    ${"Touchline Signage"},
     ${"JOB"},
     ${"DN"},
     ${"INV"},
@@ -1097,6 +1111,10 @@ export async function saveCompany(userId: string, patch: Partial<Company>) {
     throw new Error("Only the boss can change the admin approval limit.");
   }
   const cur = c.company;
+  const divisionLabels = normalizeDivisionLabels(
+    patch.divisionBrandingLabel ?? cur.divisionBrandingLabel,
+    patch.divisionSignageLabel ?? cur.divisionSignageLabel,
+  );
   const next = {
     legalName: must(patch.legalName ?? cur.legalName, "Legal name"),
     tradingName: must(patch.tradingName ?? cur.tradingName, "Trading name"),
@@ -1129,6 +1147,7 @@ export async function saveCompany(userId: string, patch: Partial<Company>) {
     adminApprovalLimitCents: Math.max(0, int(patch.adminApprovalLimitCents ?? cur.adminApprovalLimitCents, cur.adminApprovalLimitCents)),
     quotePrefixBranding: clip(patch.quotePrefixBranding ?? cur.quotePrefixBranding, 16) || "TBR-Q",
     quotePrefixSignage: clip(patch.quotePrefixSignage ?? cur.quotePrefixSignage, 16) || "TSG-Q",
+    ...divisionLabels,
     jobStages: patch.jobStages === undefined
       ? cur.jobStages ?? DEFAULT_JOB_STAGE_CONFIG
       : normalizeJobStageConfig(patch.jobStages),
@@ -1168,6 +1187,7 @@ export async function saveCompany(userId: string, patch: Partial<Company>) {
     default_deposit_percent = ${next.defaultDepositPercent}, session_idle_minutes = ${next.sessionIdleMinutes},
     admin_approval_limit_cents = ${next.adminApprovalLimitCents},
     quote_prefix_branding = ${next.quotePrefixBranding}, quote_prefix_signage = ${next.quotePrefixSignage},
+    division_branding_label = ${next.divisionBrandingLabel}, division_signage_label = ${next.divisionSignageLabel},
     job_stage_config_json = ${JSON.stringify(next.jobStages)},
     etims_mode = ${next.etimsMode}
     where id = ${c.companyId}`;
@@ -1782,6 +1802,104 @@ export async function saveCatalogItem(userId: string, input: Partial<CatalogItem
   return { items: await listCatalog(userId), id: itemId };
 }
 
+export async function importCatalogItems(userId: string, input: unknown) {
+  const c = await contextFor(userId);
+  assertPricingWrite(c.effectivePermissions);
+  const candidates = validateCatalogImportPayload(input, c.company);
+  const existingRows = await c.sql<Row>`
+    select division, name from catalog_items where company_id = ${c.companyId}
+  `;
+  const reviewed = reviewCatalogImport(
+    candidates,
+    existingRows.map((row) => ({
+      division: divisionOf(s(row, "division")),
+      name: s(row, "name"),
+    })),
+  );
+  const results: {
+    rowNumber: number;
+    status: "imported" | "duplicate" | "invalid" | "failed" | "not_attempted";
+    message: string;
+  }[] = reviewed.map((row) => ({
+    rowNumber: row.rowNumber,
+    status:
+      row.status === "invalid"
+        ? "invalid"
+        : row.status === "duplicate"
+          ? "duplicate"
+          : "not_attempted",
+    message:
+      row.status === "invalid"
+        ? row.issues.join(" ")
+        : row.status === "duplicate"
+          ? (row.duplicateReason ?? "Catalog item already exists.")
+          : "Not attempted.",
+  }));
+
+  for (let index = 0; index < reviewed.length; index += 1) {
+    const row = reviewed[index];
+    if (row.status !== "ready") continue;
+    try {
+      const duplicate = (
+        await c.sql<Row>`
+          select id from catalog_items
+          where company_id = ${c.companyId}
+            and division = ${row.values.division}
+            and lower(regexp_replace(btrim(name), '[[:space:]]+', ' ', 'g')) = ${row.values.name.trim().toLowerCase().replace(/\s+/g, " ")}
+          limit 1
+        `
+      )[0];
+      if (duplicate) {
+        results[index] = {
+          rowNumber: row.rowNumber,
+          status: "duplicate",
+          message: "An item with this name already exists in this division.",
+        };
+        continue;
+      }
+
+      const itemId = id();
+      await c.sql`insert into catalog_items (
+        id, company_id, division, name, description, category, pricing_type, unit,
+        default_price_cents, default_cost_cents, vat_category, setup_fee_cents,
+        breaks_json, breakdown_items_json, active
+      ) values (
+        ${itemId}, ${c.companyId}, ${row.values.division}, ${row.values.name},
+        ${row.values.description}, ${row.values.category}, ${row.values.pricingType},
+        ${row.values.unit}, ${row.values.defaultPriceCents}, 0, ${row.values.vatCategory},
+        ${row.values.setupFeeCents}, '[]', '[]', ${row.values.active}
+      )`;
+      await audit(c, "create", "catalog", itemId, row.values.name);
+      results[index] = {
+        rowNumber: row.rowNumber,
+        status: "imported",
+        message: "Catalog item created.",
+      };
+    } catch {
+      results[index] = {
+        rowNumber: row.rowNumber,
+        status: "failed",
+        message: "The save failed. Import stopped; review the Catalog before retrying.",
+      };
+      for (let remaining = index + 1; remaining < reviewed.length; remaining += 1) {
+        if (reviewed[remaining].status === "ready") {
+          results[remaining] = {
+            rowNumber: reviewed[remaining].rowNumber,
+            status: "not_attempted",
+            message: "Not attempted because an earlier row failed.",
+          };
+        }
+      }
+      break;
+    }
+  }
+
+  return {
+    results,
+    importedCount: results.filter((result) => result.status === "imported").length,
+  };
+}
+
 export async function deleteCatalogItem(userId: string, itemId: string) {
   const c = await contextFor(userId);
   assertPricingWrite(c.effectivePermissions);
@@ -2046,6 +2164,191 @@ export async function saveQuote(userId: string, input: QuoteInput) {
   const saved = await writeQuote(c, quoteId, input);
   await audit(c, "create", "quotation", saved.id, saved.number || saved.templateName);
   return getQuote(userId, saved.id);
+}
+
+async function reviewOpenQuoteImportInContext(c: Ctx, input: unknown) {
+  const candidates = validateOpenQuoteImportPayload(input, c.company);
+  const clientRows = await c.sql<Row>`
+    select id, name from clients where company_id = ${c.companyId}
+  `;
+  const existingRows = await c.sql<Row>`
+    select client_id, client_ref from quotations
+    where company_id = ${c.companyId} and is_template = false
+  `;
+  return reviewOpenQuoteImport(
+    candidates,
+    clientRows.map((row) => ({ id: s(row, "id"), name: s(row, "name") })),
+    existingRows.map((row) => ({
+      clientId: s(row, "client_id"),
+      clientRef: s(row, "client_ref"),
+    })),
+  );
+}
+
+export async function previewOpenQuoteImport(userId: string, input: unknown) {
+  const c = await contextFor(userId);
+  assertPricingWrite(c.effectivePermissions);
+  return reviewOpenQuoteImportInContext(c, input);
+}
+
+export async function importOpenQuotes(userId: string, input: unknown) {
+  const c = await contextFor(userId);
+  assertPricingWrite(c.effectivePermissions);
+  const reviewed = await reviewOpenQuoteImportInContext(c, input);
+  const results: {
+    rowNumber: number;
+    rowNumbers: number[];
+    status: "imported" | "duplicate" | "invalid" | "failed" | "not_attempted";
+    message: string;
+    quoteId?: string;
+    quoteNumber?: string;
+    sourceTotalCents?: number;
+    importedTotalCents?: number;
+  }[] = reviewed.map((row) => ({
+    rowNumber: row.rowNumber,
+    rowNumbers: row.rowNumbers,
+    status:
+      row.status === "invalid"
+        ? "invalid"
+        : row.status === "duplicate"
+          ? "duplicate"
+          : "not_attempted",
+    message:
+      row.status === "invalid"
+        ? row.issues.join(" ")
+        : row.status === "duplicate"
+          ? (row.duplicateReason ?? "Quotation source reference already exists.")
+          : "Not attempted.",
+  }));
+
+  for (let index = 0; index < reviewed.length; index += 1) {
+    const row = reviewed[index];
+    if (row.status !== "ready") continue;
+    try {
+      const clientId = row.resolvedClientId;
+      if (!clientId) {
+        results[index] = {
+          rowNumber: row.rowNumber,
+          rowNumbers: row.rowNumbers,
+          status: "invalid",
+          message: "Client could not be matched to an existing company record.",
+        };
+        continue;
+      }
+      const client = (
+        await c.sql<Row>`
+          select id from clients where id = ${clientId} and company_id = ${c.companyId}
+        `
+      )[0];
+      if (!client) {
+        results[index] = {
+          rowNumber: row.rowNumber,
+          rowNumbers: row.rowNumbers,
+          status: "invalid",
+          message: "The matched client changed before import; preview the batch again.",
+        };
+        continue;
+      }
+      const duplicate = (
+        await c.sql<Row>`
+          select id from quotations
+          where company_id = ${c.companyId}
+            and client_id = ${clientId}
+            and lower(regexp_replace(btrim(client_ref), '[[:space:]]+', ' ', 'g')) =
+              ${row.values.sourceReference.trim().toLowerCase().replace(/\s+/g, " ")}
+            and is_template = false
+          limit 1
+        `
+      )[0];
+      if (duplicate) {
+        results[index] = {
+          rowNumber: row.rowNumber,
+          rowNumbers: row.rowNumbers,
+          status: "duplicate",
+          message: "A quotation with this client and source reference already exists.",
+        };
+        continue;
+      }
+
+      const quoteId = id();
+      const lines: DocLine[] = row.values.lines.map((line) => ({
+        id: id(),
+        description: line.description,
+        spec: "",
+        pricingType: "piece",
+        qtyMilli: line.qtyMilli,
+        unitPriceCents: line.unitPriceCents,
+        widthMm: 0,
+        heightMm: 0,
+        lengthMm: 0,
+        letterCount: 0,
+        unit: line.unit,
+        vatCategory: line.vatCategory,
+        lineDiscountKind: "none",
+        lineDiscountValue: 0,
+        optional: false,
+        optionGroup: "",
+        setupFeeCents: line.setupFeeCents,
+        unitCostCents: 0,
+        siteId: "",
+        siteName: "",
+        apparel: [],
+      }));
+      const saved = await writeQuote(c, quoteId, {
+        division: row.values.division,
+        clientId,
+        projectTitle: row.values.projectTitle,
+        clientRef: row.values.sourceReference,
+        vatMode: row.values.vatMode,
+        discountKind: "none",
+        discountValue: 0,
+        selectedOptions: ["A"],
+        internalNotes:
+          `Migration source reference: ${row.values.sourceReference}. ` +
+          `Source status: ${row.values.sourceStatus}. ` +
+          (row.values.sourceTotalCents === undefined
+            ? ""
+            : `Source total: ${row.values.sourceTotalCents} cents. `) +
+          "Imported as a TouchDesk draft for reconciliation; it is not approved or accepted. " +
+          "Verify source lines, totals, tax, terms, and validity before sending.",
+        lines,
+      });
+      await audit(c, "create", "quotation", saved.id, saved.number);
+      results[index] = {
+        rowNumber: row.rowNumber,
+        rowNumbers: row.rowNumbers,
+        status: "imported",
+        message: "Created as a draft for reconciliation.",
+        quoteId: saved.id,
+        quoteNumber: saved.number,
+        sourceTotalCents: row.values.sourceTotalCents,
+        importedTotalCents: saved.totals.grandCents,
+      };
+    } catch {
+      results[index] = {
+        rowNumber: row.rowNumber,
+        rowNumbers: row.rowNumbers,
+        status: "failed",
+        message: "The save failed. Import stopped; review Quotations before retrying.",
+      };
+      for (let remaining = index + 1; remaining < reviewed.length; remaining += 1) {
+        if (reviewed[remaining].status === "ready") {
+          results[remaining] = {
+            rowNumber: reviewed[remaining].rowNumber,
+            rowNumbers: reviewed[remaining].rowNumbers,
+            status: "not_attempted",
+            message: "Not attempted because an earlier quotation failed.",
+          };
+        }
+      }
+      break;
+    }
+  }
+
+  return {
+    results,
+    importedCount: results.filter((result) => result.status === "imported").length,
+  };
 }
 
 export async function setQuoteStatus(userId: string, quoteId: string, status: string) {
@@ -6100,6 +6403,12 @@ export async function lookupShareMeta(shareToken: string): Promise<{ title: stri
     const docId = s(link, "doc_id");
     const companyId = s(link, "company_id");
     const sql = await tenantSqlForCompany(controlSql, companyId);
+    const companyRow = (await sql<Row>`select * from companies where id = ${companyId}`)[0];
+    const company = companyRow ? mapCompany(companyRow) : undefined;
+    const labelForDivision = (value: string) =>
+      value === "branding" || value === "signage"
+        ? divisionDisplayName(value, company)
+        : company?.tradingName || "Touchline";
 
     if (kind === "delivery") {
       const row = (await sql<Row>`select d.number, d.division, cl.name as client_name from delivery_notes d left join clients cl on cl.id = d.client_id and cl.company_id = ${companyId} where d.id = ${docId} and d.company_id = ${companyId}`)[0];
@@ -6107,7 +6416,7 @@ export async function lookupShareMeta(shareToken: string): Promise<{ title: stri
       const division = s(row, "division");
       const num = s(row, "number") || "Draft";
       const client = s(row, "client_name") || "Client";
-      const brandName = division === "signage" ? "Touchline Signage" : division === "branding" ? "Touchline Branding" : "Touchline";
+      const brandName = labelForDivision(division);
       const image = division === "signage" ? "/brand/og-signage.jpg" : division === "branding" ? "/brand/og-branding.jpg" : "/og.jpg";
       return {
         title: `${brandName} — Delivery Note ${num}`,
@@ -6122,7 +6431,7 @@ export async function lookupShareMeta(shareToken: string): Promise<{ title: stri
       const division = s(row, "division");
       const num = s(row, "number") || "Job Card";
       const client = s(row, "client_name") || "Client";
-      const brandName = division === "signage" ? "Touchline Signage" : division === "branding" ? "Touchline Branding" : "Touchline";
+      const brandName = labelForDivision(division);
       const image = division === "signage" ? "/brand/og-signage.jpg" : division === "branding" ? "/brand/og-branding.jpg" : "/og.jpg";
       return {
         title: `${brandName} — Job Card ${num}`,
@@ -6138,7 +6447,7 @@ export async function lookupShareMeta(shareToken: string): Promise<{ title: stri
       const num = s(row, "number") || "Draft";
       const client = s(row, "client_name") || "Client";
       const project = s(row, "project_title");
-      const brandName = division === "signage" ? "Touchline Signage" : division === "branding" ? "Touchline Branding" : "Touchline";
+      const brandName = labelForDivision(division);
       const image = division === "signage" ? "/brand/og-signage.jpg" : division === "branding" ? "/brand/og-branding.jpg" : "/og.jpg";
       return {
         title: `${brandName} — Quotation ${num}`,
@@ -6154,7 +6463,7 @@ export async function lookupShareMeta(shareToken: string): Promise<{ title: stri
       const num = s(row, "number") || "Draft";
       const client = s(row, "client_name") || "Client";
       const docKind = s(row, "kind") === "proforma" ? "Proforma Invoice" : "Tax Invoice";
-      const brandName = division === "signage" ? "Touchline Signage" : division === "branding" ? "Touchline Branding" : "Touchline";
+      const brandName = labelForDivision(division);
       const image = division === "signage" ? "/brand/og-signage.jpg" : division === "branding" ? "/brand/og-branding.jpg" : "/og.jpg";
       return {
         title: `${brandName} — ${docKind} ${num}`,
@@ -6191,7 +6500,7 @@ export async function lookupShareMeta(shareToken: string): Promise<{ title: stri
       const division = s(row, "division");
       const title = s(row, "title") || "Rate Card";
       const client = s(row, "client_name");
-      const brandName = division === "signage" ? "Touchline Signage" : division === "branding" ? "Touchline Branding" : "Touchline";
+      const brandName = labelForDivision(division);
       const image = division === "signage" ? "/brand/og-signage.jpg" : division === "branding" ? "/brand/og-branding.jpg" : "/og.jpg";
       return {
         title: `${brandName} — ${title}`,

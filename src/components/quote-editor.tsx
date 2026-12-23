@@ -38,6 +38,7 @@ import {
   setQuoteStatus,
 } from "@/lib/touchline/api";
 import type { CatalogItem, Client, Company, DocLine, Quotation, QuoteTraceability, RateCard, Role } from "@/lib/touchline/types";
+import { divisionDisplayName } from "@/lib/touchline/division-labels";
 import { hasPermission, type Permission } from "@/lib/touchline/permissions";
 import { canTransitionQuotationStatus } from "@/lib/touchline/field-sales";
 import { QuotePaper, type DocumentPrintOptions } from "./paper";
@@ -1595,7 +1596,7 @@ export function QuoteEditor({
               )}
             </div>
             <p className="truncate text-[11px] text-muted">
-              {division === "signage" ? "Touchline Signage" : "Touchline Branding"}
+              {divisionDisplayName(division, company)}
               {selectedClient ? ` · ${selectedClient.name}` : ""}
               {projectTitle ? ` · ${projectTitle}` : ""}
             </p>
@@ -1899,12 +1900,12 @@ export function QuoteEditor({
                   <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
                     <img
                       src={division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
-                      alt={division}
+                      alt={divisionDisplayName(division, company)}
                       className="theme-light-only max-h-full max-w-full object-contain"
                     />
                     <img
                       src={division === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
-                      alt={division}
+                      alt={divisionDisplayName(division, company)}
                       className="theme-dark-only max-h-full max-w-full object-contain"
                     />
                   </div>
@@ -1915,8 +1916,8 @@ export function QuoteEditor({
                       setDivision(e.target.value === "signage" ? "signage" : "branding")
                     }
                   >
-                    <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
-                    <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
+                    <option value="branding">{divisionDisplayName("branding", company)} (Apparel, Promo, Print)</option>
+                    <option value="signage">{divisionDisplayName("signage", company)} (3D, LED, Boards, Outdoor)</option>
                   </Select>
                 </div>
               </Field>
@@ -2085,7 +2086,7 @@ export function QuoteEditor({
                       .filter((item) => item.active)
                       .map((item) => (
                         <option key={item.id} value={item.id}>
-                          {item.division === "signage" ? "Signage" : "Branding"} · {item.name}
+                          {divisionDisplayName(item.division, company)} · {item.name}
                         </option>
                       ))}
                   </Select>

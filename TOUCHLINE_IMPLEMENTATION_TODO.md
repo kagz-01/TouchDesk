@@ -1153,6 +1153,8 @@ cross-company isolation, access controls, and recovery have passed review.
 - [ ] Keep Touchline's branding/signage divisions and settings as a supported
   company configuration or reusable template—not assumptions applied to every
   company.
+  - [X] Allow each company to rename the display labels of the two stable
+    divisions; stored division identities and workflow rules remain unchanged.
 - [ ] Separate shared product defaults from each company's data and
   configuration.
 - [X] Add an existing-company setup checklist for identity, finance, document
@@ -1164,10 +1166,17 @@ cross-company isolation, access controls, and recovery have passed review.
   work; preview duplicates and errors before writing data.
   - [X] Add create-only client CSV import with validation, name/KRA PIN
     duplicate review, a 500-row cap, and explicit partial-failure reporting.
+  - [X] Add create-only catalog CSV import with division/name duplicate review,
+    a 500-row cap, server-side rechecks, and explicit partial-failure reporting;
+    costs, BOMs, price breaks, photos, and linked work remain out of scope.
   - [X] Rate-card imports now preview target matches, block duplicate rows, and
     confirm destructive Replace behavior.
-  - [ ] Add catalog and open-work batch migration with relationship and
-    reconciliation review.
+  - [X] Add draft-only open quotation CSV import with existing-client matching,
+    duplicate source-reference checks, source-total comparison, and no automatic
+    approval or job creation.
+  - [ ] Complete open-job and linked-document migration with relationship and
+    reconciliation review; catalog migration still needs broader source
+    reconciliation beyond the supported create-only item import.
 - [ ] Decide which requested customizations are standard settings, reusable
   product features, integrations, or separately scoped services.
 - [ ] Promote a Touchline-only change into the shared product only when it is

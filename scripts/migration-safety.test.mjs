@@ -31,6 +31,65 @@ test("delivery source quote migration preserves existing records and is repeatab
   }
 });
 
+test("company division label migration backfills Touchline and is repeatable", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      CREATE TABLE companies (id text PRIMARY KEY, legal_name text NOT NULL);
+      INSERT INTO companies VALUES
+        ('touchline', 'Touchline Branding Limited'),
+        ('example', 'Example Company Limited');
+    `);
+
+    const migration = await readFile(
+      migrationPath("zz_20261223_company_division_labels.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+
+    assert.deepEqual(
+      (await db.query(`
+        SELECT id, division_branding_label, division_signage_label
+        FROM companies
+        ORDER BY id
+      `)).rows,
+      [
+        {
+          id: "example",
+          division_branding_label: "Branding",
+          division_signage_label: "Signage",
+        },
+        {
+          id: "touchline",
+          division_branding_label: "Touchline Branding",
+          division_signage_label: "Touchline Signage",
+        },
+      ],
+    );
+
+    await db.exec(`
+      UPDATE companies
+      SET division_branding_label = 'Creative Studio'
+      WHERE id = 'touchline';
+    `);
+    await db.exec(migration);
+    assert.deepEqual(
+      (await db.query(`
+        SELECT division_branding_label, division_signage_label
+        FROM companies
+        WHERE id = 'touchline'
+      `)).rows,
+      [{
+        division_branding_label: "Creative Studio",
+        division_signage_label: "Touchline Signage",
+      }],
+    );
+  } finally {
+    await db.close();
+  }
+});
+
 test("customer portal workflow migration preserves request data and creates scoped share events", async () => {
   const db = new PGlite();
   try {

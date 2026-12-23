@@ -44,6 +44,8 @@ import { OperationsGuide } from "./operations-guide";
 import { QuoteEditor } from "./quote-editor";
 import { AttachmentsPanel } from "./attachments-panel";
 import { ClientImportPanel } from "./client-import-panel";
+import { CatalogImportPanel } from "./catalog-import-panel";
+import { OpenQuoteImportPanel } from "./open-quote-import-panel";
 import { NotificationSettings } from "./notification-settings";
 import {
   filterDashboardAlarms,
@@ -60,6 +62,7 @@ import { ConfirmDeleteDialog } from "./confirm-delete";
 import { SignatureCanvas } from "./signature-canvas";
 import { Button, BottomSheet, Empty, Field, Money, Panel, Pill, Select, Spinner, StampUploadField, StickyDetailBar, TextArea, TextInput, run, statusTone, useViewMode, ViewToggle } from "./ui";
 import { useFormDraft } from "@/lib/use-form-draft";
+import { divisionDisplayName } from "@/lib/touchline/division-labels";
 import {
   addExpense,
   archiveJobReadinessItem,
@@ -649,11 +652,11 @@ export function DashboardPage() {
             { key: "all", label: "All Divisions" },
             {
               key: "branding",
-              label: `Branding (${(data as any).brandingStats?.jobs ?? 0})`,
+              label: `${divisionDisplayName("branding", ws?.company)} (${(data as any).brandingStats?.jobs ?? 0})`,
             },
             {
               key: "signage",
-              label: `Signage (${(data as any).signageStats?.jobs ?? 0})`,
+              label: `${divisionDisplayName("signage", ws?.company)} (${(data as any).signageStats?.jobs ?? 0})`,
             },
           ].map((tab) => (
             <button
@@ -884,7 +887,7 @@ export function DashboardPage() {
                               ? "Field / walk-in"
                               : request.source}
                         {" · "}
-                        {request.division === "branding" ? "Branding" : "Signage"}
+                        {divisionDisplayName(request.division, ws?.company)}
                       </p>
                       <p className="mt-0.5 text-[10px] text-muted">
                         {new Date(request.createdAt).toLocaleString("en-KE", {
@@ -2073,10 +2076,13 @@ export function QuotesPage() {
   const permissions = ws?.effectivePermissions ?? ws?.role;
   const canWriteQuotes =
     hasPermission(permissions, "write") && hasPermission(permissions, "viewCommercialPricing");
+  const canImportOpenQuotes =
+    canWriteQuotes && hasPermission(permissions, "editPricing");
   const canWriteOperations =
     hasPermission(permissions, "write") && hasPermission(permissions, "viewOperations");
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listQuotes>> | null>(null);
   const [error, setError] = useState("");
+  const [showOpenQuoteImport, setShowOpenQuoteImport] = useState(false);
   const [filter, setFilter] = useState<"all" | "accepted" | "viewed" | "sent" | "draft">("all");
   const [deletingQuote, setDeletingQuote] = useState<Awaited<ReturnType<typeof listQuotes>>[number] | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -2098,8 +2104,24 @@ export function QuotesPage() {
   return (
     <div className="grid gap-4">
       <PageTitle title="Quotations" onRefresh={refreshQuotes}>
+        {canImportOpenQuotes && (
+          <Button
+            variant="ghost"
+            onClick={() => setShowOpenQuoteImport((visible) => !visible)}
+          >
+            <FileSpreadsheet className="size-4" /> Import open quotations
+          </Button>
+        )}
         {canWriteQuotes && <Link to="/quotes/new"><Button>New quotation</Button></Link>}
       </PageTitle>
+
+      {showOpenQuoteImport && canImportOpenQuotes && (
+        <OpenQuoteImportPanel
+          company={ws?.company}
+          onClose={() => setShowOpenQuoteImport(false)}
+          onImported={refreshQuotes}
+        />
+      )}
 
       <div className="flex gap-1.5 flex-wrap items-center">
         {[
@@ -2412,7 +2434,7 @@ export function JobsPage() {
             ))}
           </div>
           <div className="inline-flex rounded-xl border border-line bg-card p-1">
-            {[{ key: "all", label: "All Divisions" }, { key: "branding", label: "Branding" }, { key: "signage", label: "Signage" }].map((d) => (
+            {[{ key: "all", label: divisionDisplayName("all") }, { key: "branding", label: divisionDisplayName("branding", ws?.company) }, { key: "signage", label: divisionDisplayName("signage", ws?.company) }].map((d) => (
               <button
                 key={d.key}
                 type="button"
@@ -2566,7 +2588,7 @@ export function JobsPage() {
                       className="theme-dark-only max-h-full max-w-full object-contain"
                     />
                   </div>
-                  <span>{div === "signage" ? "Touchline Signage" : "Touchline Branding"}</span>
+                  <span>{divisionDisplayName(div, ws?.company)}</span>
                 </button>
               ))}
             </div>
@@ -2956,11 +2978,11 @@ export function JobPage({ jobId }: { jobId: string }) {
         </div>
         <div className="mt-4 flex items-center gap-3 border-t border-line pt-3">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1 shadow-2xs">
-            <img src={job.division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"} alt={job.division} className="theme-light-only max-h-full max-w-full object-contain" />
-            <img src={job.division === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"} alt={job.division} className="theme-dark-only max-h-full max-w-full object-contain" />
+            <img src={job.division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"} alt={divisionDisplayName(job.division, ws?.company)} className="theme-light-only max-h-full max-w-full object-contain" />
+            <img src={job.division === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"} alt={divisionDisplayName(job.division, ws?.company)} className="theme-dark-only max-h-full max-w-full object-contain" />
           </div>
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-gold-deep">{job.division === "signage" ? "Touchline Signage" : "Touchline Branding"}</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-gold-deep">{divisionDisplayName(job.division, ws?.company)}</span>
             <p className="text-xs text-muted">{job.clientName}{job.quoteNumber ? ` · Quote ${job.quoteNumber}` : " · Direct Job"}</p>
           </div>
         </div>
@@ -4060,7 +4082,7 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
           backTo="/deliveries"
           backLabel="Deliveries"
           title="New Delivery Note"
-          subtitle={`${newDivision === "signage" ? "Touchline Signage" : "Touchline Branding"}${selectedClient ? ` · ${selectedClient.name}` : ""}`}
+          subtitle={`${divisionDisplayName(newDivision, ws.company)}${selectedClient ? ` · ${selectedClient.name}` : ""}`}
         >
           <Button
             variant="gold"
@@ -4131,12 +4153,12 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
                 <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
                   <img
                     src={newDivision === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
-                    alt={newDivision}
+                    alt={divisionDisplayName(newDivision, ws?.company)}
                     className="theme-light-only max-h-full max-w-full object-contain"
                   />
                   <img
                     src={newDivision === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
-                    alt={newDivision}
+                    alt={divisionDisplayName(newDivision, ws?.company)}
                     className="theme-dark-only max-h-full max-w-full object-contain"
                   />
                 </div>
@@ -4145,8 +4167,8 @@ export function DeliveryPage({ deliveryId }: { deliveryId: string }) {
                   value={newDivision}
                   onChange={(e) => setNewDivision(e.target.value as "branding" | "signage")}
                 >
-                  <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
-                  <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
+                  <option value="branding">{divisionDisplayName("branding", ws.company)} (Apparel, Promo, Print)</option>
+                  <option value="signage">{divisionDisplayName("signage", ws.company)} (3D, LED, Boards, Outdoor)</option>
                 </Select>
               </div>
             </Field>
@@ -4821,8 +4843,8 @@ export function JobCardsPage() {
           <div className="inline-flex rounded-xl border border-line bg-card p-1">
             {[
               { key: "all", label: "All Divisions" },
-              { key: "branding", label: "Branding" },
-              { key: "signage", label: "Signage" },
+              { key: "branding", label: divisionDisplayName("branding", ws?.company) },
+              { key: "signage", label: divisionDisplayName("signage", ws?.company) },
             ].map((d) => (
               <button
                 key={d.key}
@@ -5650,7 +5672,7 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
           backTo="/job-cards"
           backLabel="Job Cards"
           title="New Job Card"
-          subtitle={`${newDivision === "signage" ? "Touchline Signage" : "Touchline Branding"}${selectedClient ? ` · ${selectedClient.name}` : ""}`}
+          subtitle={`${divisionDisplayName(newDivision, ws.company)}${selectedClient ? ` · ${selectedClient.name}` : ""}`}
         >
           <Button
             variant="gold"
@@ -5721,12 +5743,12 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
                 <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
                   <img
                     src={newDivision === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
-                    alt={newDivision}
+                    alt={divisionDisplayName(newDivision, ws?.company)}
                     className="theme-light-only max-h-full max-w-full object-contain"
                   />
                   <img
                     src={newDivision === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
-                    alt={newDivision}
+                    alt={divisionDisplayName(newDivision, ws?.company)}
                     className="theme-dark-only max-h-full max-w-full object-contain"
                   />
                 </div>
@@ -5735,8 +5757,8 @@ export function JobCardPage({ jobCardId }: { jobCardId: string }) {
                   value={newDivision}
                   onChange={(e) => setNewDivision(e.target.value as "branding" | "signage")}
                 >
-                  <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
-                  <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
+                  <option value="branding">{divisionDisplayName("branding", ws.company)} (Apparel, Promo, Print)</option>
+                  <option value="signage">{divisionDisplayName("signage", ws.company)} (3D, LED, Boards, Outdoor)</option>
                 </Select>
               </div>
             </Field>
@@ -6770,7 +6792,7 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
           backTo="/invoices"
           backLabel="Invoices"
           title="New Invoice"
-          subtitle={`${newDivision === "signage" ? "Touchline Signage" : "Touchline Branding"}${selectedClient ? ` · ${selectedClient.name}` : ""}`}
+          subtitle={`${divisionDisplayName(newDivision, ws.company)}${selectedClient ? ` · ${selectedClient.name}` : ""}`}
         >
           <Button
             variant="gold"
@@ -6841,12 +6863,12 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                 <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
                   <img
                     src={newDivision === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
-                    alt={newDivision}
+                    alt={divisionDisplayName(newDivision, ws?.company)}
                     className="theme-light-only max-h-full max-w-full object-contain"
                   />
                   <img
                     src={newDivision === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
-                    alt={newDivision}
+                    alt={divisionDisplayName(newDivision, ws?.company)}
                     className="theme-dark-only max-h-full max-w-full object-contain"
                   />
                 </div>
@@ -6855,8 +6877,8 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
                   value={newDivision}
                   onChange={(e) => setNewDivision(e.target.value as "branding" | "signage")}
                 >
-                  <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
-                  <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
+                  <option value="branding">{divisionDisplayName("branding", ws.company)} (Apparel, Promo, Print)</option>
+                  <option value="signage">{divisionDisplayName("signage", ws.company)} (3D, LED, Boards, Outdoor)</option>
                 </Select>
               </div>
             </Field>
@@ -8652,6 +8674,7 @@ export function CatalogPage() {
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
   const [selectedItem, setSelectedItem] = useState<Awaited<ReturnType<typeof listCatalog>>[number] | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showCatalogImport, setShowCatalogImport] = useState(false);
   const [deletingItem, setDeletingItem] = useState<Awaited<ReturnType<typeof listCatalog>>[number] | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
@@ -8833,12 +8856,28 @@ export function CatalogPage() {
           </div>
 
           {canManagePricing && (
+            <Button
+              variant="ghost"
+              onClick={() => setShowCatalogImport((visible) => !visible)}
+            >
+              <FileSpreadsheet className="size-4" /> Import CSV
+            </Button>
+          )}
+          {canManagePricing && (
             <Button onClick={() => setShowAddModal(true)}>
               <Plus className="size-4" /> New Item
             </Button>
           )}
         </div>
       </div>
+
+      {showCatalogImport && canManagePricing && (
+        <CatalogImportPanel
+          company={ws?.company}
+          onClose={() => setShowCatalogImport(false)}
+          onImported={refreshCatalog}
+        />
+      )}
 
       {/* ── Search & Filter Controls ── */}
       <div className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-3 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
@@ -8856,9 +8895,9 @@ export function CatalogPage() {
           {/* Division Filter */}
           <div className="flex rounded-xl border border-line bg-background/50 p-1 text-xs">
             {[
-              { key: "all", label: "All Divisions" },
-              { key: "branding", label: "Touchline Branding" },
-              { key: "signage", label: "Touchline Signage" },
+              { key: "all", label: divisionDisplayName("all") },
+              { key: "branding", label: divisionDisplayName("branding", ws?.company) },
+              { key: "signage", label: divisionDisplayName("signage", ws?.company) },
             ].map((d) => (
               <button
                 key={d.key}
@@ -8931,7 +8970,7 @@ export function CatalogPage() {
                     />
                     <div className="absolute top-2 left-2 flex items-center gap-1">
                       <span className="flex items-center gap-1 rounded-full bg-black/70 backdrop-blur-xs px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-                        {item.division === "signage" ? "📐 Signage" : "👕 Branding"}
+                        {item.division === "signage" ? "📐 " : "👕 "}{divisionDisplayName(item.division, ws?.company)}
                       </span>
                     </div>
                     <div className="absolute top-2 right-2">
@@ -8943,7 +8982,7 @@ export function CatalogPage() {
                 ) : (
                   <div className="flex items-start justify-between gap-2 p-4 pb-0 mb-2">
                     <span className="flex items-center gap-1 rounded-full border border-line bg-background/60 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted">
-                      {item.division === "signage" ? "📐 Signage" : "👕 Branding"}
+                      {item.division === "signage" ? "📐 " : "👕 "}{divisionDisplayName(item.division, ws?.company)}
                     </span>
                     <span className="rounded-lg bg-action/10 px-2 py-0.5 text-[11px] font-bold text-action capitalize">
                       {item.pricingType}
@@ -9075,7 +9114,7 @@ export function CatalogPage() {
           <div className="grid gap-5 max-h-[75vh] overflow-y-auto pr-1">
             {/* Division badge */}
             <span className="inline-flex self-start rounded-full bg-action/10 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-action">
-              {selectedItem.division === "signage" ? "Touchline Signage" : "Touchline Branding"}
+              {divisionDisplayName(selectedItem.division, ws?.company)}
             </span>
             {selectedItem.category && (
               <p className="-mt-4 text-xs font-semibold text-muted">{selectedItem.category}</p>
@@ -9256,8 +9295,8 @@ export function CatalogPage() {
                   value={catalogDraft.division}
                   onChange={(e) => updateCatalogField("division", e.target.value as "branding" | "signage")}
                 >
-                  <option value="branding">Touchline Branding</option>
-                  <option value="signage">Touchline Signage</option>
+                  <option value="branding">{divisionDisplayName("branding", ws?.company)}</option>
+                  <option value="signage">{divisionDisplayName("signage", ws?.company)}</option>
                 </Select>
               </Field>
 
@@ -10815,7 +10854,7 @@ export function ReportsPage() {
     let rows: string[][] = [];
     let filename = `touchline-report-${todayNairobi()}.csv`;
     if (reportTab === "overview") {
-      headers = ["Month", `Branding (${currencyCode})`, `Signage (${currencyCode})`, `Total Invoiced (${currencyCode})`, `Collected (${currencyCode})`, `Procurement (${currencyCode})`];
+      headers = ["Month", `${divisionDisplayName("branding", ws?.company)} (${currencyCode})`, `${divisionDisplayName("signage", ws?.company)} (${currencyCode})`, `Total Invoiced (${currencyCode})`, `Collected (${currencyCode})`, `Procurement (${currencyCode})`];
       rows = data.salesByMonth.map((m) => [
         m.month,
         (m.branding / 100).toFixed(2),
@@ -10898,12 +10937,12 @@ export function ReportsPage() {
                 company: ws.company,
                 meta: [
                   ["Period", fromDate || toDate ? `${fromDate || "Start"} → ${toDate || "Today"}` : "All Time"],
-                  ["Division", divisionFilter === "all" ? "All Divisions" : divisionFilter],
+                  ["Division", divisionDisplayName(divisionFilter, ws?.company)],
                   ["Taxable Turnover", formatCurrency(data.vat.taxableCents, currencyCode, currencySymbol)],
                   ["Cash Collected", formatCurrency(data.totals.collectedCents, currencyCode, currencySymbol)],
                   ["Uncollected Receivables", formatCurrency(totalAgingOutstanding, currencyCode, currencySymbol)],
                 ],
-                columns: ["Month", `Branding (${currencyCode})`, `Signage (${currencyCode})`, `Collected (${currencyCode})`, `Procurement (${currencyCode})`],
+                columns: ["Month", `${divisionDisplayName("branding", ws?.company)} (${currencyCode})`, `${divisionDisplayName("signage", ws?.company)} (${currencyCode})`, `Collected (${currencyCode})`, `Procurement (${currencyCode})`],
                 rows: data.salesByMonth.map((m) => [
                   m.month,
                   (m.branding / 100).toLocaleString("en-KE", { minimumFractionDigits: 2 }),
@@ -10955,9 +10994,9 @@ export function ReportsPage() {
           )}
           <div className="inline-flex rounded-xl border border-line bg-background p-0.5">
             {[
-              { key: "all", label: "All Divisions" },
-              { key: "branding", label: "Branding" },
-              { key: "signage", label: "Signage" },
+              { key: "all", label: divisionDisplayName("all") },
+              { key: "branding", label: divisionDisplayName("branding", ws?.company) },
+              { key: "signage", label: divisionDisplayName("signage", ws?.company) },
             ].map((d) => (
               <button
                 key={d.key}
@@ -12297,12 +12336,33 @@ export function SettingsPage() {
                 </Field>
               </div>
 
+              <h3 className="mt-6 font-display text-sm font-bold tracking-wide text-ink">Division Labels</h3>
+              <p className="mt-1 text-xs text-muted">
+                Customize how these two fixed divisions appear across the workspace and documents. Their stored identities and workflows do not change.
+              </p>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2 sm:max-w-2xl">
+                <Field label="Branding division label">
+                  <TextInput
+                    value={form.divisionBrandingLabel}
+                    maxLength={48}
+                    onChange={(e) => set("divisionBrandingLabel", e.target.value)}
+                  />
+                </Field>
+                <Field label="Signage division label">
+                  <TextInput
+                    value={form.divisionSignageLabel}
+                    maxLength={48}
+                    onChange={(e) => set("divisionSignageLabel", e.target.value)}
+                  />
+                </Field>
+              </div>
+
               <h3 className="mt-6 font-display text-sm font-bold tracking-wide text-ink">Document Numbering Prefixes</h3>
               <div className="mt-2 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                <Field label="Branding Quote">
+                <Field label={`${divisionDisplayName("branding", form)} Quote`}>
                   <TextInput value={form.quotePrefixBranding} onChange={(e) => set("quotePrefixBranding", e.target.value)} />
                 </Field>
-                <Field label="Signage Quote">
+                <Field label={`${divisionDisplayName("signage", form)} Quote`}>
                   <TextInput value={form.quotePrefixSignage} onChange={(e) => set("quotePrefixSignage", e.target.value)} />
                 </Field>
                 <Field label="Job Prefix">
@@ -14194,7 +14254,7 @@ export function RateCardsPage() {
                       </span>
                     </div>
                     <p className="text-xs text-muted truncate">
-                      {isClient ? (card.clientName || "Assigned Client") : (card.division === "signage" ? "Signage" : "Branding")}
+                      {isClient ? (card.clientName || "Assigned Client") : divisionDisplayName(card.division, ws?.company)}
                       {card.description ? ` · ${card.description}` : ""}
                     </p>
                   </div>
@@ -14238,7 +14298,7 @@ export function RateCardsPage() {
                           {isClient ? "🏢 Client SLA" : "🏷️ Master"}
                         </span>
                         <span className="text-[11px] text-muted">
-                          {card.division === "signage" ? "🔨 Signage" : "🎨 Branding"}
+                          {card.division === "signage" ? "🔨 " : "🎨 "}{divisionDisplayName(card.division, ws?.company)}
                         </span>
                         {isClient && card.clientName && (
                           <span className="text-[11px] text-muted truncate">· {card.clientName}</span>
@@ -15298,14 +15358,14 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 {rateCardId === "new" ? "New Rate Card" : title || "Rate Card"}
               </h1>
               <span className="rounded-full bg-action/10 border border-action/30 px-2.5 py-0.5 text-2xs font-bold uppercase text-action">
-                {division}
+                {divisionDisplayName(division, ws?.company)}
               </span>
               <span className="rounded-full bg-paper border border-line px-2 py-0.5 text-2xs font-semibold text-muted">
                 {cardKind === "client" ? "Client Framework SLA" : "Master Standard Tariff"}
               </span>
             </div>
             <p className="truncate text-[11px] text-muted">
-              {division === "signage" ? "Touchline Signage" : "Touchline Branding"}
+              {divisionDisplayName(division, ws?.company)}
               {clientId && clients.find((c) => c.id === clientId) ? ` · ${clients.find((c) => c.id === clientId)?.name}` : ""}
               {code ? ` · ${code}` : ""}
             </p>
@@ -15387,12 +15447,12 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
               <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-card p-1.5 shadow-2xs">
                 <img
                   src={division === "signage" ? "/brand/signage-dark.png" : "/brand/branding-dark.png"}
-                  alt={division}
+                  alt={divisionDisplayName(division, ws?.company)}
                   className="theme-light-only max-h-full max-w-full object-contain"
                 />
                 <img
                   src={division === "signage" ? "/brand/signage-light.png" : "/brand/branding-light.png"}
-                  alt={division}
+                  alt={divisionDisplayName(division, ws?.company)}
                   className="theme-dark-only max-h-full max-w-full object-contain"
                 />
               </div>
@@ -15401,8 +15461,8 @@ export function RateCardPage({ rateCardId }: { rateCardId: string }) {
                 value={division}
                 onChange={(e) => setDivision(e.target.value as any)}
               >
-                <option value="branding">Touchline Branding (Apparel, Promo, Print)</option>
-                <option value="signage">Touchline Signage (3D, LED, Boards, Outdoor)</option>
+                <option value="branding">{divisionDisplayName("branding", ws?.company)} (Apparel, Promo, Print)</option>
+                <option value="signage">{divisionDisplayName("signage", ws?.company)} (3D, LED, Boards, Outdoor)</option>
               </Select>
             </div>
           </Field>

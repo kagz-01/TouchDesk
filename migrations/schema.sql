@@ -111,6 +111,8 @@ CREATE TABLE IF NOT EXISTS companies (
   admin_approval_limit_cents bigint NOT NULL DEFAULT 0,
   quote_prefix_branding text NOT NULL DEFAULT 'TBR-Q',
   quote_prefix_signage text NOT NULL DEFAULT 'TSG-Q',
+  division_branding_label text NOT NULL DEFAULT 'Branding',
+  division_signage_label text NOT NULL DEFAULT 'Signage',
   job_stage_config_json text NOT NULL DEFAULT '[]',
   job_prefix text NOT NULL DEFAULT 'JOB',
   jc_prefix text NOT NULL DEFAULT 'JC',

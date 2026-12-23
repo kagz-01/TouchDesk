@@ -67,7 +67,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         title: "Personalize the job workflow.",
         detail:
-          "A user with Company Profile permission can rename and reorder the standard job stages in Settings → Company Profile. Save Company Settings to apply the labels to job views. Stage identities and workflow rules remain fixed; stages cannot currently be added or removed.",
+         "A user with Company Profile permission can set the two division display labels and rename or reorder the standard job stages in Settings → Company Profile. Save Company Settings to apply the labels throughout the workspace and on documents. Division identities, job-stage identities, and workflow rules remain fixed; adding or removing divisions or stages is not supported.",
       },
       {
         title: "Protect your account.",
@@ -165,6 +165,11 @@ const GUIDE_SECTIONS: GuideSection[] = [
         detail:
           "Share the quotation’s document link with the intended customer contact. The customer must enter their name and draw a signature to accept; they can also add an optional stamp, LPO, or note. Acceptance is recorded against the quotation; an accepted quotation cannot be reclassified—create a revision for changed terms. A submitted name, signature, or stamp is an operational record, not independent identity verification.",
       },
+      {
+        title: "Migrate open quotations for review.",
+        detail:
+          "Authorized pricing editors can use Quotations → Import open quotations for up to 100 source quotations and 500 lines. Each client name must match exactly one existing company client; source references are checked for duplicates. Imports create new drafts only; source status is internal context, never approval or acceptance, and no jobs are opened. Compare source and draft totals, then verify tax, dimensions, terms, and validity before sending or starting work. Open jobs and linked documents are not imported.",
+      },
     ],
   },
   {
@@ -176,6 +181,11 @@ const GUIDE_SECTIONS: GuideSection[] = [
         title: "Maintain the source of pricing.",
         detail:
           "Use the catalog and approved master or client rate cards for repeatable work. Check item specifications, units, minimum quantities, validity, and volume tiers before quoting; negotiated client rates should be attached to the right client.",
+      },
+      {
+        title: "Import approved catalog items.",
+        detail:
+          "Authorized pricing editors can use Catalog → Import CSV for up to 500 new items per batch. Review division/name duplicates and invalid rows before confirming. The import creates items only; it does not update existing items or import costs, bills of materials, price breaks, photos, or linked work. Rows save individually, so check the Catalog before retrying a batch that reports a save failure.",
       },
       {
         title: "Import carefully.",

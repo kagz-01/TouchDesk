@@ -13,6 +13,8 @@ const readyCompany = {
   defaultTerms: "Payment due as agreed.",
   quotePrefixBranding: "EX-Q",
   quotePrefixSignage: "EX-SQ",
+  divisionBrandingLabel: "Creative",
+  divisionSignageLabel: "Outdoor",
   jobPrefix: "EX-J",
   jcPrefix: "EX-JC",
   dnPrefix: "EX-DN",
@@ -26,7 +28,7 @@ const readyCompany = {
 test("company setup checklist reflects company-specific configuration", () => {
   assert.deepEqual(
     getCompanySetupChecks(readyCompany).map((check) => check.complete),
-    [true, true, true, true],
+    [true, true, true, true, true],
   );
   assert.deepEqual(
     getCompanySetupChecks({
@@ -34,8 +36,9 @@ test("company setup checklist reflects company-specific configuration", () => {
       email: "",
       defaultTerms: "",
       invPrefix: "",
+      divisionSignageLabel: "Creative",
       jobStages: [],
     }).map((check) => check.complete),
-    [false, false, false, false],
+    [false, false, false, false, false],
   );
 });
