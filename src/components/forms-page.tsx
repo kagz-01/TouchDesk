@@ -46,6 +46,17 @@ const FORM_KIND_OPTIONS: Array<{
 ];
 
 type FormCreateMode = "choose" | OperationalFormKind | "";
+type PurchaseRequisitionStep = "details" | "items" | "review";
+
+const PURCHASE_REQUISITION_STEPS: {
+  id: PurchaseRequisitionStep;
+  label: string;
+  description: string;
+}[] = [
+  { id: "details", label: "Request details", description: "Who needs it, and by when." },
+  { id: "items", label: "Items & justification", description: "What is needed, and why." },
+  { id: "review", label: "Review", description: "Check the document before submission." },
+];
 
 function kindLabel(kind: OperationalFormKind) {
   return FORM_KIND_OPTIONS.find((option) => option.kind === kind)?.label ?? kind;
@@ -250,9 +261,15 @@ export function FormsPage({
   const [draft, setDraft] = useState<OperationalForm | null>(null);
   const [savedDraft, setSavedDraft] = useState<OperationalForm | null>(null);
   const [viewMode, setViewMode] = useState<"edit" | "preview">("edit");
+  const [purchaseRequisitionStep, setPurchaseRequisitionStep] =
+    useState<PurchaseRequisitionStep>("details");
   const [reason, setReason] = useState("");
   useEffect(() => setSelectedKind(initialKind), [initialKind]);
   useEffect(() => setCreateMode(initialCreateMode), [initialCreateMode]);
+  useEffect(() => {
+    setPurchaseRequisitionStep("details");
+    setViewMode("edit");
+  }, [draft?.id]);
 
   useEffect(() => {
     getWorkspace().then(setWs).catch((err: unknown) =>
@@ -617,6 +634,19 @@ export function FormsPage({
   const editorDraft = getCurrentDraft();
   if (editorDraft) {
     const draft = editorDraft;
+    const isPurchaseRequisition = draft.kind === "purchase_requisition";
+    const purchaseRequisitionStepIndex = Math.max(
+      0,
+      PURCHASE_REQUISITION_STEPS.findIndex((step) => step.id === purchaseRequisitionStep),
+    );
+    const currentPurchaseRequisitionStep =
+      PURCHASE_REQUISITION_STEPS[purchaseRequisitionStepIndex] ?? PURCHASE_REQUISITION_STEPS[0]!;
+    const requisitionItemCount = draft.payload.lines.filter((line) => line.description.trim()).length;
+    const goToPurchaseRequisitionStep = (index: number) => {
+      const step = PURCHASE_REQUISITION_STEPS[index];
+      if (step) setPurchaseRequisitionStep(step.id);
+    };
+
     return (
       <div className="grid gap-5 pb-24 lg:pb-6">
         <div className="no-print sticky top-0 z-30 -mx-4 -mt-4 mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-card/95 px-4 py-2.5 shadow-2xs backdrop-blur-md sm:-mx-6 sm:px-6 sm:-mt-6">
@@ -632,38 +662,63 @@ export function FormsPage({
                 <Pill tone={statusTone(draft.status)}>{draft.status}</Pill>
                 {hasUnsavedChanges && <span className="text-[10px] font-bold text-gold-deep">Unsaved</span>}
               </div>
-              <p className="truncate font-mono text-[11px] text-muted">{draft.number} · {kindLabel(draft.kind)}</p>
+              <p className="truncate font-mono text-[11px] text-muted">
+                {draft.number} · {kindLabel(draft.kind)}
+                {isPurchaseRequisition && ` · Step ${purchaseRequisitionStepIndex + 1} of ${PURCHASE_REQUISITION_STEPS.length}`}
+              </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <Button
-              variant="ghost"
-              className="h-10 min-h-10 px-3 text-xs"
-              onClick={() => setViewMode(viewMode === "preview" ? "edit" : "preview")}
-            >
-              {viewMode === "preview" ? "Edit form" : "Live preview"}
-            </Button>
-            <Button
-              variant="ghost"
-              className="h-10 min-h-10 px-3 text-xs"
-              onClick={() => {
-                if (viewMode !== "preview") {
-                  setViewMode("preview");
-                  return;
-                }
-                printForm();
-              }}
-            >
-              {viewMode === "preview" ? "Print" : "Print preview"}
-            </Button>
+            {!isPurchaseRequisition && (
+              <>
+                <Button
+                  variant="ghost"
+                  className="h-10 min-h-10 px-3 text-xs"
+                  onClick={() => setViewMode(viewMode === "preview" ? "edit" : "preview")}
+                >
+                  {viewMode === "preview" ? "Edit form" : "Live preview"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="h-10 min-h-10 px-3 text-xs"
+                  onClick={() => {
+                    if (viewMode !== "preview") {
+                      setViewMode("preview");
+                      return;
+                    }
+                    printForm();
+                  }}
+                >
+                  {viewMode === "preview" ? "Print" : "Print preview"}
+                </Button>
+              </>
+            )}
+            {isPurchaseRequisition && purchaseRequisitionStep === "review" && (
+              <Button variant="ghost" className="h-10 min-h-10 px-3 text-xs" onClick={printForm}>
+                Print
+              </Button>
+            )}
             {editable && (
               <>
                 <Button className="h-10 min-h-10 px-3 text-xs" onClick={() => void saveDraft()} disabled={saving || !hasUnsavedChanges}>
                   Save draft
                 </Button>
-                <Button variant="gold" className="h-10 min-h-10 px-3 text-xs" onClick={() => void submitDraft()} disabled={saving}>
-                  {hasUnsavedChanges ? "Save & submit" : "Submit"}
-                </Button>
+                {isPurchaseRequisition
+                  ? purchaseRequisitionStep === "review" && (
+                    <Button
+                      variant="gold"
+                      className="h-10 min-h-10 px-3 text-xs"
+                      onClick={() => void submitDraft()}
+                      disabled={saving || requisitionItemCount === 0}
+                    >
+                      {saving ? "Submitting…" : "Submit for approval"}
+                    </Button>
+                  )
+                  : (
+                    <Button variant="gold" className="h-10 min-h-10 px-3 text-xs" onClick={() => void submitDraft()} disabled={saving}>
+                      {hasUnsavedChanges ? "Save & submit" : "Submit"}
+                    </Button>
+                  )}
               </>
             )}
             {draft.status === "submitted" && canManage && (
@@ -687,57 +742,129 @@ export function FormsPage({
           </div>
         )}
 
-        {viewMode === "preview" ? (
+        {!isPurchaseRequisition && viewMode === "preview" ? (
           <FormPaper form={draft} company={ws?.company} />
         ) : (
           <div className="grid gap-4">
-            <Panel title="Form details">
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <Field label="Document title">
-                  <TextInput value={draft.title} disabled={!editable} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
-                </Field>
-                <Field label="Priority">
-                  <Select value={draft.priority} disabled={!editable} onChange={(event) => setDraft({ ...draft, priority: event.target.value as OperationalForm["priority"] })}>
-                    <option value="low">Low</option>
-                    <option value="normal">Normal</option>
-                    <option value="high">High</option>
-                    <option value="urgent">Urgent</option>
-                  </Select>
-                </Field>
-                <Field label="Requester">
-                  <TextInput value={draft.requesterName} disabled={!editable} onChange={(event) => setDraft({ ...draft, requesterName: event.target.value })} />
-                </Field>
-                <Field label="Department">
-                  <TextInput value={draft.department} disabled={!editable} onChange={(event) => setDraft({ ...draft, department: event.target.value })} />
-                </Field>
-                <Field label="Requested for">
-                  <TextInput value={draft.requestedFor} disabled={!editable} onChange={(event) => setDraft({ ...draft, requestedFor: event.target.value })} />
-                </Field>
-                <Field label="Needed / due date">
-                  <TextInput type="date" value={draft.dueDate} disabled={!editable} onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })} />
-                </Field>
-                {["purchase_requisition", "purchase_order", "goods_received"].includes(draft.kind) && (
-                  <Field label="Supplier">
-                    <Select value={draft.supplierId ?? ""} disabled={!editable} onChange={(event) => setDraft({ ...draft, supplierId: event.target.value || undefined })}>
-                      <option value="">No supplier selected</option>
-                      {suppliers.map((supplier) => (
-                        <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
+            {isPurchaseRequisition && (
+              <>
+                <nav
+                  aria-label="Purchase requisition steps"
+                  className="no-print rounded-2xl border border-line bg-card p-3 shadow-2xs sm:p-4"
+                >
+                  <ol className="grid gap-2 sm:grid-cols-3">
+                    {PURCHASE_REQUISITION_STEPS.map((step, index) => {
+                      const active = step.id === purchaseRequisitionStep;
+                      return (
+                        <li key={step.id}>
+                          <button
+                            type="button"
+                            aria-current={active ? "step" : undefined}
+                            onClick={() => setPurchaseRequisitionStep(step.id)}
+                            className={[
+                              "flex min-h-12 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold",
+                              active
+                                ? "border-gold/60 bg-gold/10 text-ink"
+                                : "border-line bg-background/40 text-muted hover:border-gold/40 hover:text-ink",
+                            ].join(" ")}
+                          >
+                            <span
+                              className={[
+                                "grid size-8 shrink-0 place-items-center rounded-full font-mono text-xs font-bold",
+                                active ? "bg-gold text-on-gold" : "bg-paper text-muted",
+                              ].join(" ")}
+                            >
+                              {String(index + 1).padStart(2, "0")}
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block text-xs font-bold">{step.label}</span>
+                              <span className="mt-0.5 hidden text-[10px] leading-snug text-muted sm:block">
+                                {step.description}
+                              </span>
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </nav>
+                <div className="no-print" aria-live="polite">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-action">
+                    Step {purchaseRequisitionStepIndex + 1} of {PURCHASE_REQUISITION_STEPS.length}
+                  </p>
+                  <h2 className="mt-1 font-display text-xl font-black text-ink">
+                    {currentPurchaseRequisitionStep.label}
+                  </h2>
+                  <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
+                    {currentPurchaseRequisitionStep.description}
+                  </p>
+                </div>
+              </>
+            )}
+
+            {(!isPurchaseRequisition || purchaseRequisitionStep === "details") && (
+              <Panel title={isPurchaseRequisition ? "Request details" : "Form details"}>
+                {isPurchaseRequisition && (
+                  <p className="mb-4 text-sm leading-relaxed text-muted">
+                    Start with who is requesting the purchase and when it is needed. Supplier and
+                    job details can be left blank if they are not known yet.
+                  </p>
+                )}
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  <Field label="Document title">
+                    <TextInput value={draft.title} disabled={!editable} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
+                  </Field>
+                  <Field label="Priority">
+                    <Select value={draft.priority} disabled={!editable} onChange={(event) => setDraft({ ...draft, priority: event.target.value as OperationalForm["priority"] })}>
+                      <option value="low">Low</option>
+                      <option value="normal">Normal</option>
+                      <option value="high">High</option>
+                      <option value="urgent">Urgent</option>
+                    </Select>
+                  </Field>
+                  <Field label="Requester">
+                    <TextInput value={draft.requesterName} disabled={!editable} onChange={(event) => setDraft({ ...draft, requesterName: event.target.value })} />
+                  </Field>
+                  <Field label="Department">
+                    <TextInput value={draft.department} disabled={!editable} onChange={(event) => setDraft({ ...draft, department: event.target.value })} />
+                  </Field>
+                  <Field label="Requested for">
+                    <TextInput value={draft.requestedFor} disabled={!editable} onChange={(event) => setDraft({ ...draft, requestedFor: event.target.value })} />
+                  </Field>
+                  <Field label="Needed / due date">
+                    <TextInput type="date" value={draft.dueDate} disabled={!editable} onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })} />
+                  </Field>
+                  {["purchase_requisition", "purchase_order", "goods_received"].includes(draft.kind) && (
+                    <Field label="Supplier">
+                      <Select value={draft.supplierId ?? ""} disabled={!editable} onChange={(event) => setDraft({ ...draft, supplierId: event.target.value || undefined })}>
+                        <option value="">No supplier selected</option>
+                        {suppliers.map((supplier) => (
+                          <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
+                        ))}
+                      </Select>
+                    </Field>
+                  )}
+                  <Field label="Related job">
+                    <Select value={draft.jobId ?? ""} disabled={!editable} onChange={(event) => setDraft({ ...draft, jobId: event.target.value || undefined })}>
+                      <option value="">No job selected</option>
+                      {jobs.map((job) => (
+                        <option key={job.id} value={job.id}>{job.number} — {job.title}</option>
                       ))}
                     </Select>
                   </Field>
-                )}
-                <Field label="Related job">
-                  <Select value={draft.jobId ?? ""} disabled={!editable} onChange={(event) => setDraft({ ...draft, jobId: event.target.value || undefined })}>
-                    <option value="">No job selected</option>
-                    {jobs.map((job) => (
-                      <option key={job.id} value={job.id}>{job.number} — {job.title}</option>
-                    ))}
-                  </Select>
-                </Field>
-              </div>
-            </Panel>
+                </div>
+              </Panel>
+            )}
 
-            <Panel title="Purpose and context">
+            {(!isPurchaseRequisition || purchaseRequisitionStep === "items") && (
+              <>
+            <Panel title={isPurchaseRequisition ? "Purpose and justification" : "Purpose and context"}>
+              {isPurchaseRequisition && (
+                <p className="mb-4 text-sm leading-relaxed text-muted">
+                  Explain what the purchase supports and why it is needed. Add each requested
+                  product or service as its own item below.
+                </p>
+              )}
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Purpose / scope">
                   <TextArea value={draft.payload.purpose ?? draft.payload.scope ?? ""} disabled={!editable} onChange={(event) => updatePayload("scope", event.target.value)} />
@@ -775,21 +902,37 @@ export function FormsPage({
             </Panel>
 
             <Panel
-              title="Items / requirements"
-              action={editable && (
+              title={isPurchaseRequisition ? `Requested items (${requisitionItemCount})` : "Items / requirements"}
+              action={editable && (!isPurchaseRequisition || draft.payload.lines.length > 0) && (
                 <Button
                   variant="ghost"
                   className="min-h-10 px-3 text-xs"
                   onClick={() => setDraft({ ...draft, payload: { ...draft.payload, lines: [...draft.payload.lines, newLine()] } })}
                 >
-                  + Add line
+                  {isPurchaseRequisition ? "+ Add item" : "+ Add line"}
                 </Button>
               )}
             >
               {draft.payload.lines.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-line p-5 text-center text-sm text-muted">
-                  No items added yet. Add a line when this form needs a quantity or amount breakdown.
-                </p>
+                <div className="rounded-xl border border-dashed border-line p-5 text-center">
+                  <p className="text-sm font-semibold text-ink">
+                    {isPurchaseRequisition ? "No items added to this request yet" : "No items added yet"}
+                  </p>
+                  <p className="mx-auto mt-1 max-w-lg text-sm leading-relaxed text-muted">
+                    {isPurchaseRequisition
+                      ? "List each product or service, including its quantity and estimated amount where available."
+                      : "Add a line when this form needs a quantity or amount breakdown."}
+                  </p>
+                  {editable && isPurchaseRequisition && (
+                    <Button
+                      variant="ghost"
+                      className="mt-4 min-h-11 px-4"
+                      onClick={() => setDraft({ ...draft, payload: { ...draft.payload, lines: [...draft.payload.lines, newLine()] } })}
+                    >
+                      + Add first item
+                    </Button>
+                  )}
+                </div>
               ) : (
                 <div className="grid gap-3">
                   {draft.payload.lines.map((line, index) => (
@@ -837,32 +980,101 @@ export function FormsPage({
                 </div>
               )}
             </Panel>
+              </>
+            )}
 
-            {draft.status === "submitted" && canManage && (
-              <Panel title="Approval decision">
-                <Field label="Decision note">
-                  <TextArea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Add a note when rejecting or cancelling (optional)" />
-                </Field>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Button variant="ghost" onClick={() => void transition("cancel")}>Cancel form</Button>
+            {isPurchaseRequisition && purchaseRequisitionStep === "review" && (
+              <>
+                <div className="no-print">
+                  <Panel title="Review before submitting">
+                    <p className="text-sm leading-relaxed text-muted">
+                      Check the request details, justification and item quantities. Submitting sends
+                      this draft for approval; it does not create a purchase order.
+                    </p>
+                    <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Requester</p>
+                        <p className="mt-1 text-sm font-semibold text-ink">{draft.requesterName || "Not entered"}</p>
+                        <p className="mt-1 text-xs text-muted">{draft.department || "No department selected"}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Purpose</p>
+                        <p className="mt-1 text-sm font-semibold text-ink">
+                          {draft.payload.purpose || draft.payload.scope || "Not entered"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Requested items</p>
+                        <p className="mt-1 text-sm font-semibold text-ink">
+                          {requisitionItemCount} {requisitionItemCount === 1 ? "item" : "items"}
+                        </p>
+                        <p className="mt-1 text-xs text-muted">
+                          {draft.dueDate ? `Needed by ${displayDate(draft.dueDate)}` : "No needed-by date"}
+                        </p>
+                      </div>
+                    </div>
+                    {editable && requisitionItemCount === 0 && (
+                      <p className="mt-4 rounded-xl border border-gold/40 bg-gold/10 px-3 py-2 text-sm text-ink">
+                        Add at least one item in the Items &amp; justification step to enable
+                        submission.
+                      </p>
+                    )}
+                  </Panel>
                 </div>
-              </Panel>
+                <FormPaper form={draft} company={ws?.company} />
+              </>
             )}
-            {draft.status === "rejected" && draft.rejectedReason && (
-              <Panel title="Returned for changes">
-                <p className="text-sm text-danger">{draft.rejectedReason}</p>
-              </Panel>
+
+            {isPurchaseRequisition && (
+              <div className="no-print flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+                {purchaseRequisitionStepIndex > 0 ? (
+                  <Button
+                    variant="ghost"
+                    className="min-h-11 px-4"
+                    onClick={() => goToPurchaseRequisitionStep(purchaseRequisitionStepIndex - 1)}
+                  >
+                    Back to {PURCHASE_REQUISITION_STEPS[purchaseRequisitionStepIndex - 1]?.label}
+                  </Button>
+                ) : <span />}
+                {purchaseRequisitionStepIndex < PURCHASE_REQUISITION_STEPS.length - 1 && (
+                  <Button
+                    variant="gold"
+                    className="min-h-11 px-4"
+                    onClick={() => goToPurchaseRequisitionStep(purchaseRequisitionStepIndex + 1)}
+                  >
+                    Continue to {PURCHASE_REQUISITION_STEPS[purchaseRequisitionStepIndex + 1]?.label}
+                  </Button>
+                )}
+              </div>
             )}
-            {draft.status === "cancelled" && draft.cancelledReason && (
-              <Panel title="Cancellation note">
-                <p className="text-sm text-muted">{draft.cancelledReason}</p>
-              </Panel>
-            )}
-            {draft.status === "approved" && (
-              <Panel title="Approval complete">
-                <p className="text-sm text-ok">Approved by {draft.approvedByName || "the approver"}.</p>
-              </Panel>
-            )}
+
+            <div className="no-print grid gap-4">
+              {draft.status === "submitted" && canManage && (
+                <Panel title="Approval decision">
+                  <Field label="Decision note">
+                    <TextArea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Add a note when rejecting or cancelling (optional)" />
+                  </Field>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button variant="ghost" onClick={() => void transition("cancel")}>Cancel form</Button>
+                  </div>
+                </Panel>
+              )}
+              {draft.status === "rejected" && draft.rejectedReason && (
+                <Panel title="Returned for changes">
+                  <p className="text-sm text-danger">{draft.rejectedReason}</p>
+                </Panel>
+              )}
+              {draft.status === "cancelled" && draft.cancelledReason && (
+                <Panel title="Cancellation note">
+                  <p className="text-sm text-muted">{draft.cancelledReason}</p>
+                </Panel>
+              )}
+              {draft.status === "approved" && (
+                <Panel title="Approval complete">
+                  <p className="text-sm text-ok">Approved by {draft.approvedByName || "the approver"}.</p>
+                </Panel>
+              )}
+            </div>
             {editable && (
               <div className="no-print flex justify-end">
                 <Button variant="danger" onClick={() => void removeDraft()}>Delete draft</Button>
