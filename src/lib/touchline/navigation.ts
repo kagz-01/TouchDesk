@@ -4,6 +4,24 @@ type NavigableItem = { href: string };
 type NavigableGroup<TItem extends NavigableItem> = { id: string; items: TItem[] };
 type Permissions = Partial<Record<Permission, boolean>>;
 
+export function navigationItemMatchesLocation(
+  href: string,
+  pathname: string,
+  search: Record<string, unknown>,
+  exactSearch = false,
+): boolean {
+  const target = new URL(href, "https://touchdesk.local");
+  const pathMatches = target.pathname === pathname
+    || (target.pathname !== "/" && pathname.startsWith(`${target.pathname}/`));
+  if (!pathMatches) return false;
+
+  const expectedParams = [...target.searchParams.entries()];
+  if (!expectedParams.every(([key, value]) => search[key] === value)) return false;
+
+  const currentSearch = Object.entries(search).filter(([, value]) => value !== undefined);
+  return !exactSearch || currentSearch.length === expectedParams.length;
+}
+
 const OPERATIONS_ROLE_PATHS = new Set(["/jobs", "/job-cards", "/deliveries", "/catalog"]);
 const VIEWER_PATHS = new Set([
   "/jobs",
@@ -42,7 +60,7 @@ export function visibleNavigationGroups<TItem extends NavigableItem, TGroup exte
           ? items.filter((item) => item.href === "/settings")
           : [];
     } else if (role === "viewer") {
-      items = items.filter((item) => VIEWER_PATHS.has(item.href));
+      items = items.filter((item) => VIEWER_PATHS.has(new URL(item.href, "https://touchdesk.local").pathname));
     } else if (isCustomRole) {
       if (group.id === "forms" && !permissions.viewForms) items = [];
       if (group.id === "sales") {

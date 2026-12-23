@@ -1168,15 +1168,21 @@ cross-company isolation, access controls, and recovery have passed review.
     duplicate review, a 500-row cap, and explicit partial-failure reporting.
   - [X] Add create-only catalog CSV import with division/name duplicate review,
     a 500-row cap, server-side rechecks, and explicit partial-failure reporting;
-    costs, BOMs, price breaks, photos, and linked work remain out of scope.
+    price breaks, photos, and linked work remain out of scope.
+  - [X] Extend create-only catalog imports to reconcile optional internal
+    default costs and BOM components, requiring cost-edit permission for rows
+    that contain cost data.
   - [X] Rate-card imports now preview target matches, block duplicate rows, and
     confirm destructive Replace behavior.
   - [X] Add draft-only open quotation CSV import with existing-client matching,
     duplicate source-reference checks, source-total comparison, and no automatic
     approval or job creation.
-  - [ ] Complete open-job and linked-document migration with relationship and
-    reconciliation review; catalog migration still needs broader source
-    reconciliation beyond the supported create-only item import.
+  - [X] Add open-job CSV import linked to one existing quotation per job,
+    reserve its included line quantities, and create jobs On Hold with source
+    metadata for review; do not import job cards or financial/delivery records.
+  - [ ] Complete linked-document migration and remaining catalog source
+    reconciliation; invoices, payments, delivery records, price breaks, and
+    product photos remain outside the supported imports.
 - [ ] Decide which requested customizations are standard settings, reusable
   product features, integrations, or separately scoped services.
 - [ ] Promote a Touchline-only change into the shared product only when it is

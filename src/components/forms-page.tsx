@@ -222,14 +222,20 @@ function FormPaper({
   );
 }
 
-export function FormsPage() {
+export function FormsPage({
+  selectedKind: initialKind,
+  onSelectedKindChange,
+}: {
+  selectedKind: "all" | OperationalFormKind;
+  onSelectedKindChange: (kind: "all" | OperationalFormKind) => void;
+}) {
   const [ws, setWs] = useState<Workspace | null>(null);
   const [error, setError] = useState("");
   const [forms, setForms] = useState<OperationalForm[]>([]);
   const [suppliers, setSuppliers] = useState<Awaited<ReturnType<typeof listSuppliers>>["suppliers"]>([]);
   const [jobs, setJobs] = useState<Awaited<ReturnType<typeof listJobs>>>([]);
   const [selectedId, setSelectedId] = useState("");
-  const [selectedKind, setSelectedKind] = useState<"all" | OperationalFormKind>("all");
+  const [selectedKind, setSelectedKind] = useState<"all" | OperationalFormKind>(initialKind);
   const [statusFilter, setStatusFilter] = useState<"all" | OperationalForm["status"]>("all");
   const [search, setSearch] = useState("");
   const [createKind, setCreateKind] = useState<OperationalFormKind | "">("");
@@ -238,6 +244,8 @@ export function FormsPage() {
   const [savedDraft, setSavedDraft] = useState<OperationalForm | null>(null);
   const [viewMode, setViewMode] = useState<"edit" | "preview">("edit");
   const [reason, setReason] = useState("");
+  useEffect(() => setSelectedKind(initialKind), [initialKind]);
+
   useEffect(() => {
     getWorkspace().then(setWs).catch((err: unknown) =>
       setError(err instanceof Error ? err.message : "Could not open workspace."),
@@ -756,7 +764,7 @@ export function FormsPage() {
 
   return (
     <div className="grid gap-5">
-      <PageTitle title="Forms & Requisitions">
+      <PageTitle title={selectedKind === "all" ? "Forms & Requisitions" : kindLabel(selectedKind)}>
         {canManage && (
           <Button variant="gold" onClick={() => setCreateKind(createKind ? "" : "purchase_requisition")}>
             + New Form
@@ -800,7 +808,14 @@ export function FormsPage() {
       <Panel title="Find a form">
         <div className="grid gap-3 md:grid-cols-[1fr_220px_180px]">
           <TextInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search number, title or requester" />
-          <Select value={selectedKind} onChange={(event) => setSelectedKind(event.target.value as "all" | OperationalFormKind)}>
+          <Select
+            value={selectedKind}
+            onChange={(event) => {
+              const nextKind = event.target.value as "all" | OperationalFormKind;
+              setSelectedKind(nextKind);
+              onSelectedKindChange(nextKind);
+            }}
+          >
             <option value="all">All form types</option>
             {FORM_KIND_OPTIONS.map((option) => (
               <option key={option.kind} value={option.kind}>{option.label}</option>

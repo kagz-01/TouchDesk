@@ -516,6 +516,15 @@ export type OperationalFormKind =
   | "variation_order"
   | "work_service_request";
 
+export const OPERATIONAL_FORM_KINDS: readonly OperationalFormKind[] = [
+  "purchase_requisition",
+  "purchase_order",
+  "goods_received",
+  "material_requisition",
+  "variation_order",
+  "work_service_request",
+];
+
 export type OperationalFormStatus =
   | "draft"
   | "submitted"

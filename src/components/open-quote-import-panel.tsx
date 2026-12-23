@@ -153,14 +153,16 @@ export function OpenQuoteImportPanel({ company, onClose, onImported }: Props) {
             </p>
             <p className="mt-1">
               Imported lines preserve description, quantity, unit, unit price, VAT mode/category,
-              and setup fee.               Source total is optional for reconciliation. Prices are treated as per listed unit;
-              dimensional specifications, discounts, original terms/validity, jobs, deliveries, invoices,
-              payments, attachments, and source-system history are not migrated. Review totals,
-              tax, terms, validity, and client links before sending or opening any work.
+              and setup fee. Source total is optional for reconciliation. Prices are treated as per
+              listed unit; dimensional specifications, discounts, original terms/validity, jobs,
+              deliveries, invoices, payments, attachments, and source-system history are not
+              migrated. Review totals, tax, terms, validity, and client links before sending or
+              opening any work.
             </p>
             <p className="mt-1">
-              Prices are interpreted in the active company's currency ({company?.currencyCode ?? "company currency"}).
-              Division values should match {company?.divisionBrandingLabel ?? "Branding"} or{" "}
+              Prices are interpreted in the active company's currency (
+              {company?.currencyCode ?? "company currency"}). Division values should match{" "}
+              {company?.divisionBrandingLabel ?? "Branding"} or{" "}
               {company?.divisionSignageLabel ?? "Signage"}.
             </p>
           </div>

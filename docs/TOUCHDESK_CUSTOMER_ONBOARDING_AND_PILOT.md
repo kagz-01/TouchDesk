@@ -108,14 +108,19 @@ For catalog CSV imports:
 
 1. Use the Catalog CSV template and import no more than 500 items per batch.
    Supported fields are division, item name, description, category, pricing
-   type, unit, default selling price, VAT category, setup fee, and active state.
+   type, unit, default selling price, optional default cost, VAT category, setup
+   fee, active state, and optional BOM components.
 2. Review invalid rows and duplicate matches by division and item name.
    Existing items are skipped; the import is create-only and never updates
    existing records. Confirm that each division value matches the company's
    configured division label.
-3. Costs, bills of materials, price breaks, product photos, and linked work
-   are not imported. Reconcile imported names, divisions, units, prices, VAT,
-   and setup fees against the approved source.
+3. Default cost and BOM component unit costs are internal data; importing rows
+   with costs or BOM components requires cost-edit permission. The `BOM` column
+   accepts a JSON array, for example
+   `[{"name":"Vinyl","qty":2,"unit":"m","unitPrice":3.5}]`, where `unitPrice`
+   uses the active company's currency. Price breaks, product photos, and linked
+   work are not imported. Reconcile names, divisions, units, selling prices,
+   costs, VAT, setup fees, and components against the approved source.
 4. Rows are saved individually. If a save error stops a batch, earlier rows may
    already have been created; review the Catalog before retrying.
 
@@ -140,10 +145,31 @@ For open quotation CSV imports:
 5. Rows are saved one quotation at a time. If a save error stops a batch,
    earlier drafts may already exist; review Quotations before retrying.
 
-Client, catalog, and draft-quotation CSV imports are limited migration aids,
-not complete customer-ready migrations. Open jobs and linked-document batch
-migration are not available. Do not promise broader automated migration
-capabilities; retain an approved reconciliation record for every import.
+For open job CSV imports:
+
+1. Import and review the matching quotations first. Each job row must match
+   exactly one existing client and one quotation by client and source quote
+   reference. A quotation can be used by only one imported job in this workflow
+   and must not already have linked jobs, allocations, or active deliveries.
+2. The importer reserves all included, positive quantities from the matched
+   quotation for its job. Split jobs and partial line allocation are not
+   supported; reconcile each source job against the quotation before import.
+3. Every imported job is created On Hold. The source stage and assignee are
+   stored as migration context only; the TouchDesk operator performing the
+   import becomes the assignee. Review the job and move it out of On Hold only
+   after confirming the source record and readiness requirements.
+4. The importer does not migrate job cards, deliveries, invoices, payments,
+   purchases, files, artwork approvals, readiness decisions, or other linked
+   records. Reconcile linked-document history separately and do not imply that
+   an imported job is ready for production.
+5. Rows save one job at a time. If a save error stops a batch, earlier jobs may
+   already exist; review Jobs and Quotations before retrying.
+
+Client, catalog, draft-quotation, and On Hold job CSV imports are limited
+migration aids, not complete customer-ready migrations. Linked-document batch
+migration and broader catalog source reconciliation remain unavailable. Do not
+promise broader automated migration capabilities; retain an approved
+reconciliation record for every import.
 
 ## 5. Training and pilot go-live
 
