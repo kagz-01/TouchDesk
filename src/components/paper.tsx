@@ -73,7 +73,7 @@ export function Letterhead({
   );
 }
 
-function Meta({ rows }: { rows: { label: string; value: string }[] }) {
+export function Meta({ rows }: { rows: { label: string; value: string }[] }) {
   return (
     <div className="rounded-xl border border-line/80 bg-background/30 p-3 text-sm shadow-2xs">
       {rows.filter((row) => row.value).map((row) => (

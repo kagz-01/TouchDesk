@@ -20,7 +20,7 @@ import type {
 import { Eye, Printer } from "lucide-react";
 import { PageTitle } from "./shell";
 import { DEFAULT_DOC_PRINT_OPTIONS, PrintOptionsDropdown } from "./print-dialog";
-import { Letterhead, type DocumentPrintOptions } from "./paper";
+import { Letterhead, Meta, type DocumentPrintOptions } from "./paper";
 import {
   Button,
   Field,
@@ -129,39 +129,56 @@ function FormPaper({
 }) {
   const total = form.payload.lines.reduce((sum, line) => sum + line.amountCents, 0);
   const showLineAmount = printOptions.showLineTotal;
-  const showRequester = printOptions.showPreparedBy;
+  const showRequesterDetails = printOptions.showPreparedBy;
   const showApprover = printOptions.showApprovedBy;
   const lineColumnCount = showLineAmount ? 4 : 3;
-  const metadata = [
-    ["Requester", form.requesterName],
-    [form.kind === "work_service_request" ? "Requesting department" : "Department", form.department],
-    [
-      form.kind === "material_requisition"
-        ? "Issue to / recipient"
-        : form.kind === "work_service_request"
-          ? "Requested for / affected area"
-          : "Requested for",
-      form.requestedFor,
-    ],
-    ["Priority", form.priority],
-    ["Date", displayDate(form.createdAt)],
-    ["Needed by", displayDate(form.dueDate)],
-    ["Supplier", form.supplierName],
-    ["Related job", form.jobNumber],
-    [
-      form.kind === "material_requisition"
-        ? "Issue location"
-        : form.kind === "work_service_request"
-          ? "Work location"
-          : "Location",
-      form.payload.location,
-    ],
-    ["Received from", form.payload.receivedFrom],
-    ["Received on", displayDate(form.payload.receivedAt ?? "")],
-    ["Inspected by", form.payload.inspectorName],
-    ["Condition", form.payload.condition],
-    ["Payment terms", form.payload.paymentTerms],
-  ].filter(([, value]) => Boolean(value));
+  const departmentLabel = form.kind === "goods_received"
+    ? "Receiving department"
+    : form.kind === "material_requisition" || form.kind === "work_service_request"
+      ? "Requesting department"
+      : "Department";
+  const requestedForLabel = form.kind === "material_requisition"
+    ? "Issue to / recipient"
+    : form.kind === "work_service_request"
+      ? "Requested for / affected area"
+      : "Requested for";
+  const locationLabel = {
+    purchase_requisition: "Requested location",
+    purchase_order: "Delivery location",
+    goods_received: "Receiving location",
+    material_requisition: "Issue location",
+    variation_order: "Job location",
+    work_service_request: "Work location",
+  }[form.kind];
+  const receivedFrom = form.payload.receivedFrom?.trim() ?? "";
+  const supplierName = form.supplierName?.trim() ?? "";
+  const sameSupplierAndReceivedFrom = Boolean(
+    supplierName && receivedFrom && supplierName.toLowerCase() === receivedFrom.toLowerCase(),
+  );
+  const requestMetadata = [
+    { label: "Requested by", value: showRequesterDetails ? form.requesterName : "" },
+    { label: departmentLabel, value: form.department },
+    { label: requestedForLabel, value: form.requestedFor },
+    { label: "Related job", value: form.jobNumber ?? "" },
+    { label: locationLabel, value: form.payload.location ?? "" },
+  ].filter((row) => Boolean(row.value));
+  const documentMetadata = [
+    { label: "Date", value: displayDate(form.createdAt) },
+    { label: "Needed by", value: displayDate(form.dueDate) },
+    {
+      label: "Priority",
+      value: `${form.priority.charAt(0).toUpperCase()}${form.priority.slice(1)}`,
+    },
+    { label: "Supplier", value: supplierName },
+    {
+      label: "Received from",
+      value: sameSupplierAndReceivedFrom ? "" : receivedFrom,
+    },
+    { label: "Received on", value: displayDate(form.payload.receivedAt ?? "") },
+    { label: "Inspected by", value: form.payload.inspectorName ?? "" },
+    { label: "Inspection condition", value: form.payload.condition ?? "" },
+    { label: "Payment terms", value: form.payload.paymentTerms ?? "" },
+  ].filter((row) => Boolean(row.value));
 
   return (
     <article className="document-sheet mx-auto w-full max-w-4xl rounded-2xl border border-line p-5 shadow-sm sm:p-8">
@@ -184,13 +201,17 @@ function FormPaper({
         </header>
       )}
 
-      <section className="mt-5 grid gap-x-8 gap-y-2 sm:grid-cols-2">
-        {metadata.map(([label, value]) => (
-          <p key={label} className="flex justify-between gap-4 border-b border-line/50 py-1.5 text-sm">
-            <span className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</span>
-            <span className="text-right font-medium">{value}</span>
-          </p>
-        ))}
+      <section className="mt-5 grid gap-3 sm:grid-cols-2">
+        {requestMetadata.length > 0 && (
+          <div className="rounded-xl border border-line bg-paper/30 p-3.5">
+            <Meta rows={requestMetadata} />
+          </div>
+        )}
+        {documentMetadata.length > 0 && (
+          <div className="rounded-xl border border-line bg-paper/30 p-3.5">
+            <Meta rows={documentMetadata} />
+          </div>
+        )}
       </section>
 
       {form.kind === "variation_order" ? (
@@ -338,29 +359,15 @@ function FormPaper({
         )}
       </section>
 
-      {(showRequester || showApprover) && (
-        <footer
-          className={[
-            "mt-10 grid gap-8 border-t border-line pt-5",
-            showRequester && showApprover ? "sm:grid-cols-2" : "grid-cols-1",
-          ].join(" ")}
-        >
-          {showRequester && (
-            <div>
-              <div className="h-8 border-b border-line" />
-              <p className="mt-2 text-xs font-semibold uppercase">Requested by</p>
-              <p className="text-sm">{form.requesterName || " "}</p>
-            </div>
-          )}
-          {showApprover && (
-            <div>
-              <div className="h-8 border-b border-line" />
-              <p className="mt-2 text-xs font-semibold uppercase">
-                {form.approvedByName ? "Approved by" : "Authorised by"}
-              </p>
-              <p className="text-sm">{form.approvedByName || " "}</p>
-            </div>
-          )}
+      {showApprover && (
+        <footer className="mt-8 flex justify-end">
+          <div className="w-full sm:w-1/2">
+            <div className="h-8 border-b border-line" />
+            <p className="mt-2 text-xs font-semibold uppercase">
+              {form.approvedByName ? "Approved by" : "Authorised by"}
+            </p>
+            <p className="text-sm">{form.approvedByName || " "}</p>
+          </div>
         </footer>
       )}
     </article>
@@ -1141,7 +1148,7 @@ export function FormsPage({
                         onChange={setPrintOptions}
                         fields={["showPreparedBy", "showApprovedBy", "showLineTotal"]}
                         labels={{
-                          showPreparedBy: "Show requester signature",
+                          showPreparedBy: "Show requester details",
                           showApprovedBy: "Show approval signature",
                           showLineTotal: "Show line amount / value",
                         }}
