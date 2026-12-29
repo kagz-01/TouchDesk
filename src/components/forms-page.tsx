@@ -51,6 +51,7 @@ type GuidedFormKind = Extract<
   "purchase_requisition" | "purchase_order" | "goods_received" | "material_requisition" | "variation_order" | "work_service_request"
 >;
 type GuidedFormStep = "details" | "items" | "review";
+const GUIDED_FORM_STEP_IDS: GuidedFormStep[] = ["details", "items", "review"];
 
 const GUIDED_FORM_STEPS: Record<GuidedFormKind, {
   id: GuidedFormStep;
@@ -391,12 +392,35 @@ export function FormsPage({
   const [viewMode, setViewMode] = useState<"edit" | "preview">("edit");
   const [guidedFormStep, setGuidedFormStep] = useState<GuidedFormStep>("details");
   const [reason, setReason] = useState("");
+  const draftId = draft?.id;
   useEffect(() => setSelectedKind(initialKind), [initialKind]);
   useEffect(() => setCreateMode(initialCreateMode), [initialCreateMode]);
   useEffect(() => {
     setGuidedFormStep("details");
     setViewMode("edit");
   }, [draft?.id]);
+  useEffect(() => {
+    if (!draftId || typeof IntersectionObserver === "undefined") return;
+    const sections = GUIDED_FORM_STEP_IDS
+      .map((step) => document.getElementById(`operational-form-${draftId}-${step}`))
+      .filter((section): section is HTMLElement => section !== null);
+    if (sections.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visibleSection = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((left, right) => left.boundingClientRect.top - right.boundingClientRect.top)[0];
+        const step = visibleSection?.target.getAttribute("data-guided-step");
+        if (step === "details" || step === "items" || step === "review") {
+          setGuidedFormStep(step);
+        }
+      },
+      { rootMargin: "-120px 0px -65% 0px", threshold: 0 },
+    );
+    sections.forEach((section) => observer.observe(section));
+    return () => observer.disconnect();
+  }, [draftId]);
 
   useEffect(() => {
     getWorkspace().then(setWs).catch((err: unknown) =>
@@ -621,6 +645,11 @@ export function FormsPage({
     setDraft({ ...draft, payload: { ...draft.payload, lines } });
   };
 
+  const addLine = () => {
+    if (!draft) return;
+    setDraft({ ...draft, payload: { ...draft.payload, lines: [...draft.payload.lines, newLine()] } });
+  };
+
   const editable = draft && ["draft", "rejected"].includes(draft.status) && canManage;
 
   const printForm = () => {
@@ -781,10 +810,130 @@ export function FormsPage({
                 : undefined;
     const guidedSteps = guidedFormKind ? GUIDED_FORM_STEPS[guidedFormKind] : undefined;
     const isGuidedForm = Boolean(guidedSteps);
-    const guidedStepIndex = guidedSteps
-      ? Math.max(0, guidedSteps.findIndex((step) => step.id === guidedFormStep))
-      : 0;
-    const currentGuidedStep = guidedSteps?.[guidedStepIndex];
+    const lineLabel = isPurchaseRequisition
+      ? "Requested item"
+      : isPurchaseOrder
+        ? "Order item"
+        : isGoodsReceived
+          ? "Received item"
+          : isMaterialRequisition
+            ? "Material"
+            : isVariationOrder
+              ? "Change impact"
+              : isWorkServiceRequest
+                ? "Task / requirement"
+                : "Line item";
+    const addLineLabel = isPurchaseRequisition
+      ? "Add requested item"
+      : isPurchaseOrder
+        ? "Add order item"
+        : isGoodsReceived
+          ? "Add received item"
+          : isMaterialRequisition
+            ? "Add material"
+            : isVariationOrder
+              ? "Add impact"
+              : isWorkServiceRequest
+                ? "Add task / requirement"
+                : "Add line item";
+    const quantityLabel = isGoodsReceived
+      ? "Quantity received"
+      : isPurchaseOrder
+        ? "Quantity ordered"
+        : isMaterialRequisition || isPurchaseRequisition
+          ? "Quantity requested"
+          : isWorkServiceRequest
+            ? "Quantity / hours (if applicable)"
+            : isVariationOrder
+              ? "Quantity / measure (if applicable)"
+              : "Quantity";
+    const amountLabel = isVariationOrder
+      ? "Amount change (+/-)"
+      : isPurchaseOrder
+        ? "Line total"
+        : isGoodsReceived || isMaterialRequisition
+          ? "Value (optional)"
+          : isWorkServiceRequest
+            ? "Estimated value (optional)"
+            : isPurchaseRequisition
+              ? "Estimated value (optional)"
+              : "Amount";
+    const notesLabel = isVariationOrder
+      ? "Impact notes (schedule / delivery)"
+      : isGoodsReceived
+        ? "Inspection / discrepancy notes"
+        : isMaterialRequisition
+          ? "Material notes / specifications"
+          : isWorkServiceRequest
+            ? "Work instructions / notes"
+            : isPurchaseRequisition
+              ? "Specifications / request notes"
+              : isPurchaseOrder
+                ? "Item specifications / notes"
+                : "Line notes";
+    const descriptionLabel = isPurchaseRequisition
+      ? "Item / service"
+      : isPurchaseOrder
+        ? "Goods / service"
+        : isGoodsReceived
+          ? "Received item"
+          : isMaterialRequisition
+            ? "Material"
+            : isVariationOrder
+              ? "Change impact"
+              : isWorkServiceRequest
+                ? "Task / service"
+                : "Description";
+    const linePlaceholder = isPurchaseRequisition
+      ? "e.g. 500 printed brochures"
+      : isPurchaseOrder
+        ? "e.g. Office chairs, including model and specification"
+        : isGoodsReceived
+          ? "e.g. 10 cartons received"
+          : isMaterialRequisition
+            ? "e.g. 20 sheets of 3 mm acrylic"
+            : isVariationOrder
+              ? "e.g. Add a wall-mounted sign at reception"
+              : isWorkServiceRequest
+                ? "e.g. Repair the reception counter lighting"
+                : "";
+    const emptyLineTitle = isPurchaseRequisition
+      ? "No items added to this request yet"
+      : isPurchaseOrder
+        ? "No items on this order yet"
+        : isGoodsReceived
+          ? "No received items added yet"
+          : isMaterialRequisition
+            ? "No materials added yet"
+            : isVariationOrder
+              ? "No impact items added yet"
+              : isWorkServiceRequest
+                ? "No task lines added yet"
+                : "No items added yet";
+    const emptyLineDescription = isPurchaseRequisition
+      ? "List each product or service, including its quantity and estimated amount where available."
+      : isPurchaseOrder
+        ? "List each good or service, with its agreed quantity, unit and line amount."
+        : isGoodsReceived
+          ? "Record the quantity actually delivered. Add notes for damaged, missing, or substituted items."
+          : isMaterialRequisition
+            ? "List each material and the quantity needed. Use notes for size, colour, or other specifications."
+            : isVariationOrder
+              ? "Add costed work or other impacts when relevant. Use line notes for schedule or delivery changes."
+              : isWorkServiceRequest
+                ? "Add separate tasks, parts, or service requirements when useful. The overall request is described above."
+                : "Add a line when this form needs a quantity or amount breakdown.";
+    const totalLabel = isVariationOrder
+      ? "Net change"
+      : isGoodsReceived
+        ? "Total value"
+        : isMaterialRequisition
+          ? "Estimated value"
+          : isWorkServiceRequest || isPurchaseRequisition
+            ? "Estimated total"
+            : isPurchaseOrder
+              ? "Order total"
+              : "Total";
     const describedLineCount = draft.payload.lines.filter((line) => line.description.trim()).length;
     const itemWithQuantityCount = draft.payload.lines.filter(
       (line) => line.description.trim() && line.quantity > 0,
@@ -821,7 +970,11 @@ export function FormsPage({
                 : true;
     const goToGuidedStep = (index: number) => {
       const step = guidedSteps?.[index];
-      if (step) setGuidedFormStep(step.id);
+      if (!step) return;
+      setGuidedFormStep(step.id);
+      document
+        .getElementById(`operational-form-${draft.id}-${step.id}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
     };
 
     return (
@@ -841,7 +994,6 @@ export function FormsPage({
               </div>
               <p className="truncate font-mono text-[11px] text-muted">
                 {draft.number} · {kindLabel(draft.kind)}
-                {isGuidedForm && ` · Step ${guidedStepIndex + 1} of ${guidedSteps?.length}`}
               </p>
             </div>
           </div>
@@ -870,7 +1022,7 @@ export function FormsPage({
                 </Button>
               </>
             )}
-            {isGuidedForm && guidedFormStep === "review" && (
+            {isGuidedForm && (
               <Button variant="ghost" className="h-10 min-h-10 px-3 text-xs" onClick={printForm}>
                 Print
               </Button>
@@ -881,7 +1033,7 @@ export function FormsPage({
                   Save draft
                 </Button>
                 {isGuidedForm
-                  ? guidedFormStep === "review" && (
+                  ? (
                     <Button
                       variant="gold"
                       className="h-10 min-h-10 px-3 text-xs"
@@ -928,20 +1080,20 @@ export function FormsPage({
                 <nav
                   aria-label={
                     isPurchaseOrder
-                      ? "Purchase order steps"
+                      ? "Purchase order sections"
                       : isGoodsReceived
-                        ? "Goods received steps"
+                        ? "Goods received sections"
                         : isMaterialRequisition
-                          ? "Material requisition steps"
+                          ? "Material requisition sections"
                           : isWorkServiceRequest
-                            ? "Work / service request steps"
+                            ? "Work / service request sections"
                           : isVariationOrder
-                            ? "Variation order steps"
-                            : "Purchase requisition steps"
+                            ? "Variation order sections"
+                            : "Purchase requisition sections"
                   }
-                  className="no-print rounded-2xl border border-line bg-card p-3 shadow-2xs sm:p-4"
+                  className="no-print sticky top-24 z-20 rounded-2xl border border-line bg-card/95 p-3 shadow-2xs backdrop-blur-md sm:top-14 sm:p-4"
                 >
-                  <ol className="grid gap-2 sm:grid-cols-3">
+                  <ol className="grid grid-cols-3 gap-2">
                     {guidedSteps.map((step, index) => {
                       const active = step.id === guidedFormStep;
                       return (
@@ -949,7 +1101,7 @@ export function FormsPage({
                           <button
                             type="button"
                             aria-current={active ? "step" : undefined}
-                            onClick={() => setGuidedFormStep(step.id)}
+                            onClick={() => goToGuidedStep(index)}
                             className={[
                               "flex min-h-12 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold",
                               active
@@ -977,21 +1129,14 @@ export function FormsPage({
                     })}
                   </ol>
                 </nav>
-                <div className="no-print" aria-live="polite">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-action">
-                    Step {guidedStepIndex + 1} of {guidedSteps.length}
-                  </p>
-                  <h2 className="mt-1 font-display text-xl font-black text-ink">
-                    {currentGuidedStep?.label}
-                  </h2>
-                  <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
-                    {currentGuidedStep?.description}
-                  </p>
-                </div>
               </>
             )}
 
-            {(!isGuidedForm || guidedFormStep === "details") && (
+            <section
+              id={`operational-form-${draft.id}-details`}
+              data-guided-step="details"
+              className="scroll-mt-28"
+            >
               <Panel title={
                 isPurchaseRequisition
                   ? "Request details"
@@ -1118,10 +1263,13 @@ export function FormsPage({
                   </Field>
                 </div>
               </Panel>
-            )}
+            </section>
 
-            {(!isGuidedForm || guidedFormStep === "items") && (
-              <>
+            <section
+              id={`operational-form-${draft.id}-items`}
+              data-guided-step="items"
+              className="grid gap-4 scroll-mt-28"
+            >
             <Panel title={
               isPurchaseRequisition
                 ? "Purpose and justification"
@@ -1210,8 +1358,7 @@ export function FormsPage({
               </div>
             </Panel>
 
-            <Panel
-              title={
+            <Panel title={
                 isPurchaseRequisition
                   ? `Requested items (${describedLineCount})`
                   : isPurchaseOrder
@@ -1225,159 +1372,113 @@ export function FormsPage({
                         : isVariationOrder
                           ? `Change impacts (${describedLineCount})`
                           : "Items / requirements"
-              }
-              action={editable && (!isGuidedForm || draft.payload.lines.length > 0) && (
-                <Button
-                  variant="ghost"
-                  className="min-h-10 px-3 text-xs"
-                  onClick={() => setDraft({ ...draft, payload: { ...draft.payload, lines: [...draft.payload.lines, newLine()] } })}
-                >
-                  {isPurchaseRequisition
-                    ? "+ Add item"
-                    : isPurchaseOrder
-                      ? "+ Add item"
-                      : isGoodsReceived
-                        ? "+ Add received item"
-                        : isMaterialRequisition
-                          ? "+ Add material"
-                          : isWorkServiceRequest
-                            ? "+ Add task / requirement"
-                          : isVariationOrder
-                            ? "+ Add impact"
-                            : "+ Add line"}
-                </Button>
-              )}
-            >
+            }>
               {draft.payload.lines.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-line p-5 text-center">
-                  <p className="text-sm font-semibold text-ink">
-                    {isPurchaseRequisition
-                      ? "No items added to this request yet"
-                      : isPurchaseOrder
-                        ? "No items on this order yet"
-                        : isGoodsReceived
-                          ? "No received items added yet"
-                          : isMaterialRequisition
-                            ? "No materials added yet"
-                            : isWorkServiceRequest
-                              ? "No task lines added yet"
-                            : isVariationOrder
-                              ? "No impact items added yet"
-                              : "No items added yet"}
-                  </p>
-                  <p className="mx-auto mt-1 max-w-lg text-sm leading-relaxed text-muted">
-                    {isPurchaseRequisition
-                      ? "List each product or service, including its quantity and estimated amount where available."
-                      : isPurchaseOrder
-                        ? "List each good or service, with its agreed quantity, unit and line amount."
-                          : isGoodsReceived
-                            ? "Record the quantity actually delivered. Add notes for damaged, missing, or substituted items."
-                            : isMaterialRequisition
-                              ? "List each material and the quantity needed. Use notes for size, colour, or other specifications."
-                              : isWorkServiceRequest
-                                ? "Add separate tasks, parts, or service requirements when useful. The overall request is described above."
-                                : isVariationOrder
-                                  ? "Add costed work or other impacts when relevant. Use line notes for schedule or delivery changes."
-                                  : "Add a line when this form needs a quantity or amount breakdown."}
-                  </p>
-                  {editable && isGuidedForm && (
-                    <Button
-                      variant="ghost"
-                      className="mt-4 min-h-11 px-4"
-                      onClick={() => setDraft({ ...draft, payload: { ...draft.payload, lines: [...draft.payload.lines, newLine()] } })}
-                    >
-                      {isVariationOrder
-                        ? "+ Add first impact"
-                        : isGoodsReceived
-                          ? "+ Add first received item"
-                          : isMaterialRequisition
-                            ? "+ Add first material"
-                            : isWorkServiceRequest
-                              ? "+ Add first task / requirement"
-                              : "+ Add first item"}
+                  <p className="text-sm font-semibold text-ink">{emptyLineTitle}</p>
+                  <p className="mx-auto mt-1 max-w-lg text-sm leading-relaxed text-muted">{emptyLineDescription}</p>
+                  {editable && (
+                    <Button variant="ghost" className="mt-4 min-h-11 px-4" onClick={addLine}>
+                      + {addLineLabel}
                     </Button>
                   )}
                 </div>
               ) : (
                 <div className="grid gap-3">
                   {draft.payload.lines.map((line, index) => (
-                    <div key={line.id} className="rounded-xl border border-line bg-background/40 p-3">
-                      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_6rem_8rem_9rem_auto] sm:items-end">
-                        <Field label="Description">
-                          <TextInput value={line.description} disabled={!editable} onChange={(event) => updateLine(index, { description: event.target.value })} />
-                        </Field>
-                        <Field label={
-                          isGoodsReceived
-                            ? "Quantity received"
-                            : isMaterialRequisition
-                              ? "Quantity requested"
-                              : "Quantity"
-                        }>
-                          <TextInput type="number" min="0" value={line.quantity} disabled={!editable} onChange={(event) => updateLine(index, { quantity: Number(event.target.value) || 0 })} />
-                        </Field>
-                        <Field label="Unit">
-                          <TextInput value={line.unit} disabled={!editable} onChange={(event) => updateLine(index, { unit: event.target.value })} />
-                        </Field>
-                        <Field label={
-                          isVariationOrder
-                            ? "Amount change (+/-)"
-                            : isPurchaseOrder
-                              ? "Line total"
-                              : isGoodsReceived || isMaterialRequisition
-                                ? "Value (optional)"
-                                : isWorkServiceRequest
-                                  ? "Estimated value (optional)"
-                                : "Amount"
-                        }>
-                          <TextInput
-                            type="number"
-                            min={isVariationOrder ? undefined : "0"}
-                            step="0.01"
-                            value={(line.amountCents / 100).toFixed(2)}
-                            disabled={!editable}
-                            onChange={(event) => updateLine(index, { amountCents: Math.round((Number(event.target.value) || 0) * 100) })}
-                          />
-                        </Field>
+                    <article key={line.id} className="rounded-2xl border border-line bg-background/40 p-4 sm:p-5">
+                      <header className="mb-4 flex items-center justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-gold/10 font-mono text-xs font-bold text-gold-deep">
+                            {String(index + 1).padStart(2, "0")}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-ink">{lineLabel}</p>
+                            <p className="truncate text-xs text-muted">
+                              {line.description || "Add a clear description"}
+                            </p>
+                          </div>
+                        </div>
                         {editable && (
                           <Button
                             variant="danger"
-                            className="min-h-12 px-3 text-xs"
-                            onClick={() => setDraft({ ...draft, payload: { ...draft.payload, lines: draft.payload.lines.filter((_, lineIndex) => lineIndex !== index) } })}
+                            className="min-h-10 shrink-0 px-3 text-xs"
+                            onClick={() => setDraft({
+                              ...draft,
+                              payload: {
+                                ...draft.payload,
+                                lines: draft.payload.lines.filter((_, lineIndex) => lineIndex !== index),
+                              },
+                            })}
                           >
                             Remove
                           </Button>
                         )}
-                      </div>
-                      {editable && (
-                        <Field label={
-                          isVariationOrder
-                            ? "Impact notes (schedule / delivery)"
-                            : isGoodsReceived
-                              ? "Inspection / discrepancy notes"
-                              : isMaterialRequisition
-                                ? "Material notes / specifications"
-                                : isWorkServiceRequest
-                                  ? "Work instructions / notes"
-                                : "Line notes"
-                        }>
-                          <TextInput value={line.notes} className="mt-3" onChange={(event) => updateLine(index, { notes: event.target.value })} />
+                      </header>
+                      <div className="grid gap-4">
+                        <Field label={descriptionLabel}>
+                          <TextInput
+                            value={line.description}
+                            placeholder={linePlaceholder}
+                            disabled={!editable}
+                            onChange={(event) => updateLine(index, { description: event.target.value })}
+                          />
                         </Field>
-                      )}
-                    </div>
+                        <div className="grid gap-4 sm:grid-cols-3">
+                          <Field label={quantityLabel}>
+                            <TextInput
+                              type="number"
+                              min="0"
+                              value={line.quantity}
+                              disabled={!editable}
+                              onChange={(event) => updateLine(index, { quantity: Number(event.target.value) || 0 })}
+                            />
+                          </Field>
+                          <Field label="Unit">
+                            <TextInput
+                              value={line.unit}
+                              disabled={!editable}
+                              onChange={(event) => updateLine(index, { unit: event.target.value })}
+                            />
+                          </Field>
+                          <Field label={amountLabel}>
+                            <TextInput
+                              type="number"
+                              min={isVariationOrder ? undefined : "0"}
+                              step="0.01"
+                              value={(line.amountCents / 100).toFixed(2)}
+                              disabled={!editable}
+                              onChange={(event) => updateLine(index, {
+                                amountCents: Math.round((Number(event.target.value) || 0) * 100),
+                              })}
+                            />
+                          </Field>
+                        </div>
+                      {editable && (
+                          <Field label={notesLabel}>
+                            <TextInput
+                              value={line.notes}
+                              onChange={(event) => updateLine(index, { notes: event.target.value })}
+                            />
+                          </Field>
+                        )}
+                      </div>
+                    </article>
                   ))}
                 </div>
               )}
+              {draft.payload.lines.length > 0 && editable && (
+                <Button
+                  variant="ghost"
+                  className="mt-4 min-h-12 w-full border border-dashed border-line"
+                  onClick={addLine}
+                >
+                  + {addLineLabel}
+                </Button>
+              )}
               {draft.payload.lines.length > 0 && (
                 <div className="mt-4 flex justify-end gap-3 border-t border-line pt-3 text-sm">
-                  <span className="font-semibold text-muted">
-                    {isVariationOrder
-                      ? "Net change"
-                      : isMaterialRequisition
-                        ? "Estimated value"
-                        : isWorkServiceRequest
-                          ? "Estimated total"
-                        : "Total"}
-                  </span>
+                  <span className="font-semibold text-muted">{totalLabel}</span>
                   <Money
                     cents={draft.payload.lines.reduce((sum, line) => sum + line.amountCents, 0)}
                     currencyCode={ws?.company.currencyCode}
@@ -1386,11 +1487,14 @@ export function FormsPage({
                 </div>
               )}
             </Panel>
-              </>
-            )}
+            </section>
 
-            {isGuidedForm && guidedFormStep === "review" && (
-              <>
+            {isGuidedForm && (
+              <section
+                id={`operational-form-${draft.id}-review`}
+                data-guided-step="review"
+                className="grid gap-4 scroll-mt-28"
+              >
                 <div className="no-print">
                   <Panel title={
                     isPurchaseOrder
@@ -1655,44 +1759,21 @@ export function FormsPage({
                       ) : (
                         <p className="mt-4 rounded-xl border border-gold/40 bg-gold/10 px-3 py-2 text-sm text-ink">
                           {isPurchaseRequisition
-                            ? "Add at least one item in the Items & justification step to enable submission."
+                            ? "Add at least one described item to Requested items before submitting."
                             : isPurchaseOrder
-                              ? "Select a supplier and add at least one described item to enable submission."
+                              ? "Select a supplier and add at least one described order item before submitting."
                               : isMaterialRequisition
-                                ? "Add at least one material with a description and positive quantity in Materials & use to enable submission."
+                                ? "Add at least one material with a description and positive quantity before submitting."
                                 : isWorkServiceRequest
-                                  ? "Describe the work or service needed in Work & service details before submitting."
-                                  : "Describe the proposed change in Scope & impact to enable submission."}
+                                  ? "Describe the work or service needed before submitting."
+                                  : "Describe the proposed change before submitting."}
                         </p>
                       )
                     )}
                   </Panel>
                 </div>
                 <FormPaper form={draft} company={ws?.company} />
-              </>
-            )}
-
-            {isGuidedForm && guidedSteps && (
-              <div className="no-print flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
-                {guidedStepIndex > 0 ? (
-                  <Button
-                    variant="ghost"
-                    className="min-h-11 px-4"
-                    onClick={() => goToGuidedStep(guidedStepIndex - 1)}
-                  >
-                    Back to {guidedSteps[guidedStepIndex - 1]?.label}
-                  </Button>
-                ) : <span />}
-                {guidedStepIndex < guidedSteps.length - 1 && (
-                  <Button
-                    variant="gold"
-                    className="min-h-11 px-4"
-                    onClick={() => goToGuidedStep(guidedStepIndex + 1)}
-                  >
-                    Continue to {guidedSteps[guidedStepIndex + 1]?.label}
-                  </Button>
-                )}
-              </div>
+              </section>
             )}
 
             <div className="no-print grid gap-4">
