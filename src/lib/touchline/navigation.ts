@@ -30,6 +30,7 @@ const VIEWER_PATHS = new Set([
   "/compliance",
   "/guide",
   "/forms",
+  "/custom-forms",
 ]);
 
 export function visibleNavigationGroups<TItem extends NavigableItem, TGroup extends NavigableGroup<TItem>>(
@@ -67,7 +68,10 @@ export function visibleNavigationGroups<TItem extends NavigableItem, TGroup exte
       items = group.items.filter((item) => {
         const path = new URL(item.href, "https://touchdesk.local").pathname;
         const itemGroup = accessGroup(item);
-        if (itemGroup === "forms") return permissions.viewForms === true;
+        if (itemGroup === "forms") {
+          return permissions.viewForms === true
+            || (path === "/custom-forms" && permissions.manageWorkspace === true);
+        }
         if (itemGroup === "sales") {
           return item.href === "/requests"
             ? permissions.viewRequests === true

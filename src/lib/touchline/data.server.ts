@@ -97,6 +97,17 @@ import {
 import { parsePermissionMap, presetPermissions, normalizeRoleSlug } from "./dynamic-roles.ts";
 import type { EffectivePermissions } from "./dynamic-roles.ts";
 import { normalizeWorkspaceConfig } from "./workspace-config.ts";
+import {
+  normalizeCustomFormTemplate,
+  normalizeCustomFormValues,
+  parseCustomFormJson,
+} from "./custom-form-engine.ts";
+import type {
+  CustomFormField,
+  CustomFormSubmission,
+  CustomFormTemplate,
+  CustomFormValue,
+} from "./custom-form-engine.ts";
 import { selectedTenantCompanyId } from "./tenant-membership.ts";
 import { dashboardDivisionStats } from "./dashboard-metrics.ts";
 import {
@@ -6737,6 +6748,258 @@ export async function deleteOperationalForm(userId: string, formId: string) {
     where id = ${s(current, "id")} and company_id = ${c.companyId}`;
   await audit(c, "delete", "operational_form", s(current, "id"), s(current, "kind"));
   return listOperationalForms(userId);
+}
+
+function objectRecord(value: unknown, label: string): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`${label} is invalid.`);
+  }
+  return value as Record<string, unknown>;
+}
+
+function mapCustomFormTemplate(row: Row): CustomFormTemplate {
+  const template = normalizeCustomFormTemplate({
+    id: s(row, "id"),
+    name: s(row, "name"),
+    category: s(row, "category"),
+    description: s(row, "description"),
+    active: b(row, "active"),
+    fields: parseCustomFormJson<CustomFormField[]>(s(row, "fields_json"), "Custom form fields"),
+  });
+  if (!template.id) throw new Error("Custom form template identifier is missing.");
+  return { ...template, id: template.id };
+}
+
+function customFormSnapshot(value: unknown): CustomFormTemplate {
+  const template = normalizeCustomFormTemplate(parseCustomFormJson<unknown>(value, "Custom form snapshot"));
+  if (!template.id) throw new Error("Custom form snapshot identifier is missing.");
+  return { ...template, id: template.id };
+}
+
+function mapCustomFormSubmission(row: Row): CustomFormSubmission {
+  const template = customFormSnapshot(s(row, "template_snapshot_json"));
+  const values = normalizeCustomFormValues(
+    template.fields,
+    parseCustomFormJson<Record<string, CustomFormValue>>(s(row, "values_json"), "Custom form response"),
+  );
+  const status = s(row, "status");
+  if (!["draft", "submitted", "approved", "rejected", "cancelled"].includes(status)) {
+    throw new Error("Custom form submission has an unsupported status.");
+  }
+  return {
+    id: s(row, "id"),
+    companyId: s(row, "company_id"),
+    number: s(row, "number"),
+    status: status as CustomFormSubmission["status"],
+    template,
+    values,
+    createdBy: s(row, "created_by"),
+    createdAt: s(row, "created_at"),
+    updatedAt: s(row, "updated_at"),
+    submittedBy: s(row, "submitted_by"),
+    submittedAt: s(row, "submitted_at"),
+    approvedByName: s(row, "approved_by_name"),
+    approvedAt: s(row, "approved_at"),
+    rejectedReason: s(row, "rejected_reason"),
+    cancelledReason: s(row, "cancelled_reason"),
+  };
+}
+
+export async function listCustomFormTemplates(userId: string) {
+  const c = await contextFor(userId);
+  if (
+    !hasPermission(c.effectivePermissions, "viewForms")
+    && !hasPermission(c.effectivePermissions, "manageWorkspace")
+  ) {
+    assertPermission(c.effectivePermissions, "viewForms");
+  }
+  const includeArchived = hasPermission(c.effectivePermissions, "manageWorkspace");
+  const rows = await c.sql<Row>`select * from custom_form_templates
+    where company_id = ${c.companyId} and (active = true or ${includeArchived})
+    order by active desc, category, name`;
+  return rows.map(mapCustomFormTemplate);
+}
+
+export async function saveCustomFormTemplate(userId: string, input: unknown) {
+  const c = await contextFor(userId);
+  assertPermission(c.effectivePermissions, "manageWorkspace");
+  const template = normalizeCustomFormTemplate(input);
+  const templateId = template.id ?? id();
+  const current = template.id
+    ? (await c.sql<Row>`select id from custom_form_templates
+        where id = ${template.id} and company_id = ${c.companyId}`)[0]
+    : undefined;
+  if (template.id && !current) throw new Error("Custom form template not found.");
+  if (template.active) {
+    const duplicate = (await c.sql<Row>`select id from custom_form_templates
+      where company_id = ${c.companyId} and active = true
+        and lower(name) = ${template.name.toLowerCase()} and id <> ${templateId}`)[0];
+    if (duplicate) throw new Error("An active custom form already uses this name.");
+  }
+  if (current) {
+    await c.sql`update custom_form_templates set
+      name = ${template.name},
+      category = ${template.category},
+      description = ${template.description},
+      fields_json = ${JSON.stringify(template.fields)},
+      active = ${template.active},
+      updated_at = now()
+      where id = ${templateId} and company_id = ${c.companyId}`;
+  } else {
+    await c.sql`insert into custom_form_templates (
+      id, company_id, name, category, description, fields_json, active, created_by
+    ) values (
+      ${templateId}, ${c.companyId}, ${template.name}, ${template.category},
+      ${template.description}, ${JSON.stringify(template.fields)}, ${template.active}, ${c.userId}
+    )`;
+  }
+  await audit(c, current ? "update" : "create", "custom_form_template", templateId, template.name);
+  return listCustomFormTemplates(userId);
+}
+
+export async function setCustomFormTemplateActive(userId: string, input: unknown) {
+  const c = await contextFor(userId);
+  assertPermission(c.effectivePermissions, "manageWorkspace");
+  const request = objectRecord(input, "Custom form template");
+  const templateId = must(request.id, "Custom form template", 80);
+  if (typeof request.active !== "boolean") throw new Error("Choose whether the form template is active.");
+  const current = (await c.sql<Row>`select name from custom_form_templates
+    where id = ${templateId} and company_id = ${c.companyId}`)[0];
+  if (!current) throw new Error("Custom form template not found.");
+  if (request.active) {
+    const duplicate = (await c.sql<Row>`select id from custom_form_templates
+      where company_id = ${c.companyId} and active = true
+        and lower(name) = ${s(current, "name").toLowerCase()} and id <> ${templateId}`)[0];
+    if (duplicate) throw new Error("An active custom form already uses this name.");
+  }
+  await c.sql`update custom_form_templates set active = ${request.active}, updated_at = now()
+    where id = ${templateId} and company_id = ${c.companyId}`;
+  await audit(c, request.active ? "restore" : "archive", "custom_form_template", templateId, s(current, "name"));
+  return listCustomFormTemplates(userId);
+}
+
+export async function listCustomFormSubmissions(userId: string) {
+  const c = await contextFor(userId);
+  assertPermission(c.effectivePermissions, "viewForms");
+  const rows = await c.sql<Row>`select * from custom_form_submissions
+    where company_id = ${c.companyId}
+    order by created_at desc, id desc`;
+  return rows.map(mapCustomFormSubmission);
+}
+
+export async function getCustomFormSubmission(userId: string, submissionId: string) {
+  const c = await contextFor(userId);
+  assertPermission(c.effectivePermissions, "viewForms");
+  const row = (await c.sql<Row>`select * from custom_form_submissions
+    where id = ${must(submissionId, "Custom form submission", 80)} and company_id = ${c.companyId}`)[0];
+  if (!row) throw new Error("Custom form submission not found.");
+  return mapCustomFormSubmission(row);
+}
+
+export async function saveCustomFormSubmission(userId: string, input: unknown) {
+  const c = await contextFor(userId);
+  assertPermission(c.effectivePermissions, "manageForms");
+  assertPermission(c.effectivePermissions, "viewForms");
+  const request = objectRecord(input, "Custom form response");
+  if (request.action !== "save" && request.action !== "submit") {
+    throw new Error("Choose whether to save or submit the custom form.");
+  }
+  const submissionId = clip(request.id, 80);
+  const templateId = must(request.templateId, "Custom form template", 80);
+  const current = submissionId
+    ? (await c.sql<Row>`select * from custom_form_submissions
+        where id = ${submissionId} and company_id = ${c.companyId}`)[0]
+    : undefined;
+  if (submissionId && !current) throw new Error("Custom form submission not found.");
+  if (current && !["draft", "rejected"].includes(s(current, "status"))) {
+    throw new Error("Only draft or rejected custom forms can be edited.");
+  }
+  if (current && s(current, "template_id") !== templateId) {
+    throw new Error("A custom form submission cannot change its template.");
+  }
+  const templateRow = current
+    ? undefined
+    : (await c.sql<Row>`select * from custom_form_templates
+        where id = ${templateId} and company_id = ${c.companyId} and active = true`)[0];
+  let template: CustomFormTemplate;
+  if (current) {
+    template = customFormSnapshot(s(current, "template_snapshot_json"));
+  } else {
+    if (!templateRow) throw new Error("Custom form template not found or archived.");
+    template = mapCustomFormTemplate(templateRow);
+  }
+  const values = normalizeCustomFormValues(template.fields, request.values);
+  const nextStatus = request.action === "submit" ? "submitted" : "draft";
+  const formId = submissionId || id();
+  const number = current
+    ? s(current, "number")
+    : `CF-${nairobiYear()}-${formId.slice(0, 8).toUpperCase()}`;
+  if (current) {
+    await c.sql`update custom_form_submissions set
+      status = ${nextStatus},
+      values_json = ${JSON.stringify(values)},
+      submitted_by = ${request.action === "submit" ? c.userName : ""},
+      submitted_at = ${request.action === "submit" ? new Date().toISOString() : null},
+      approved_by = '',
+      approved_by_name = '',
+      approved_at = null,
+      rejected_reason = '',
+      cancelled_reason = '',
+      updated_at = now()
+      where id = ${formId} and company_id = ${c.companyId}`;
+  } else {
+    await c.sql`insert into custom_form_submissions (
+      id, company_id, template_id, template_name, template_snapshot_json, number, status,
+      values_json, created_by, submitted_by, submitted_at
+    ) values (
+      ${formId}, ${c.companyId}, ${templateId}, ${template.name}, ${JSON.stringify(template)},
+      ${number}, ${nextStatus}, ${JSON.stringify(values)}, ${c.userId},
+      ${request.action === "submit" ? c.userName : ""},
+      ${request.action === "submit" ? new Date().toISOString() : null}
+    )`;
+  }
+  await audit(c, current ? "update" : "create", "custom_form_submission", formId, `${number} ${nextStatus}`);
+  return getCustomFormSubmission(userId, formId);
+}
+
+export async function transitionCustomFormSubmission(userId: string, input: unknown) {
+  const c = await contextFor(userId);
+  assertPermission(c.effectivePermissions, "manageForms");
+  assertPermission(c.effectivePermissions, "viewForms");
+  const request = objectRecord(input, "Custom form action");
+  const submissionId = must(request.id, "Custom form submission", 80);
+  if (request.action !== "approve" && request.action !== "reject" && request.action !== "cancel") {
+    throw new Error("Choose a supported custom form action.");
+  }
+  const current = (await c.sql<Row>`select status, number from custom_form_submissions
+    where id = ${submissionId} and company_id = ${c.companyId}`)[0];
+  if (!current) throw new Error("Custom form submission not found.");
+  const status = s(current, "status");
+  if (request.action === "approve" || request.action === "reject") {
+    if (status !== "submitted") throw new Error("Only a submitted custom form can be approved or rejected.");
+    if (request.action === "approve") {
+      await c.sql`update custom_form_submissions set status = 'approved',
+        approved_by = ${c.userId},
+        approved_by_name = ${clip(request.approvedByName, 120) || c.userName},
+        approved_at = now(), rejected_reason = '', updated_at = now()
+        where id = ${submissionId} and company_id = ${c.companyId}`;
+    } else {
+      const reason = must(request.reason, "Rejection reason", 1000);
+      await c.sql`update custom_form_submissions set status = 'rejected',
+        rejected_reason = ${reason}, approved_by = '', approved_by_name = '',
+        approved_at = null, updated_at = now()
+        where id = ${submissionId} and company_id = ${c.companyId}`;
+    }
+  } else {
+    if (["approved", "cancelled"].includes(status)) {
+      throw new Error("Approved or cancelled custom forms cannot be cancelled.");
+    }
+    await c.sql`update custom_form_submissions set status = 'cancelled',
+      cancelled_reason = ${clip(request.reason, 1000)}, updated_at = now()
+      where id = ${submissionId} and company_id = ${c.companyId}`;
+  }
+  await audit(c, request.action, "custom_form_submission", submissionId, s(current, "number"));
+  return getCustomFormSubmission(userId, submissionId);
 }
 
 export function operationalFormKindLabel(kind: OperationalFormKind): string {

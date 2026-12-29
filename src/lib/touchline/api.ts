@@ -807,6 +807,49 @@ export const deleteOperationalForm = createServerFn({ method: "POST" })
     (await data()).deleteOperationalForm(context.userId, formId),
   );
 
+export const listCustomFormTemplates = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listCustomFormTemplates(context.userId));
+
+export const saveCustomFormTemplate = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).saveCustomFormTemplate(context.userId, input),
+  );
+
+export const setCustomFormTemplateActive = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).setCustomFormTemplateActive(context.userId, input),
+  );
+
+export const listCustomFormSubmissions = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listCustomFormSubmissions(context.userId));
+
+export const getCustomFormSubmission = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((submissionId: string) => submissionId)
+  .handler(async ({ context, data: submissionId }) =>
+    (await data()).getCustomFormSubmission(context.userId, submissionId),
+  );
+
+export const saveCustomFormSubmission = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).saveCustomFormSubmission(context.userId, input),
+  );
+
+export const transitionCustomFormSubmission = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).transitionCustomFormSubmission(context.userId, input),
+  );
+
 export const listCompliance = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => (await data()).listCompliance(context.userId));

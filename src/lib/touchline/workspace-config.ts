@@ -13,6 +13,17 @@ export const WORKSPACE_ICONS = [
 export type WorkspaceIcon = (typeof WORKSPACE_ICONS)[number];
 export type WorkspaceAccessGroup = "sales" | "operations" | "forms" | "finance" | "company";
 
+export const DASHBOARD_CARDS = [
+  { id: "collected-mtd", label: "Collected this month", description: "Payments recorded during the current month." },
+  { id: "unpaid-invoices", label: "Unpaid invoices", description: "Outstanding and overdue invoice balances." },
+  { id: "sales-pipeline", label: "Sales pipeline", description: "Quotation activity and win rate." },
+  { id: "production-due", label: "Production due", description: "Jobs due this week." },
+  { id: "requests-shortcut", label: "Requests shortcut", description: "Open the customer request queue." },
+  { id: "custom-forms-shortcut", label: "Custom forms shortcut", description: "Open your team's custom forms." },
+] as const;
+
+export type DashboardCardId = (typeof DASHBOARD_CARDS)[number]["id"];
+
 export const WORKSPACE_MODULES = [
   { id: "clients", label: "Clients", href: "/clients", icon: "Users", accessGroup: "sales" },
   { id: "requests", label: "Requests", href: "/requests", icon: "ClipboardList", accessGroup: "sales" },
@@ -79,6 +90,7 @@ export const WORKSPACE_MODULES = [
     accessGroup: "forms",
     requiresManageForms: true,
   },
+  { id: "custom-forms", label: "Custom Forms", href: "/custom-forms", icon: "FileText", accessGroup: "forms" },
   { id: "invoices", label: "Invoices", href: "/invoices", icon: "Receipt", accessGroup: "finance" },
   { id: "payments", label: "Payments", href: "/payments", icon: "Wallet", accessGroup: "finance" },
   { id: "reports", label: "Reports", href: "/reports", icon: "Gauge", accessGroup: "finance" },
@@ -99,10 +111,11 @@ export type WorkspaceSection = {
 };
 
 export type WorkspaceConfig = {
-  version: 1;
+  version: 3;
   sections: WorkspaceSection[];
   hiddenModuleIds: WorkspaceModuleId[];
   moduleLabels: Partial<Record<WorkspaceModuleId, string>>;
+  dashboardCardIds: DashboardCardId[];
 };
 
 export const DEFAULT_WORKSPACE_SECTIONS: WorkspaceSection[] = [
@@ -115,6 +128,7 @@ export const DEFAULT_WORKSPACE_SECTIONS: WorkspaceSection[] = [
     hidden: false,
     moduleIds: [
       "form-register",
+      "custom-forms",
       "form-purchase-requisition",
       "form-purchase-order",
       "form-goods-received",
@@ -131,6 +145,8 @@ const moduleById = new Map<string, (typeof WORKSPACE_MODULES)[number]>(
   WORKSPACE_MODULES.map((module) => [module.id, module]),
 );
 const knownModuleIds = new Set<string>(WORKSPACE_MODULES.map((module) => module.id));
+const knownDashboardCardIds = new Set<string>(DASHBOARD_CARDS.map((card) => card.id));
+const defaultDashboardCardIds = DASHBOARD_CARDS.map((card) => card.id);
 const iconSet = new Set<string>(WORKSPACE_ICONS);
 const sectionIdPattern = /^[a-z0-9][a-z0-9_-]{0,40}$/;
 
@@ -160,10 +176,11 @@ function moduleId(value: unknown): WorkspaceModuleId {
 
 export function defaultWorkspaceConfig(): WorkspaceConfig {
   return {
-    version: 1,
+    version: 3,
     sections: DEFAULT_WORKSPACE_SECTIONS.map((section) => ({ ...section, moduleIds: [...section.moduleIds] })),
     hiddenModuleIds: [],
     moduleLabels: {},
+    dashboardCardIds: [...defaultDashboardCardIds],
   };
 }
 
@@ -177,7 +194,11 @@ export function normalizeWorkspaceConfig(input: unknown): WorkspaceConfig {
       throw new Error("Saved workspace configuration is not valid JSON.");
     }
   }
-  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.sections)) {
+  if (
+    !isRecord(value)
+    || (value.version !== 1 && value.version !== 2 && value.version !== 3)
+    || !Array.isArray(value.sections)
+  ) {
     throw new Error("Workspace configuration has an unsupported structure.");
   }
   if (value.sections.length < 1 || value.sections.length > 20) {
@@ -215,6 +236,18 @@ export function normalizeWorkspaceConfig(input: unknown): WorkspaceConfig {
     };
   });
   const hiddenModuleIds = value.hiddenModuleIds.map(moduleId);
+  if (value.version === 1) {
+    const assigned = new Set(assignedModules);
+    for (const module of WORKSPACE_MODULES) {
+      if (assigned.has(module.id) || hiddenModuleIds.includes(module.id)) continue;
+      const defaultSection = DEFAULT_WORKSPACE_SECTIONS.find((section) => section.moduleIds.includes(module.id));
+      if (!defaultSection) throw new Error(`No default section is registered for "${module.id}".`);
+      const target = sections.find((section) => section.id === defaultSection.id);
+      if (target) target.moduleIds.push(module.id);
+      else sections.push({ ...defaultSection, moduleIds: [module.id] });
+      assignedModules.push(module.id);
+    }
+  }
   assignedModules.push(...hiddenModuleIds);
   if (new Set(assignedModules).size !== assignedModules.length || assignedModules.length !== WORKSPACE_MODULES.length) {
     throw new Error("Every available module must appear exactly once in a section or the hidden modules list.");
@@ -232,7 +265,22 @@ export function normalizeWorkspaceConfig(input: unknown): WorkspaceConfig {
     const id = moduleId(rawId);
     moduleLabels[id] = normalizeLabel(rawLabel, "Module name", 64);
   }
-  return { version: 1, sections, hiddenModuleIds, moduleLabels };
+  const dashboardCardIds = value.version === 3
+    ? value.dashboardCardIds
+    : defaultDashboardCardIds;
+  if (!Array.isArray(dashboardCardIds)) {
+    throw new Error("Workspace configuration is missing dashboard card settings.");
+  }
+  const normalizedDashboardCardIds = dashboardCardIds.map((id) => {
+    if (typeof id !== "string" || !knownDashboardCardIds.has(id)) {
+      throw new Error("Workspace dashboard contains an unsupported card.");
+    }
+    return id as DashboardCardId;
+  });
+  if (new Set(normalizedDashboardCardIds).size !== normalizedDashboardCardIds.length) {
+    throw new Error("Workspace dashboard cards must be unique.");
+  }
+  return { version: 3, sections, hiddenModuleIds, moduleLabels, dashboardCardIds: normalizedDashboardCardIds };
 }
 
 export function workspaceNavigation(config: WorkspaceConfig) {

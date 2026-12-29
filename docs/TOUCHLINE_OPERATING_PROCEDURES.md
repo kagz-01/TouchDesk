@@ -34,6 +34,23 @@ Touchline's approved internal operations record, not in this public repository.
 4. Do not add or remove stages or promise company-specific transition rules;
    those are not configurable in this release.
 
+## Workspace menu, dashboard, and custom forms
+
+1. A user with Workspace Management permission can use Settings > Workspace
+   Builder to rename and arrange menu sections, move or hide existing modules,
+   and choose or reorder cards from the supported dashboard library.
+2. Workspace layout and card visibility are presentation settings only. They
+   do not delete business records, change role permissions, or grant access to
+   financial or operational information. The dashboard hides each card when a
+   staff member lacks the relevant permission.
+3. Build a reusable company form in Custom Forms with supported text, number,
+   date, checkbox, or choice fields. Keep descriptions and required flags clear
+   so staff know what to enter. Arbitrary formulas, external data sources, and
+   user-created executable widgets are not supported.
+4. Staff with both View Forms and Manage Forms can save drafts, submit
+   responses, and process approvals according to their role. Each response retains the template
+   version used at creation; archive a template rather than deleting it.
+
 ## Document sign-off and customer acceptance
 
 1. In a supported quotation, invoice, delivery note, or job card, use the

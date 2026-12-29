@@ -3,8 +3,27 @@ import test from "node:test";
 import {
   dashboardDivisionStats,
   filterDashboardAlarms,
+  filterDashboardCards,
   filterDashboardNewRequests,
 } from "./dashboard-metrics.ts";
+
+test("dashboard cards preserve configured order and enforce role visibility", () => {
+  const cards = [
+    "custom-forms-shortcut",
+    "collected-mtd",
+    "requests-shortcut",
+    "production-due",
+  ] as const;
+  assert.deepEqual(
+    filterDashboardCards(cards, {
+      financials: false,
+      operations: true,
+      requests: false,
+      customForms: true,
+    }),
+    ["custom-forms-shortcut", "production-due"],
+  );
+});
 
 test("dashboard alarm filter scopes division alerts and retains company-wide alerts", () => {
   const alarms = [

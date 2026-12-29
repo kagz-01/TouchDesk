@@ -12,6 +12,7 @@ const groups = [
     id: "forms",
     items: [
       { href: "/forms" },
+      { href: "/custom-forms" },
       { href: "/forms?create=purchase_requisition", requiresManageForms: true },
       { href: "/forms?create=purchase_order", requiresManageForms: true },
       { href: "/forms?create=goods_received", requiresManageForms: true },
@@ -32,7 +33,7 @@ test("the six preset roles see only their intended navigation modules", () => {
       "/clients", "/requests", "/quotes", "/rate-cards",
       "/jobs", "/job-cards", "/deliveries", "/catalog", "/suppliers",
       "/invoices", "/payments", "/reports",
-      "/forms", "/forms?create=purchase_requisition", "/forms?create=purchase_order",
+      "/forms", "/custom-forms", "/forms?create=purchase_requisition", "/forms?create=purchase_order",
       "/forms?create=goods_received", "/forms?create=material_requisition",
       "/forms?create=variation_order", "/forms?create=work_service_request",
       "/stamps", "/compliance", "/guide", "/settings",
@@ -41,31 +42,31 @@ test("the six preset roles see only their intended navigation modules", () => {
       "/clients", "/requests", "/quotes", "/rate-cards",
       "/jobs", "/job-cards", "/deliveries", "/catalog", "/suppliers",
       "/invoices", "/payments", "/reports",
-      "/forms", "/forms?create=purchase_requisition", "/forms?create=purchase_order",
+      "/forms", "/custom-forms", "/forms?create=purchase_requisition", "/forms?create=purchase_order",
       "/forms?create=goods_received", "/forms?create=material_requisition",
       "/forms?create=variation_order", "/forms?create=work_service_request",
       "/stamps", "/compliance", "/guide", "/settings",
     ],
     sales: [
       "/clients", "/requests", "/quotes", "/rate-cards",
-      "/forms", "/forms?create=purchase_requisition", "/forms?create=purchase_order",
+      "/forms", "/custom-forms", "/forms?create=purchase_requisition", "/forms?create=purchase_order",
       "/forms?create=goods_received", "/forms?create=material_requisition",
       "/forms?create=variation_order", "/forms?create=work_service_request",
     ],
     operations: [
       "/jobs", "/job-cards", "/deliveries", "/catalog",
-      "/forms", "/forms?create=purchase_requisition", "/forms?create=purchase_order",
+      "/forms", "/custom-forms", "/forms?create=purchase_requisition", "/forms?create=purchase_order",
       "/forms?create=goods_received", "/forms?create=material_requisition",
       "/forms?create=variation_order", "/forms?create=work_service_request",
     ],
     finance: [
       "/invoices", "/payments", "/reports",
-      "/forms", "/forms?create=purchase_requisition", "/forms?create=purchase_order",
+      "/forms", "/custom-forms", "/forms?create=purchase_requisition", "/forms?create=purchase_order",
       "/forms?create=goods_received", "/forms?create=material_requisition",
       "/forms?create=variation_order", "/forms?create=work_service_request", "/settings",
     ],
     viewer: [
-      "/jobs", "/job-cards", "/deliveries", "/catalog", "/forms",
+      "/jobs", "/job-cards", "/deliveries", "/catalog", "/forms", "/custom-forms",
       "/compliance", "/guide",
     ],
   };
@@ -114,7 +115,7 @@ test("custom company links require the corresponding admin grants", () => {
 });
 
 test("form creation shortcuts require form-management permission", () => {
-  assert.deepEqual(paths("form-reader", { viewForms: true, manageForms: false }), ["/forms"]);
+  assert.deepEqual(paths("form-reader", { viewForms: true, manageForms: false }), ["/forms", "/custom-forms"]);
 });
 
 test("moving modules between client-defined sections does not change role access", () => {
@@ -148,6 +149,6 @@ test("moving modules between client-defined sections does not change role access
 test("workspace managers can reach Settings without company-profile privileges", () => {
   assert.deepEqual(
     paths("workspace-manager", { manageWorkspace: true }),
-    ["/settings"],
+    ["/custom-forms", "/settings"],
   );
 });

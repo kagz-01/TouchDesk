@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   defaultWorkspaceConfig,
   normalizeWorkspaceConfig,
+  DASHBOARD_CARDS,
   WORKSPACE_MODULES,
   workspaceNavigation,
 } from "./workspace-config.ts";
@@ -79,4 +80,54 @@ test("workspace managers cannot hide or remove access to Settings", () => {
 
 test("malformed persisted workspace JSON fails explicitly", () => {
   assert.throws(() => normalizeWorkspaceConfig("{invalid"), /not valid JSON/);
+});
+
+test("previous navigation settings gain the new custom-form module without losing their layout", () => {
+  const previous = defaultWorkspaceConfig();
+  const oldConfig = {
+    version: 1,
+    sections: previous.sections.map((section) => ({
+      ...section,
+      moduleIds: section.moduleIds.filter((id) => id !== "custom-forms"),
+    })),
+    hiddenModuleIds: previous.hiddenModuleIds,
+    moduleLabels: previous.moduleLabels,
+  };
+  const upgraded = normalizeWorkspaceConfig(oldConfig);
+  assert.equal(upgraded.version, 3);
+  const formSection = upgraded.sections.find((section) => section.id === "forms");
+  assert.ok(formSection);
+  assert.ok(formSection.moduleIds.includes("custom-forms"));
+  assert.deepEqual(upgraded.dashboardCardIds, DASHBOARD_CARDS.map((card) => card.id));
+});
+
+test("saved version-two navigation settings gain the default dashboard cards", () => {
+  const previous = defaultWorkspaceConfig();
+  const upgraded = normalizeWorkspaceConfig({
+    version: 2,
+    sections: previous.sections,
+    hiddenModuleIds: previous.hiddenModuleIds,
+    moduleLabels: previous.moduleLabels,
+  });
+  assert.equal(upgraded.version, 3);
+  assert.deepEqual(upgraded.dashboardCardIds, DASHBOARD_CARDS.map((card) => card.id));
+});
+
+test("dashboard cards preserve order, allow hiding all cards, and reject unsupported or duplicate IDs", () => {
+  const config = defaultWorkspaceConfig();
+  const reordered = normalizeWorkspaceConfig({
+    ...config,
+    dashboardCardIds: ["production-due", "collected-mtd"],
+  });
+  assert.deepEqual(reordered.dashboardCardIds, ["production-due", "collected-mtd"]);
+
+  assert.deepEqual(normalizeWorkspaceConfig({ ...config, dashboardCardIds: [] }).dashboardCardIds, []);
+  assert.throws(
+    () => normalizeWorkspaceConfig({ ...config, dashboardCardIds: ["production-due", "production-due"] }),
+    /must be unique/,
+  );
+  assert.throws(
+    () => normalizeWorkspaceConfig({ ...config, dashboardCardIds: ["external-data"] }),
+    /unsupported card/,
+  );
 });

@@ -2,21 +2,23 @@ import { useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { saveWorkspaceConfig } from "@/lib/touchline/api";
 import {
+  DASHBOARD_CARDS,
   DEFAULT_WORKSPACE_SECTIONS,
   WORKSPACE_ICONS,
   WORKSPACE_MODULES,
   defaultWorkspaceConfig,
   normalizeWorkspaceConfig,
 } from "@/lib/touchline/workspace-config";
-import type { WorkspaceConfig, WorkspaceModuleId } from "@/lib/touchline/workspace-config";
+import type { DashboardCardId, WorkspaceConfig, WorkspaceModuleId } from "@/lib/touchline/workspace-config";
 import { Button, Field, Panel, Select, TextInput, run } from "./ui";
 
 function copyConfig(config: WorkspaceConfig): WorkspaceConfig {
   return {
-    version: 1,
+    version: 3,
     sections: config.sections.map((section) => ({ ...section, moduleIds: [...section.moduleIds] })),
     hiddenModuleIds: [...config.hiddenModuleIds],
     moduleLabels: { ...config.moduleLabels },
+    dashboardCardIds: [...config.dashboardCardIds],
   };
 }
 
@@ -108,6 +110,25 @@ export function WorkspaceBuilder({ initialConfig }: { initialConfig: WorkspaceCo
     });
   };
 
+  const toggleDashboardCard = (cardId: DashboardCardId) => {
+    setDraft((current) => ({
+      ...current,
+      dashboardCardIds: current.dashboardCardIds.includes(cardId)
+        ? current.dashboardCardIds.filter((id) => id !== cardId)
+        : [...current.dashboardCardIds, cardId],
+    }));
+  };
+
+  const moveDashboardCard = (cardId: DashboardCardId, offset: -1 | 1) => {
+    setDraft((current) => {
+      const index = current.dashboardCardIds.indexOf(cardId);
+      return index < 0 ? current : {
+        ...current,
+        dashboardCardIds: swap(current.dashboardCardIds, index, offset),
+      };
+    });
+  };
+
   const addSection = () => {
     const label = newSectionName.trim();
     if (!label) return;
@@ -141,6 +162,11 @@ export function WorkspaceBuilder({ initialConfig }: { initialConfig: WorkspaceCo
       setSaving(false);
     }
   };
+
+  const dashboardCards = [
+    ...draft.dashboardCardIds.flatMap((id) => DASHBOARD_CARDS.filter((card) => card.id === id)),
+    ...DASHBOARD_CARDS.filter((card) => !draft.dashboardCardIds.includes(card.id)),
+  ];
 
   return (
     <div className="grid gap-4">
@@ -315,6 +341,39 @@ export function WorkspaceBuilder({ initialConfig }: { initialConfig: WorkspaceCo
           </Panel>
         );
       })}
+
+      <Panel title="Dashboard cards">
+        <p className="mb-4 text-sm text-muted">
+          Choose and arrange the approved dashboard shortcuts and performance cards for your company.
+          Cards that show financial or operational information still follow each team member's access.
+        </p>
+        <div className="grid gap-2">
+          {dashboardCards.map((card) => {
+            const index = draft.dashboardCardIds.indexOf(card.id);
+            const enabled = index >= 0;
+            return (
+              <div key={card.id} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-background/40 p-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold">{card.label}</p>
+                  <p className="text-xs text-muted">{card.description}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  {enabled && (
+                    <>
+                      <Button type="button" variant="ghost" className="min-h-10 px-3" aria-label={`Move ${card.label} up`} disabled={index === 0} onClick={() => moveDashboardCard(card.id, -1)}><ArrowUp className="size-4" /></Button>
+                      <Button type="button" variant="ghost" className="min-h-10 px-3" aria-label={`Move ${card.label} down`} disabled={index === draft.dashboardCardIds.length - 1} onClick={() => moveDashboardCard(card.id, 1)}><ArrowDown className="size-4" /></Button>
+                    </>
+                  )}
+                  <Button type="button" variant="ghost" className="min-h-10 px-3" aria-label={`${enabled ? "Hide" : "Show"} ${card.label}`} onClick={() => toggleDashboardCard(card.id)}>
+                    {enabled ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                    {enabled ? "Hide" : "Show"}
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </Panel>
 
       <div className="flex flex-wrap justify-end gap-2">
         <Button

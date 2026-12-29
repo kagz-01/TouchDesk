@@ -70,6 +70,11 @@ const GUIDE_SECTIONS: GuideSection[] = [
          "A user with Company Profile permission can set the two division display labels and rename or reorder the standard job stages in Settings → Company Profile. Save Company Settings to apply the labels throughout the workspace and on documents. Division identities, job-stage identities, and workflow rules remain fixed; adding or removing divisions or stages is not supported.",
       },
       {
+        title: "Configure the workspace menu and dashboard.",
+        detail:
+          "A user with Workspace Management permission can use Settings → Workspace Builder to rename and arrange menu sections, move or hide existing modules, and choose and order supported dashboard cards. Hidden navigation items and cards do not delete records, change role access, or grant access to data.",
+      },
+      {
         title: "Protect your account.",
         detail:
           "Use only your own sign-in. Passkeys are available for supported devices. Sign out on shared devices and never share credentials or a staff session with a customer.",
@@ -259,7 +264,12 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         title: "Respect role permissions.",
         detail:
-          "View and edit access comes from the Forms and Requisition permissions in the user's role. Staff may create and submit forms when granted Manage Forms; approval actions remain separate and should be limited to authorized managers. Viewers may inspect permitted forms but cannot change them.",
+          "View and edit access comes from the Forms and Requisition permissions in the user's role. Staff need both View Forms and Manage Forms to save, submit, or process responses; approval actions should be limited to authorized managers. Viewers may inspect permitted forms but cannot change them.",
+      },
+      {
+        title: "Build and use custom forms.",
+        detail:
+          "A user with Workspace Management permission can create company-specific templates in Custom Forms using supported text, number, date, checkbox, and choice fields. Staff with Manage Forms can save drafts, submit responses, and process approvals. Archived templates remain recoverable, and each response keeps the template version used when it was created.",
       },
       {
         title: "Attach work to the correct record.",

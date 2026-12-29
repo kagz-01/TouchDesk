@@ -50,9 +50,11 @@ import { OpenJobImportPanel } from "./open-job-import-panel";
 import { NotificationSettings } from "./notification-settings";
 import { WorkspaceBuilder } from "./workspace-builder";
 import {
+  filterDashboardCards,
   filterDashboardAlarms,
   filterDashboardNewRequests,
 } from "@/lib/touchline/dashboard-metrics";
+import { DASHBOARD_CARDS } from "@/lib/touchline/workspace-config";
 import { DeliveryPaper, InvoicePaper, JobCardPaper, QuotePaper, RateCardPaper, ReceiptPaper, StatementPaper, type DocumentPrintOptions } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { DEFAULT_DOC_PRINT_OPTIONS, DocumentActionsBar, GenerateDropdown, PrintButton, PrintOptionsDropdown, SaveDropdown, touchlineWhatsAppUrl, triggerSavePdf } from "./print-dialog";
@@ -506,7 +508,10 @@ export function DashboardPage() {
   const permissions = ws?.effectivePermissions ?? ws?.role;
   const canViewFinancials = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewFinancials");
   const canViewRequests = hasPermission(permissions, "viewRequests");
+  const canViewOperations = hasPermission(permissions, "viewOperations");
   const canViewCommercialPricing = hasPermission(permissions, "viewCommercialPricing");
+  const canViewCustomForms =
+    hasPermission(permissions, "viewForms") || hasPermission(permissions, "manageWorkspace");
   const canWriteQuote =
     hasPermission(permissions, "write") && hasPermission(permissions, "viewCommercialPricing");
   const [data, setData] = useState<Awaited<ReturnType<typeof dashboard>> | null>(null);
@@ -621,6 +626,21 @@ export function DashboardPage() {
   const filteredNewRequests = filterDashboardNewRequests(data.recentRequests, divisionFilter);
   const filteredNewRequestCount =
     divisionFilter === "all" ? data.newRequestCount : data.newRequestCountByDivision[divisionFilter];
+  const configuredDashboardCardIds = ws?.workspaceConfig.dashboardCardIds ?? DASHBOARD_CARDS.map((card) => card.id);
+  const visibleDashboardCardIds = filterDashboardCards(configuredDashboardCardIds, {
+    financials: canViewFinancials,
+    operations: canViewOperations,
+    requests: canViewRequests,
+    customForms: canViewCustomForms,
+  });
+  const dashboardCardColumns = visibleDashboardCardIds.length <= 1
+    ? "xl:grid-cols-1"
+    : visibleDashboardCardIds.length <= 3
+      ? "xl:grid-cols-3"
+      : "xl:grid-cols-4";
+  const dashboardCardPosition = (cardId: (typeof DASHBOARD_CARDS)[number]["id"]) => ({
+    order: configuredDashboardCardIds.indexOf(cardId),
+  });
 
   return (
     <div className="grid gap-5">
@@ -707,12 +727,17 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* 4 Executive KPI Cards — Monochrome Chrome, Tabular Numbers, Restrained Status Signals */}
-      <div role="region" aria-label="Key performance indicators" className={`grid grid-cols-1 gap-3.5 sm:grid-cols-2 ${canViewFinancials ? "xl:grid-cols-4" : "xl:grid-cols-1"}`}>
-        {canViewFinancials && (
+      {/* Company-configured cards remain subject to each member's permissions. */}
+      <div role="region" aria-label="Dashboard cards" className={`grid grid-cols-1 gap-3.5 sm:grid-cols-2 ${dashboardCardColumns}`}>
+        {visibleDashboardCardIds.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-line p-4 text-sm text-muted">
+            No dashboard cards are available for your role or enabled for this workspace.
+          </p>
+        ) : (
           <>
-        {/* 1. Collected MTD (Primary Financial Anchor) */}
+        {canViewFinancials && visibleDashboardCardIds.includes("collected-mtd") && (
         <Link
+          style={dashboardCardPosition("collected-mtd")}
           to="/payments"
           title="Payments collected this month"
           className="group rounded-2xl border border-line bg-card p-4 transition-colors hover:border-gold/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
@@ -731,9 +756,11 @@ export function DashboardPage() {
             <span>M-Pesa &amp; Bank posted</span>
           </div>
         </Link>
+        )}
 
-        {/* 2. Unpaid Invoices */}
+        {canViewFinancials && visibleDashboardCardIds.includes("unpaid-invoices") && (
         <Link
+          style={dashboardCardPosition("unpaid-invoices")}
           to="/invoices"
           title="Unpaid invoice balances"
           className="group rounded-2xl border border-line bg-card p-4 transition-colors hover:border-gold/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
@@ -760,9 +787,11 @@ export function DashboardPage() {
             )}
           </div>
         </Link>
+        )}
 
-        {/* 3. Sales Pipeline (Quotes + Awaiting + Win Rate) */}
+        {canViewFinancials && visibleDashboardCardIds.includes("sales-pipeline") && (
         <Link
+          style={dashboardCardPosition("sales-pipeline")}
           to="/quotes"
           title="Quotations & active proposals"
           className="group rounded-2xl border border-line bg-card p-4 transition-colors hover:border-gold/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
@@ -784,11 +813,11 @@ export function DashboardPage() {
             </div>
           </div>
         </Link>
-          </>
         )}
 
-        {/* 4. Production Due This Week */}
+        {canViewOperations && visibleDashboardCardIds.includes("production-due") && (
         <Link
+          style={dashboardCardPosition("production-due")}
           to="/jobs"
           title="Jobs due this week"
           className="group rounded-2xl border border-line bg-card p-4 transition-colors hover:border-gold/50 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
@@ -810,6 +839,39 @@ export function DashboardPage() {
             </span>
           </div>
         </Link>
+        )}
+
+        {canViewRequests && visibleDashboardCardIds.includes("requests-shortcut") && (
+          <Link
+            style={dashboardCardPosition("requests-shortcut")}
+            to="/requests"
+            className="group rounded-2xl border border-line bg-card p-4 transition-colors hover:border-gold/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          >
+            <div className="flex items-center justify-between text-xs text-muted">
+              <span className="font-semibold uppercase tracking-wider text-[11px]">Requests</span>
+              <Mail className="size-4 text-muted group-hover:text-ink transition-colors" />
+            </div>
+            <p className="mt-2.5 font-display text-lg font-bold text-ink">Review customer requests</p>
+            <p className="mt-1 text-xs text-muted">Open the request queue and follow up with customers.</p>
+          </Link>
+        )}
+
+        {canViewCustomForms && visibleDashboardCardIds.includes("custom-forms-shortcut") && (
+          <Link
+            style={dashboardCardPosition("custom-forms-shortcut")}
+            to="/custom-forms"
+            className="group rounded-2xl border border-line bg-card p-4 transition-colors hover:border-gold/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+          >
+            <div className="flex items-center justify-between text-xs text-muted">
+              <span className="font-semibold uppercase tracking-wider text-[11px]">Custom forms</span>
+              <FileText className="size-4 text-muted group-hover:text-ink transition-colors" />
+            </div>
+            <p className="mt-2.5 font-display text-lg font-bold text-ink">Open team forms</p>
+            <p className="mt-1 text-xs text-muted">Create, complete, and review your company's forms.</p>
+          </Link>
+        )}
+          </>
+        )}
       </div>
 
       {/* Calm Actionable Attention Strip */}

@@ -1,4 +1,12 @@
 import type { Division } from "./types.ts";
+import type { DashboardCardId } from "./workspace-config.ts";
+
+export type DashboardCardVisibility = {
+  financials: boolean;
+  operations: boolean;
+  requests: boolean;
+  customForms: boolean;
+};
 
 type DashboardQuoteMetric = {
   division: string;
@@ -29,6 +37,20 @@ export type DashboardDivisionStats = {
   overdueCents: number;
   collectedThisMonthCents: number;
 };
+
+export function filterDashboardCards(
+  cards: readonly DashboardCardId[],
+  visibility: DashboardCardVisibility,
+): DashboardCardId[] {
+  return cards.filter((card) => {
+    if (card === "collected-mtd" || card === "unpaid-invoices" || card === "sales-pipeline") {
+      return visibility.financials;
+    }
+    if (card === "production-due") return visibility.operations;
+    if (card === "requests-shortcut") return visibility.requests;
+    return visibility.customForms;
+  });
+}
 
 export function filterDashboardAlarms<T extends { division?: Division }>(
   alarms: readonly T[],
