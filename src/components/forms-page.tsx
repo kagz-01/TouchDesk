@@ -11,6 +11,7 @@ import {
 } from "@/lib/touchline/api";
 import type { Workspace } from "@/lib/touchline/types";
 import { hasPermission } from "@/lib/touchline/permissions";
+import { divisionDisplayName } from "@/lib/touchline/division-labels";
 import type {
   OperationalForm,
   OperationalFormKind,
@@ -19,7 +20,7 @@ import type {
 import { Eye, Printer } from "lucide-react";
 import { PageTitle } from "./shell";
 import { DEFAULT_DOC_PRINT_OPTIONS, PrintOptionsDropdown } from "./print-dialog";
-import type { DocumentPrintOptions } from "./paper";
+import { Letterhead, type DocumentPrintOptions } from "./paper";
 import {
   Button,
   Field,
@@ -110,10 +111,11 @@ function newLine(): OperationalFormLine {
 
 function displayDate(value: string) {
   if (!value) return "";
-  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(value);
   return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleDateString("en-KE", { day: "numeric", month: "short", year: "numeric" });
+    ? ""
+    : date.toLocaleDateString("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" });
 }
 
 function FormPaper({
@@ -125,7 +127,6 @@ function FormPaper({
   company?: Workspace["company"];
   printOptions: Required<DocumentPrintOptions>;
 }) {
-  const logo = company?.logoCompany || company?.logoBranding || company?.logoSignage;
   const total = form.payload.lines.reduce((sum, line) => sum + line.amountCents, 0);
   const showLineAmount = printOptions.showLineTotal;
   const showRequester = printOptions.showPreparedBy;
@@ -164,47 +165,24 @@ function FormPaper({
 
   return (
     <article className="document-sheet mx-auto w-full max-w-4xl rounded-2xl border border-line p-5 shadow-sm sm:p-8">
-      <header className="flex flex-wrap items-start justify-between gap-5 border-b-2 border-line pb-5">
-        <div className="flex min-w-0 items-start gap-4">
-          {logo && (
-            <img
-              src={logo}
-              alt={company?.tradingName || company?.legalName || "Company logo"}
-              className="max-h-16 max-w-44 object-contain"
-            />
-          )}
-          <div className="min-w-0">
-            <p className="font-display text-lg font-black">
-              {company?.tradingName || company?.legalName || "Company"}
-            </p>
-            {company?.tradingName && company.legalName && company.tradingName !== company.legalName && (
-              <p className="text-xs">{company.legalName}</p>
-            )}
-            <p className="mt-1 text-xs">
-              {[company?.poBox, company?.city, company?.country].filter(Boolean).join(", ")}
-            </p>
-            {company?.phones && <p className="text-xs">Tel: {company.phones}</p>}
-            {[company?.email, company?.website].filter(Boolean).length > 0 && (
-              <p className="text-xs">{[company?.email, company?.website].filter(Boolean).join(" · ")}</p>
-            )}
-            {(company?.kraPin || company?.vatNumber) && (
-              <p className="mt-1 text-[10px]">
-                {[company?.kraPin && `KRA PIN: ${company.kraPin}`, company?.vatNumber && `VAT: ${company.vatNumber}`]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            )}
+      {company ? (
+        <Letterhead
+          company={company}
+          division={form.payload.division}
+          title={form.title}
+          number={form.number}
+          status={form.status}
+        />
+      ) : (
+        <header className="flex flex-wrap items-start justify-between gap-5 border-b-2 border-line pb-5">
+          <h1 className="font-display text-lg font-black">Company</h1>
+          <div className="text-right">
+            <p className="font-bold">{form.title}</p>
+            <p className="mt-1 font-mono text-sm">{form.number}</p>
+            <p className="mt-1 text-xs font-bold uppercase">{form.status}</p>
           </div>
-        </div>
-        <div className="text-right">
-          <p className="inline-block rounded-lg bg-gold px-3 py-1 text-xs font-black uppercase tracking-widest text-on-gold">
-            {FORM_KIND_OPTIONS.find((option) => option.kind === form.kind)?.short}
-          </p>
-          <h1 className="mt-2 font-display text-xl font-black sm:text-2xl">{form.title}</h1>
-          <p className="mt-1 font-mono text-sm">{form.number}</p>
-          <p className="mt-1 text-xs font-bold uppercase">{form.status}</p>
-        </div>
-      </header>
+        </header>
+      )}
 
       <section className="mt-5 grid gap-x-8 gap-y-2 sm:grid-cols-2">
         {metadata.map(([label, value]) => (
@@ -543,6 +521,7 @@ export function FormsPage({
           requestedFor: "",
           dueDate: "",
           payload: {
+            division: "branding",
             purpose: "",
             scope: "",
             reason: "",
@@ -1218,6 +1197,26 @@ export function FormsPage({
                   </p>
                 )}
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  <div>
+                    <Field label="Business division / brand">
+                      <Select
+                        value={draft.payload.division}
+                        disabled={!editable}
+                        onChange={(event) =>
+                          updatePayload(
+                            "division",
+                            event.target.value === "signage" ? "signage" : "branding",
+                          )
+                        }
+                      >
+                        <option value="branding">{divisionDisplayName("branding", ws?.company)}</option>
+                        <option value="signage">{divisionDisplayName("signage", ws?.company)}</option>
+                      </Select>
+                    </Field>
+                    <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                      A linked job sets the division; otherwise choose the logo for this form.
+                    </p>
+                  </div>
                   <Field label="Document title">
                     <TextInput value={draft.title} disabled={!editable} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
                   </Field>
@@ -1304,7 +1303,25 @@ export function FormsPage({
                     </Field>
                   )}
                   <Field label="Related job">
-                    <Select value={draft.jobId ?? ""} disabled={!editable} onChange={(event) => setDraft({ ...draft, jobId: event.target.value || undefined })}>
+                    <Select
+                      value={draft.jobId ?? ""}
+                      disabled={!editable}
+                      onChange={(event) => {
+                        const jobId = event.target.value || undefined;
+                        const jobDivision = jobs.find((job) => job.id === jobId)?.division;
+                        setDraft({
+                          ...draft,
+                          jobId,
+                          payload: {
+                            ...draft.payload,
+                            division:
+                              jobDivision === "signage" || jobDivision === "branding"
+                                ? jobDivision
+                                : draft.payload.division,
+                          },
+                        });
+                      }}
+                    >
                       <option value="">No job selected</option>
                       {jobs.map((job) => (
                         <option key={job.id} value={job.id}>{job.number} — {job.title}</option>

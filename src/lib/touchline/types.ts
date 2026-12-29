@@ -560,6 +560,7 @@ export type OperationalForm = {
   quoteId?: string;
   invoiceId?: string;
   payload: {
+    division: Division;
     purpose?: string;
     scope?: string;
     reason?: string;

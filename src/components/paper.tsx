@@ -11,8 +11,10 @@ import {
 } from "@/lib/touchline/quote-document";
 
 function logoFor(company: Company, division: Division) {
-  if (division === "branding") return company.logoBranding || "/brand/branding-dark.png";
-  return company.logoSignage || "/brand/signage-dark.png";
+  if (division === "branding") {
+    return company.logoBranding || company.logoCompany || "/brand/branding-dark.png";
+  }
+  return company.logoSignage || company.logoCompany || "/brand/signage-dark.png";
 }
 
 export function Letterhead({
@@ -20,11 +22,13 @@ export function Letterhead({
   division,
   title,
   number,
+  status,
 }: {
   company: Company;
   division: Division;
   title: string;
   number: string;
+  status?: string;
 }) {
   const uploaded = logoFor(company, division);
   return (
@@ -61,6 +65,9 @@ export function Letterhead({
         <h1 className="mt-2 font-display text-2xl font-black tracking-tight text-ink sm:text-3xl">
           {number}
         </h1>
+        {status && (
+          <p className="mt-1 text-xs font-bold uppercase tracking-wider text-muted">{status}</p>
+        )}
       </div>
     </header>
   );

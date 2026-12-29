@@ -6446,6 +6446,7 @@ function operationalFormKind(value: unknown): OperationalFormKind {
 
 function mapOperationalForm(row: Row): OperationalForm {
   const payload = j<{
+    division?: string;
     purpose?: string;
     scope?: string;
     reason?: string;
@@ -6459,6 +6460,9 @@ function mapOperationalForm(row: Row): OperationalForm {
     lines?: OperationalFormLine[];
     custom?: Record<string, string>;
   }>(row.payload_json, {});
+  const division = payload.division === "branding" || payload.division === "signage"
+    ? payload.division
+    : divisionOf(s(row, "job_division"));
   return {
     id: s(row, "id"),
     companyId: s(row, "company_id"),
@@ -6482,6 +6486,7 @@ function mapOperationalForm(row: Row): OperationalForm {
     quoteId: s(row, "quote_id") || undefined,
     invoiceId: s(row, "invoice_id") || undefined,
     payload: {
+      division,
       purpose: payload.purpose || "",
       scope: payload.scope || "",
       reason: payload.reason || "",
@@ -6513,7 +6518,7 @@ export async function listOperationalForms(userId: string) {
   const c = await contextFor(userId);
   assertPermission(c.effectivePermissions, "viewForms");
   const rows = await c.sql<Row>`
-    select f.*, sp.name as supplier_name, j.number as job_number
+    select f.*, sp.name as supplier_name, j.number as job_number, j.division as job_division
     from operational_forms f
     left join suppliers sp on sp.id = f.supplier_id and sp.company_id = f.company_id
     left join jobs j on j.id = f.job_id and j.company_id = f.company_id
@@ -6526,7 +6531,7 @@ export async function getOperationalForm(userId: string, formId: string) {
   const c = await contextFor(userId);
   assertPermission(c.effectivePermissions, "viewForms");
   const row = (await c.sql<Row>`
-    select f.*, sp.name as supplier_name, j.number as job_number
+    select f.*, sp.name as supplier_name, j.number as job_number, j.division as job_division
     from operational_forms f
     left join suppliers sp on sp.id = f.supplier_id and sp.company_id = f.company_id
     left join jobs j on j.id = f.job_id and j.company_id = f.company_id
@@ -6582,7 +6587,11 @@ export async function saveOperationalForm(userId: string, input: {
     if (!quote) throw new Error("Quotation not found.");
   }
 
-  const payload = input.payload ?? { lines: [], custom: {} };
+  const payload: OperationalForm["payload"] = input.payload ?? {
+    division: "branding",
+    lines: [],
+    custom: {},
+  };
   const lines = (payload.lines ?? []).slice(0, 200).map((line) => ({
     id: clip(line.id, 80) || id(),
     description: clip(line.description, 500),
@@ -6593,6 +6602,7 @@ export async function saveOperationalForm(userId: string, input: {
   })).filter((line) => line.description);
   const safePayload = {
     ...payload,
+    division: payload.division === "signage" ? "signage" : "branding",
     purpose: clip(payload.purpose, 2000),
     scope: clip(payload.scope, 4000),
     reason: clip(payload.reason, 2000),
