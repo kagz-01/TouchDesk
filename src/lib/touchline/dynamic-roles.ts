@@ -15,6 +15,7 @@ export const PERMISSION_OPTIONS: readonly Permission[] = [
   "editCosts",
   "editPricing",
   "manageCompany",
+  "manageWorkspace",
   "manageTeam",
   "viewAudit",
   "viewForms",

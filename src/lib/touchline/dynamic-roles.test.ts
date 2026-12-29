@@ -15,6 +15,9 @@ test("preset roles expose a complete permission map", () => {
   assert.equal(presetPermissions("finance").viewRequests, false);
   assert.equal(presetPermissions("sales").viewOperations, false);
   assert.equal(presetPermissions("viewer").write, false);
+  assert.equal(presetPermissions("boss").manageWorkspace, true);
+  assert.equal(presetPermissions("admin").manageWorkspace, true);
+  assert.equal(presetPermissions("sales").manageWorkspace, false);
 });
 
 test("custom permission maps fail closed for unknown permissions", () => {
@@ -31,6 +34,7 @@ test("custom permission maps fail closed for unknown permissions", () => {
       editCosts: false,
       editPricing: false,
       manageCompany: false,
+      manageWorkspace: false,
       manageTeam: false,
       viewAudit: false,
       viewForms: true,

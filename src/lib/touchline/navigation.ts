@@ -1,6 +1,6 @@
 import type { Permission } from "./permissions.ts";
 
-type NavigableItem = { href: string; requiresManageForms?: boolean };
+type NavigableItem = { href: string; accessGroup?: string; requiresManageForms?: boolean };
 type NavigableGroup<TItem extends NavigableItem> = { id: string; items: TItem[] };
 type Permissions = Partial<Record<Permission, boolean>>;
 
@@ -41,51 +41,56 @@ export function visibleNavigationGroups<TItem extends NavigableItem, TGroup exte
     && !["boss", "admin", "sales", "operations", "finance", "viewer"].includes(role);
 
   return groups.flatMap((group) => {
-    let items = group.items;
+    const accessGroup = (item: TItem) => item.accessGroup ?? group.id;
+    let items: TItem[];
     if (role === "sales") {
-      items = group.id === "sales" ? items : group.id === "forms" && permissions.viewForms ? items : [];
+      items = group.items.filter((item) =>
+        accessGroup(item) === "sales"
+          || (accessGroup(item) === "forms" && permissions.viewForms === true),
+      );
     } else if (role === "operations") {
-      items = group.id === "forms" && permissions.viewForms
-        ? items
-        : group.id === "operations"
-        ? items.filter((item) => OPERATIONS_ROLE_PATHS.has(item.href))
-        : [];
+      items = group.items.filter((item) =>
+        (accessGroup(item) === "forms" && permissions.viewForms === true)
+          || (accessGroup(item) === "operations" && OPERATIONS_ROLE_PATHS.has(item.href)),
+      );
     } else if (role === "finance") {
-      items = group.id === "forms" && permissions.viewForms
-        ? items
-        : group.id === "finance"
-        ? items
-        : group.id === "company" && permissions.viewAudit
-          ? items.filter((item) => item.href === "/settings")
-          : [];
+      items = group.items.filter((item) =>
+        (accessGroup(item) === "forms" && permissions.viewForms === true)
+          || accessGroup(item) === "finance"
+          || (accessGroup(item) === "company" && item.href === "/settings" && permissions.viewAudit === true),
+      );
     } else if (role === "viewer") {
-      items = items.filter((item) => VIEWER_PATHS.has(new URL(item.href, "https://touchdesk.local").pathname));
+      items = group.items.filter((item) =>
+        VIEWER_PATHS.has(new URL(item.href, "https://touchdesk.local").pathname),
+      );
     } else if (isCustomRole) {
-      if (group.id === "forms" && !permissions.viewForms) items = [];
-      if (group.id === "sales") {
-        items = items.filter((item) =>
-          item.href === "/requests"
+      items = group.items.filter((item) => {
+        const path = new URL(item.href, "https://touchdesk.local").pathname;
+        const itemGroup = accessGroup(item);
+        if (itemGroup === "forms") return permissions.viewForms === true;
+        if (itemGroup === "sales") {
+          return item.href === "/requests"
             ? permissions.viewRequests === true
-            : permissions.viewCommercialPricing === true,
-        );
-      }
-      if (group.id === "operations" && !permissions.viewOperations) items = [];
-      if (group.id === "finance" && !permissions.viewFinancials) items = [];
-      if (group.id === "company") {
-        items = items.filter((item) => {
-          if (item.href === "/compliance" || item.href === "/guide") return permissions.viewOperations === true;
-          if (item.href === "/settings") {
-            return permissions.manageCompany === true
-              || permissions.manageTeam === true
-              || permissions.viewAudit === true;
-          }
-          return permissions.manageCompany === true;
-        });
-      }
+            : permissions.viewCommercialPricing === true;
+        }
+        if (itemGroup === "operations") return permissions.viewOperations === true;
+        if (itemGroup === "finance") return permissions.viewFinancials === true;
+        if (itemGroup !== "company") return false;
+        if (path === "/compliance" || path === "/guide") return permissions.viewOperations === true;
+        if (path === "/settings") {
+          return permissions.manageCompany === true
+            || permissions.manageWorkspace === true
+            || permissions.manageTeam === true
+            || permissions.viewAudit === true;
+        }
+        return permissions.manageCompany === true;
+      });
     } else if (!permissions.viewFinancials) {
-      items = items.filter((item) =>
+      items = group.items.filter((item) =>
         !["/quotes", "/rate-cards", "/invoices", "/payments", "/reports"].includes(item.href),
       );
+    } else {
+      items = group.items;
     }
 
     items = items.filter((item) => !item.requiresManageForms || permissions.manageForms === true);

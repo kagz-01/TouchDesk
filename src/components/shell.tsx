@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
+  Activity,
   Bell,
   Briefcase,
+  Building,
   ChevronRight,
   ClipboardList,
   FileText,
@@ -32,10 +34,12 @@ import { getWorkspace, noteLogin, dashboard, selectCompanyMembership } from "@/l
 import { usePasskeyPrompt, PasskeySetupBanner } from "@/components/passkey-prompt";
 import { NetworkBanner, Spinner } from "@/components/ui";
 import {
-  OPERATIONAL_FORM_KINDS,
-  type OperationalFormKind,
   type Workspace,
 } from "@/lib/touchline/types";
+import {
+  defaultWorkspaceConfig,
+  workspaceNavigation,
+} from "@/lib/touchline/workspace-config";
 import { navigationItemMatchesLocation, visibleNavigationGroups } from "@/lib/touchline/navigation";
 import { toast } from "sonner";
 import { notifyNewAlarms } from "@/lib/touchline/browser-notifications";
@@ -45,6 +49,7 @@ type NavItem = {
   href: string;
   label: string;
   icon: typeof Gauge;
+  accessGroup: string;
   badge?: string;
   excludeSearch?: string[];
   requiresManageForms?: boolean;
@@ -57,74 +62,42 @@ type NavGroup = {
   items: NavItem[];
 };
 
-const FORM_NAV_LABELS: Record<OperationalFormKind, { label: string; icon: typeof Gauge }> = {
-  purchase_requisition: { label: "New Purchase Requisition", icon: ClipboardList },
-  purchase_order: { label: "New Purchase Order", icon: FileText },
-  goods_received: { label: "New Goods Received", icon: PackageCheck },
-  material_requisition: { label: "New Material Requisition", icon: Package },
-  variation_order: { label: "New Variation Order", icon: RotateCw },
-  work_service_request: { label: "New Work / Service Request", icon: Wrench },
-};
+const NAV_ICONS = {
+  Activity,
+  Briefcase,
+  Building,
+  ClipboardList,
+  FileText,
+  Gauge,
+  Package,
+  PackageCheck,
+  Receipt,
+  RotateCw,
+  Settings,
+  Shield,
+  Stamp,
+  Tag,
+  Truck,
+  Users,
+  Wallet,
+  Wrench,
+} as const;
 
-const NAV_GROUPS: NavGroup[] = [
-  {
-    id: "sales",
-    label: "Sales & Commercial",
-    icon: FileText,
-    items: [
-      { href: "/clients", label: "Clients", icon: Users },
-      { href: "/requests", label: "Requests", icon: ClipboardList },
-      { href: "/quotes", label: "Quotations", icon: FileText },
-      { href: "/rate-cards", label: "Rate Cards", icon: Tag },
-    ],
-  },
-  {
-    id: "operations",
-    label: "Operations & Workshop",
-    icon: Briefcase,
-    items: [
-      { href: "/jobs", label: "Jobs", icon: Briefcase },
-      { href: "/job-cards", label: "Job Cards", icon: Wrench },
-      { href: "/deliveries", label: "Deliveries", icon: Truck },
-      { href: "/catalog", label: "Catalog", icon: Package },
-      { href: "/suppliers", label: "Suppliers", icon: PackageCheck },
-    ],
-  },
-  {
-    id: "forms",
-    label: "Forms & Requisitions",
-    icon: ClipboardList,
-    items: [
-      { href: "/forms", label: "Form Register", icon: ClipboardList, excludeSearch: ["create"] },
-      ...OPERATIONAL_FORM_KINDS.map((kind) => ({
-        href: `/forms?create=${kind}`,
-        ...FORM_NAV_LABELS[kind],
-        requiresManageForms: true,
-      })),
-    ],
-  },
-  {
-    id: "finance",
-    label: "Finance & Accounts",
-    icon: Receipt,
-    items: [
-      { href: "/invoices", label: "Invoices", icon: Receipt },
-      { href: "/payments", label: "Payments", icon: Wallet },
-      { href: "/reports", label: "Reports", icon: Gauge },
-    ],
-  },
-  {
-    id: "company",
-    label: "Company & Admin",
-    icon: Shield,
-    items: [
-      { href: "/stamps", label: "Stamps & Authority", icon: Stamp },
-      { href: "/compliance", label: "Compliance", icon: Shield },
-      { href: "/guide", label: "Operations Guide", icon: ClipboardList },
-      { href: "/settings", label: "Settings", icon: Settings },
-    ],
-  },
-];
+function navigationGroups(config: Workspace["workspaceConfig"] | undefined): NavGroup[] {
+  return workspaceNavigation(config ?? defaultWorkspaceConfig()).map((section) => ({
+    id: section.id,
+    label: section.label,
+    icon: NAV_ICONS[section.icon],
+    items: section.items.map((item) => ({
+      href: item.href,
+      label: item.label,
+      icon: NAV_ICONS[item.icon as keyof typeof NAV_ICONS],
+      accessGroup: item.accessGroup,
+      excludeSearch: "excludeSearch" in item ? [...item.excludeSearch] : undefined,
+      requiresManageForms: "requiresManageForms" in item ? item.requiresManageForms : false,
+    })),
+  }));
+}
 
 export function Splash() {
   return (
@@ -194,7 +167,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const search = useRouterState({ select: (s) => s.location.search });
   const role = ws?.role;
-  const visibleNavGroups = visibleNavigationGroups(NAV_GROUPS, role, ws?.effectivePermissions ?? {});
+  const navGroups = useMemo(() => navigationGroups(ws?.workspaceConfig), [ws?.workspaceConfig]);
+  const visibleNavGroups = visibleNavigationGroups(navGroups, role, ws?.effectivePermissions ?? {});
   const { showPasskeyPrompt, dismissPasskeyPrompt } = usePasskeyPrompt();
   const drawerRef = useRef<HTMLDivElement>(null);
 
@@ -215,13 +189,8 @@ export function Shell({ children }: { children: ReactNode }) {
 
   // Classified navigation accordion state — auto-expand group matching active path
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
-    const init: Record<string, boolean> = {
-      sales: false,
-      operations: false,
-      finance: false,
-      company: false,
-    };
-    for (const group of NAV_GROUPS) {
+    const init: Record<string, boolean> = {};
+    for (const group of navGroups) {
       if (group.items.some((item) =>
         navigationItemMatchesLocation(item.href, path, search, item.excludeSearch),
       )) {
@@ -233,14 +202,14 @@ export function Shell({ children }: { children: ReactNode }) {
 
   // Keep active route's group expanded when navigating
   useEffect(() => {
-    for (const group of NAV_GROUPS) {
+    for (const group of navGroups) {
       if (group.items.some((item) =>
         navigationItemMatchesLocation(item.href, path, search, item.excludeSearch),
       )) {
         setOpenGroups((prev) => (prev[group.id] ? prev : { ...prev, [group.id]: true }));
       }
     }
-  }, [path, search]);
+  }, [path, search, navGroups]);
 
   const toggleGroup = (groupId: string) => {
     setOpenGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
@@ -335,6 +304,30 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => {
       gone = true;
       if (alarmTimer !== undefined) window.clearInterval(alarmTimer);
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let gone = false;
+    const refreshWorkspace = () => {
+      getWorkspace()
+        .then((next) => {
+          if (gone) return;
+          globalWorkspace = next;
+          globalWorkspaceUserId = user.id;
+          globalHasLoaded = true;
+          setWs(next);
+          setError("");
+        })
+        .catch((refreshError: unknown) => {
+          if (!gone) setError(refreshError instanceof Error ? refreshError.message : "Could not refresh workspace settings.");
+        });
+    };
+    window.addEventListener("touchdesk:workspace-config-updated", refreshWorkspace);
+    return () => {
+      gone = true;
+      window.removeEventListener("touchdesk:workspace-config-updated", refreshWorkspace);
     };
   }, [user?.id]);
 

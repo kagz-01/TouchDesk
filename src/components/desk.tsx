@@ -48,6 +48,7 @@ import { CatalogImportPanel } from "./catalog-import-panel";
 import { OpenQuoteImportPanel } from "./open-quote-import-panel";
 import { OpenJobImportPanel } from "./open-job-import-panel";
 import { NotificationSettings } from "./notification-settings";
+import { WorkspaceBuilder } from "./workspace-builder";
 import {
   filterDashboardAlarms,
   filterDashboardNewRequests,
@@ -12154,13 +12155,14 @@ function auditIcon(entity: string, action: string) {
   return <Activity className="size-4 text-muted" />;
 }
 
-type SettingsTab = "company" | "team" | "audit" | "security" | "notifications";
+type SettingsTab = "company" | "workspace" | "team" | "audit" | "security" | "notifications";
 type AuditCategory = "all" | "login" | "quotation" | "job" | "invoice" | "payment" | "delivery" | "client";
 
 export function SettingsPage() {
   const { ws, error } = useWs();
   const navigate = useNavigate();
   const canManageCompany = hasPermission(ws?.effectivePermissions ?? ws?.role, "manageCompany");
+  const canManageWorkspace = hasPermission(ws?.effectivePermissions ?? ws?.role, "manageWorkspace");
   const canManageTeam = hasPermission(ws?.effectivePermissions ?? ws?.role, "manageTeam");
   const canViewAudit = hasPermission(ws?.effectivePermissions ?? ws?.role, "viewAudit");
   const [activeTab, setActiveTab] = useState<SettingsTab>("company");
@@ -12178,6 +12180,7 @@ export function SettingsPage() {
     editCosts: false,
     editPricing: false,
     manageCompany: false,
+    manageWorkspace: false,
     manageTeam: false,
     viewAudit: false,
     viewForms: true,
@@ -12209,9 +12212,9 @@ export function SettingsPage() {
     }
     if (canViewAudit) listAudit().then(setAudit).catch(() => undefined);
     if (!canManageCompany) {
-      setActiveTab(canManageTeam ? "team" : canViewAudit ? "audit" : "security");
+      setActiveTab(canManageWorkspace ? "workspace" : canManageTeam ? "team" : canViewAudit ? "audit" : "security");
     }
-  }, [ws, canManageCompany, canManageTeam, canViewAudit]);
+  }, [ws, canManageCompany, canManageWorkspace, canManageTeam, canViewAudit]);
 
   if (!ws || !form) return <Wait error={error} text="Opening settings…" />;
 
@@ -12329,6 +12332,16 @@ export function SettingsPage() {
           <Building className="size-4" />
           <span>Company Profile</span>
         </button>}
+        {canManageWorkspace && <button
+          type="button"
+          onClick={() => setActiveTab("workspace")}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+            activeTab === "workspace" ? "bg-action text-on-action" : "text-muted hover:bg-paper hover:text-ink"
+          }`}
+        >
+          <SlidersHorizontal className="size-4" />
+          <span>Workspace Builder</span>
+        </button>}
         {canManageTeam && <button
           type="button"
           onClick={() => setActiveTab("team")}
@@ -12369,6 +12382,9 @@ export function SettingsPage() {
           onOpenTeam={canManageTeam ? () => setActiveTab("team") : undefined}
           onOpenRateCards={() => navigate({ to: "/rate-cards" })}
         />
+      )}
+      {canManageWorkspace && activeTab === "workspace" && (
+        <WorkspaceBuilder initialConfig={ws.workspaceConfig} />
       )}
 
       {/* ── 1. Company Profile ────────────────────────────────────────────── */}
@@ -12708,6 +12724,7 @@ export function SettingsPage() {
                       ["editCosts", "Edit costs"],
                       ["editPricing", "Edit pricing"],
                       ["manageCompany", "Company settings"],
+                      ["manageWorkspace", "Manage workspace layout"],
                       ["manageTeam", "Manage team"],
                       ["viewAudit", "Activity audit"],
                       ["viewForms", "View operational forms"],

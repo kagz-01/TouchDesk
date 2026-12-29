@@ -1,4 +1,6 @@
 import type { CalcLine, CalcResult, DiscountKind, PricingType, VatCategory, VatMode } from "./calc.ts";
+import type { WorkspaceConfig } from "./workspace-config.ts";
+export type { WorkspaceConfig } from "./workspace-config.ts";
 
 export type Role = "boss" | "admin" | "sales" | "operations" | "finance" | "viewer";
 export type CustomRole = {
@@ -76,6 +78,7 @@ export type Workspace = {
   activeCompanyId: string;
   effectivePermissions: Record<string, boolean>;
   customRoles: CustomRole[];
+  workspaceConfig: WorkspaceConfig;
 };
 
 export type Contact = {

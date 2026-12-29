@@ -12,6 +12,7 @@ export type Permission =
   | "editCosts"
   | "editPricing"
   | "manageCompany"
+  | "manageWorkspace"
   | "manageTeam"
   | "viewAudit"
   | "viewForms"
@@ -29,6 +30,7 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
     editCosts: true,
     editPricing: true,
     manageCompany: true,
+    manageWorkspace: true,
     manageTeam: true,
     viewAudit: true,
     viewForms: true,
@@ -45,6 +47,7 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
     editCosts: false,
     editPricing: true,
     manageCompany: false,
+    manageWorkspace: true,
     manageTeam: false,
     viewAudit: true,
     viewForms: true,
@@ -61,6 +64,7 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
     editCosts: false,
     editPricing: true,
     manageCompany: false,
+    manageWorkspace: false,
     manageTeam: false,
     viewAudit: false,
     viewForms: true,
@@ -77,6 +81,7 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
     editCosts: false,
     editPricing: false,
     manageCompany: false,
+    manageWorkspace: false,
     manageTeam: false,
     viewAudit: false,
     viewForms: true,
@@ -93,6 +98,7 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
     editCosts: false,
     editPricing: false,
     manageCompany: false,
+    manageWorkspace: false,
     manageTeam: false,
     viewAudit: true,
     viewForms: true,
@@ -109,6 +115,7 @@ const ROLE_PERMISSIONS: Record<Role, Record<Permission, boolean>> = {
     editCosts: false,
     editPricing: false,
     manageCompany: false,
+    manageWorkspace: false,
     manageTeam: false,
     viewAudit: false,
     viewForms: true,
@@ -131,6 +138,7 @@ const PERMISSION_ERRORS: Record<Permission, string> = {
   editCosts: "Only the boss can record or change costs.",
   editPricing: "Only authorized pricing roles can manage base pricing.",
   manageCompany: "Only the boss can change company settings.",
+  manageWorkspace: "You do not have permission to change workspace sections and modules.",
   manageTeam: "Only the boss can manage teammates.",
   viewAudit: "The audit log is not available for this role.",
   viewForms: "Forms are not available for this role.",

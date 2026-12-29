@@ -114,6 +114,7 @@ CREATE TABLE IF NOT EXISTS companies (
   division_branding_label text NOT NULL DEFAULT 'Branding',
   division_signage_label text NOT NULL DEFAULT 'Signage',
   job_stage_config_json text NOT NULL DEFAULT '[]',
+  workspace_config_json text NOT NULL DEFAULT '',
   job_prefix text NOT NULL DEFAULT 'JOB',
   jc_prefix text NOT NULL DEFAULT 'JC',
   dn_prefix text NOT NULL DEFAULT 'DN',

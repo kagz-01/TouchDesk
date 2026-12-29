@@ -96,6 +96,7 @@ import {
 } from "./field-sales.ts";
 import { parsePermissionMap, presetPermissions, normalizeRoleSlug } from "./dynamic-roles.ts";
 import type { EffectivePermissions } from "./dynamic-roles.ts";
+import { normalizeWorkspaceConfig } from "./workspace-config.ts";
 import { selectedTenantCompanyId } from "./tenant-membership.ts";
 import { dashboardDivisionStats } from "./dashboard-metrics.ts";
 import {
@@ -156,6 +157,7 @@ import type {
   StatementSummary,
   Supplier,
   Workspace,
+  WorkspaceConfig,
 } from "./types.ts";
 
 type Row = Record<string, unknown>;
@@ -226,6 +228,7 @@ export type Ctx = {
   role: Role;
   effectivePermissions: EffectivePermissions;
   company: Company;
+  workspaceConfig: WorkspaceConfig;
   userName: string;
   email: string;
 };
@@ -953,7 +956,17 @@ export async function contextFor(userId: string): Promise<Ctx> {
   await sql`update quotations set status = 'expired', updated_at = now()
     where company_id = ${companyId} and is_template = false and status in ('sent', 'viewed')
       and validity_until is not null and validity_until < ${todayNairobi()}::date`;
-  return { sql, userId, companyId, role, effectivePermissions, company: mapCompany(companyRow), userName, email };
+  return {
+    sql,
+    userId,
+    companyId,
+    role,
+    effectivePermissions,
+    company: mapCompany(companyRow),
+    workspaceConfig: normalizeWorkspaceConfig(s(companyRow, "workspace_config_json")),
+    userName,
+    email,
+  };
 }
 
 export async function loadWorkspace(userId: string): Promise<Workspace> {
@@ -981,6 +994,7 @@ export async function loadWorkspace(userId: string): Promise<Workspace> {
     company,
     activeCompanyId: c.companyId,
     effectivePermissions: c.effectivePermissions,
+    workspaceConfig: c.workspaceConfig,
     customRoles: customRoles.map((role) => ({
       id: s(role, "id"),
       companyId: s(role, "company_id"),
@@ -1202,6 +1216,17 @@ export async function saveCompany(userId: string, patch: Partial<Company>) {
     etims_mode = ${next.etimsMode}
     where id = ${c.companyId}`;
   await audit(c, "update", "company", c.companyId, "Company settings");
+  return loadWorkspace(userId);
+}
+
+export async function saveWorkspaceConfig(userId: string, input: unknown) {
+  const c = await contextFor(userId);
+  assertPermission(c.effectivePermissions, "manageWorkspace");
+  const config = normalizeWorkspaceConfig(input);
+  await c.sql`update companies
+    set workspace_config_json = ${JSON.stringify(config)}
+    where id = ${c.companyId}`;
+  await audit(c, "update", "workspace_configuration", c.companyId, "Workspace sections and modules");
   return loadWorkspace(userId);
 }
 

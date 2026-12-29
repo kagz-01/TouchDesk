@@ -116,3 +116,38 @@ test("custom company links require the corresponding admin grants", () => {
 test("form creation shortcuts require form-management permission", () => {
   assert.deepEqual(paths("form-reader", { viewForms: true, manageForms: false }), ["/forms"]);
 });
+
+test("moving modules between client-defined sections does not change role access", () => {
+  const regrouped = [
+    { id: "customer-success", items: [
+      { href: "/clients", accessGroup: "sales" },
+      { href: "/requests", accessGroup: "sales" },
+      { href: "/quotes", accessGroup: "sales" },
+      { href: "/forms", accessGroup: "forms" },
+    ] },
+    { id: "delivery-team", items: [
+      { href: "/jobs", accessGroup: "operations" },
+      { href: "/suppliers", accessGroup: "operations" },
+      { href: "/invoices", accessGroup: "finance" },
+      { href: "/settings", accessGroup: "company" },
+    ] },
+  ];
+
+  assert.deepEqual(
+    visibleNavigationGroups(regrouped, "operations", presetPermissions("operations"))
+      .flatMap((group) => group.items.map((item) => item.href)),
+    ["/forms", "/jobs"],
+  );
+  assert.deepEqual(
+    visibleNavigationGroups(regrouped, "finance", presetPermissions("finance"))
+      .flatMap((group) => group.items.map((item) => item.href)),
+    ["/forms", "/invoices", "/settings"],
+  );
+});
+
+test("workspace managers can reach Settings without company-profile privileges", () => {
+  assert.deepEqual(
+    paths("workspace-manager", { manageWorkspace: true }),
+    ["/settings"],
+  );
+});
