@@ -674,6 +674,7 @@ export function PrintOptionsDropdown({
   pricingMode,
   onPricingModeChange,
   fields = ["showItemSpecs", "showTerms", "showBankDetails", "showAuthorityStamp", "showCustomerStamp", "showPreparedBy", "showApprovedBy", "showUnitPrice", "showLineTotal"],
+  labels,
 }: {
   options: Required<DocumentPrintOptions>;
   onChange: (next: Required<DocumentPrintOptions>) => void;
@@ -682,6 +683,7 @@ export function PrintOptionsDropdown({
   pricingMode?: "with_prices" | "technical_no_prices";
   onPricingModeChange?: (mode: "with_prices" | "technical_no_prices") => void;
   fields?: PrintVisibilityKey[];
+  labels?: Partial<Record<PrintVisibilityKey, string>>;
 }) {
   const [open, setOpen] = useState(false);
   const [alignLeft, setAlignLeft] = useState(false);
@@ -849,7 +851,7 @@ export function PrintOptionsDropdown({
                     onChange({ ...options, [key]: e.target.checked })
                   }
                 />
-                <span>{label}</span>
+                <span>{labels?.[key] ?? label}</span>
               </label>
             ))}
           </div>

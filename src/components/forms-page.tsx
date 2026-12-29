@@ -16,7 +16,10 @@ import type {
   OperationalFormKind,
   OperationalFormLine,
 } from "@/lib/touchline/types";
+import { Eye, Printer } from "lucide-react";
 import { PageTitle } from "./shell";
+import { DEFAULT_DOC_PRINT_OPTIONS, PrintOptionsDropdown } from "./print-dialog";
+import type { DocumentPrintOptions } from "./paper";
 import {
   Button,
   Field,
@@ -116,12 +119,18 @@ function displayDate(value: string) {
 function FormPaper({
   form,
   company,
+  printOptions,
 }: {
   form: OperationalForm;
   company?: Workspace["company"];
+  printOptions: Required<DocumentPrintOptions>;
 }) {
   const logo = company?.logoCompany || company?.logoBranding || company?.logoSignage;
   const total = form.payload.lines.reduce((sum, line) => sum + line.amountCents, 0);
+  const showLineAmount = printOptions.showLineTotal;
+  const showRequester = printOptions.showPreparedBy;
+  const showApprover = printOptions.showApprovedBy;
+  const lineColumnCount = showLineAmount ? 4 : 3;
   const metadata = [
     ["Requester", form.requesterName],
     [form.kind === "work_service_request" ? "Requesting department" : "Department", form.department],
@@ -281,25 +290,27 @@ function FormPaper({
                 <th className="border border-line px-2 py-2 text-left">Description</th>
                 <th className="border border-line px-2 py-2 text-right">Qty</th>
                 <th className="border border-line px-2 py-2 text-left">Unit</th>
-                <th className="border border-line px-2 py-2 text-right">
-                  {form.kind === "purchase_order"
-                    ? "Line total"
-                    : form.kind === "goods_received"
-                      ? "Value"
-                      : form.kind === "material_requisition"
-                        ? "Value (optional)"
-                        : form.kind === "work_service_request"
-                          ? "Estimated value (optional)"
-                        : form.kind === "variation_order"
-                          ? "Amount change"
-                          : "Amount"}
-                </th>
+                {showLineAmount && (
+                  <th className="border border-line px-2 py-2 text-right">
+                    {form.kind === "purchase_order"
+                      ? "Line total"
+                      : form.kind === "goods_received"
+                        ? "Value"
+                        : form.kind === "material_requisition"
+                          ? "Value (optional)"
+                          : form.kind === "work_service_request"
+                            ? "Estimated value (optional)"
+                          : form.kind === "variation_order"
+                            ? "Amount change"
+                            : "Amount"}
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
               {form.payload.lines.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="border border-line px-3 py-5 text-center text-muted">
+                  <td colSpan={lineColumnCount} className="border border-line px-3 py-5 text-center text-muted">
                       {form.kind === "purchase_order"
                         ? "No order items recorded."
                         : form.kind === "goods_received"
@@ -321,15 +332,17 @@ function FormPaper({
                   </td>
                   <td className="border border-line px-2 py-2 text-right">{line.quantity}</td>
                   <td className="border border-line px-2 py-2">{line.unit || "—"}</td>
-                  <td className="border border-line px-2 py-2 text-right">
-                    <Money cents={line.amountCents} currencyCode={company?.currencyCode} currencySymbol={company?.currencySymbol} />
-                  </td>
+                  {showLineAmount && (
+                    <td className="border border-line px-2 py-2 text-right">
+                      <Money cents={line.amountCents} currencyCode={company?.currencyCode} currencySymbol={company?.currencySymbol} />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        {form.payload.lines.length > 0 && (
+        {showLineAmount && form.payload.lines.length > 0 && (
           <div className="mt-2 flex justify-end gap-3 border-t border-line pt-2 text-sm">
             <span className="font-semibold">
               {form.kind === "variation_order"
@@ -347,20 +360,31 @@ function FormPaper({
         )}
       </section>
 
-      <footer className="mt-10 grid gap-8 border-t border-line pt-5 sm:grid-cols-2">
-        <div>
-          <div className="h-8 border-b border-line" />
-          <p className="mt-2 text-xs font-semibold uppercase">Requested by</p>
-          <p className="text-sm">{form.requesterName || " "}</p>
-        </div>
-        <div>
-          <div className="h-8 border-b border-line" />
-          <p className="mt-2 text-xs font-semibold uppercase">
-            {form.approvedByName ? "Approved by" : "Authorised by"}
-          </p>
-          <p className="text-sm">{form.approvedByName || " "}</p>
-        </div>
-      </footer>
+      {(showRequester || showApprover) && (
+        <footer
+          className={[
+            "mt-10 grid gap-8 border-t border-line pt-5",
+            showRequester && showApprover ? "sm:grid-cols-2" : "grid-cols-1",
+          ].join(" ")}
+        >
+          {showRequester && (
+            <div>
+              <div className="h-8 border-b border-line" />
+              <p className="mt-2 text-xs font-semibold uppercase">Requested by</p>
+              <p className="text-sm">{form.requesterName || " "}</p>
+            </div>
+          )}
+          {showApprover && (
+            <div>
+              <div className="h-8 border-b border-line" />
+              <p className="mt-2 text-xs font-semibold uppercase">
+                {form.approvedByName ? "Approved by" : "Authorised by"}
+              </p>
+              <p className="text-sm">{form.approvedByName || " "}</p>
+            </div>
+          )}
+        </footer>
+      )}
     </article>
   );
 }
@@ -391,6 +415,9 @@ export function FormsPage({
   const [savedDraft, setSavedDraft] = useState<OperationalForm | null>(null);
   const [viewMode, setViewMode] = useState<"edit" | "preview">("edit");
   const [guidedFormStep, setGuidedFormStep] = useState<GuidedFormStep>("details");
+  const [printOptions, setPrintOptions] = useState<Required<DocumentPrintOptions>>({
+    ...DEFAULT_DOC_PRINT_OPTIONS,
+  });
   const [reason, setReason] = useState("");
   const draftId = draft?.id;
   useEffect(() => setSelectedKind(initialKind), [initialKind]);
@@ -1022,11 +1049,6 @@ export function FormsPage({
                 </Button>
               </>
             )}
-            {isGuidedForm && (
-              <Button variant="ghost" className="h-10 min-h-10 px-3 text-xs" onClick={printForm}>
-                Print
-              </Button>
-            )}
             {editable && (
               <>
                 <Button className="h-10 min-h-10 px-3 text-xs" onClick={() => void saveDraft()} disabled={saving || !hasUnsavedChanges}>
@@ -1072,7 +1094,7 @@ export function FormsPage({
         )}
 
         {!isGuidedForm && viewMode === "preview" ? (
-          <FormPaper form={draft} company={ws?.company} />
+          <FormPaper form={draft} company={ws?.company} printOptions={printOptions} />
         ) : (
           <div className="grid gap-4">
             {isGuidedForm && guidedSteps && (
@@ -1091,43 +1113,71 @@ export function FormsPage({
                             ? "Variation order sections"
                             : "Purchase requisition sections"
                   }
-                  className="no-print sticky top-24 z-20 rounded-2xl border border-line bg-card/95 p-3 shadow-2xs backdrop-blur-md sm:top-14 sm:p-4"
+                  className="no-print sticky top-28 z-20 -mx-4 border-b border-line/70 bg-card/95 px-4 py-2 shadow-2xs backdrop-blur-md sm:-mx-6 sm:top-14 sm:px-6"
                 >
-                  <ol className="grid grid-cols-3 gap-2">
-                    {guidedSteps.map((step, index) => {
-                      const active = step.id === guidedFormStep;
-                      return (
-                        <li key={step.id}>
-                          <button
-                            type="button"
-                            aria-current={active ? "step" : undefined}
-                            onClick={() => goToGuidedStep(index)}
-                            className={[
-                              "flex min-h-12 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold",
-                              active
-                                ? "border-gold/60 bg-gold/10 text-ink"
-                                : "border-line bg-background/40 text-muted hover:border-gold/40 hover:text-ink",
-                            ].join(" ")}
-                          >
-                            <span
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ol className="grid min-w-[220px] flex-1 grid-cols-3 gap-1.5 sm:min-w-[26rem] sm:gap-2">
+                      {guidedSteps.map((step, index) => {
+                        const active = step.id === guidedFormStep;
+                        return (
+                          <li key={step.id}>
+                            <button
+                              type="button"
+                              aria-current={active ? "step" : undefined}
+                              onClick={() => goToGuidedStep(index)}
                               className={[
-                                "grid size-8 shrink-0 place-items-center rounded-full font-mono text-xs font-bold",
-                                active ? "bg-gold text-on-gold" : "bg-paper text-muted",
+                                "flex min-h-10 w-full items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold sm:gap-2 sm:px-3",
+                                active
+                                  ? "border-gold/60 bg-gold/10 text-ink"
+                                  : "border-line bg-background/40 text-muted hover:border-gold/40 hover:text-ink",
                               ].join(" ")}
                             >
-                              {String(index + 1).padStart(2, "0")}
-                            </span>
-                            <span className="min-w-0">
-                              <span className="block text-xs font-bold">{step.label}</span>
-                              <span className="mt-0.5 hidden text-[10px] leading-snug text-muted sm:block">
-                                {step.description}
+                              <span
+                                className={[
+                                  "grid size-6 shrink-0 place-items-center rounded-full font-mono text-[10px] font-bold sm:size-7 sm:text-xs",
+                                  active ? "bg-gold text-on-gold" : "bg-paper text-muted",
+                                ].join(" ")}
+                              >
+                                {String(index + 1).padStart(2, "0")}
                               </span>
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ol>
+                              <span className="min-w-0 truncate text-[10px] font-bold leading-tight sm:text-xs">
+                                {step.label}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                    <div className="flex w-full shrink-0 items-center justify-between gap-1.5 sm:w-auto sm:justify-end">
+                      <Button
+                        variant="ghost"
+                        className="h-9 min-h-9 gap-1.5 px-2.5 text-xs"
+                        onClick={() => goToGuidedStep(guidedSteps.length - 1)}
+                      >
+                        <Eye className="size-3.5" />
+                        Preview
+                      </Button>
+                      <PrintOptionsDropdown
+                        options={printOptions}
+                        onChange={setPrintOptions}
+                        fields={["showPreparedBy", "showApprovedBy", "showLineTotal"]}
+                        labels={{
+                          showPreparedBy: "Show requester signature",
+                          showApprovedBy: "Show approval signature",
+                          showLineTotal: "Show line amount / value",
+                        }}
+                      />
+                      <Button
+                        variant="ghost"
+                        className="h-9 min-h-9 gap-1.5 px-2.5 text-xs"
+                        onClick={printForm}
+                      >
+                        <Printer className="size-3.5" />
+                        <span className="hidden sm:inline">Print / Save PDF</span>
+                        <span className="sm:hidden">Print</span>
+                      </Button>
+                    </div>
+                  </div>
                 </nav>
               </>
             )}
@@ -1135,7 +1185,7 @@ export function FormsPage({
             <section
               id={`operational-form-${draft.id}-details`}
               data-guided-step="details"
-              className="scroll-mt-28"
+              className="scroll-mt-48 sm:scroll-mt-28"
             >
               <Panel title={
                 isPurchaseRequisition
@@ -1268,7 +1318,7 @@ export function FormsPage({
             <section
               id={`operational-form-${draft.id}-items`}
               data-guided-step="items"
-              className="grid gap-4 scroll-mt-28"
+              className="grid gap-4 scroll-mt-48 sm:scroll-mt-28"
             >
             <Panel title={
               isPurchaseRequisition
@@ -1493,7 +1543,7 @@ export function FormsPage({
               <section
                 id={`operational-form-${draft.id}-review`}
                 data-guided-step="review"
-                className="grid gap-4 scroll-mt-28"
+                className="grid gap-4 scroll-mt-48 sm:scroll-mt-28"
               >
                 <div className="no-print">
                   <Panel title={
@@ -1772,7 +1822,7 @@ export function FormsPage({
                     )}
                   </Panel>
                 </div>
-                <FormPaper form={draft} company={ws?.company} />
+                <FormPaper form={draft} company={ws?.company} printOptions={printOptions} />
               </section>
             )}
 
