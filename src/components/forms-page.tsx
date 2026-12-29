@@ -659,23 +659,15 @@ export function FormsPage({
 
   if (createOption && canManage) {
     return (
-      <div className="grid gap-5 pb-8">
-        <div className="no-print sticky top-0 z-30 -mx-4 -mt-4 mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-card/95 px-4 py-2.5 shadow-2xs backdrop-blur-md sm:-mx-6 sm:px-6 sm:-mt-6">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <Button variant="ghost" className="h-10 min-h-10 shrink-0 px-3 text-xs" onClick={backToRegister}>
-              ← <span className="hidden sm:inline">Form Register</span><span className="sm:hidden">Back</span>
-            </Button>
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-action">New operational form</p>
-              <h1 className="truncate font-display text-sm font-extrabold text-ink sm:text-base">
-                {createOption.label}
-              </h1>
-            </div>
-          </div>
+      <div className="grid gap-4">
+        <PageTitle title={createOption.label}>
+          <Button variant="ghost" onClick={backToRegister}>
+            ← Form Register
+          </Button>
           <Button variant="gold" disabled={saving} onClick={() => void createForm(createOption.kind)}>
             {saving ? "Creating draft…" : `Start ${createOption.short} draft`}
           </Button>
-        </div>
+        </PageTitle>
 
         {error && (
           <Panel title="Could not create form">
@@ -683,38 +675,45 @@ export function FormsPage({
           </Panel>
         )}
 
-        <div className="mx-auto grid w-full max-w-4xl gap-4">
+        <section className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
           <Panel>
-            <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-              <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gold/15 font-display text-lg font-black text-gold-deep">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-5">
+              <span className="grid size-14 shrink-0 place-items-center rounded-2xl border border-gold/20 bg-gold/10 font-display text-lg font-black text-gold-deep">
                 {createOption.short}
               </span>
-              <div className="min-w-0">
-                <p className="text-xs font-bold uppercase tracking-wide text-action">Focused draft</p>
-                <h2 className="mt-1 font-display text-xl font-black text-ink">{createOption.label}</h2>
-                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">{createOption.description}</p>
-                <p className="mt-4 text-sm text-muted">
-                  Add the details and requirements, preview the document, then submit it for approval.
-                  Starting creates a draft only.
-                </p>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold uppercase tracking-wide text-action">New operational form</p>
+                <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">{createOption.description}</p>
+                <div className="mt-5 rounded-xl border border-gold/20 bg-gold/5 px-4 py-3">
+                  <p className="text-xs font-bold uppercase tracking-wide text-ink">Draft first, submit when ready</p>
+                  <p className="mt-1 text-sm leading-relaxed text-muted">
+                    Starting opens a draft only. Complete the sections, review the document, and submit it for approval when it is ready.
+                  </p>
+                </div>
               </div>
             </div>
-            <ol className="mt-6 grid gap-2 border-t border-line pt-4 text-sm sm:grid-cols-3">
-              <li className="rounded-xl bg-background/50 px-3 py-2">
-                <span className="mr-2 font-mono text-xs font-bold text-gold-deep">01</span>
-                Complete details
-              </li>
-              <li className="rounded-xl bg-background/50 px-3 py-2">
-                <span className="mr-2 font-mono text-xs font-bold text-gold-deep">02</span>
-                Add requirements
-              </li>
-              <li className="rounded-xl bg-background/50 px-3 py-2">
-                <span className="mr-2 font-mono text-xs font-bold text-gold-deep">03</span>
-                Preview and submit
-              </li>
+          </Panel>
+
+          <Panel title="How it works">
+            <ol className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1">
+              {[
+                ["01", "Complete details", "Identify the requester and context."],
+                ["02", "Add requirements", "Describe the items, work, or receipt."],
+                ["03", "Review & submit", "Check the document before approval."],
+              ].map(([number, title, description]) => (
+                <li key={number} className="flex gap-3 rounded-xl border border-line bg-background/40 p-3">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gold/10 font-mono text-xs font-bold text-gold-deep">
+                    {number}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-ink">{title}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-muted">{description}</p>
+                  </div>
+                </li>
+              ))}
             </ol>
           </Panel>
-        </div>
+        </section>
       </div>
     );
   }
