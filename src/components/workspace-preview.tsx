@@ -14,6 +14,8 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import type { EffectivePermissions } from "@/lib/touchline/dynamic-roles";
+import { customRolePreviewIdentity } from "@/lib/touchline/dynamic-roles";
 import {
   DASHBOARD_CARDS,
   DASHBOARD_METRICS,
@@ -28,7 +30,7 @@ import {
   hideUnavailableCustomFormNavigation,
   visibleNavigationGroups,
 } from "@/lib/touchline/navigation";
-import type { Role } from "@/lib/touchline/types";
+import type { CustomRole, Role } from "@/lib/touchline/types";
 import { Button, Field, Pill, Select } from "./ui";
 
 type PreviewView = "dashboard" | "form";
@@ -89,25 +91,44 @@ function getPreviewRole(value: string): Role {
   }
 }
 
+function getPreviewIdentity(value: string, customRoles: readonly CustomRole[]): {
+  label: string;
+  role: string;
+  permissions: EffectivePermissions;
+} {
+  if (value.startsWith("preset:")) {
+    const role = getPreviewRole(value.slice("preset:".length));
+    return { label: role[0]!.toUpperCase() + role.slice(1), role, permissions: presetPermissions(role) };
+  }
+  const customRole = customRoles.find((item) =>
+    item.active && !item.isSystem && value === `custom:${item.id}`,
+  );
+  if (!customRole) throw new Error("Choose an active company role for the workspace preview.");
+  return customRolePreviewIdentity(customRole);
+}
+
 export function WorkspacePreview({
   config,
   companyName,
+  customRoles,
   template,
   hasPublishedCustomForms = false,
   onClose,
 }: {
   config: WorkspaceConfig;
   companyName: string;
+  customRoles: CustomRole[];
   template?: CustomFormTemplateInput;
   hasPublishedCustomForms?: boolean;
   onClose: () => void;
 }) {
   const [view, setView] = useState<PreviewView>(template ? "form" : "dashboard");
-  const [previewRole, setPreviewRole] = useState<Role>("boss");
+  const [previewRoleValue, setPreviewRoleValue] = useState("preset:boss");
   const [openPreviewGroups, setOpenPreviewGroups] = useState<Set<string>>(() => new Set());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const showForms = hasPublishedCustomForms || Boolean(template);
-  const rolePermissions = presetPermissions(previewRole);
+  const previewIdentity = getPreviewIdentity(previewRoleValue, customRoles);
+  const rolePermissions = previewIdentity.permissions;
   const configuredSections: PreviewNavGroup[] = workspaceNavigation(config).map((section) => ({
     id: section.id,
     label: section.label,
@@ -133,7 +154,7 @@ export function WorkspacePreview({
   }));
   const sections = visibleNavigationGroups<PreviewNavItem, PreviewNavGroup>(
     hideUnavailableCustomFormNavigation<PreviewNavItem, PreviewNavGroup>(configuredSections, showForms),
-    previewRole,
+    previewIdentity.role,
     rolePermissions,
   );
   const availableModuleIds = new Set(sections.flatMap((section) => section.items.map((item) => item.id)));
@@ -268,13 +289,16 @@ export function WorkspacePreview({
         </div>
         <div className="flex flex-wrap gap-2">
           <Field label="Preview as">
-            <Select value={previewRole} onChange={(event) => setPreviewRole(getPreviewRole(event.target.value))}>
-              <option value="boss">Boss</option>
-              <option value="admin">Admin</option>
-              <option value="sales">Sales</option>
-              <option value="operations">Operations</option>
-              <option value="finance">Finance</option>
-              <option value="viewer">Viewer</option>
+            <Select value={previewRoleValue} onChange={(event) => setPreviewRoleValue(event.target.value)}>
+              <option value="preset:boss">Boss</option>
+              <option value="preset:admin">Admin</option>
+              <option value="preset:sales">Sales</option>
+              <option value="preset:operations">Operations</option>
+              <option value="preset:finance">Finance</option>
+              <option value="preset:viewer">Viewer</option>
+              {customRoles.filter((role) => role.active && !role.isSystem).map((role) => (
+                <option key={role.id} value={`custom:${role.id}`}>{role.name}</option>
+              ))}
             </Select>
           </Field>
           {template && (
@@ -298,7 +322,7 @@ export function WorkspacePreview({
               <img src="/brand/touchline-dark.png" alt="Touchline" className="theme-light-only h-9 w-auto" />
               <img src="/brand/touchline-light.png" alt="Touchline" className="theme-dark-only h-9 w-auto" />
               <p className="mt-1 truncate text-xs font-semibold text-muted">{companyName || "Your company"}</p>
-              <p className="mt-1 text-[11px] text-muted">{previewRole === "boss" ? "Boss" : previewRole[0]?.toUpperCase() + previewRole.slice(1)} view</p>
+              <p className="mt-1 text-[11px] text-muted">{previewIdentity.label} view</p>
             </div>
             <nav aria-label="Preview navigation" className="grid gap-1">
               <div className="rounded-xl bg-action px-3 py-2.5 text-sm font-bold text-on-action">Dashboard</div>
@@ -321,7 +345,7 @@ export function WorkspacePreview({
                 <span>{mobileMenuOpen ? "Close" : "Menu"}</span>
               </button>
               <p className="text-sm font-semibold text-ink">{view === "form" && template ? "Forms" : "Dashboard"}</p>
-              <span className="rounded-full border border-line px-2.5 py-1 text-[11px] text-muted">{previewRole} preview</span>
+              <span className="rounded-full border border-line px-2.5 py-1 text-[11px] text-muted">{previewIdentity.label} preview</span>
             </div>
             {mobileMenuOpen && (
               <nav aria-label="Mobile preview navigation" className="grid gap-1 border-b border-line bg-card p-3 lg:hidden">

@@ -17,6 +17,7 @@ import type {
   WorkspaceConfig,
   WorkspaceModuleId,
 } from "@/lib/touchline/workspace-config";
+import type { CustomRole } from "@/lib/touchline/types";
 import { Button, Field, Panel, Select, TextInput, run } from "./ui";
 import { CustomFormAdmin } from "./custom-form-admin";
 import { WorkspacePreview } from "./workspace-preview";
@@ -78,10 +79,12 @@ function getDashboardCardKind(value: string): CustomDashboardCard["kind"] {
 export function WorkspaceBuilder({
   initialConfig,
   companyName,
+  customRoles,
   hasPublishedCustomForms,
 }: {
   initialConfig: WorkspaceConfig;
   companyName: string;
+  customRoles: CustomRole[];
   hasPublishedCustomForms: boolean;
 }) {
   const [draft, setDraft] = useState(() => copyConfig(initialConfig));
@@ -835,6 +838,7 @@ export function WorkspaceBuilder({
         <WorkspacePreview
           config={draft}
           companyName={companyName}
+          customRoles={customRoles}
           hasPublishedCustomForms={hasPublishedCustomForms}
           onClose={() => setPreviewOpen(false)}
         />
@@ -843,6 +847,7 @@ export function WorkspaceBuilder({
       <CustomFormAdmin
         config={draft}
         companyName={companyName}
+        customRoles={customRoles}
         hasPublishedCustomForms={hasPublishedCustomForms}
       />
 

@@ -12554,6 +12554,7 @@ export function SettingsPage() {
         <WorkspaceBuilder
           initialConfig={ws.workspaceConfig}
           companyName={ws.company.tradingName || ws.company.legalName}
+          customRoles={ws.customRoles}
           hasPublishedCustomForms={ws.hasPublishedCustomForms}
         />
       )}

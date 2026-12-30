@@ -60,3 +60,24 @@ export function parsePermissionMap(value: unknown): EffectivePermissions {
     ]),
   ) as EffectivePermissions;
 }
+
+export function customRolePreviewIdentity(role: {
+  name: string;
+  slug: string;
+  active: boolean;
+  isSystem: boolean;
+  permissions: unknown;
+}): {
+  label: string;
+  role: string;
+  permissions: EffectivePermissions;
+} {
+  if (!role.active || role.isSystem) {
+    throw new Error("Only active company roles can be used in a workspace preview.");
+  }
+  return {
+    label: role.name,
+    role: role.slug,
+    permissions: parsePermissionMap(role.permissions),
+  };
+}

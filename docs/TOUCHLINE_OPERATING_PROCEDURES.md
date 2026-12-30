@@ -46,12 +46,14 @@ Touchline's approved internal operations record, not in this public repository.
    financial or operational information. Staff only see metric cards and
    shortcuts allowed by their role.
 3. Create reusable company forms in Settings > Workspace Builder. Preview the
-   form in the workspace before saving it as a draft or publishing it. Only
-   published, active forms appear in the shared Forms entry for staff; drafts
-   remain in the manager's form library. Shortcuts cannot use arbitrary
-   external URLs. Custom metrics are selected from the approved, permission-
-   scoped library; arbitrary formulas, external data sources, and user-created
-   executable widgets are not supported.
+   form in the workspace before saving it as a draft or publishing it. The
+   workspace preview can simulate an active company role; sample dashboard
+   values are placeholders, not live records. Only published, active forms
+   appear in the shared Forms entry for staff; drafts remain in the manager's
+   form library. Shortcuts cannot use arbitrary external URLs. Custom metrics
+   are selected from the approved, permission-scoped library; arbitrary
+   formulas, external data sources, and user-created executable widgets are
+   not supported.
 4. Staff with View Forms can access published templates and submissions;
    Manage Forms is additionally required to save drafts, submit responses, and
    process approvals. Each response retains the template version used at

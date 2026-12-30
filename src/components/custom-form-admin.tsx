@@ -16,6 +16,7 @@ import type {
   CustomFormTemplate,
   CustomFormTemplateInput,
 } from "@/lib/touchline/custom-form-engine";
+import type { CustomRole } from "@/lib/touchline/types";
 import type { WorkspaceConfig } from "@/lib/touchline/workspace-config";
 import { Button, Empty, Field, Panel, Pill, Select, Spinner, TextArea, TextInput, run } from "./ui";
 import { WorkspacePreview } from "./workspace-preview";
@@ -52,10 +53,12 @@ function cloneTemplate(template: CustomFormTemplate): CustomFormTemplateInput {
 export function CustomFormAdmin({
   config,
   companyName,
+  customRoles,
   hasPublishedCustomForms,
 }: {
   config: WorkspaceConfig;
   companyName: string;
+  customRoles: CustomRole[];
   hasPublishedCustomForms: boolean;
 }) {
   const [templates, setTemplates] = useState<CustomFormTemplate[]>([]);
@@ -264,6 +267,7 @@ export function CustomFormAdmin({
               <WorkspacePreview
                 config={config}
                 companyName={companyName}
+                customRoles={customRoles}
                 template={draft}
                 hasPublishedCustomForms={hasPublishedCustomForms}
                 onClose={() => setPreviewOpen(false)}
