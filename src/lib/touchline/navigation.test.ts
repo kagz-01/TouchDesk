@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { presetPermissions } from "./permissions.ts";
-import { navigationItemMatchesLocation, visibleNavigationGroups } from "./navigation.ts";
+import {
+  hideUnavailableCustomFormNavigation,
+  navigationItemMatchesLocation,
+  visibleNavigationGroups,
+} from "./navigation.ts";
 import type { Role } from "./types.ts";
 
 const groups = [
@@ -118,6 +122,21 @@ test("form creation shortcuts require form-management permission", () => {
   assert.deepEqual(paths("form-reader", { viewForms: true, manageForms: false }), ["/forms", "/custom-forms"]);
 });
 
+test("the shared custom Forms entry appears only while the company has a published form", () => {
+  const forms = [
+    { id: "forms", items: [{ href: "/forms" }, { href: "/custom-forms" }] },
+  ];
+
+  assert.deepEqual(
+    hideUnavailableCustomFormNavigation(forms, false).flatMap((group) => group.items.map((item) => item.href)),
+    ["/forms"],
+  );
+  assert.deepEqual(
+    hideUnavailableCustomFormNavigation(forms, true).flatMap((group) => group.items.map((item) => item.href)),
+    ["/forms", "/custom-forms"],
+  );
+});
+
 test("moving modules between client-defined sections does not change role access", () => {
   const regrouped = [
     { id: "customer-success", items: [
@@ -146,9 +165,39 @@ test("moving modules between client-defined sections does not change role access
   );
 });
 
+test("nested workspace subsections inherit item permissions without exposing filtered modules", () => {
+  const grouped = [{
+    id: "company-work",
+    items: [
+      { href: "/clients", accessGroup: "sales" },
+      { href: "/jobs", accessGroup: "operations" },
+      { href: "/invoices", accessGroup: "finance" },
+    ],
+    subsections: [{
+      id: "sub-everything",
+      label: "Daily work",
+      items: [
+        { href: "/clients", accessGroup: "sales" },
+        { href: "/jobs", accessGroup: "operations" },
+        { href: "/invoices", accessGroup: "finance" },
+      ],
+    }],
+  }];
+  const salesView = visibleNavigationGroups(
+    grouped,
+    "sales",
+    presetPermissions("sales"),
+  );
+  assert.deepEqual(salesView[0]?.items.map((item) => item.href), ["/clients"]);
+  assert.deepEqual(
+    salesView[0]?.subsections?.flatMap((subsection) => subsection.items.map((item) => item.href)),
+    ["/clients"],
+  );
+});
+
 test("workspace managers can reach Settings without company-profile privileges", () => {
   assert.deepEqual(
     paths("workspace-manager", { manageWorkspace: true }),
-    ["/custom-forms", "/settings"],
+    ["/settings"],
   );
 });

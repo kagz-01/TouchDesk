@@ -79,6 +79,7 @@ export type Workspace = {
   effectivePermissions: Record<string, boolean>;
   customRoles: CustomRole[];
   workspaceConfig: WorkspaceConfig;
+  hasPublishedCustomForms: boolean;
 };
 
 export type Contact = {

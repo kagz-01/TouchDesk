@@ -1,5 +1,9 @@
 import type { Division } from "./types.ts";
-import type { DashboardCardId } from "./workspace-config.ts";
+import {
+  DASHBOARD_METRICS,
+  type DashboardCardId,
+  type DashboardMetricId,
+} from "./workspace-config.ts";
 
 export type DashboardCardVisibility = {
   financials: boolean;
@@ -7,6 +11,17 @@ export type DashboardCardVisibility = {
   requests: boolean;
   customForms: boolean;
 };
+
+export function filterDashboardMetrics(
+  metrics: readonly DashboardMetricId[],
+  visibility: Pick<DashboardCardVisibility, "financials" | "operations">,
+): DashboardMetricId[] {
+  return metrics.filter((metricId) => {
+    const metric = DASHBOARD_METRICS.find((item) => item.id === metricId);
+    if (!metric) throw new Error(`Dashboard metric "${metricId}" is not registered.`);
+    return metric.access === "financials" ? visibility.financials : visibility.operations;
+  });
+}
 
 type DashboardQuoteMetric = {
   division: string;

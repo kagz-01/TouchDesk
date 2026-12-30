@@ -735,6 +735,7 @@ CREATE TABLE IF NOT EXISTS custom_form_templates (
   description text NOT NULL DEFAULT '',
   fields_json text NOT NULL,
   active boolean NOT NULL DEFAULT true,
+  published boolean NOT NULL DEFAULT false,
   created_by text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()

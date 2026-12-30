@@ -50,50 +50,6 @@ const FORM_KIND_OPTIONS: Array<{
 ];
 
 type FormCreateMode = "choose" | OperationalFormKind | "";
-type GuidedFormKind = Extract<
-  OperationalFormKind,
-  "purchase_requisition" | "purchase_order" | "goods_received" | "material_requisition" | "variation_order" | "work_service_request"
->;
-type GuidedFormStep = "details" | "items" | "review";
-const GUIDED_FORM_STEP_IDS: GuidedFormStep[] = ["details", "items", "review"];
-
-const GUIDED_FORM_STEPS: Record<GuidedFormKind, {
-  id: GuidedFormStep;
-  label: string;
-  description: string;
-}[]> = {
-  purchase_requisition: [
-    { id: "details", label: "Request details", description: "Who needs it, and by when." },
-    { id: "items", label: "Items & justification", description: "What is needed, and why." },
-    { id: "review", label: "Review", description: "Check the document before submission." },
-  ],
-  purchase_order: [
-    { id: "details", label: "Supplier & order", description: "Choose the supplier, related job and delivery timing." },
-    { id: "items", label: "Items & terms", description: "List the goods or services and agreed amounts." },
-    { id: "review", label: "Review & approval", description: "Check the supplier, items, terms and total before requesting approval." },
-  ],
-  goods_received: [
-    { id: "details", label: "Delivery details", description: "Record the source, receipt date and inspector." },
-    { id: "items", label: "Inspection & items", description: "Record received quantities, condition and any discrepancies." },
-    { id: "review", label: "Review receipt", description: "Check the delivery record before submitting it for approval." },
-  ],
-  material_requisition: [
-    { id: "details", label: "Request details", description: "Who needs the materials, and where they will go." },
-    { id: "items", label: "Materials & use", description: "List the materials, quantities and intended use." },
-    { id: "review", label: "Review & approval", description: "Check the request before materials are issued." },
-  ],
-  variation_order: [
-    { id: "details", label: "Change details", description: "Which job is affected, and who is requesting the change." },
-    { id: "items", label: "Scope & impact", description: "Compare the agreed scope with the proposed change." },
-    { id: "review", label: "Review & approval", description: "Check the change and its impact before submitting." },
-  ],
-  work_service_request: [
-    { id: "details", label: "Request details", description: "Who needs the work, where it is, and by when." },
-    { id: "items", label: "Work & service details", description: "Describe what needs to be done and why." },
-    { id: "review", label: "Review & approval", description: "Check the request before work is assigned or started." },
-  ],
-};
-
 function kindLabel(kind: OperationalFormKind) {
   return FORM_KIND_OPTIONS.find((option) => option.kind === kind)?.label ?? kind;
 }
@@ -399,7 +355,6 @@ export function FormsPage({
   const [draft, setDraft] = useState<OperationalForm | null>(null);
   const [savedDraft, setSavedDraft] = useState<OperationalForm | null>(null);
   const [viewMode, setViewMode] = useState<"edit" | "preview">("edit");
-  const [guidedFormStep, setGuidedFormStep] = useState<GuidedFormStep>("details");
   const [printOptions, setPrintOptions] = useState<Required<DocumentPrintOptions>>({
     ...DEFAULT_DOC_PRINT_OPTIONS,
   });
@@ -407,32 +362,7 @@ export function FormsPage({
   const draftId = draft?.id;
   useEffect(() => setSelectedKind(initialKind), [initialKind]);
   useEffect(() => setCreateMode(initialCreateMode), [initialCreateMode]);
-  useEffect(() => {
-    setGuidedFormStep("details");
-    setViewMode("edit");
-  }, [draft?.id]);
-  useEffect(() => {
-    if (!draftId || typeof IntersectionObserver === "undefined") return;
-    const sections = GUIDED_FORM_STEP_IDS
-      .map((step) => document.getElementById(`operational-form-${draftId}-${step}`))
-      .filter((section): section is HTMLElement => section !== null);
-    if (sections.length === 0) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visibleSection = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((left, right) => left.boundingClientRect.top - right.boundingClientRect.top)[0];
-        const step = visibleSection?.target.getAttribute("data-guided-step");
-        if (step === "details" || step === "items" || step === "review") {
-          setGuidedFormStep(step);
-        }
-      },
-      { rootMargin: "-120px 0px -65% 0px", threshold: 0 },
-    );
-    sections.forEach((section) => observer.observe(section));
-    return () => observer.disconnect();
-  }, [draftId]);
+  useEffect(() => setViewMode("edit"), [draftId]);
 
   useEffect(() => {
     getWorkspace().then(setWs).catch((err: unknown) =>
@@ -666,6 +596,7 @@ export function FormsPage({
   const editable = draft && ["draft", "rejected"].includes(draft.status) && canManage;
 
   const printForm = () => {
+    if (viewMode !== "preview") return;
     window.print();
   };
 
@@ -808,21 +739,12 @@ export function FormsPage({
     const isMaterialRequisition = draft.kind === "material_requisition";
     const isVariationOrder = draft.kind === "variation_order";
     const isWorkServiceRequest = draft.kind === "work_service_request";
-    const guidedFormKind: GuidedFormKind | undefined = isPurchaseRequisition
-      ? "purchase_requisition"
-      : isPurchaseOrder
-        ? "purchase_order"
-        : isGoodsReceived
-          ? "goods_received"
-          : isMaterialRequisition
-            ? "material_requisition"
-            : isVariationOrder
-              ? "variation_order"
-              : isWorkServiceRequest
-                ? "work_service_request"
-                : undefined;
-    const guidedSteps = guidedFormKind ? GUIDED_FORM_STEPS[guidedFormKind] : undefined;
-    const isGuidedForm = Boolean(guidedSteps);
+    const isGuidedForm = isPurchaseRequisition
+      || isPurchaseOrder
+      || isGoodsReceived
+      || isMaterialRequisition
+      || isVariationOrder
+      || isWorkServiceRequest;
     const lineLabel = isPurchaseRequisition
       ? "Requested item"
       : isPurchaseOrder
@@ -957,8 +879,6 @@ export function FormsPage({
     );
     const hasSupplier = Boolean(draft.supplierId);
     const hasReceiptSource = hasSupplier || Boolean(draft.payload.receivedFrom?.trim());
-    const selectedSupplierName = suppliers.find((supplier) => supplier.id === draft.supplierId)?.name
-      ?? draft.supplierName;
     const missingReceiptFields = isGoodsReceived
       ? [
         ...(!hasReceiptSource ? ["Choose a supplier or enter who the goods were received from."] : []),
@@ -981,14 +901,6 @@ export function FormsPage({
               : isWorkServiceRequest
                 ? hasWorkServiceDescription
                 : true;
-    const goToGuidedStep = (index: number) => {
-      const step = guidedSteps?.[index];
-      if (!step) return;
-      setGuidedFormStep(step.id);
-      document
-        .getElementById(`operational-form-${draft.id}-${step.id}`)
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
-    };
 
     return (
       <div className="grid gap-5 pb-24 lg:pb-6">
@@ -1011,30 +923,6 @@ export function FormsPage({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            {!isGuidedForm && (
-              <>
-                <Button
-                  variant="ghost"
-                  className="h-10 min-h-10 px-3 text-xs"
-                  onClick={() => setViewMode(viewMode === "preview" ? "edit" : "preview")}
-                >
-                  {viewMode === "preview" ? "Edit form" : "Live preview"}
-                </Button>
-                <Button
-                  variant="ghost"
-                  className="h-10 min-h-10 px-3 text-xs"
-                  onClick={() => {
-                    if (viewMode !== "preview") {
-                      setViewMode("preview");
-                      return;
-                    }
-                    printForm();
-                  }}
-                >
-                  {viewMode === "preview" ? "Print" : "Print preview"}
-                </Button>
-              </>
-            )}
             {editable && (
               <>
                 <Button className="h-10 min-h-10 px-3 text-xs" onClick={() => void saveDraft()} disabled={saving || !hasUnsavedChanges}>
@@ -1079,99 +967,50 @@ export function FormsPage({
           </div>
         )}
 
-        {!isGuidedForm && viewMode === "preview" ? (
+        <div className="no-print sticky top-28 z-20 -mx-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-card/95 px-4 py-2 shadow-2xs backdrop-blur-md sm:-mx-6 sm:top-14 sm:px-6">
+          <div className="flex items-center gap-2 text-xs text-muted">
+            <span className="font-semibold text-ink">Document</span>
+            <span>{viewMode === "preview" ? "Preview" : "Editing"}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              variant={viewMode === "preview" ? "gold" : "ghost"}
+              className="h-9 min-h-9 gap-1.5 px-2.5 text-xs"
+              onClick={() => setViewMode(viewMode === "preview" ? "edit" : "preview")}
+            >
+              <Eye className="size-3.5" />
+              {viewMode === "preview" ? "Edit form" : "Preview"}
+            </Button>
+            <PrintOptionsDropdown
+              options={printOptions}
+              onChange={setPrintOptions}
+              fields={["showPreparedBy", "showApprovedBy", "showLineTotal"]}
+              labels={{
+                showPreparedBy: "Show requester details",
+                showApprovedBy: "Show approval signature",
+                showLineTotal: "Show line amount / value",
+              }}
+            />
+            <Button
+              variant="ghost"
+              className="h-9 min-h-9 gap-1.5 px-2.5 text-xs"
+              onClick={printForm}
+              disabled={viewMode !== "preview"}
+              title={viewMode !== "preview" ? "Preview the document before printing." : undefined}
+            >
+              <Printer className="size-3.5" />
+              <span className="hidden sm:inline">Print / Save PDF</span>
+              <span className="sm:hidden">Print</span>
+            </Button>
+          </div>
+        </div>
+
+        {viewMode === "preview" ? (
           <FormPaper form={draft} company={ws?.company} printOptions={printOptions} />
         ) : (
           <div className="grid gap-4">
-            {isGuidedForm && guidedSteps && (
-              <>
-                <nav
-                  aria-label={
-                    isPurchaseOrder
-                      ? "Purchase order sections"
-                      : isGoodsReceived
-                        ? "Goods received sections"
-                        : isMaterialRequisition
-                          ? "Material requisition sections"
-                          : isWorkServiceRequest
-                            ? "Work / service request sections"
-                          : isVariationOrder
-                            ? "Variation order sections"
-                            : "Purchase requisition sections"
-                  }
-                  className="no-print sticky top-28 z-20 -mx-4 border-b border-line/70 bg-card/95 px-4 py-2 shadow-2xs backdrop-blur-md sm:-mx-6 sm:top-14 sm:px-6"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <ol className="grid min-w-[220px] flex-1 grid-cols-3 gap-1.5 sm:min-w-[26rem] sm:gap-2">
-                      {guidedSteps.map((step, index) => {
-                        const active = step.id === guidedFormStep;
-                        return (
-                          <li key={step.id}>
-                            <button
-                              type="button"
-                              aria-current={active ? "step" : undefined}
-                              onClick={() => goToGuidedStep(index)}
-                              className={[
-                                "flex min-h-10 w-full items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold sm:gap-2 sm:px-3",
-                                active
-                                  ? "border-gold/60 bg-gold/10 text-ink"
-                                  : "border-line bg-background/40 text-muted hover:border-gold/40 hover:text-ink",
-                              ].join(" ")}
-                            >
-                              <span
-                                className={[
-                                  "grid size-6 shrink-0 place-items-center rounded-full font-mono text-[10px] font-bold sm:size-7 sm:text-xs",
-                                  active ? "bg-gold text-on-gold" : "bg-paper text-muted",
-                                ].join(" ")}
-                              >
-                                {String(index + 1).padStart(2, "0")}
-                              </span>
-                              <span className="min-w-0 truncate text-[10px] font-bold leading-tight sm:text-xs">
-                                {step.label}
-                              </span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ol>
-                    <div className="flex w-full shrink-0 items-center justify-between gap-1.5 sm:w-auto sm:justify-end">
-                      <Button
-                        variant="ghost"
-                        className="h-9 min-h-9 gap-1.5 px-2.5 text-xs"
-                        onClick={() => goToGuidedStep(guidedSteps.length - 1)}
-                      >
-                        <Eye className="size-3.5" />
-                        Preview
-                      </Button>
-                      <PrintOptionsDropdown
-                        options={printOptions}
-                        onChange={setPrintOptions}
-                        fields={["showPreparedBy", "showApprovedBy", "showLineTotal"]}
-                        labels={{
-                          showPreparedBy: "Show requester details",
-                          showApprovedBy: "Show approval signature",
-                          showLineTotal: "Show line amount / value",
-                        }}
-                      />
-                      <Button
-                        variant="ghost"
-                        className="h-9 min-h-9 gap-1.5 px-2.5 text-xs"
-                        onClick={printForm}
-                      >
-                        <Printer className="size-3.5" />
-                        <span className="hidden sm:inline">Print / Save PDF</span>
-                        <span className="sm:hidden">Print</span>
-                      </Button>
-                    </div>
-                  </div>
-                </nav>
-              </>
-            )}
-
             <section
-              id={`operational-form-${draft.id}-details`}
-              data-guided-step="details"
-              className="scroll-mt-48 sm:scroll-mt-28"
+              className="min-w-0"
             >
               <Panel title={
                 isPurchaseRequisition
@@ -1339,11 +1178,7 @@ export function FormsPage({
               </Panel>
             </section>
 
-            <section
-              id={`operational-form-${draft.id}-items`}
-              data-guided-step="items"
-              className="grid gap-4 scroll-mt-48 sm:scroll-mt-28"
-            >
+            <section className="grid gap-4">
             <Panel title={
               isPurchaseRequisition
                 ? "Purpose and justification"
@@ -1563,291 +1398,29 @@ export function FormsPage({
             </Panel>
             </section>
 
-            {isGuidedForm && (
-              <section
-                id={`operational-form-${draft.id}-review`}
-                data-guided-step="review"
-                className="grid gap-4 scroll-mt-48 sm:scroll-mt-28"
-              >
-                <div className="no-print">
-                  <Panel title={
-                    isPurchaseOrder
-                      ? "Review purchase order"
-                      : isGoodsReceived
-                        ? "Review goods received"
+            {editable && !guidedFormCanSubmit && (
+              <div role="status" className="no-print rounded-xl border border-gold/40 bg-gold/10 px-3 py-3 text-sm text-ink">
+                {isGoodsReceived ? (
+                  <>
+                    <p className="font-semibold">Complete these details before submitting:</p>
+                    <ul className="mt-2 list-disc space-y-1 pl-5">
+                      {missingReceiptFields.map((message) => <li key={message}>{message}</li>)}
+                    </ul>
+                  </>
+                ) : (
+                  <p>
+                    {isPurchaseRequisition
+                      ? "Add at least one described item to Requested items before submitting."
+                      : isPurchaseOrder
+                        ? "Select a supplier and add at least one described order item before submitting."
                         : isMaterialRequisition
-                          ? "Review materials request"
+                          ? "Add at least one material with a description and positive quantity before submitting."
                           : isWorkServiceRequest
-                            ? "Review Work / Service Request"
-                          : isVariationOrder
-                            ? "Review change order"
-                            : "Review before submitting"
-                  }>
-                    <p className="text-sm leading-relaxed text-muted">
-                      {isPurchaseOrder
-                        ? "Confirm the supplier, delivery timing, terms and line totals. Approval authorizes the order; submitting only sends it for review."
-                        : isGoodsReceived
-                          ? "Confirm the source, date, inspector, received quantities and condition before submitting this receipt for approval."
-                          : isMaterialRequisition
-                            ? "Confirm who needs the materials, where they should go, and the quantities required. Approval authorizes the issue request."
-                            : isWorkServiceRequest
-                              ? "Confirm who needs the work, where it should happen, what is required, and when. Submit for approval before assigning or starting the work."
-                              : isVariationOrder
-                                ? "Confirm the original scope, requested change and any cost or schedule impacts. Submit for approval before carrying out the changed work."
-                                : "Check the request details, justification and item quantities. Submitting sends this draft for approval; it does not create a purchase order."}
-                    </p>
-                    {isPurchaseRequisition ? (
-                      <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Requester</p>
-                          <p className="mt-1 text-sm font-semibold text-ink">{draft.requesterName || "Not entered"}</p>
-                          <p className="mt-1 text-xs text-muted">{draft.department || "No department selected"}</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Purpose</p>
-                          <p className="mt-1 text-sm font-semibold text-ink">
-                            {draft.payload.purpose || draft.payload.scope || "Not entered"}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Requested items</p>
-                          <p className="mt-1 text-sm font-semibold text-ink">
-                            {describedLineCount} {describedLineCount === 1 ? "item" : "items"}
-                          </p>
-                          <p className="mt-1 text-xs text-muted">
-                            {draft.dueDate ? `Needed by ${displayDate(draft.dueDate)}` : "No needed-by date"}
-                          </p>
-                        </div>
-                      </div>
-                    ) : isPurchaseOrder ? (
-                      <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Supplier</p>
-                          <p className="mt-1 text-sm font-semibold text-ink">{selectedSupplierName || "Not selected"}</p>
-                          <p className="mt-1 text-xs text-muted">
-                            {draft.jobNumber ? `For ${draft.jobNumber}` : "No related job"}
-                          </p>
-                          {draft.payload.location && (
-                            <p className="mt-1 text-xs text-muted">
-                              Deliver to {draft.payload.location}
-                            </p>
-                          )}
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Requested by</p>
-                          <p className="mt-1 text-sm font-semibold text-ink">{draft.requesterName || "Not entered"}</p>
-                          <p className="mt-1 text-xs text-muted">
-                            {draft.dueDate ? `Needed by ${displayDate(draft.dueDate)}` : "No needed-by date"}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Order terms & value</p>
-                          <p className="mt-1 text-sm font-semibold text-ink">{draft.payload.paymentTerms || "No payment terms entered"}</p>
-                          <p className="mt-1 text-xs text-muted">
-                            {describedLineCount} {describedLineCount === 1 ? "item" : "items"} ·{" "}
-                            <Money
-                              cents={draft.payload.lines.reduce((sum, line) => sum + line.amountCents, 0)}
-                              currencyCode={ws?.company.currencyCode}
-                              currencySymbol={ws?.company.currencySymbol}
-                            />
-                          </p>
-                        </div>
-                      </div>
-                    ) : isGoodsReceived ? (
-                      <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Source & job</p>
-                          <p className="mt-1 text-sm font-semibold text-ink">
-                            {selectedSupplierName || draft.payload.receivedFrom || "Not recorded"}
-                          </p>
-                          {draft.payload.receivedFrom && selectedSupplierName && (
-                            <p className="mt-1 text-xs text-muted">Received from {draft.payload.receivedFrom}</p>
-                          )}
-                          <p className="mt-1 text-xs text-muted">
-                            {draft.jobNumber ? `For ${draft.jobNumber}` : "No related job"}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Receipt & inspection</p>
-                          <p className="mt-1 text-sm font-semibold text-ink">
-                            {draft.payload.receivedAt ? displayDate(draft.payload.receivedAt) : "Date not entered"}
-                          </p>
-                          <p className="mt-1 text-xs text-muted">
-                            {draft.payload.inspectorName ? `Inspected by ${draft.payload.inspectorName}` : "Inspector not entered"}
-                          </p>
-                          <p className="mt-1 text-xs text-muted">
-                            {draft.payload.condition || "Condition not recorded"}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Received items</p>
-                          <p className="mt-1 text-sm font-semibold text-ink">
-                            {itemWithQuantityCount} {itemWithQuantityCount === 1 ? "item" : "items"}
-                          </p>
-                          <p className="mt-1 text-xs text-muted">
-                            Total value:{" "}
-                            <Money
-                              cents={draft.payload.lines.reduce((sum, line) => sum + line.amountCents, 0)}
-                              currencyCode={ws?.company.currencyCode}
-                              currencySymbol={ws?.company.currencySymbol}
-                            />
-                          </p>
-                        </div>
-                        {draft.payload.reason && (
-                          <div className="sm:col-span-3">
-                            <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Discrepancies / notes</p>
-                            <p className="mt-1 whitespace-pre-wrap text-sm text-ink">{draft.payload.reason}</p>
-                          </div>
-                        )}
-                      </div>
-                    ) : isMaterialRequisition ? (
-                      <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Requested by</p>
-                          <p className="mt-1 text-sm font-semibold text-ink">{draft.requesterName || "Not entered"}</p>
-                          <p className="mt-1 text-xs text-muted">
-                            {draft.department || "No requesting department"}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Issue destination</p>
-                          <p className="mt-1 text-sm font-semibold text-ink">
-                            {draft.requestedFor || "No recipient entered"}
-                          </p>
-                          <p className="mt-1 text-xs text-muted">
-                            {[draft.payload.location, draft.jobNumber].filter(Boolean).join(" · ") || "No location or job"}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Materials & timing</p>
-                          <p className="mt-1 text-sm font-semibold text-ink">
-                            {itemWithQuantityCount} {itemWithQuantityCount === 1 ? "material" : "materials"}
-                          </p>
-                          <p className="mt-1 text-xs text-muted">
-                            {draft.dueDate ? `Needed by ${displayDate(draft.dueDate)}` : "No needed-by date"}
-                          </p>
-                        </div>
-                        <div className="sm:col-span-3">
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Intended use</p>
-                          <p className="mt-1 whitespace-pre-wrap text-sm text-ink">
-                            {draft.payload.scope || "Not entered"}
-                          </p>
-                        </div>
-                        {draft.payload.reason && (
-                          <div className="sm:col-span-3">
-                            <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Why materials are needed</p>
-                            <p className="mt-1 whitespace-pre-wrap text-sm text-ink">{draft.payload.reason}</p>
-                          </div>
-                        )}
-                      </div>
-                    ) : isWorkServiceRequest ? (
-                      <div className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-3">
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Requested by</p>
-                          <p className="mt-1 text-sm font-semibold text-ink">{draft.requesterName || "Not entered"}</p>
-                          <p className="mt-1 text-xs text-muted">{draft.department || "No requesting department"}</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Work location & job</p>
-                          <p className="mt-1 text-sm font-semibold text-ink">{draft.payload.location || "No work location entered"}</p>
-                          <p className="mt-1 text-xs text-muted">
-                            {[draft.requestedFor, draft.jobNumber].filter(Boolean).join(" · ") || "No affected person, area, or job"}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Timing & task lines</p>
-                          <p className="mt-1 text-sm font-semibold text-ink">
-                            {draft.dueDate ? `Needed by ${displayDate(draft.dueDate)}` : "No requested completion date"}
-                          </p>
-                          <p className="mt-1 text-xs text-muted">
-                            {describedLineCount} {describedLineCount === 1 ? "supporting line" : "supporting lines"}
-                          </p>
-                        </div>
-                        <div className="sm:col-span-3">
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Work or service needed</p>
-                          <p className="mt-1 whitespace-pre-wrap text-sm text-ink">
-                            {draft.payload.scope?.trim() ? draft.payload.scope : draft.payload.purpose || "Not entered"}
-                          </p>
-                        </div>
-                        {draft.payload.reason && (
-                          <div className="sm:col-span-3">
-                            <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Reason / business impact</p>
-                            <p className="mt-1 whitespace-pre-wrap text-sm text-ink">{draft.payload.reason}</p>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Requester / job</p>
-                          <p className="mt-1 text-sm font-semibold text-ink">{draft.requesterName || "Not entered"}</p>
-                          <p className="mt-1 text-xs text-muted">
-                            {[draft.department, draft.jobNumber].filter(Boolean).join(" · ") || "No job linked"}
-                          </p>
-                          <p className="mt-1 text-xs text-muted">
-                            {draft.dueDate ? `Needed by ${displayDate(draft.dueDate)}` : "No needed-by date"}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Change requested</p>
-                          <p className="mt-1 whitespace-pre-wrap text-sm font-semibold text-ink">
-                            {draft.payload.purpose || "Not entered"}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Current approved scope</p>
-                          <p className="mt-1 whitespace-pre-wrap text-sm text-ink">
-                            {draft.payload.scope || "Not entered"}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Impact estimate</p>
-                          <p className="mt-1 text-sm font-semibold text-ink">
-                            {describedLineCount} {describedLineCount === 1 ? "impact line" : "impact lines"}
-                          </p>
-                          <p className="mt-1 text-xs text-muted">
-                            Total change:{" "}
-                            <Money
-                              cents={draft.payload.lines.reduce((sum, line) => sum + line.amountCents, 0)}
-                              currencyCode={ws?.company.currencyCode}
-                              currencySymbol={ws?.company.currencySymbol}
-                            />
-                          </p>
-                        </div>
-                        {draft.payload.reason && (
-                          <div className="sm:col-span-2">
-                            <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Reason for change</p>
-                            <p className="mt-1 whitespace-pre-wrap text-sm text-ink">{draft.payload.reason}</p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    {editable && !guidedFormCanSubmit && (
-                      isGoodsReceived ? (
-                        <div className="mt-4 rounded-xl border border-gold/40 bg-gold/10 px-3 py-3 text-sm text-ink">
-                          <p className="font-semibold">Complete these details before submitting:</p>
-                          <ul className="mt-2 list-disc space-y-1 pl-5">
-                            {missingReceiptFields.map((message) => <li key={message}>{message}</li>)}
-                          </ul>
-                        </div>
-                      ) : (
-                        <p className="mt-4 rounded-xl border border-gold/40 bg-gold/10 px-3 py-2 text-sm text-ink">
-                          {isPurchaseRequisition
-                            ? "Add at least one described item to Requested items before submitting."
-                            : isPurchaseOrder
-                              ? "Select a supplier and add at least one described order item before submitting."
-                              : isMaterialRequisition
-                                ? "Add at least one material with a description and positive quantity before submitting."
-                                : isWorkServiceRequest
-                                  ? "Describe the work or service needed before submitting."
-                                  : "Describe the proposed change before submitting."}
-                        </p>
-                      )
-                    )}
-                  </Panel>
-                </div>
-                <FormPaper form={draft} company={ws?.company} printOptions={printOptions} />
-              </section>
+                            ? "Describe the work or service needed before submitting."
+                            : "Describe the proposed change before submitting."}
+                  </p>
+                )}
+              </div>
             )}
 
             <div className="no-print grid gap-4">

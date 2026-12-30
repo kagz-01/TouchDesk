@@ -25,6 +25,7 @@ export type CustomFormTemplate = {
   category: string;
   description: string;
   active: boolean;
+  published: boolean;
   fields: CustomFormField[];
 };
 
@@ -80,6 +81,9 @@ export function normalizeCustomFormTemplate(input: unknown): CustomFormTemplateI
   if (input.active !== undefined && typeof input.active !== "boolean") {
     throw new Error("Custom form availability must be selected.");
   }
+  if (input.published !== undefined && typeof input.published !== "boolean") {
+    throw new Error("Custom form publication status must be selected.");
+  }
   const ids = new Set<string>();
   const fields = input.fields.map((rawField): CustomFormField => {
     if (!isRecord(rawField)) throw new Error("A custom form field is incomplete.");
@@ -119,6 +123,7 @@ export function normalizeCustomFormTemplate(input: unknown): CustomFormTemplateI
     category: text(input.category || "General", "Form category", 48),
     description: text(input.description ?? "", "Form description", 240, true),
     active: input.active ?? true,
+    published: input.published ?? false,
     fields,
   };
 }

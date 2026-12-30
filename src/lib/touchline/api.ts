@@ -811,6 +811,10 @@ export const listCustomFormTemplates = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => (await data()).listCustomFormTemplates(context.userId));
 
+export const listManagedCustomFormTemplates = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => (await data()).listManagedCustomFormTemplates(context.userId));
+
 export const saveCustomFormTemplate = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)
@@ -823,6 +827,13 @@ export const setCustomFormTemplateActive = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
   .handler(async ({ context, data: input }) =>
     (await data()).setCustomFormTemplateActive(context.userId, input),
+  );
+
+export const setCustomFormTemplatePublished = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data: input }) =>
+    (await data()).setCustomFormTemplatePublished(context.userId, input),
   );
 
 export const listCustomFormSubmissions = createServerFn({ method: "GET" })

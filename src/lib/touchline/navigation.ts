@@ -1,7 +1,12 @@
 import type { Permission } from "./permissions.ts";
 
 type NavigableItem = { href: string; accessGroup?: string; requiresManageForms?: boolean };
-type NavigableGroup<TItem extends NavigableItem> = { id: string; items: TItem[] };
+type NavigableSubsection<TItem extends NavigableItem> = { id: string; label: string; items: TItem[] };
+type NavigableGroup<TItem extends NavigableItem> = {
+  id: string;
+  items: TItem[];
+  subsections?: NavigableSubsection<TItem>[];
+};
 type Permissions = Partial<Record<Permission, boolean>>;
 
 export function navigationItemMatchesLocation(
@@ -32,6 +37,32 @@ const VIEWER_PATHS = new Set([
   "/forms",
   "/custom-forms",
 ]);
+
+export function hideUnavailableCustomFormNavigation<
+  TItem extends NavigableItem,
+  TGroup extends NavigableGroup<TItem>,
+>(
+  groups: TGroup[],
+  hasPublishedCustomForms: boolean,
+): (Omit<TGroup, "items"> & { items: TItem[] })[] {
+  return groups
+    .map((group) => {
+      const items = group.items.filter((item) =>
+        item.href !== "/custom-forms" || hasPublishedCustomForms,
+      );
+      const visibleHrefs = new Set(items.map((item) => item.href));
+      const subsections = group.subsections?.map((subsection) => ({
+        ...subsection,
+        items: subsection.items.filter((item) => visibleHrefs.has(item.href)),
+      })).filter((subsection) => subsection.items.length > 0);
+      return {
+        ...group,
+        items,
+        ...(group.subsections ? { subsections } : {}),
+      };
+    })
+    .filter((group) => group.items.length > 0);
+}
 
 export function visibleNavigationGroups<TItem extends NavigableItem, TGroup extends NavigableGroup<TItem>>(
   groups: TGroup[],
@@ -69,8 +100,7 @@ export function visibleNavigationGroups<TItem extends NavigableItem, TGroup exte
         const path = new URL(item.href, "https://touchdesk.local").pathname;
         const itemGroup = accessGroup(item);
         if (itemGroup === "forms") {
-          return permissions.viewForms === true
-            || (path === "/custom-forms" && permissions.manageWorkspace === true);
+          return permissions.viewForms === true;
         }
         if (itemGroup === "sales") {
           return item.href === "/requests"
@@ -98,6 +128,16 @@ export function visibleNavigationGroups<TItem extends NavigableItem, TGroup exte
     }
 
     items = items.filter((item) => !item.requiresManageForms || permissions.manageForms === true);
-    return items.length > 0 ? [{ ...group, items }] : [];
+    if (items.length === 0) return [];
+    const visibleHrefs = new Set(items.map((item) => item.href));
+    const subsections = group.subsections?.map((subsection) => ({
+      ...subsection,
+      items: subsection.items.filter((item) => visibleHrefs.has(item.href)),
+    })).filter((subsection) => subsection.items.length > 0);
+    return [{
+      ...group,
+      items,
+      ...(group.subsections ? { subsections } : {}),
+    }];
   });
 }

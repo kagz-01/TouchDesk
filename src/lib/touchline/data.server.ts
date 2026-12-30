@@ -998,6 +998,10 @@ export async function loadWorkspace(userId: string): Promise<Workspace> {
     where company_id = ${c.companyId} and active = true
     order by is_system desc, name, slug
   `;
+  const formAvailability = (await c.sql<Row>`select exists (
+    select 1 from custom_form_templates
+    where company_id = ${c.companyId} and active = true and published = true
+  ) as available`)[0];
   return {
     role: c.role,
     userName: c.userName,
@@ -1006,6 +1010,7 @@ export async function loadWorkspace(userId: string): Promise<Workspace> {
     activeCompanyId: c.companyId,
     effectivePermissions: c.effectivePermissions,
     workspaceConfig: c.workspaceConfig,
+    hasPublishedCustomForms: formAvailability ? b(formAvailability, "available") : false,
     customRoles: customRoles.map((role) => ({
       id: s(role, "id"),
       companyId: s(role, "company_id"),
@@ -1237,7 +1242,7 @@ export async function saveWorkspaceConfig(userId: string, input: unknown) {
   await c.sql`update companies
     set workspace_config_json = ${JSON.stringify(config)}
     where id = ${c.companyId}`;
-  await audit(c, "update", "workspace_configuration", c.companyId, "Workspace sections and modules");
+  await audit(c, "update", "workspace_configuration", c.companyId, "Workspace layout and dashboard cards");
   return loadWorkspace(userId);
 }
 
@@ -6764,6 +6769,7 @@ function mapCustomFormTemplate(row: Row): CustomFormTemplate {
     category: s(row, "category"),
     description: s(row, "description"),
     active: b(row, "active"),
+    published: b(row, "published"),
     fields: parseCustomFormJson<CustomFormField[]>(s(row, "fields_json"), "Custom form fields"),
   });
   if (!template.id) throw new Error("Custom form template identifier is missing.");
@@ -6807,16 +6813,19 @@ function mapCustomFormSubmission(row: Row): CustomFormSubmission {
 
 export async function listCustomFormTemplates(userId: string) {
   const c = await contextFor(userId);
-  if (
-    !hasPermission(c.effectivePermissions, "viewForms")
-    && !hasPermission(c.effectivePermissions, "manageWorkspace")
-  ) {
-    assertPermission(c.effectivePermissions, "viewForms");
-  }
-  const includeArchived = hasPermission(c.effectivePermissions, "manageWorkspace");
+  assertPermission(c.effectivePermissions, "viewForms");
   const rows = await c.sql<Row>`select * from custom_form_templates
-    where company_id = ${c.companyId} and (active = true or ${includeArchived})
-    order by active desc, category, name`;
+    where company_id = ${c.companyId} and active = true and published = true
+    order by category, name`;
+  return rows.map(mapCustomFormTemplate);
+}
+
+export async function listManagedCustomFormTemplates(userId: string) {
+  const c = await contextFor(userId);
+  assertPermission(c.effectivePermissions, "manageWorkspace");
+  const rows = await c.sql<Row>`select * from custom_form_templates
+    where company_id = ${c.companyId}
+    order by active desc, published desc, category, name`;
   return rows.map(mapCustomFormTemplate);
 }
 
@@ -6824,6 +6833,9 @@ export async function saveCustomFormTemplate(userId: string, input: unknown) {
   const c = await contextFor(userId);
   assertPermission(c.effectivePermissions, "manageWorkspace");
   const template = normalizeCustomFormTemplate(input);
+  if (template.published && !template.active) {
+    throw new Error("An archived custom form cannot be published.");
+  }
   const templateId = template.id ?? id();
   const current = template.id
     ? (await c.sql<Row>`select id from custom_form_templates
@@ -6843,18 +6855,19 @@ export async function saveCustomFormTemplate(userId: string, input: unknown) {
       description = ${template.description},
       fields_json = ${JSON.stringify(template.fields)},
       active = ${template.active},
+      published = ${template.published},
       updated_at = now()
       where id = ${templateId} and company_id = ${c.companyId}`;
   } else {
     await c.sql`insert into custom_form_templates (
-      id, company_id, name, category, description, fields_json, active, created_by
+      id, company_id, name, category, description, fields_json, active, published, created_by
     ) values (
       ${templateId}, ${c.companyId}, ${template.name}, ${template.category},
-      ${template.description}, ${JSON.stringify(template.fields)}, ${template.active}, ${c.userId}
+      ${template.description}, ${JSON.stringify(template.fields)}, ${template.active}, ${template.published}, ${c.userId}
     )`;
   }
   await audit(c, current ? "update" : "create", "custom_form_template", templateId, template.name);
-  return listCustomFormTemplates(userId);
+  return listManagedCustomFormTemplates(userId);
 }
 
 export async function setCustomFormTemplateActive(userId: string, input: unknown) {
@@ -6872,10 +6885,34 @@ export async function setCustomFormTemplateActive(userId: string, input: unknown
         and lower(name) = ${s(current, "name").toLowerCase()} and id <> ${templateId}`)[0];
     if (duplicate) throw new Error("An active custom form already uses this name.");
   }
-  await c.sql`update custom_form_templates set active = ${request.active}, updated_at = now()
+  await c.sql`update custom_form_templates
+    set active = ${request.active},
+      published = case when ${request.active} then published else false end,
+      updated_at = now()
     where id = ${templateId} and company_id = ${c.companyId}`;
   await audit(c, request.active ? "restore" : "archive", "custom_form_template", templateId, s(current, "name"));
-  return listCustomFormTemplates(userId);
+  return listManagedCustomFormTemplates(userId);
+}
+
+export async function setCustomFormTemplatePublished(userId: string, input: unknown) {
+  const c = await contextFor(userId);
+  assertPermission(c.effectivePermissions, "manageWorkspace");
+  const request = objectRecord(input, "Custom form template");
+  const templateId = must(request.id, "Custom form template", 80);
+  if (typeof request.published !== "boolean") {
+    throw new Error("Choose whether the form template is published.");
+  }
+  const current = (await c.sql<Row>`select name, active from custom_form_templates
+    where id = ${templateId} and company_id = ${c.companyId}`)[0];
+  if (!current) throw new Error("Custom form template not found.");
+  if (request.published && !b(current, "active")) {
+    throw new Error("Restore the archived form before publishing it.");
+  }
+  await c.sql`update custom_form_templates
+    set published = ${request.published}, updated_at = now()
+    where id = ${templateId} and company_id = ${c.companyId}`;
+  await audit(c, request.published ? "publish" : "unpublish", "custom_form_template", templateId, s(current, "name"));
+  return listManagedCustomFormTemplates(userId);
 }
 
 export async function listCustomFormSubmissions(userId: string) {
@@ -6883,6 +6920,12 @@ export async function listCustomFormSubmissions(userId: string) {
   assertPermission(c.effectivePermissions, "viewForms");
   const rows = await c.sql<Row>`select * from custom_form_submissions
     where company_id = ${c.companyId}
+      and exists (
+        select 1 from custom_form_templates t
+        where t.id = custom_form_submissions.template_id
+          and t.company_id = custom_form_submissions.company_id
+          and t.active = true and t.published = true
+      )
     order by created_at desc, id desc`;
   return rows.map(mapCustomFormSubmission);
 }
@@ -6920,7 +6963,8 @@ export async function saveCustomFormSubmission(userId: string, input: unknown) {
   const templateRow = current
     ? undefined
     : (await c.sql<Row>`select * from custom_form_templates
-        where id = ${templateId} and company_id = ${c.companyId} and active = true`)[0];
+        where id = ${templateId} and company_id = ${c.companyId}
+          and active = true and published = true`)[0];
   let template: CustomFormTemplate;
   if (current) {
     template = customFormSnapshot(s(current, "template_snapshot_json"));

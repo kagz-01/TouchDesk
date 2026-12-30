@@ -19,10 +19,19 @@ export const DASHBOARD_CARDS = [
   { id: "sales-pipeline", label: "Sales pipeline", description: "Quotation activity and win rate." },
   { id: "production-due", label: "Production due", description: "Jobs due this week." },
   { id: "requests-shortcut", label: "Requests shortcut", description: "Open the customer request queue." },
-  { id: "custom-forms-shortcut", label: "Custom forms shortcut", description: "Open your team's custom forms." },
+  { id: "custom-forms-shortcut", label: "Forms shortcut", description: "Open published company forms." },
 ] as const;
 
 export type DashboardCardId = (typeof DASHBOARD_CARDS)[number]["id"];
+
+export const DASHBOARD_METRICS = [
+  { id: "collected-mtd", label: "Collected this month", access: "financials" },
+  { id: "unpaid-invoices", label: "Unpaid invoices", access: "financials" },
+  { id: "sales-pipeline", label: "Quotations this month", access: "financials" },
+  { id: "production-due", label: "Jobs due this week", access: "operations" },
+] as const;
+
+export type DashboardMetricId = (typeof DASHBOARD_METRICS)[number]["id"];
 
 export const WORKSPACE_MODULES = [
   { id: "clients", label: "Clients", href: "/clients", icon: "Users", accessGroup: "sales" },
@@ -90,7 +99,7 @@ export const WORKSPACE_MODULES = [
     accessGroup: "forms",
     requiresManageForms: true,
   },
-  { id: "custom-forms", label: "Custom Forms", href: "/custom-forms", icon: "FileText", accessGroup: "forms" },
+  { id: "custom-forms", label: "Forms", href: "/custom-forms", icon: "FileText", accessGroup: "forms" },
   { id: "invoices", label: "Invoices", href: "/invoices", icon: "Receipt", accessGroup: "finance" },
   { id: "payments", label: "Payments", href: "/payments", icon: "Wallet", accessGroup: "finance" },
   { id: "reports", label: "Reports", href: "/reports", icon: "Gauge", accessGroup: "finance" },
@@ -102,30 +111,51 @@ export const WORKSPACE_MODULES = [
 
 export type WorkspaceModuleId = (typeof WORKSPACE_MODULES)[number]["id"];
 
+type CustomDashboardCardBase = {
+  id: string;
+  label: string;
+  description: string;
+  enabled: boolean;
+};
+
+export type CustomDashboardCard =
+  | (CustomDashboardCardBase & { kind: "shortcut"; moduleId: WorkspaceModuleId })
+  | (CustomDashboardCardBase & { kind: "metric"; metricId: DashboardMetricId });
+
+export type WorkspaceSubsection = {
+  id: string;
+  label: string;
+  moduleIds: WorkspaceModuleId[];
+};
+
 export type WorkspaceSection = {
   id: string;
   label: string;
   icon: WorkspaceIcon;
   hidden: boolean;
   moduleIds: WorkspaceModuleId[];
+  subsections: WorkspaceSubsection[];
 };
 
 export type WorkspaceConfig = {
-  version: 3;
+  version: 5;
   sections: WorkspaceSection[];
   hiddenModuleIds: WorkspaceModuleId[];
   moduleLabels: Partial<Record<WorkspaceModuleId, string>>;
   dashboardCardIds: DashboardCardId[];
+  dashboardCardOrder: string[];
+  customDashboardCards: CustomDashboardCard[];
 };
 
 export const DEFAULT_WORKSPACE_SECTIONS: WorkspaceSection[] = [
-  { id: "sales", label: "Sales & Commercial", icon: "FileText", hidden: false, moduleIds: ["clients", "requests", "quotes", "rate-cards"] },
-  { id: "operations", label: "Operations & Workshop", icon: "Briefcase", hidden: false, moduleIds: ["jobs", "job-cards", "deliveries", "catalog", "suppliers"] },
+  { id: "sales", label: "Sales & Commercial", icon: "FileText", hidden: false, moduleIds: ["clients", "requests", "quotes", "rate-cards"], subsections: [] },
+  { id: "operations", label: "Operations & Workshop", icon: "Briefcase", hidden: false, moduleIds: ["jobs", "job-cards", "deliveries", "catalog", "suppliers"], subsections: [] },
   {
     id: "forms",
     label: "Forms & Requisitions",
     icon: "ClipboardList",
     hidden: false,
+    subsections: [],
     moduleIds: [
       "form-register",
       "custom-forms",
@@ -137,8 +167,8 @@ export const DEFAULT_WORKSPACE_SECTIONS: WorkspaceSection[] = [
       "form-work-service-request",
     ],
   },
-  { id: "finance", label: "Finance & Accounts", icon: "Receipt", hidden: false, moduleIds: ["invoices", "payments", "reports"] },
-  { id: "company", label: "Company & Admin", icon: "Shield", hidden: false, moduleIds: ["stamps", "compliance", "guide", "settings"] },
+  { id: "finance", label: "Finance & Accounts", icon: "Receipt", hidden: false, moduleIds: ["invoices", "payments", "reports"], subsections: [] },
+  { id: "company", label: "Company & Admin", icon: "Shield", hidden: false, moduleIds: ["stamps", "compliance", "guide", "settings"], subsections: [] },
 ];
 
 const moduleById = new Map<string, (typeof WORKSPACE_MODULES)[number]>(
@@ -146,9 +176,12 @@ const moduleById = new Map<string, (typeof WORKSPACE_MODULES)[number]>(
 );
 const knownModuleIds = new Set<string>(WORKSPACE_MODULES.map((module) => module.id));
 const knownDashboardCardIds = new Set<string>(DASHBOARD_CARDS.map((card) => card.id));
+const knownDashboardMetricIds = new Set<string>(DASHBOARD_METRICS.map((metric) => metric.id));
 const defaultDashboardCardIds = DASHBOARD_CARDS.map((card) => card.id);
+const customDashboardCardIdPattern = /^custom-card-[a-z0-9]{32}$/;
 const iconSet = new Set<string>(WORKSPACE_ICONS);
 const sectionIdPattern = /^[a-z0-9][a-z0-9_-]{0,40}$/;
+const subsectionIdPattern = /^sub-[a-z0-9_-]{1,37}$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -167,6 +200,19 @@ function normalizeLabel(value: unknown, field: string, maxLength: number): strin
   return label;
 }
 
+function normalizeDescription(value: unknown, field: string, maxLength: number): string {
+  if (typeof value !== "string") throw new Error(`${field} must be text.`);
+  const description = value.trim();
+  const containsControlCharacter = [...description].some((character) => {
+    const code = character.codePointAt(0) ?? 0;
+    return code <= 0x1f || code === 0x7f;
+  });
+  if (description.length > maxLength || containsControlCharacter) {
+    throw new Error(`${field} must be no more than ${maxLength} characters.`);
+  }
+  return description;
+}
+
 function moduleId(value: unknown): WorkspaceModuleId {
   if (typeof value !== "string" || !knownModuleIds.has(value)) {
     throw new Error("Workspace navigation contains an unsupported module.");
@@ -176,11 +222,17 @@ function moduleId(value: unknown): WorkspaceModuleId {
 
 export function defaultWorkspaceConfig(): WorkspaceConfig {
   return {
-    version: 3,
-    sections: DEFAULT_WORKSPACE_SECTIONS.map((section) => ({ ...section, moduleIds: [...section.moduleIds] })),
+    version: 5,
+    sections: DEFAULT_WORKSPACE_SECTIONS.map((section) => ({
+      ...section,
+      moduleIds: [...section.moduleIds],
+      subsections: section.subsections.map((subsection) => ({ ...subsection, moduleIds: [...subsection.moduleIds] })),
+    })),
     hiddenModuleIds: [],
     moduleLabels: {},
     dashboardCardIds: [...defaultDashboardCardIds],
+    dashboardCardOrder: [...defaultDashboardCardIds],
+    customDashboardCards: [],
   };
 }
 
@@ -196,7 +248,7 @@ export function normalizeWorkspaceConfig(input: unknown): WorkspaceConfig {
   }
   if (
     !isRecord(value)
-    || (value.version !== 1 && value.version !== 2 && value.version !== 3)
+    || (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4 && value.version !== 5)
     || !Array.isArray(value.sections)
   ) {
     throw new Error("Workspace configuration has an unsupported structure.");
@@ -226,6 +278,28 @@ export function normalizeWorkspaceConfig(input: unknown): WorkspaceConfig {
       throw new Error("Section visibility must be selected.");
     }
     const moduleIds = rawSection.moduleIds.map(moduleId);
+    const rawSubsections = value.version === 5 ? rawSection.subsections : [];
+    if (!Array.isArray(rawSubsections) || rawSubsections.length > 12) {
+      throw new Error("Each workspace section can have up to 12 subsections.");
+    }
+    const subsectionIds = new Set<string>();
+    const subsections = rawSubsections.map((rawSubsection): WorkspaceSubsection => {
+      if (!isRecord(rawSubsection) || !Array.isArray(rawSubsection.moduleIds)) {
+        throw new Error("A workspace subsection is incomplete.");
+      }
+      const subsectionId = normalizeLabel(rawSubsection.id, "Subsection identifier", 41);
+      if (!subsectionIdPattern.test(subsectionId) || subsectionIds.has(subsectionId)) {
+        throw new Error("Workspace subsection identifiers must be unique and valid.");
+      }
+      subsectionIds.add(subsectionId);
+      const subsectionModuleIds = rawSubsection.moduleIds.map(moduleId);
+      assignedModules.push(...subsectionModuleIds);
+      return {
+        id: subsectionId,
+        label: normalizeLabel(rawSubsection.label, "Subsection name", 48),
+        moduleIds: subsectionModuleIds,
+      };
+    });
     assignedModules.push(...moduleIds);
     return {
       id,
@@ -233,6 +307,7 @@ export function normalizeWorkspaceConfig(input: unknown): WorkspaceConfig {
       icon: rawSection.icon as WorkspaceIcon,
       hidden: rawSection.hidden,
       moduleIds,
+      subsections,
     };
   });
   const hiddenModuleIds = value.hiddenModuleIds.map(moduleId);
@@ -244,7 +319,7 @@ export function normalizeWorkspaceConfig(input: unknown): WorkspaceConfig {
       if (!defaultSection) throw new Error(`No default section is registered for "${module.id}".`);
       const target = sections.find((section) => section.id === defaultSection.id);
       if (target) target.moduleIds.push(module.id);
-      else sections.push({ ...defaultSection, moduleIds: [module.id] });
+      else sections.push({ ...defaultSection, moduleIds: [module.id], subsections: [] });
       assignedModules.push(module.id);
     }
   }
@@ -255,9 +330,11 @@ export function normalizeWorkspaceConfig(input: unknown): WorkspaceConfig {
   if (hiddenModuleIds.includes("settings")) {
     throw new Error("Settings must remain available to prevent locking workspace managers out.");
   }
-  const settingsSection = sections.find((section) => section.moduleIds.includes("settings"));
-  if (!settingsSection || settingsSection.hidden) {
-    throw new Error("Keep the Settings module in a visible section.");
+  const settingsSection = sections.find((section) =>
+    section.moduleIds.includes("settings"),
+  );
+  if (!settingsSection || settingsSection.hidden || hiddenModuleIds.includes("settings")) {
+    throw new Error("Keep Settings directly available in a visible section.");
   }
 
   const moduleLabels: WorkspaceConfig["moduleLabels"] = {};
@@ -265,7 +342,7 @@ export function normalizeWorkspaceConfig(input: unknown): WorkspaceConfig {
     const id = moduleId(rawId);
     moduleLabels[id] = normalizeLabel(rawLabel, "Module name", 64);
   }
-  const dashboardCardIds = value.version === 3
+  const dashboardCardIds = value.version >= 3
     ? value.dashboardCardIds
     : defaultDashboardCardIds;
   if (!Array.isArray(dashboardCardIds)) {
@@ -280,7 +357,78 @@ export function normalizeWorkspaceConfig(input: unknown): WorkspaceConfig {
   if (new Set(normalizedDashboardCardIds).size !== normalizedDashboardCardIds.length) {
     throw new Error("Workspace dashboard cards must be unique.");
   }
-  return { version: 3, sections, hiddenModuleIds, moduleLabels, dashboardCardIds: normalizedDashboardCardIds };
+  const customDashboardCards = value.version >= 4 ? value.customDashboardCards : [];
+  if (!Array.isArray(customDashboardCards) || customDashboardCards.length > 12) {
+    throw new Error("Workspace can have up to 12 custom dashboard cards.");
+  }
+  const customCardIds = new Set<string>();
+  const normalizedCustomDashboardCards = customDashboardCards.map((rawCard): CustomDashboardCard => {
+    if (!isRecord(rawCard)) {
+      throw new Error("A custom dashboard card is incomplete.");
+    }
+    const id = rawCard.id;
+    if (
+      typeof id !== "string"
+      || !customDashboardCardIdPattern.test(id)
+      || customCardIds.has(id)
+    ) {
+      throw new Error("Custom dashboard card identifiers must be unique and valid.");
+    }
+    customCardIds.add(id);
+    if (typeof rawCard.enabled !== "boolean") {
+      throw new Error("Custom dashboard card visibility must be selected.");
+    }
+    const base = {
+      id,
+      label: normalizeLabel(rawCard.label, "Dashboard card name", 48),
+      description: normalizeDescription(rawCard.description, "Dashboard card description", 120),
+      enabled: rawCard.enabled,
+    };
+    if (rawCard.kind === "shortcut") {
+      return { ...base, kind: "shortcut", moduleId: moduleId(rawCard.moduleId) };
+    }
+    if (
+      rawCard.kind === "metric"
+      && typeof rawCard.metricId === "string"
+      && knownDashboardMetricIds.has(rawCard.metricId)
+    ) {
+      return { ...base, kind: "metric", metricId: rawCard.metricId as DashboardMetricId };
+    }
+    throw new Error("Choose a supported dashboard card type.");
+  });
+  const dashboardCardOrder = value.version >= 4
+    ? value.dashboardCardOrder
+    : [
+        ...normalizedDashboardCardIds,
+        ...defaultDashboardCardIds.filter((id) => !normalizedDashboardCardIds.includes(id)),
+      ];
+  if (!Array.isArray(dashboardCardOrder)) {
+    throw new Error("Workspace configuration is missing dashboard card order.");
+  }
+  const validDashboardCardIds = new Set<string>([
+    ...DASHBOARD_CARDS.map((card) => card.id),
+    ...normalizedCustomDashboardCards.map((card) => card.id),
+  ]);
+  if (
+    dashboardCardOrder.length !== validDashboardCardIds.size
+    || dashboardCardOrder.some((id) => typeof id !== "string" || !validDashboardCardIds.has(id))
+    || new Set(dashboardCardOrder).size !== dashboardCardOrder.length
+  ) {
+    throw new Error("Workspace dashboard order must contain each available card exactly once.");
+  }
+  const visibleDashboardCardIds = new Set(normalizedDashboardCardIds);
+  const orderedDashboardCardIds = dashboardCardOrder.filter(
+    (id): id is DashboardCardId => knownDashboardCardIds.has(id) && visibleDashboardCardIds.has(id),
+  );
+  return {
+    version: 5,
+    sections,
+    hiddenModuleIds,
+    moduleLabels,
+    dashboardCardIds: orderedDashboardCardIds,
+    dashboardCardOrder,
+    customDashboardCards: normalizedCustomDashboardCards,
+  };
 }
 
 export function workspaceNavigation(config: WorkspaceConfig) {
@@ -290,7 +438,7 @@ export function workspaceNavigation(config: WorkspaceConfig) {
       id: section.id,
       label: section.label,
       icon: section.icon,
-      items: section.moduleIds
+      items: [...section.moduleIds, ...section.subsections.flatMap((subsection) => subsection.moduleIds)]
         .filter((id) => !config.hiddenModuleIds.includes(id))
         .map((id) => {
           const module = moduleById.get(id);
@@ -300,6 +448,22 @@ export function workspaceNavigation(config: WorkspaceConfig) {
             label: config.moduleLabels[id] ?? module.label,
           };
         }),
+      subsections: section.subsections
+        .map((subsection) => ({
+          id: subsection.id,
+          label: subsection.label,
+          items: subsection.moduleIds
+            .filter((id) => !config.hiddenModuleIds.includes(id))
+            .map((id) => {
+              const module = moduleById.get(id);
+              if (!module) throw new Error(`Workspace module "${id}" is not registered.`);
+              return {
+                ...module,
+                label: config.moduleLabels[id] ?? module.label,
+              };
+            }),
+        }))
+        .filter((subsection) => subsection.items.length > 0),
     }))
     .filter((section) => section.items.length > 0);
 }

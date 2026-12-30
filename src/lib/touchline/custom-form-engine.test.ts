@@ -22,8 +22,17 @@ const templateInput = {
 test("custom form templates accept supported fields and normalize optional properties", () => {
   const template = normalizeCustomFormTemplate(templateInput);
   assert.equal(template.active, true);
+  assert.equal(template.published, false);
   assert.equal(template.category, "Operations");
   assert.equal(template.fields.length, 6);
+});
+
+test("custom form publication is explicit and must be a boolean", () => {
+  assert.equal(normalizeCustomFormTemplate({ ...templateInput, published: true }).published, true);
+  assert.throws(
+    () => normalizeCustomFormTemplate({ ...templateInput, published: "yes" }),
+    /publication status must be selected/,
+  );
 });
 
 test("custom form response validation enforces required and typed field values", () => {

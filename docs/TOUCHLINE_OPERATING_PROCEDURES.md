@@ -37,19 +37,26 @@ Touchline's approved internal operations record, not in this public repository.
 ## Workspace menu, dashboard, and custom forms
 
 1. A user with Workspace Management permission can use Settings > Workspace
-   Builder to rename and arrange menu sections, move or hide existing modules,
-   and choose or reorder cards from the supported dashboard library.
+   Builder to rename and arrange menu sections, add and arrange named
+   subsections, move or hide existing modules, choose or reorder cards from
+   the supported dashboard library, and create up to 12 named cards using
+   approved metrics or shortcuts to registered TouchDesk modules.
 2. Workspace layout and card visibility are presentation settings only. They
    do not delete business records, change role permissions, or grant access to
-   financial or operational information. The dashboard hides each card when a
-   staff member lacks the relevant permission.
-3. Build a reusable company form in Custom Forms with supported text, number,
-   date, checkbox, or choice fields. Keep descriptions and required flags clear
-   so staff know what to enter. Arbitrary formulas, external data sources, and
-   user-created executable widgets are not supported.
-4. Staff with both View Forms and Manage Forms can save drafts, submit
-   responses, and process approvals according to their role. Each response retains the template
-   version used at creation; archive a template rather than deleting it.
+   financial or operational information. Staff only see metric cards and
+   shortcuts allowed by their role.
+3. Create reusable company forms in Settings > Workspace Builder. Preview the
+   form in the workspace before saving it as a draft or publishing it. Only
+   published, active forms appear in the shared Forms entry for staff; drafts
+   remain in the manager's form library. Shortcuts cannot use arbitrary
+   external URLs. Custom metrics are selected from the approved, permission-
+   scoped library; arbitrary formulas, external data sources, and user-created
+   executable widgets are not supported.
+4. Staff with View Forms can access published templates and submissions;
+   Manage Forms is additionally required to save drafts, submit responses, and
+   process approvals. Each response retains the template version used at
+   creation. Unpublishing or archiving a template removes it from the staff
+   library without deleting its records.
 
 ## Document sign-off and customer acceptance
 

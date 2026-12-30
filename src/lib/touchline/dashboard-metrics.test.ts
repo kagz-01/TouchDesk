@@ -4,6 +4,7 @@ import {
   dashboardDivisionStats,
   filterDashboardAlarms,
   filterDashboardCards,
+  filterDashboardMetrics,
   filterDashboardNewRequests,
 } from "./dashboard-metrics.ts";
 
@@ -22,6 +23,39 @@ test("dashboard cards preserve configured order and enforce role visibility", ()
       customForms: true,
     }),
     ["custom-forms-shortcut", "production-due"],
+  );
+});
+
+test("the Forms dashboard shortcut stays hidden until a published form is available", () => {
+  assert.deepEqual(
+    filterDashboardCards(["custom-forms-shortcut"], {
+      financials: true,
+      operations: true,
+      requests: true,
+      customForms: false,
+    }),
+    [],
+  );
+  assert.deepEqual(
+    filterDashboardCards(["custom-forms-shortcut"], {
+      financials: true,
+      operations: true,
+      requests: true,
+      customForms: true,
+    }),
+    ["custom-forms-shortcut"],
+  );
+});
+
+test("custom dashboard metrics follow financial and operations permissions", () => {
+  const metrics = ["collected-mtd", "production-due"] as const;
+  assert.deepEqual(
+    filterDashboardMetrics(metrics, { financials: false, operations: true }),
+    ["production-due"],
+  );
+  assert.deepEqual(
+    filterDashboardMetrics(metrics, { financials: true, operations: false }),
+    ["collected-mtd"],
   );
 });
 

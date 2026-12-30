@@ -40,7 +40,11 @@ import {
   defaultWorkspaceConfig,
   workspaceNavigation,
 } from "@/lib/touchline/workspace-config";
-import { navigationItemMatchesLocation, visibleNavigationGroups } from "@/lib/touchline/navigation";
+import {
+  hideUnavailableCustomFormNavigation,
+  navigationItemMatchesLocation,
+  visibleNavigationGroups,
+} from "@/lib/touchline/navigation";
 import { toast } from "sonner";
 import { notifyNewAlarms } from "@/lib/touchline/browser-notifications";
 
@@ -60,6 +64,11 @@ type NavGroup = {
   label: string;
   icon: typeof Gauge;
   items: NavItem[];
+  subsections: {
+    id: string;
+    label: string;
+    items: NavItem[];
+  }[];
 };
 
 const NAV_ICONS = {
@@ -83,20 +92,32 @@ const NAV_ICONS = {
   Wrench,
 } as const;
 
-function navigationGroups(config: Workspace["workspaceConfig"] | undefined): NavGroup[] {
-  return workspaceNavigation(config ?? defaultWorkspaceConfig()).map((section) => ({
-    id: section.id,
-    label: section.label,
-    icon: NAV_ICONS[section.icon],
-    items: section.items.map((item) => ({
-      href: item.href,
-      label: item.label,
-      icon: NAV_ICONS[item.icon as keyof typeof NAV_ICONS],
-      accessGroup: item.accessGroup,
-      excludeSearch: "excludeSearch" in item ? [...item.excludeSearch] : undefined,
-      requiresManageForms: "requiresManageForms" in item ? item.requiresManageForms : false,
+function navigationGroups(
+  config: Workspace["workspaceConfig"] | undefined,
+  hasPublishedCustomForms: boolean,
+): NavGroup[] {
+  const toNavItem = (item: ReturnType<typeof workspaceNavigation>[number]["items"][number]): NavItem => ({
+    href: item.href,
+    label: item.label,
+    icon: NAV_ICONS[item.icon as keyof typeof NAV_ICONS],
+    accessGroup: item.accessGroup,
+    excludeSearch: "excludeSearch" in item ? [...item.excludeSearch] : undefined,
+    requiresManageForms: "requiresManageForms" in item ? item.requiresManageForms : false,
+  });
+  return hideUnavailableCustomFormNavigation(
+    workspaceNavigation(config ?? defaultWorkspaceConfig()).map((section) => ({
+      id: section.id,
+      label: section.label,
+      icon: NAV_ICONS[section.icon],
+      items: section.items.map(toNavItem),
+      subsections: section.subsections.map((subsection) => ({
+        id: subsection.id,
+        label: subsection.label,
+        items: subsection.items.map(toNavItem),
+      })),
     })),
-  }));
+    hasPublishedCustomForms,
+  );
 }
 
 export function Splash() {
@@ -167,7 +188,10 @@ export function Shell({ children }: { children: ReactNode }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const search = useRouterState({ select: (s) => s.location.search });
   const role = ws?.role;
-  const navGroups = useMemo(() => navigationGroups(ws?.workspaceConfig), [ws?.workspaceConfig]);
+  const navGroups = useMemo(
+    () => navigationGroups(ws?.workspaceConfig, ws?.hasPublishedCustomForms === true),
+    [ws?.workspaceConfig, ws?.hasPublishedCustomForms],
+  );
   const visibleNavGroups = visibleNavigationGroups(navGroups, role, ws?.effectivePermissions ?? {});
   const { showPasskeyPrompt, dismissPasskeyPrompt } = usePasskeyPrompt();
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -213,6 +237,31 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const toggleGroup = (groupId: string) => {
     setOpenGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
+  };
+
+  const renderNavItem = (item: NavItem) => {
+    const active = navigationItemMatchesLocation(item.href, path, search, item.excludeSearch);
+    const ItemIcon = item.icon;
+    return (
+      <Link
+        key={item.href}
+        to={item.href}
+        onClick={() => setOpen(false)}
+        aria-current={active ? "page" : undefined}
+        className={[
+          "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition-colors select-none",
+          active
+            ? "bg-action text-on-action font-bold shadow-2xs"
+            : "text-muted hover:text-ink hover:bg-paper/70 font-medium",
+        ].join(" ")}
+      >
+        <ItemIcon
+          className={`size-3.5 shrink-0 ${active ? "text-on-action" : "text-muted/80"}`}
+          aria-hidden="true"
+        />
+        <span className="truncate">{item.label}</span>
+      </Link>
+    );
   };
 
   // Close drawer on route change
@@ -453,6 +502,18 @@ export function Shell({ children }: { children: ReactNode }) {
                   const hasActiveChild = group.items.some((item) =>
                     navigationItemMatchesLocation(item.href, path, search, item.excludeSearch),
                   );
+                  const subsectionHrefs = new Set(
+                    group.subsections.flatMap((subsection) =>
+                      subsection.items.map((item) => item.href),
+                    ),
+                  );
+                  const directItems = group.items.filter((item) => !subsectionHrefs.has(item.href));
+                  const visibleSubsections = group.subsections.map((subsection) => ({
+                    ...subsection,
+                    items: subsection.items.filter((item) =>
+                      group.items.some((visibleItem) => visibleItem.href === item.href),
+                    ),
+                  })).filter((subsection) => subsection.items.length > 0);
                   const GroupIcon = group.icon;
 
                   return (
@@ -486,30 +547,15 @@ export function Shell({ children }: { children: ReactNode }) {
 
                       {isGroupOpen && (
                         <div className="relative ml-4 pl-3.5 border-l border-line/60 space-y-0.5 pt-1 pb-1 animate-in fade-in-50 slide-in-from-top-1 duration-150">
-                          {group.items.map((item) => {
-                            const active = navigationItemMatchesLocation(item.href, path, search, item.excludeSearch);
-                            const ItemIcon = item.icon;
-                            return (
-                              <Link
-                                key={item.href}
-                                to={item.href}
-                                onClick={() => setOpen(false)}
-                                aria-current={active ? "page" : undefined}
-                                className={[
-                                  "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition-colors select-none",
-                                  active
-                                    ? "bg-action text-on-action font-bold shadow-2xs"
-                                    : "text-muted hover:text-ink hover:bg-paper/70 font-medium",
-                                ].join(" ")}
-                              >
-                                <ItemIcon
-                                  className={`size-3.5 shrink-0 ${active ? "text-on-action" : "text-muted/80"}`}
-                                  aria-hidden="true"
-                                />
-                                <span className="truncate">{item.label}</span>
-                              </Link>
-                            );
-                          })}
+                          {directItems.map(renderNavItem)}
+                          {visibleSubsections.map((subsection) => (
+                            <div key={subsection.id} className="pt-2">
+                              <p className="truncate px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted">
+                                {subsection.label}
+                              </p>
+                              <div className="grid gap-0.5">{subsection.items.map(renderNavItem)}</div>
+                            </div>
+                          ))}
                         </div>
                       )}
                     </div>

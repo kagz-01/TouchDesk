@@ -50,11 +50,21 @@ import { OpenJobImportPanel } from "./open-job-import-panel";
 import { NotificationSettings } from "./notification-settings";
 import { WorkspaceBuilder } from "./workspace-builder";
 import {
+  filterDashboardMetrics,
   filterDashboardCards,
   filterDashboardAlarms,
   filterDashboardNewRequests,
 } from "@/lib/touchline/dashboard-metrics";
-import { DASHBOARD_CARDS } from "@/lib/touchline/workspace-config";
+import {
+  DASHBOARD_CARDS,
+  DASHBOARD_METRICS,
+  WORKSPACE_MODULES,
+  workspaceNavigation,
+} from "@/lib/touchline/workspace-config";
+import {
+  hideUnavailableCustomFormNavigation,
+  visibleNavigationGroups,
+} from "@/lib/touchline/navigation";
 import { DeliveryPaper, InvoicePaper, JobCardPaper, QuotePaper, RateCardPaper, ReceiptPaper, StatementPaper, type DocumentPrintOptions } from "./paper";
 import { CopyLinkButton, SendDialog } from "./send-dialog";
 import { DEFAULT_DOC_PRINT_OPTIONS, DocumentActionsBar, GenerateDropdown, PrintButton, PrintOptionsDropdown, SaveDropdown, touchlineWhatsAppUrl, triggerSavePdf } from "./print-dialog";
@@ -219,7 +229,25 @@ function useWs() {
   const [ws, setWs] = useState<Workspace | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    getWorkspace().then(setWs).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not open Touchline"));
+    let active = true;
+    const refresh = () => {
+      getWorkspace()
+        .then((next) => {
+          if (active) {
+            setWs(next);
+            setError("");
+          }
+        })
+        .catch((err: unknown) => {
+          if (active) setError(err instanceof Error ? err.message : "Could not refresh Touchline");
+        });
+    };
+    refresh();
+    window.addEventListener("touchdesk:workspace-config-updated", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("touchdesk:workspace-config-updated", refresh);
+    };
   }, []);
   return { ws, error };
 }
@@ -510,8 +538,7 @@ export function DashboardPage() {
   const canViewRequests = hasPermission(permissions, "viewRequests");
   const canViewOperations = hasPermission(permissions, "viewOperations");
   const canViewCommercialPricing = hasPermission(permissions, "viewCommercialPricing");
-  const canViewCustomForms =
-    hasPermission(permissions, "viewForms") || hasPermission(permissions, "manageWorkspace");
+  const canViewCustomForms = hasPermission(permissions, "viewForms");
   const canWriteQuote =
     hasPermission(permissions, "write") && hasPermission(permissions, "viewCommercialPricing");
   const [data, setData] = useState<Awaited<ReturnType<typeof dashboard>> | null>(null);
@@ -631,15 +658,42 @@ export function DashboardPage() {
     financials: canViewFinancials,
     operations: canViewOperations,
     requests: canViewRequests,
-    customForms: canViewCustomForms,
+    customForms: canViewCustomForms && ws?.hasPublishedCustomForms === true,
   });
-  const dashboardCardColumns = visibleDashboardCardIds.length <= 1
+  const visibleCustomMetricIds = new Set(filterDashboardMetrics(
+    DASHBOARD_METRICS.map((metric) => metric.id),
+    { financials: canViewFinancials, operations: canViewOperations },
+  ));
+  const visibleShortcutModuleHrefs = new Set(ws
+    ? visibleNavigationGroups(
+        hideUnavailableCustomFormNavigation(
+          workspaceNavigation(ws.workspaceConfig),
+          ws.hasPublishedCustomForms,
+        ),
+        ws.role,
+        ws.effectivePermissions,
+      ).flatMap((group) => group.items.map((item) => item.href))
+    : []);
+  const visibleCustomDashboardCards = ws?.workspaceConfig.customDashboardCards.filter(
+    (card) => {
+      if (!card.enabled) return false;
+      if (card.kind === "metric") {
+        return visibleCustomMetricIds.has(card.metricId);
+      }
+      const module = WORKSPACE_MODULES.find((item) => item.id === card.moduleId);
+      return Boolean(module && visibleShortcutModuleHrefs.has(module.href));
+    },
+  ) ?? [];
+  const visibleDashboardCardCount = visibleDashboardCardIds.length + visibleCustomDashboardCards.length;
+  const dashboardCardColumns = visibleDashboardCardCount <= 1
     ? "xl:grid-cols-1"
-    : visibleDashboardCardIds.length <= 3
+    : visibleDashboardCardCount <= 3
       ? "xl:grid-cols-3"
       : "xl:grid-cols-4";
-  const dashboardCardPosition = (cardId: (typeof DASHBOARD_CARDS)[number]["id"]) => ({
-    order: configuredDashboardCardIds.indexOf(cardId),
+  const dashboardCardPosition = (cardId: string) => ({
+    order: ws
+      ? ws.workspaceConfig.dashboardCardOrder.indexOf(cardId)
+      : DASHBOARD_CARDS.findIndex((card) => card.id === cardId),
   });
 
   return (
@@ -729,7 +783,7 @@ export function DashboardPage() {
 
       {/* Company-configured cards remain subject to each member's permissions. */}
       <div role="region" aria-label="Dashboard cards" className={`grid grid-cols-1 gap-3.5 sm:grid-cols-2 ${dashboardCardColumns}`}>
-        {visibleDashboardCardIds.length === 0 ? (
+        {visibleDashboardCardCount === 0 ? (
           <p className="rounded-2xl border border-dashed border-line p-4 text-sm text-muted">
             No dashboard cards are available for your role or enabled for this workspace.
           </p>
@@ -863,13 +917,64 @@ export function DashboardPage() {
             className="group rounded-2xl border border-line bg-card p-4 transition-colors hover:border-gold/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
           >
             <div className="flex items-center justify-between text-xs text-muted">
-              <span className="font-semibold uppercase tracking-wider text-[11px]">Custom forms</span>
+              <span className="font-semibold uppercase tracking-wider text-[11px]">Forms</span>
               <FileText className="size-4 text-muted group-hover:text-ink transition-colors" />
             </div>
-            <p className="mt-2.5 font-display text-lg font-bold text-ink">Open team forms</p>
-            <p className="mt-1 text-xs text-muted">Create, complete, and review your company's forms.</p>
+            <p className="mt-2.5 font-display text-lg font-bold text-ink">Open published forms</p>
+            <p className="mt-1 text-xs text-muted">Complete and review forms your company has made available.</p>
           </Link>
         )}
+        {visibleCustomDashboardCards.map((card) => {
+          if (card.kind === "metric") {
+            let value: ReactNode;
+            let valueClassName = "text-ink";
+            switch (card.metricId) {
+              case "collected-mtd":
+                value = <Money cents={selectedStats.collectedThisMonthCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />;
+                break;
+              case "unpaid-invoices":
+                value = <Money cents={selectedStats.owedCents} currencyCode={ws?.company.currencyCode} currencySymbol={ws?.company.currencySymbol} />;
+                break;
+              case "sales-pipeline":
+                value = selectedStats.quotesThisMonth;
+                break;
+              case "production-due":
+                value = selectedStats.jobsDue;
+                if (selectedStats.jobsDue > 0) valueClassName = "text-rose-600 dark:text-rose-400";
+                break;
+            }
+            return (
+              <article
+                key={card.id}
+                style={dashboardCardPosition(card.id)}
+                className="flex flex-col justify-between rounded-2xl border border-line bg-card p-4"
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">{card.label}</p>
+                <p className={`mt-2.5 font-display text-2xl font-black tabular-nums ${valueClassName}`}>{value}</p>
+                <p className="mt-2 text-xs text-muted">{card.description}</p>
+              </article>
+            );
+          }
+          const module = WORKSPACE_MODULES.find((item) => item.id === card.moduleId);
+          if (!module) throw new Error(`Workspace module "${card.moduleId}" is not registered.`);
+          return (
+            <a
+              key={card.id}
+              style={dashboardCardPosition(card.id)}
+              href={module.href}
+              className="group rounded-2xl border border-line bg-card p-4 transition-colors hover:border-gold/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action"
+            >
+              <div className="flex items-center justify-between text-xs text-muted">
+                <span className="font-semibold uppercase tracking-wider text-[11px]">{card.label}</span>
+                <ChevronRight className="size-4 text-muted transition-colors group-hover:text-ink" />
+              </div>
+              <p className="mt-2.5 font-display text-lg font-bold text-ink">
+                {ws?.workspaceConfig.moduleLabels[module.id] ?? module.label}
+              </p>
+              <p className="mt-1 text-xs text-muted">{card.description}</p>
+            </a>
+          );
+        })}
           </>
         )}
       </div>
@@ -12446,7 +12551,11 @@ export function SettingsPage() {
         />
       )}
       {canManageWorkspace && activeTab === "workspace" && (
-        <WorkspaceBuilder initialConfig={ws.workspaceConfig} />
+        <WorkspaceBuilder
+          initialConfig={ws.workspaceConfig}
+          companyName={ws.company.tradingName || ws.company.legalName}
+          hasPublishedCustomForms={ws.hasPublishedCustomForms}
+        />
       )}
 
       {/* ── 1. Company Profile ────────────────────────────────────────────── */}

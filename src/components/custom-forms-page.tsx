@@ -1,16 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowDown,
   ArrowLeft,
-  ArrowUp,
   Archive,
   FileText,
-  Plus,
   Printer,
   Save,
   Send,
   ShieldCheck,
-  Trash2,
   Undo2,
 } from "lucide-react";
 import {
@@ -18,21 +14,13 @@ import {
   listCustomFormSubmissions,
   listCustomFormTemplates,
   saveCustomFormSubmission,
-  saveCustomFormTemplate,
-  setCustomFormTemplateActive,
   transitionCustomFormSubmission,
 } from "@/lib/touchline/api";
 import { hasPermission } from "@/lib/touchline/permissions";
-import {
-  CUSTOM_FORM_FIELD_TYPES,
-  normalizeCustomFormTemplate,
-} from "@/lib/touchline/custom-form-engine";
 import type {
   CustomFormField,
-  CustomFormFieldType,
   CustomFormSubmission,
   CustomFormTemplate,
-  CustomFormTemplateInput,
   CustomFormValue,
 } from "@/lib/touchline/custom-form-engine";
 import type { Workspace } from "@/lib/touchline/types";
@@ -43,31 +31,6 @@ type ResponseEditor = {
   values: Record<string, CustomFormValue>;
   submission?: CustomFormSubmission;
 };
-
-function newField(): CustomFormField {
-  return {
-    id: `field-${crypto.randomUUID().replaceAll("-", "").slice(0, 32)}`,
-    label: "New field",
-    type: "text",
-    required: false,
-    helpText: "",
-    options: [],
-  };
-}
-
-function newTemplate(): CustomFormTemplateInput {
-  return {
-    name: "",
-    category: "General",
-    description: "",
-    active: true,
-    fields: [newField()],
-  };
-}
-
-function cloneTemplate(template: CustomFormTemplate): CustomFormTemplateInput {
-  return { ...template, fields: template.fields.map((field) => ({ ...field, options: [...field.options] })) };
-}
 
 function emptyValues(template: CustomFormTemplate): Record<string, CustomFormValue> {
   return Object.fromEntries(
@@ -91,7 +54,6 @@ export function CustomFormsPage() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [templates, setTemplates] = useState<CustomFormTemplate[]>([]);
   const [submissions, setSubmissions] = useState<CustomFormSubmission[]>([]);
-  const [templateDraft, setTemplateDraft] = useState<CustomFormTemplateInput | null>(null);
   const [responseEditor, setResponseEditor] = useState<ResponseEditor | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [rejecting, setRejecting] = useState(false);
@@ -103,11 +65,10 @@ export function CustomFormsPage() {
     getWorkspace()
       .then(async (nextWorkspace) => {
         const canView = hasPermission(nextWorkspace.effectivePermissions, "viewForms");
-        const canManage = hasPermission(nextWorkspace.effectivePermissions, "manageWorkspace");
-        if (!canView && !canManage) throw new Error("You do not have permission to view or configure custom forms.");
+        if (!canView) throw new Error("You do not have permission to view company forms.");
         const [nextTemplates, nextSubmissions] = await Promise.all([
           listCustomFormTemplates(),
-          canView ? listCustomFormSubmissions() : Promise.resolve([] as CustomFormSubmission[]),
+          listCustomFormSubmissions(),
         ]);
         if (!active) return;
         setWorkspace(nextWorkspace);
@@ -126,7 +87,6 @@ export function CustomFormsPage() {
     };
   }, []);
 
-  const canManageWorkspace = hasPermission(workspace?.effectivePermissions, "manageWorkspace");
   const canManageForms = hasPermission(workspace?.effectivePermissions, "manageForms");
   const canViewForms = hasPermission(workspace?.effectivePermissions, "viewForms");
   const groupedTemplates = useMemo(() => {
@@ -138,25 +98,6 @@ export function CustomFormsPage() {
     }
     return [...groups.entries()];
   }, [templates]);
-
-  const saveTemplate = async () => {
-    if (!templateDraft) return;
-    const saved = await run("Custom form template saved", async () =>
-      saveCustomFormTemplate({ data: normalizeCustomFormTemplate(templateDraft) }),
-    );
-    if (saved) {
-      setTemplates(saved);
-      setTemplateDraft(null);
-    }
-  };
-
-  const changeTemplateAvailability = async (template: CustomFormTemplate) => {
-    const next = await run(
-      template.active ? "Form template archived" : "Form template restored",
-      () => setCustomFormTemplateActive({ data: { id: template.id, active: !template.active } }),
-    );
-    if (next) setTemplates(next);
-  };
 
   const openNewResponse = (template: CustomFormTemplate) => {
     setResponseEditor({ template, values: emptyValues(template) });
@@ -217,13 +158,6 @@ export function CustomFormsPage() {
     }
   };
 
-  const updateField = (fieldId: string, patch: Partial<CustomFormField>) => {
-    setTemplateDraft((current) => current ? ({
-      ...current,
-      fields: current.fields.map((field) => field.id === fieldId ? { ...field, ...patch } : field),
-    }) : current);
-  };
-
   const updateResponseValue = (field: CustomFormField, raw: string | boolean) => {
     setResponseEditor((current) => current ? ({
       ...current,
@@ -247,106 +181,14 @@ export function CustomFormsPage() {
     <main className="grid gap-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-black tracking-tight sm:text-3xl">Custom Forms</h1>
-          <p className="mt-1 text-sm text-muted">Create reusable forms for the way your company works, then track submissions and approvals.</p>
+          <h1 className="font-display text-2xl font-black tracking-tight sm:text-3xl">Forms</h1>
+          <p className="mt-1 text-sm text-muted">Complete published company forms and track their submissions.</p>
         </div>
-        {!templateDraft && !responseEditor && canManageWorkspace && (
-          <Button variant="gold" onClick={() => setTemplateDraft(newTemplate())}>
-            <Plus className="size-4" />
-            Build a form
-          </Button>
-        )}
       </header>
 
       {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm text-danger">{error}</p>}
 
-      {templateDraft ? (
-        <Panel
-          title={templateDraft.id ? "Edit form template" : "Build a form template"}
-          action={<Button variant="ghost" onClick={() => setTemplateDraft(null)}><ArrowLeft className="size-4" />Back to forms</Button>}
-        >
-          <div className="grid gap-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Form name">
-                <TextInput value={templateDraft.name} maxLength={80} onChange={(event) => setTemplateDraft((current) => current ? { ...current, name: event.target.value } : current)} placeholder="e.g. Equipment request" />
-              </Field>
-              <Field label="Category">
-                <TextInput value={templateDraft.category} maxLength={48} onChange={(event) => setTemplateDraft((current) => current ? { ...current, category: event.target.value } : current)} placeholder="e.g. Operations" />
-              </Field>
-              <div className="sm:col-span-2">
-                <Field label="Description" hint="Briefly explain when staff should use this form.">
-                  <TextArea value={templateDraft.description} maxLength={240} onChange={(event) => setTemplateDraft((current) => current ? { ...current, description: event.target.value } : current)} />
-                </Field>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-display text-lg font-bold">Fields</h2>
-                <p className="text-xs text-muted">Choose a field type, label, and whether staff must complete it.</p>
-              </div>
-              <Button variant="ghost" onClick={() => setTemplateDraft((current) => current ? { ...current, fields: [...current.fields, newField()] } : current)}>
-                <Plus className="size-4" />Add field
-              </Button>
-            </div>
-
-            {templateDraft.fields.map((field, index) => (
-              <section key={field.id} className="grid gap-3 rounded-2xl border border-line bg-background/40 p-3 sm:p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold">Field {index + 1}</h3>
-                  <div className="flex items-center gap-1">
-                    <Button type="button" variant="ghost" className="min-h-10 px-3" aria-label={`Move field ${index + 1} up`} disabled={index === 0} onClick={() => setTemplateDraft((current) => {
-                      if (!current) return current;
-                      const fields = [...current.fields];
-                      [fields[index - 1], fields[index]] = [fields[index]!, fields[index - 1]!];
-                      return { ...current, fields };
-                    })}><ArrowUp className="size-4" /></Button>
-                    <Button type="button" variant="ghost" className="min-h-10 px-3" aria-label={`Move field ${index + 1} down`} disabled={index === templateDraft.fields.length - 1} onClick={() => setTemplateDraft((current) => {
-                      if (!current) return current;
-                      const fields = [...current.fields];
-                      [fields[index + 1], fields[index]] = [fields[index]!, fields[index + 1]!];
-                      return { ...current, fields };
-                    })}><ArrowDown className="size-4" /></Button>
-                    <Button type="button" variant="danger" className="min-h-10 px-3" aria-label={`Remove field ${index + 1}`} disabled={templateDraft.fields.length === 1} onClick={() => setTemplateDraft((current) => current ? { ...current, fields: current.fields.filter((item) => item.id !== field.id) } : current)}><Trash2 className="size-4" /></Button>
-                  </div>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Field label">
-                    <TextInput value={field.label} maxLength={80} onChange={(event) => updateField(field.id, { label: event.target.value })} />
-                  </Field>
-                  <Field label="Field type">
-                    <Select value={field.type} onChange={(event) => {
-                      const type = event.target.value as CustomFormFieldType;
-                      updateField(field.id, { type, options: type === "select" ? ["Option 1", "Option 2"] : [] });
-                    }}>
-                      {CUSTOM_FORM_FIELD_TYPES.map((type) => <option key={type} value={type}>{type === "text" ? "Short text" : type === "textarea" ? "Long text" : type === "checkbox" ? "Checkbox" : type === "select" ? "Choose from a list" : type === "date" ? "Date" : "Number"}</option>)}
-                    </Select>
-                  </Field>
-                  <Field label="Help text (optional)">
-                    <TextInput value={field.helpText} maxLength={240} onChange={(event) => updateField(field.id, { helpText: event.target.value })} />
-                  </Field>
-                  <label className="flex min-h-12 items-center gap-2 rounded-xl border border-line px-3 text-sm text-muted">
-                    <input type="checkbox" checked={field.required} onChange={(event) => updateField(field.id, { required: event.target.checked })} className="accent-gold-deep" />
-                    Required field
-                  </label>
-                  {field.type === "select" && (
-                    <div className="sm:col-span-2">
-                      <Field label="Choices" hint="Enter one choice per line; provide at least two unique choices.">
-                        <TextArea value={field.options.join("\n")} onChange={(event) => updateField(field.id, { options: event.target.value.split("\n") })} />
-                      </Field>
-                    </div>
-                  )}
-                </div>
-              </section>
-            ))}
-
-            <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setTemplateDraft(null)}>Cancel</Button>
-              <Button variant="gold" onClick={() => void saveTemplate()}><Save className="size-4" />Save template</Button>
-            </div>
-          </div>
-        </Panel>
-      ) : responseEditor ? (
+      {responseEditor ? (
         <div className="grid gap-4">
           <header className="no-print flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -467,10 +309,10 @@ export function CustomFormsPage() {
         </div>
       ) : (
         <>
-          {(canViewForms || canManageWorkspace) && (
-            <Panel title={canManageWorkspace ? "Form templates" : "Available forms"}>
+          {canViewForms && (
+            <Panel title="Published forms">
               {groupedTemplates.length === 0 ? (
-                <Empty text="No custom forms yet. Build a reusable template for the information your team needs to collect." />
+                <Empty text="No published forms are available yet. Your workspace administrator can create and publish company forms in Settings." />
               ) : (
                 <div className="grid gap-4">
                   {groupedTemplates.map(([category, items]) => (
@@ -484,16 +326,10 @@ export function CustomFormsPage() {
                                 <h4 className="font-semibold">{template.name}</h4>
                                 <p className="mt-0.5 text-xs text-muted">{template.description || `${template.fields.length} fields`}</p>
                               </div>
-                              {!template.active && <Pill>Archived</Pill>}
                             </div>
                             <p className="mt-2 text-xs text-muted">{template.fields.length} fields · {template.fields.filter((field) => field.required).length} required</p>
                             <div className="mt-3 flex flex-wrap justify-end gap-2">
                               {template.active && canManageForms && canViewForms && <Button variant="gold" className="min-h-10 px-3" onClick={() => openNewResponse(template)}><FileText className="size-4" />Use form</Button>}
-                              {canManageWorkspace && <Button variant="ghost" className="min-h-10 px-3" onClick={() => setTemplateDraft(cloneTemplate(template))}><FileText className="size-4" />Edit</Button>}
-                              {canManageWorkspace && <Button variant="ghost" className="min-h-10 px-3" onClick={() => void changeTemplateAvailability(template)}>
-                                {template.active ? <Archive className="size-4" /> : <Undo2 className="size-4" />}
-                                {template.active ? "Archive" : "Restore"}
-                              </Button>}
                             </div>
                           </article>
                         ))}
