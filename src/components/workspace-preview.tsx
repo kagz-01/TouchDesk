@@ -361,27 +361,38 @@ export function WorkspacePreview({
                     <h3 className="mt-1 font-display text-xl font-bold text-ink">{template.name || "Untitled form"}</h3>
                     {template.description && <p className="mt-1 text-sm text-muted">{template.description}</p>}
                   </div>
-                  <div className="grid gap-3 rounded-2xl border border-line bg-card p-4 sm:grid-cols-2 sm:p-5">
-                    {template.fields.map((field) => (
-                      <label key={field.id} className={`grid gap-1.5 text-xs font-semibold text-ink ${field.type === "textarea" || field.type === "select" ? "sm:col-span-2" : ""}`}>
-                        <span>{field.label || "Untitled field"}{field.required && <span className="text-danger"> *</span>}</span>
-                        {field.type === "select" ? (
-                          <select disabled className="min-h-11 rounded-xl border border-line bg-background px-3 text-sm text-muted">
-                            <option>Choose an option</option>
-                            {field.options.map((option) => <option key={option}>{option}</option>)}
-                          </select>
-                        ) : field.type === "checkbox" ? (
-                          <span className="flex min-h-11 items-center gap-2 rounded-xl border border-line px-3 text-sm font-normal text-muted">
-                            <input type="checkbox" disabled /> Yes
-                          </span>
-                        ) : field.type === "textarea" ? (
-                          <textarea disabled rows={3} className="rounded-xl border border-line bg-background px-3 py-2 text-sm" />
-                        ) : (
-                          <input disabled type={field.type === "number" || field.type === "date" ? field.type : "text"} className="min-h-11 rounded-xl border border-line bg-background px-3 text-sm" />
-                        )}
-                        {field.helpText && <span className="font-normal text-muted">{field.helpText}</span>}
-                      </label>
-                    ))}
+                  <div className="grid gap-4 rounded-2xl border border-line bg-card p-4 sm:p-5">
+                    {template.sections.map((section) => {
+                      const fields = template.fields.filter((field) => field.sectionId === section.id);
+                      if (fields.length === 0) return null;
+                      return (
+                        <section key={section.id} className="grid gap-3">
+                          <h4 className="border-b border-line pb-2 font-display text-sm font-bold text-ink">{section.label}</h4>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            {fields.map((field) => (
+                              <label key={field.id} className={`grid gap-1.5 text-xs font-semibold text-ink ${field.type === "textarea" || field.type === "select" ? "sm:col-span-2" : ""}`}>
+                                <span>{field.label || "Untitled field"}{field.required && <span className="text-danger"> *</span>}</span>
+                                {field.type === "select" ? (
+                                  <select disabled className="min-h-11 rounded-xl border border-line bg-background px-3 text-sm text-muted">
+                                    <option>Choose an option</option>
+                                    {field.options.map((option) => <option key={option}>{option}</option>)}
+                                  </select>
+                                ) : field.type === "checkbox" ? (
+                                  <span className="flex min-h-11 items-center gap-2 rounded-xl border border-line px-3 text-sm font-normal text-muted">
+                                    <input type="checkbox" disabled /> Yes
+                                  </span>
+                                ) : field.type === "textarea" ? (
+                                  <textarea disabled rows={3} className="rounded-xl border border-line bg-background px-3 py-2 text-sm" />
+                                ) : (
+                                  <input disabled type={field.type === "number" || field.type === "date" ? field.type : "text"} className="min-h-11 rounded-xl border border-line bg-background px-3 text-sm" />
+                                )}
+                                {field.helpText && <span className="font-normal text-muted">{field.helpText}</span>}
+                              </label>
+                            ))}
+                          </div>
+                        </section>
+                      );
+                    })}
                     <div className="flex justify-end border-t border-line pt-3 sm:col-span-2">
                       <span className="rounded-xl bg-ink px-4 py-2 text-xs font-semibold text-white/60">Submit form</span>
                     </div>

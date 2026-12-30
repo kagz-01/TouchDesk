@@ -50,6 +50,15 @@ function displayValue(field: CustomFormField, value: CustomFormValue | undefined
   return String(value);
 }
 
+function formSections(template: CustomFormTemplate) {
+  return template.sections
+    .map((section) => ({
+      ...section,
+      fields: template.fields.filter((field) => field.sectionId === section.id),
+    }))
+    .filter((section) => section.fields.length > 0);
+}
+
 export function CustomFormsPage() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [templates, setTemplates] = useState<CustomFormTemplate[]>([]);
@@ -205,11 +214,15 @@ export function CustomFormsPage() {
           {!responseIsReadOnly && (
             <div className="no-print">
               <Panel title="Fill in response">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {responseEditor.template.fields.map((field) => {
-                    const value = responseEditor.values[field.id] ?? (field.type === "checkbox" ? false : "");
-                    return (
-                      <div key={field.id}>
+                <div className="grid gap-5">
+                  {formSections(responseEditor.template).map((section) => (
+                    <section key={section.id} className="grid gap-3">
+                      <h3 className="border-b border-line pb-2 font-display text-base font-bold">{section.label}</h3>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {section.fields.map((field) => {
+                          const value = responseEditor.values[field.id] ?? (field.type === "checkbox" ? false : "");
+                          return (
+                            <div key={field.id}>
                         {field.type === "checkbox" ? (
                           <label className="flex min-h-12 items-center gap-2 rounded-xl border border-line px-3 text-sm">
                             <input type="checkbox" checked={value === true} onChange={(event) => updateResponseValue(field, event.target.checked)} className="accent-gold-deep" />
@@ -236,9 +249,12 @@ export function CustomFormsPage() {
                             />
                           </Field>
                         )}
+                            </div>
+                          );
+                        })}
                       </div>
-                    );
-                  })}
+                    </section>
+                  ))}
                 </div>
               </Panel>
             </div>
@@ -259,16 +275,23 @@ export function CustomFormsPage() {
             <div className="mt-5">
               <h3 className="font-display text-xl font-bold">{responseEditor.template.name}</h3>
               {responseEditor.template.description && <p className="mt-1 text-sm text-muted">{responseEditor.template.description}</p>}
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                {responseEditor.template.fields.map((field) => {
-                  const value = responseEditor.values[field.id] ?? (field.type === "checkbox" ? false : "");
-                  return (
-                    <div key={field.id} className="rounded-xl border-b border-line/60 px-1 py-2">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-muted">{field.label}</p>
-                      <p className="mt-1 whitespace-pre-wrap text-sm font-medium">{displayValue(field, value)}</p>
+              <div className="mt-4 grid gap-5">
+                {formSections(responseEditor.template).map((section) => (
+                  <section key={section.id} className="grid gap-2">
+                    <h4 className="border-b border-line pb-2 font-display text-sm font-bold">{section.label}</h4>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {section.fields.map((field) => {
+                        const value = responseEditor.values[field.id] ?? (field.type === "checkbox" ? false : "");
+                        return (
+                          <div key={field.id} className="rounded-xl border-b border-line/60 px-1 py-2">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-muted">{field.label}</p>
+                            <p className="mt-1 whitespace-pre-wrap text-sm font-medium">{displayValue(field, value)}</p>
+                          </div>
+                        );
+                      })}
                     </div>
-                  );
-                })}
+                  </section>
+                ))}
               </div>
             </div>
             {responseEditor.submission && (

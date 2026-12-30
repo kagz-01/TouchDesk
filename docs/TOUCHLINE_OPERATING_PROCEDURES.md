@@ -45,15 +45,17 @@ Touchline's approved internal operations record, not in this public repository.
    do not delete business records, change role permissions, or grant access to
    financial or operational information. Staff only see metric cards and
    shortcuts allowed by their role.
-3. Create reusable company forms in Settings > Workspace Builder. Preview the
-   form in the workspace before saving it as a draft or publishing it. The
-   workspace preview can simulate an active company role; sample dashboard
-   values are placeholders, not live records. Only published, active forms
-   appear in the shared Forms entry for staff; drafts remain in the manager's
-   form library. Shortcuts cannot use arbitrary external URLs. Custom metrics
-   are selected from the approved, permission-scoped library; arbitrary
-   formulas, external data sources, and user-created executable widgets are
-   not supported.
+3. Create reusable company forms in Settings > Workspace Builder. A form can
+   contain up to 12 named sections and 40 supported fields; arrange sections
+   and assign each field to its section. Preview the form in the workspace
+   before saving it as a draft or publishing it. The workspace preview can
+   simulate an active company role; sample dashboard values are placeholders,
+   not live records. Only published, active forms appear in the shared Forms
+   entry for staff; drafts remain in the manager's form library. Responses
+   retain field IDs, so reorganizing sections does not change response keys.
+   Shortcuts cannot use arbitrary external URLs. Custom metrics are selected
+   from the approved, permission-scoped library; arbitrary formulas, external
+   data sources, and user-created executable widgets are not supported.
 4. Staff with View Forms can access published templates and submissions;
    Manage Forms is additionally required to save drafts, submit responses, and
    process approvals. Each response retains the template version used at

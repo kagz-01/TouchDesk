@@ -222,7 +222,8 @@ scale or recurring revenue base.
 - extend current company-specific job-stage labels/order to support validated
   configurable stages and transitions;
 - approval thresholds;
-- custom fields and forms;
+- extend the current custom form builder with richer field rules and form
+  workflows;
 - numbering and document templates;
 - mandatory evidence;
 - configurable terminology;

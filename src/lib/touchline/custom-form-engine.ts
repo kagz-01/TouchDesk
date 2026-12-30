@@ -12,11 +12,17 @@ export type CustomFormValue = string | number | boolean;
 
 export type CustomFormField = {
   id: string;
+  sectionId: string;
   label: string;
   type: CustomFormFieldType;
   required: boolean;
   helpText: string;
   options: string[];
+};
+
+export type CustomFormSection = {
+  id: string;
+  label: string;
 };
 
 export type CustomFormTemplate = {
@@ -26,6 +32,7 @@ export type CustomFormTemplate = {
   description: string;
   active: boolean;
   published: boolean;
+  sections: CustomFormSection[];
   fields: CustomFormField[];
 };
 
@@ -50,6 +57,7 @@ export type CustomFormSubmission = {
 export type CustomFormTemplateInput = Omit<CustomFormTemplate, "id"> & { id?: string };
 
 const FIELD_ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
+const SECTION_ID = /^section-[a-z0-9_-]{1,39}$/;
 const TEMPLATE_ID = /^[a-zA-Z0-9_-]{1,80}$/;
 const knownFieldTypes = new Set<string>(CUSTOM_FORM_FIELD_TYPES);
 const MAX_FORM_VALUE_LENGTH = 20_000;
@@ -84,6 +92,22 @@ export function normalizeCustomFormTemplate(input: unknown): CustomFormTemplateI
   if (input.published !== undefined && typeof input.published !== "boolean") {
     throw new Error("Custom form publication status must be selected.");
   }
+  const rawSections = input.sections === undefined
+    ? [{ id: "section-general", label: "General" }]
+    : input.sections;
+  if (!Array.isArray(rawSections) || rawSections.length < 1 || rawSections.length > 12) {
+    throw new Error("A custom form must have between 1 and 12 sections.");
+  }
+  const sectionIds = new Set<string>();
+  const sections = rawSections.map((rawSection): CustomFormSection => {
+    if (!isRecord(rawSection)) throw new Error("A custom form section is incomplete.");
+    const id = text(rawSection.id, "Section identifier", 48);
+    if (!SECTION_ID.test(id) || sectionIds.has(id)) {
+      throw new Error("Custom form section identifiers must be unique and valid.");
+    }
+    sectionIds.add(id);
+    return { id, label: text(rawSection.label, "Section name", 48) };
+  });
   const ids = new Set<string>();
   const fields = input.fields.map((rawField): CustomFormField => {
     if (!isRecord(rawField)) throw new Error("A custom form field is incomplete.");
@@ -92,6 +116,12 @@ export function normalizeCustomFormTemplate(input: unknown): CustomFormTemplateI
     ids.add(id);
     if (typeof rawField.type !== "string" || !knownFieldTypes.has(rawField.type)) {
       throw new Error("Choose a supported custom form field type.");
+    }
+    const sectionId = rawField.sectionId === undefined
+      ? sections[0]!.id
+      : text(rawField.sectionId, "Field section", 48);
+    if (!sectionIds.has(sectionId)) {
+      throw new Error("Every custom form field must belong to an existing section.");
     }
     if (typeof rawField.required !== "boolean") throw new Error("Choose whether the field is required.");
     const options = rawField.type === "select"
@@ -108,6 +138,7 @@ export function normalizeCustomFormTemplate(input: unknown): CustomFormTemplateI
       : [];
     return {
       id,
+      sectionId,
       label: text(rawField.label, "Field label", 80),
       type: rawField.type as CustomFormFieldType,
       required: rawField.required,
@@ -124,6 +155,7 @@ export function normalizeCustomFormTemplate(input: unknown): CustomFormTemplateI
     description: text(input.description ?? "", "Form description", 240, true),
     active: input.active ?? true,
     published: input.published ?? false,
+    sections,
     fields,
   };
 }

@@ -591,9 +591,13 @@ shared lifecycle, role grants, linked supplier/job/quotation/invoice
 references, line items, rejection/cancellation reasons, and submitted,
 approved, and prepared attribution.
 
-**Work:** Add company-specific form templates, custom fields, stage-specific
-approval limits, required evidence, notifications, numbering, signatures,
-version history, and report/export views. Promote proven form patterns into
+**Implemented:** A company-scoped form builder supports reusable templates,
+supported custom fields, up to 12 named/reordered sections, field assignment,
+workspace preview, draft/publish, and immutable submission snapshots.
+
+**Work:** Add stage-specific approval limits, required evidence, notifications,
+numbering, signatures, version history, and report/export views. Improve the
+builder with validated customer needs, and promote proven form patterns into
 standard reusable templates rather than maintaining one-off layouts.
 
 **Done when:** A pilot company can configure its common internal forms without

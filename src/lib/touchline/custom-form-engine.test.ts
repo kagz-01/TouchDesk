@@ -25,6 +25,58 @@ test("custom form templates accept supported fields and normalize optional prope
   assert.equal(template.published, false);
   assert.equal(template.category, "Operations");
   assert.equal(template.fields.length, 6);
+  assert.deepEqual(template.sections, [{ id: "section-general", label: "General" }]);
+  assert.ok(template.fields.every((field) => field.sectionId === "section-general"));
+});
+
+test("custom form sections preserve their order and validate field assignments", () => {
+  const template = normalizeCustomFormTemplate({
+    ...templateInput,
+    sections: [
+      { id: "section-details", label: "Request details" },
+      { id: "section-approval", label: "Approval" },
+    ],
+    fields: templateInput.fields.map((field, index) => ({
+      ...field,
+      sectionId: index === 5 ? "section-approval" : "section-details",
+    })),
+  });
+  assert.deepEqual(template.sections.map((section) => section.label), ["Request details", "Approval"]);
+  assert.ok(template.fields.slice(0, 5).every((field) => field.sectionId === "section-details"));
+  assert.equal(template.fields[5]?.sectionId, "section-approval");
+
+  const groupedField = normalizeCustomFormTemplate({
+    ...templateInput,
+    sections: [{ id: "section-approval", label: "Approval" }],
+    fields: [{ ...templateInput.fields[0]!, sectionId: "section-approval" }],
+  });
+  assert.deepEqual(normalizeCustomFormValues(groupedField.fields, {
+    "request-title": "Preserve response keys",
+  }), { "request-title": "Preserve response keys" });
+
+  assert.throws(() => normalizeCustomFormTemplate({
+    ...templateInput,
+    sections: [{ id: "section-details", label: "Details" }],
+    fields: templateInput.fields.map((field) => ({ ...field, sectionId: "section-missing" })),
+  }), /existing section/);
+});
+
+test("custom form sections reject duplicate identifiers, empty sets, and invalid bounds", () => {
+  assert.throws(() => normalizeCustomFormTemplate({
+    ...templateInput,
+    sections: [
+      { id: "section-details", label: "Details" },
+      { id: "section-details", label: "Duplicate" },
+    ],
+  }), /identifiers must be unique/);
+  assert.throws(() => normalizeCustomFormTemplate({ ...templateInput, sections: [] }), /between 1 and 12 sections/);
+  assert.throws(() => normalizeCustomFormTemplate({
+    ...templateInput,
+    sections: Array.from({ length: 13 }, (_, index) => ({
+      id: `section-${index}`,
+      label: `Section ${index}`,
+    })),
+  }), /between 1 and 12 sections/);
 });
 
 test("custom form publication is explicit and must be a boolean", () => {

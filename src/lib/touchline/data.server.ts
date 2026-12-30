@@ -103,7 +103,6 @@ import {
   parseCustomFormJson,
 } from "./custom-form-engine.ts";
 import type {
-  CustomFormField,
   CustomFormSubmission,
   CustomFormTemplate,
   CustomFormValue,
@@ -6763,6 +6762,10 @@ function objectRecord(value: unknown, label: string): Record<string, unknown> {
 }
 
 function mapCustomFormTemplate(row: Row): CustomFormTemplate {
+  const savedFields = parseCustomFormJson<unknown>(s(row, "fields_json"), "Custom form fields");
+  const savedSchema = Array.isArray(savedFields)
+    ? { fields: savedFields }
+    : objectRecord(savedFields, "Custom form schema");
   const template = normalizeCustomFormTemplate({
     id: s(row, "id"),
     name: s(row, "name"),
@@ -6770,7 +6773,8 @@ function mapCustomFormTemplate(row: Row): CustomFormTemplate {
     description: s(row, "description"),
     active: b(row, "active"),
     published: b(row, "published"),
-    fields: parseCustomFormJson<CustomFormField[]>(s(row, "fields_json"), "Custom form fields"),
+    sections: savedSchema.sections,
+    fields: savedSchema.fields,
   });
   if (!template.id) throw new Error("Custom form template identifier is missing.");
   return { ...template, id: template.id };
@@ -6853,7 +6857,7 @@ export async function saveCustomFormTemplate(userId: string, input: unknown) {
       name = ${template.name},
       category = ${template.category},
       description = ${template.description},
-      fields_json = ${JSON.stringify(template.fields)},
+      fields_json = ${JSON.stringify({ version: 1, sections: template.sections, fields: template.fields })},
       active = ${template.active},
       published = ${template.published},
       updated_at = now()
@@ -6863,7 +6867,8 @@ export async function saveCustomFormTemplate(userId: string, input: unknown) {
       id, company_id, name, category, description, fields_json, active, published, created_by
     ) values (
       ${templateId}, ${c.companyId}, ${template.name}, ${template.category},
-      ${template.description}, ${JSON.stringify(template.fields)}, ${template.active}, ${template.published}, ${c.userId}
+      ${template.description}, ${JSON.stringify({ version: 1, sections: template.sections, fields: template.fields })},
+      ${template.active}, ${template.published}, ${c.userId}
     )`;
   }
   await audit(c, current ? "update" : "create", "custom_form_template", templateId, template.name);

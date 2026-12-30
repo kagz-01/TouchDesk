@@ -13,6 +13,7 @@ import {
 import type {
   CustomFormField,
   CustomFormFieldType,
+  CustomFormSection,
   CustomFormTemplate,
   CustomFormTemplateInput,
 } from "@/lib/touchline/custom-form-engine";
@@ -21,9 +22,10 @@ import type { WorkspaceConfig } from "@/lib/touchline/workspace-config";
 import { Button, Empty, Field, Panel, Pill, Select, Spinner, TextArea, TextInput, run } from "./ui";
 import { WorkspacePreview } from "./workspace-preview";
 
-function newField(): CustomFormField {
+function newField(sectionId: string): CustomFormField {
   return {
     id: `field-${crypto.randomUUID().replaceAll("-", "").slice(0, 32)}`,
+    sectionId,
     label: "New field",
     type: "text",
     required: false,
@@ -39,13 +41,15 @@ function newTemplate(): CustomFormTemplateInput {
     description: "",
     active: true,
     published: false,
-    fields: [newField()],
+    sections: [{ id: "section-general", label: "General" }],
+    fields: [newField("section-general")],
   };
 }
 
 function cloneTemplate(template: CustomFormTemplate): CustomFormTemplateInput {
   return {
     ...template,
+    sections: template.sections.map((section) => ({ ...section })),
     fields: template.fields.map((field) => ({ ...field, options: [...field.options] })),
   };
 }
@@ -103,6 +107,38 @@ export function CustomFormAdmin({
       ...current,
       fields: current.fields.map((field) => field.id === fieldId ? { ...field, ...patch } : field),
     }));
+  };
+
+  const addSection = () => {
+    updateDraft((current) => current.sections.length >= 12 ? current : ({
+      ...current,
+      sections: [...current.sections, {
+        id: `section-${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`,
+        label: "New section",
+      }],
+    }));
+  };
+
+  const updateSection = (sectionId: string, patch: Partial<CustomFormSection>) => {
+    updateDraft((current) => ({
+      ...current,
+      sections: current.sections.map((section) => section.id === sectionId ? { ...section, ...patch } : section),
+    }));
+  };
+
+  const removeSection = (sectionId: string) => {
+    updateDraft((current) => {
+      if (current.sections.length <= 1) return current;
+      const sections = current.sections.filter((section) => section.id !== sectionId);
+      const destinationId = sections[0]!.id;
+      return {
+        ...current,
+        sections,
+        fields: current.fields.map((field) => field.sectionId === sectionId
+          ? { ...field, sectionId: destinationId }
+          : field),
+      };
+    });
   };
 
   const openDraft = (template?: CustomFormTemplate) => {
@@ -183,10 +219,70 @@ export function CustomFormAdmin({
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="font-display text-lg font-bold">Form fields</h3>
-                <p className="text-xs text-muted">Choose each field’s type, label, and whether it is required.</p>
+                <h3 className="font-display text-lg font-bold">Form sections</h3>
+                <p className="text-xs text-muted">Group related questions so longer forms are easier to complete.</p>
               </div>
-              <Button type="button" variant="ghost" onClick={() => updateDraft((current) => ({ ...current, fields: [...current.fields, newField()] }))}>
+              <Button type="button" variant="ghost" disabled={draft.sections.length >= 12} onClick={addSection}>
+                <Plus className="size-4" />Add section
+              </Button>
+            </div>
+            <div className="grid gap-2">
+              {draft.sections.map((section, index) => (
+                <div key={section.id} className="flex flex-wrap items-end gap-2 rounded-xl border border-line bg-background/40 p-3">
+                  <div className="min-w-48 flex-1">
+                    <Field label={`Section ${index + 1}`}>
+                      <TextInput
+                        value={section.label}
+                        maxLength={48}
+                        onChange={(event) => updateSection(section.id, { label: event.target.value })}
+                      />
+                    </Field>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="min-h-10 px-3"
+                    aria-label={`Move section ${index + 1} up`}
+                    disabled={index === 0}
+                    onClick={() => updateDraft((current) => {
+                      const sections = [...current.sections];
+                      [sections[index - 1], sections[index]] = [sections[index]!, sections[index - 1]!];
+                      return { ...current, sections };
+                    })}
+                  ><ArrowUp className="size-4" /></Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="min-h-10 px-3"
+                    aria-label={`Move section ${index + 1} down`}
+                    disabled={index === draft.sections.length - 1}
+                    onClick={() => updateDraft((current) => {
+                      const sections = [...current.sections];
+                      [sections[index + 1], sections[index]] = [sections[index]!, sections[index + 1]!];
+                      return { ...current, sections };
+                    })}
+                  ><ArrowDown className="size-4" /></Button>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    className="min-h-10 px-3"
+                    aria-label={`Delete section ${index + 1}`}
+                    disabled={draft.sections.length === 1}
+                    onClick={() => removeSection(section.id)}
+                  ><Trash2 className="size-4" /></Button>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-lg font-bold">Form fields</h3>
+                <p className="text-xs text-muted">Choose each field’s section, type, label, and whether it is required.</p>
+              </div>
+              <Button type="button" variant="ghost" onClick={() => updateDraft((current) => ({
+                ...current,
+                fields: [...current.fields, newField(current.sections[0]!.id)],
+              }))}>
                 <Plus className="size-4" />Add field
               </Button>
             </div>
@@ -215,6 +311,11 @@ export function CustomFormAdmin({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="Field label">
                     <TextInput value={field.label} maxLength={80} onChange={(event) => updateField(field.id, { label: event.target.value })} />
+                  </Field>
+                  <Field label="Section">
+                    <Select value={field.sectionId} onChange={(event) => updateField(field.id, { sectionId: event.target.value })}>
+                      {draft.sections.map((section) => <option key={section.id} value={section.id}>{section.label}</option>)}
+                    </Select>
                   </Field>
                   <Field label="Field type">
                     <Select value={field.type} onChange={(event) => {
