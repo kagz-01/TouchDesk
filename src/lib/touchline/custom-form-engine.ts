@@ -68,6 +68,20 @@ export type CustomFormTemplateVersion = {
   changedAt: string;
 };
 
+export function draftFromCustomFormVersion(
+  current: CustomFormTemplate,
+  version: CustomFormTemplateVersion,
+): CustomFormTemplateInput {
+  return {
+    ...current,
+    name: version.template.name,
+    category: version.template.category,
+    description: version.template.description,
+    sections: version.template.sections.map((section) => ({ ...section })),
+    fields: version.template.fields.map((field) => ({ ...field, options: [...field.options] })),
+  };
+}
+
 const FIELD_ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 const SECTION_ID = /^section-[a-z0-9_-]{1,39}$/;
 const TEMPLATE_ID = /^[a-zA-Z0-9_-]{1,80}$/;

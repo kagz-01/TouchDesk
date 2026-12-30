@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  draftFromCustomFormVersion,
   normalizeCustomFormTemplate,
   normalizeCustomFormValues,
   parseCustomFormTemplateContent,
@@ -110,6 +111,35 @@ test("custom form version snapshots preserve the saved structure and reject inva
   assert.deepEqual(parseCustomFormTemplateContent(JSON.stringify(content)), content);
   assert.throws(() => parseCustomFormTemplateContent("{"), /not valid JSON/);
   assert.throws(() => parseCustomFormTemplateContent({ ...content, fields: [] }), /between 1 and 40 fields/);
+});
+
+test("loading an earlier version preserves template identity and status for review before saving", () => {
+  const normalizedCurrent = normalizeCustomFormTemplate({
+    ...templateInput,
+    id: "form-1",
+    published: true,
+  });
+  if (!normalizedCurrent.id) throw new Error("Expected current template to have an id.");
+  const current = { ...normalizedCurrent, id: normalizedCurrent.id };
+  const earlier = normalizeCustomFormTemplate({
+    ...templateInput,
+    name: "Earlier form name",
+    description: "Earlier description.",
+    sections: [{ id: "section-details", label: "Details" }],
+    fields: [{ ...templateInput.fields[0], sectionId: "section-details" }],
+  });
+  const draft = draftFromCustomFormVersion(current, {
+    version: 1,
+    template: parseCustomFormTemplateContent(earlier),
+    changedByName: "Admin",
+    changedAt: "2026-12-30T00:00:00.000Z",
+  });
+  assert.equal(draft.id, "form-1");
+  assert.equal(draft.active, true);
+  assert.equal(draft.published, true);
+  assert.equal(draft.name, "Earlier form name");
+  assert.equal(draft.fields[0]?.sectionId, "section-details");
+  assert.notEqual(draft.fields[0]?.options, current.fields[0]?.options);
 });
 
 test("custom form publication is explicit and must be a boolean", () => {

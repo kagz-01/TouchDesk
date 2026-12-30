@@ -9,6 +9,7 @@ import {
 } from "@/lib/touchline/api";
 import {
   CUSTOM_FORM_FIELD_TYPES,
+  draftFromCustomFormVersion,
   normalizeCustomFormTemplate,
 } from "@/lib/touchline/custom-form-engine";
 import type {
@@ -74,6 +75,7 @@ export function CustomFormAdmin({
   const [versionHistoryLoading, setVersionHistoryLoading] = useState(false);
   const [versionHistoryError, setVersionHistoryError] = useState("");
   const versionHistoryRequest = useRef(0);
+  const [versionRestoreNotice, setVersionRestoreNotice] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewViewed, setPreviewViewed] = useState(false);
   const [previewedConfig, setPreviewedConfig] = useState("");
@@ -150,6 +152,7 @@ export function CustomFormAdmin({
 
   const openDraft = (template?: CustomFormTemplate) => {
     setDraft(template ? cloneTemplate(template) : newTemplate());
+    setVersionRestoreNotice("");
     setPreviewOpen(false);
     setPreviewViewed(false);
     setPreviewedConfig("");
@@ -168,6 +171,7 @@ export function CustomFormAdmin({
       if (saved) {
         setTemplates(saved);
         setDraft(null);
+        setVersionRestoreNotice("");
         setPreviewOpen(false);
         setPreviewViewed(false);
         setPreviewedConfig("");
@@ -216,6 +220,18 @@ export function CustomFormAdmin({
     }
   };
 
+  const loadVersionInEditor = (template: CustomFormTemplate, version: CustomFormTemplateVersion) => {
+    setDraft(draftFromCustomFormVersion(template, version));
+    setVersionRestoreNotice(
+      `Version ${version.version} is loaded for review. Preview it; any content change you save will be recorded as a new version.`,
+    );
+    setVersionHistoryTemplateId(null);
+    setVersionHistory([]);
+    setPreviewOpen(false);
+    setPreviewViewed(false);
+    setPreviewedConfig("");
+  };
+
   if (loading) {
     return <Panel title="Forms for your team"><div className="flex items-center gap-2 text-sm text-muted"><Spinner className="size-4" />Loading form templates…</div></Panel>;
   }
@@ -237,6 +253,11 @@ export function CustomFormAdmin({
 
         {draft ? (
           <div className="grid gap-4">
+            {versionRestoreNotice && (
+              <p role="status" className="rounded-xl border border-line bg-background/60 p-3 text-sm text-muted">
+                {versionRestoreNotice}
+              </p>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Form name">
                 <TextInput value={draft.name} maxLength={80} onChange={(event) => updateDraft((current) => ({ ...current, name: event.target.value }))} placeholder="e.g. Equipment request" />
@@ -378,7 +399,7 @@ export function CustomFormAdmin({
             ))}
 
             <div className="flex flex-wrap justify-between gap-2">
-              <Button type="button" variant="ghost" onClick={() => { setDraft(null); setPreviewOpen(false); }}>
+              <Button type="button" variant="ghost" onClick={() => { setDraft(null); setVersionRestoreNotice(""); setPreviewOpen(false); }}>
                 Cancel
               </Button>
               <div className="flex flex-wrap justify-end gap-2">
@@ -493,6 +514,14 @@ export function CustomFormAdmin({
                                 ))}
                               </div>
                             </details>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="mt-2 min-h-9 px-2.5"
+                              disabled={!template.active}
+                              onClick={() => loadVersionInEditor(template, version)}
+                            ><Undo2 className="size-4" />Use this version</Button>
+                            {!template.active && <p className="mt-1 text-xs text-muted">Restore this template before loading a version into the editor.</p>}
                           </li>
                         ))}
                       </ol>
