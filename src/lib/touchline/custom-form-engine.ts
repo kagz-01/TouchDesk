@@ -223,3 +223,13 @@ export function parseCustomFormJson<T>(value: unknown, label: string): T {
     throw new Error(`${label} is not valid JSON.`);
   }
 }
+
+export function parseStoredCustomFormSchema(value: unknown): {
+  sections?: unknown;
+  fields: unknown;
+} {
+  const parsed = parseCustomFormJson<unknown>(value, "Custom form fields");
+  if (Array.isArray(parsed)) return { fields: parsed };
+  if (!isRecord(parsed)) throw new Error("Custom form schema is invalid.");
+  return { sections: parsed.sections, fields: parsed.fields };
+}

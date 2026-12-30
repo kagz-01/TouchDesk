@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   normalizeCustomFormTemplate,
   normalizeCustomFormValues,
+  parseStoredCustomFormSchema,
 } from "./custom-form-engine.ts";
 
 const templateInput = {
@@ -77,6 +78,24 @@ test("custom form sections reject duplicate identifiers, empty sets, and invalid
       label: `Section ${index}`,
     })),
   }), /between 1 and 12 sections/);
+});
+
+test("stored custom form schemas read legacy field arrays and sectioned schemas", () => {
+  const legacy = parseStoredCustomFormSchema(JSON.stringify(templateInput.fields));
+  assert.deepEqual(legacy.fields, templateInput.fields);
+  assert.equal(legacy.sections, undefined);
+
+  const sectioned = {
+    version: 1,
+    sections: [{ id: "section-details", label: "Details" }],
+    fields: [{ ...templateInput.fields[0], sectionId: "section-details" }],
+  };
+  assert.deepEqual(parseStoredCustomFormSchema(JSON.stringify(sectioned)), {
+    sections: sectioned.sections,
+    fields: sectioned.fields,
+  });
+  assert.throws(() => parseStoredCustomFormSchema("not json"), /not valid JSON/);
+  assert.throws(() => parseStoredCustomFormSchema(JSON.stringify(null)), /schema is invalid/);
 });
 
 test("custom form publication is explicit and must be a boolean", () => {

@@ -101,6 +101,7 @@ import {
   normalizeCustomFormTemplate,
   normalizeCustomFormValues,
   parseCustomFormJson,
+  parseStoredCustomFormSchema,
 } from "./custom-form-engine.ts";
 import type {
   CustomFormSubmission,
@@ -6762,10 +6763,7 @@ function objectRecord(value: unknown, label: string): Record<string, unknown> {
 }
 
 function mapCustomFormTemplate(row: Row): CustomFormTemplate {
-  const savedFields = parseCustomFormJson<unknown>(s(row, "fields_json"), "Custom form fields");
-  const savedSchema = Array.isArray(savedFields)
-    ? { fields: savedFields }
-    : objectRecord(savedFields, "Custom form schema");
+  const savedSchema = parseStoredCustomFormSchema(s(row, "fields_json"));
   const template = normalizeCustomFormTemplate({
     id: s(row, "id"),
     name: s(row, "name"),
