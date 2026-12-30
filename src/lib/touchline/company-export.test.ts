@@ -43,6 +43,9 @@ const companyScopedTables = [
   "purchases",
   "expenses",
   "compliance_docs",
+  "custom_form_templates",
+  "custom_form_template_versions",
+  "custom_form_submissions",
   "audit_log",
 ] as const;
 

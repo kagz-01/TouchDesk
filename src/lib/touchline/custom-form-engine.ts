@@ -56,6 +56,18 @@ export type CustomFormSubmission = {
 
 export type CustomFormTemplateInput = Omit<CustomFormTemplate, "id"> & { id?: string };
 
+export type CustomFormTemplateContent = Pick<
+  CustomFormTemplate,
+  "name" | "category" | "description" | "sections" | "fields"
+>;
+
+export type CustomFormTemplateVersion = {
+  version: number;
+  template: CustomFormTemplateContent;
+  changedByName: string;
+  changedAt: string;
+};
+
 const FIELD_ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 const SECTION_ID = /^section-[a-z0-9_-]{1,39}$/;
 const TEMPLATE_ID = /^[a-zA-Z0-9_-]{1,80}$/;
@@ -232,4 +244,18 @@ export function parseStoredCustomFormSchema(value: unknown): {
   if (Array.isArray(parsed)) return { fields: parsed };
   if (!isRecord(parsed)) throw new Error("Custom form schema is invalid.");
   return { sections: parsed.sections, fields: parsed.fields };
+}
+
+export function parseCustomFormTemplateContent(value: unknown): CustomFormTemplateContent {
+  const parsed = typeof value === "string"
+    ? parseCustomFormJson<unknown>(value, "Custom form version")
+    : value;
+  const template = normalizeCustomFormTemplate(parsed);
+  return {
+    name: template.name,
+    category: template.category,
+    description: template.description,
+    sections: template.sections,
+    fields: template.fields,
+  };
 }

@@ -593,12 +593,14 @@ approved, and prepared attribution.
 
 **Implemented:** A company-scoped form builder supports reusable templates,
 supported custom fields, up to 12 named/reordered sections, field assignment,
-workspace preview, draft/publish, and immutable submission snapshots.
+workspace preview, draft/publish, immutable submission snapshots, and
+inspectable version history for every saved template content change, retained
+without automatic pruning.
 
 **Work:** Add stage-specific approval limits, required evidence, notifications,
-numbering, signatures, version history, and report/export views. Improve the
-builder with validated customer needs, and promote proven form patterns into
-standard reusable templates rather than maintaining one-off layouts.
+numbering, signatures, and report/export views. Improve the builder with
+validated customer needs, and promote proven form patterns into standard
+reusable templates rather than maintaining one-off layouts.
 
 **Done when:** A pilot company can configure its common internal forms without
 code changes and managers can trace a form from request through approval and

@@ -747,6 +747,20 @@ CREATE UNIQUE INDEX IF NOT EXISTS custom_form_templates_company_name_idx
 CREATE INDEX IF NOT EXISTS custom_form_templates_company_active_idx
   ON custom_form_templates (company_id, active, category, name);
 
+CREATE TABLE IF NOT EXISTS custom_form_template_versions (
+  company_id text NOT NULL,
+  template_id text NOT NULL,
+  version integer NOT NULL CHECK (version > 0),
+  snapshot_json text NOT NULL,
+  changed_by text NOT NULL DEFAULT '',
+  changed_by_name text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (company_id, template_id, version)
+);
+
+CREATE INDEX IF NOT EXISTS custom_form_template_versions_company_template_idx
+  ON custom_form_template_versions (company_id, template_id, version DESC);
+
 CREATE TABLE IF NOT EXISTS custom_form_submissions (
   id text PRIMARY KEY,
   company_id text NOT NULL,

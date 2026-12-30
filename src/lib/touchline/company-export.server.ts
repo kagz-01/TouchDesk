@@ -32,6 +32,9 @@ const COMPANY_SCOPED_TABLES = [
   "purchases",
   "expenses",
   "compliance_docs",
+  "custom_form_templates",
+  "custom_form_template_versions",
+  "custom_form_submissions",
   "files",
   "audit_log",
 ] as const;

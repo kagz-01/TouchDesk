@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import { Archive, ArrowDown, ArrowUp, Eye, Plus, Save, Send, Trash2, Undo2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Archive, ArrowDown, ArrowUp, Eye, History, Plus, Save, Send, Trash2, Undo2 } from "lucide-react";
 import {
+  listCustomFormTemplateVersions,
   listManagedCustomFormTemplates,
   saveCustomFormTemplate,
   setCustomFormTemplateActive,
@@ -16,6 +17,7 @@ import type {
   CustomFormSection,
   CustomFormTemplate,
   CustomFormTemplateInput,
+  CustomFormTemplateVersion,
 } from "@/lib/touchline/custom-form-engine";
 import type { CustomRole } from "@/lib/touchline/types";
 import type { WorkspaceConfig } from "@/lib/touchline/workspace-config";
@@ -67,6 +69,11 @@ export function CustomFormAdmin({
 }) {
   const [templates, setTemplates] = useState<CustomFormTemplate[]>([]);
   const [draft, setDraft] = useState<CustomFormTemplateInput | null>(null);
+  const [versionHistoryTemplateId, setVersionHistoryTemplateId] = useState<string | null>(null);
+  const [versionHistory, setVersionHistory] = useState<CustomFormTemplateVersion[]>([]);
+  const [versionHistoryLoading, setVersionHistoryLoading] = useState(false);
+  const [versionHistoryError, setVersionHistoryError] = useState("");
+  const versionHistoryRequest = useRef(0);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewViewed, setPreviewViewed] = useState(false);
   const [previewedConfig, setPreviewedConfig] = useState("");
@@ -179,6 +186,33 @@ export function CustomFormAdmin({
     if (next) {
       setTemplates(next);
       window.dispatchEvent(new Event("touchdesk:workspace-config-updated"));
+    }
+  };
+
+  const toggleVersionHistory = async (template: CustomFormTemplate) => {
+    if (versionHistoryTemplateId === template.id) {
+      versionHistoryRequest.current += 1;
+      setVersionHistoryTemplateId(null);
+      setVersionHistory([]);
+      setVersionHistoryError("");
+      setVersionHistoryLoading(false);
+      return;
+    }
+    const requestId = versionHistoryRequest.current + 1;
+    versionHistoryRequest.current = requestId;
+    setVersionHistoryTemplateId(template.id);
+    setVersionHistory([]);
+    setVersionHistoryError("");
+    setVersionHistoryLoading(true);
+    try {
+      const versions = await listCustomFormTemplateVersions({ data: template.id });
+      if (versionHistoryRequest.current === requestId) setVersionHistory(versions);
+    } catch (loadError) {
+      if (versionHistoryRequest.current === requestId) {
+        setVersionHistoryError(loadError instanceof Error ? loadError.message : "Could not load form version history.");
+      }
+    } finally {
+      if (versionHistoryRequest.current === requestId) setVersionHistoryLoading(false);
     }
   };
 
@@ -392,6 +426,13 @@ export function CustomFormAdmin({
                 </div>
                 <div className="flex flex-wrap justify-end gap-2">
                   {template.active && <Button type="button" variant="ghost" className="min-h-10 px-3" onClick={() => openDraft(template)}><Eye className="size-4" />Edit & preview</Button>}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="min-h-10 px-3"
+                    aria-expanded={versionHistoryTemplateId === template.id}
+                    onClick={() => void toggleVersionHistory(template)}
+                  ><History className="size-4" />Version history</Button>
                   <Button type="button" variant="ghost" className="min-h-10 px-3" onClick={() => void toggleActive(template)}>
                     {template.active ? <Archive className="size-4" /> : <Undo2 className="size-4" />}
                     {template.active ? "Archive" : "Restore"}
@@ -408,6 +449,56 @@ export function CustomFormAdmin({
                     }}>Unpublish</Button>
                   )}
                 </div>
+                {versionHistoryTemplateId === template.id && (
+                  <div className="grid w-full gap-3 rounded-xl border border-line bg-background/60 p-3 sm:p-4">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <h4 className="font-semibold">Saved versions</h4>
+                      <p className="text-xs text-muted">Every content-changing save is retained.</p>
+                    </div>
+                    {versionHistoryLoading ? (
+                      <div className="flex items-center gap-2 text-sm text-muted"><Spinner className="size-4" />Loading versions…</div>
+                    ) : versionHistoryError ? (
+                      <p role="alert" className="text-sm text-danger">{versionHistoryError}</p>
+                    ) : versionHistory.length === 0 ? (
+                      <p className="text-sm text-muted">No saved versions are available.</p>
+                    ) : (
+                      <ol className="grid gap-2">
+                        {versionHistory.map((version) => (
+                          <li key={version.version} className="rounded-lg border border-line bg-card p-3">
+                            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                              <p className="text-sm font-semibold">Version {version.version}</p>
+                              <p className="text-xs text-muted">
+                                {new Date(version.changedAt).toLocaleString()} · {version.changedByName}
+                              </p>
+                            </div>
+                            <p className="mt-1 text-xs text-muted">
+                              {version.template.name} · {version.template.sections.length} sections · {version.template.fields.length} fields
+                            </p>
+                            <details className="mt-2 text-sm">
+                              <summary className="cursor-pointer font-medium text-action">View saved structure</summary>
+                              <div className="mt-2 grid gap-2">
+                                {version.template.sections.map((section) => (
+                                  <section key={section.id} className="rounded-lg border border-line/70 p-2.5">
+                                    <h5 className="text-xs font-bold">{section.label}</h5>
+                                    <ul className="mt-1 grid gap-1">
+                                      {version.template.fields
+                                        .filter((field) => field.sectionId === section.id)
+                                        .map((field) => (
+                                          <li key={field.id} className="text-xs text-muted">
+                                            {field.label} · {field.type}{field.required ? " · required" : ""}
+                                          </li>
+                                        ))}
+                                    </ul>
+                                  </section>
+                                ))}
+                              </div>
+                            </details>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+                )}
               </article>
             ))}
           </div>

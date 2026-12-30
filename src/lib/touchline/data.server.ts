@@ -100,12 +100,15 @@ import { normalizeWorkspaceConfig } from "./workspace-config.ts";
 import {
   normalizeCustomFormTemplate,
   normalizeCustomFormValues,
+  parseCustomFormTemplateContent,
   parseCustomFormJson,
   parseStoredCustomFormSchema,
 } from "./custom-form-engine.ts";
 import type {
   CustomFormSubmission,
+  CustomFormTemplateContent,
   CustomFormTemplate,
+  CustomFormTemplateVersion,
   CustomFormValue,
 } from "./custom-form-engine.ts";
 import { selectedTenantCompanyId } from "./tenant-membership.ts";
@@ -6778,6 +6781,27 @@ function mapCustomFormTemplate(row: Row): CustomFormTemplate {
   return { ...template, id: template.id };
 }
 
+function customFormTemplateContent(
+  template: Pick<CustomFormTemplate, "name" | "category" | "description" | "sections" | "fields">,
+): CustomFormTemplateContent {
+  return {
+    name: template.name,
+    category: template.category,
+    description: template.description,
+    sections: template.sections,
+    fields: template.fields,
+  };
+}
+
+function mapCustomFormTemplateVersion(row: Row): CustomFormTemplateVersion {
+  return {
+    version: n(row, "version"),
+    template: parseCustomFormTemplateContent(s(row, "snapshot_json")),
+    changedByName: s(row, "changed_by_name") || "Earlier version",
+    changedAt: s(row, "created_at"),
+  };
+}
+
 function customFormSnapshot(value: unknown): CustomFormTemplate {
   const template = normalizeCustomFormTemplate(parseCustomFormJson<unknown>(value, "Custom form snapshot"));
   if (!template.id) throw new Error("Custom form snapshot identifier is missing.");
@@ -6831,6 +6855,20 @@ export async function listManagedCustomFormTemplates(userId: string) {
   return rows.map(mapCustomFormTemplate);
 }
 
+export async function listCustomFormTemplateVersions(userId: string, templateId: string) {
+  const c = await contextFor(userId);
+  assertPermission(c.effectivePermissions, "manageWorkspace");
+  const safeTemplateId = must(templateId, "Custom form template", 80);
+  const current = (await c.sql<Row>`select id from custom_form_templates
+    where id = ${safeTemplateId} and company_id = ${c.companyId}`)[0];
+  if (!current) throw new Error("Custom form template not found.");
+  const rows = await c.sql<Row>`select version, snapshot_json, changed_by_name, created_at
+    from custom_form_template_versions
+    where company_id = ${c.companyId} and template_id = ${safeTemplateId}
+    order by version desc`;
+  return rows.map(mapCustomFormTemplateVersion);
+}
+
 export async function saveCustomFormTemplate(userId: string, input: unknown) {
   const c = await contextFor(userId);
   assertPermission(c.effectivePermissions, "manageWorkspace");
@@ -6839,37 +6877,57 @@ export async function saveCustomFormTemplate(userId: string, input: unknown) {
     throw new Error("An archived custom form cannot be published.");
   }
   const templateId = template.id ?? id();
-  const current = template.id
-    ? (await c.sql<Row>`select id from custom_form_templates
-        where id = ${template.id} and company_id = ${c.companyId}`)[0]
-    : undefined;
-  if (template.id && !current) throw new Error("Custom form template not found.");
-  if (template.active) {
-    const duplicate = (await c.sql<Row>`select id from custom_form_templates
-      where company_id = ${c.companyId} and active = true
-        and lower(name) = ${template.name.toLowerCase()} and id <> ${templateId}`)[0];
-    if (duplicate) throw new Error("An active custom form already uses this name.");
-  }
-  if (current) {
-    await c.sql`update custom_form_templates set
-      name = ${template.name},
-      category = ${template.category},
-      description = ${template.description},
-      fields_json = ${JSON.stringify({ version: 1, sections: template.sections, fields: template.fields })},
-      active = ${template.active},
-      published = ${template.published},
-      updated_at = now()
-      where id = ${templateId} and company_id = ${c.companyId}`;
-  } else {
-    await c.sql`insert into custom_form_templates (
-      id, company_id, name, category, description, fields_json, active, published, created_by
-    ) values (
-      ${templateId}, ${c.companyId}, ${template.name}, ${template.category},
-      ${template.description}, ${JSON.stringify({ version: 1, sections: template.sections, fields: template.fields })},
-      ${template.active}, ${template.published}, ${c.userId}
-    )`;
-  }
-  await audit(c, current ? "update" : "create", "custom_form_template", templateId, template.name);
+  const content = customFormTemplateContent(template);
+  let updated = false;
+  await c.sql.transaction(async (sql) => {
+    const tx = { ...c, sql };
+    const current = template.id
+      ? (await sql<Row>`select * from custom_form_templates
+          where id = ${template.id} and company_id = ${c.companyId}
+          for update`)[0]
+      : undefined;
+    if (template.id && !current) throw new Error("Custom form template not found.");
+    if (template.active) {
+      const duplicate = (await sql<Row>`select id from custom_form_templates
+        where company_id = ${c.companyId} and active = true
+          and lower(name) = ${template.name.toLowerCase()} and id <> ${templateId}`)[0];
+      if (duplicate) throw new Error("An active custom form already uses this name.");
+    }
+    if (current) {
+      const previousContent = customFormTemplateContent(mapCustomFormTemplate(current));
+      updated = JSON.stringify(previousContent) !== JSON.stringify(content);
+      await sql`update custom_form_templates set
+        name = ${template.name},
+        category = ${template.category},
+        description = ${template.description},
+        fields_json = ${JSON.stringify({ version: 1, sections: template.sections, fields: template.fields })},
+        active = ${template.active},
+        published = ${template.published},
+        updated_at = now()
+        where id = ${templateId} and company_id = ${c.companyId}`;
+    } else {
+      updated = true;
+      await sql`insert into custom_form_templates (
+        id, company_id, name, category, description, fields_json, active, published, created_by
+      ) values (
+        ${templateId}, ${c.companyId}, ${template.name}, ${template.category},
+        ${template.description}, ${JSON.stringify({ version: 1, sections: template.sections, fields: template.fields })},
+        ${template.active}, ${template.published}, ${c.userId}
+      )`;
+    }
+    if (updated) {
+      const latestVersion = (await sql<Row>`select coalesce(max(version), 0) as version
+        from custom_form_template_versions
+        where company_id = ${c.companyId} and template_id = ${templateId}`)[0];
+      await sql`insert into custom_form_template_versions (
+        company_id, template_id, version, snapshot_json, changed_by, changed_by_name
+      ) values (
+        ${c.companyId}, ${templateId}, ${n(latestVersion, "version") + 1},
+        ${JSON.stringify(content)}, ${c.userId}, ${c.userName}
+      )`;
+    }
+    await audit(tx, current ? "update" : "create", "custom_form_template", templateId, template.name);
+  });
   return listManagedCustomFormTemplates(userId);
 }
 

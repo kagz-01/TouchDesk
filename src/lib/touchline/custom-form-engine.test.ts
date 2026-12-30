@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   normalizeCustomFormTemplate,
   normalizeCustomFormValues,
+  parseCustomFormTemplateContent,
   parseStoredCustomFormSchema,
 } from "./custom-form-engine.ts";
 
@@ -96,6 +97,19 @@ test("stored custom form schemas read legacy field arrays and sectioned schemas"
   });
   assert.throws(() => parseStoredCustomFormSchema("not json"), /not valid JSON/);
   assert.throws(() => parseStoredCustomFormSchema(JSON.stringify(null)), /schema is invalid/);
+});
+
+test("custom form version snapshots preserve the saved structure and reject invalid snapshots", () => {
+  const content = {
+    name: "Equipment Request",
+    category: "Operations",
+    description: "Request equipment.",
+    sections: [{ id: "section-details", label: "Request details" }],
+    fields: [{ ...templateInput.fields[0], sectionId: "section-details" }],
+  };
+  assert.deepEqual(parseCustomFormTemplateContent(JSON.stringify(content)), content);
+  assert.throws(() => parseCustomFormTemplateContent("{"), /not valid JSON/);
+  assert.throws(() => parseCustomFormTemplateContent({ ...content, fields: [] }), /between 1 and 40 fields/);
 });
 
 test("custom form publication is explicit and must be a boolean", () => {

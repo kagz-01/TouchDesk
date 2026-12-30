@@ -31,6 +31,78 @@ test("delivery source quote migration preserves existing records and is repeatab
   }
 });
 
+test("custom form version migration snapshots legacy and sectioned templates repeatably", async () => {
+  const db = new PGlite();
+  try {
+    const legacyFields = [{
+      id: "request",
+      label: "Request",
+      type: "text",
+      required: true,
+      helpText: "",
+      options: [],
+    }];
+    const sectionedSchema = {
+      version: 1,
+      sections: [{ id: "section-details", label: "Details" }],
+      fields: [{ ...legacyFields[0], sectionId: "section-details" }],
+    };
+    await db.exec(`
+      CREATE TABLE custom_form_templates (
+        id text PRIMARY KEY,
+        company_id text NOT NULL,
+        name text NOT NULL,
+        category text NOT NULL,
+        description text NOT NULL,
+        fields_json text NOT NULL,
+        created_by text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+    `);
+    await db.query(
+      `INSERT INTO custom_form_templates
+        (id, company_id, name, category, description, fields_json, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7), ($8, $2, $9, $4, $10, $11, $7)`,
+      [
+        "legacy-form", "company-1", "Legacy request", "Operations",
+        "Old template", JSON.stringify(legacyFields), "admin-1",
+        "sectioned-form", "New request", "Sectioned template", JSON.stringify(sectionedSchema),
+      ],
+    );
+
+    const migration = await readFile(
+      migrationPath("zz_20261230_custom_form_versions.sql"),
+      "utf8",
+    );
+    await db.exec(migration);
+    await db.exec(migration);
+
+    const rows = (await db.query(`
+      SELECT template_id, version, snapshot_json
+      FROM custom_form_template_versions
+      ORDER BY template_id
+    `)).rows;
+    assert.equal(rows.length, 2);
+    assert.deepEqual(JSON.parse(rows[0].snapshot_json), {
+      name: "Legacy request",
+      category: "Operations",
+      description: "Old template",
+      sections: [{ id: "section-general", label: "General" }],
+      fields: legacyFields,
+    });
+    assert.deepEqual(JSON.parse(rows[1].snapshot_json), {
+      name: "New request",
+      category: "Operations",
+      description: "Sectioned template",
+      sections: sectionedSchema.sections,
+      fields: sectionedSchema.fields,
+    });
+    assert.ok(rows.every((row) => row.version === 1));
+  } finally {
+    await db.close();
+  }
+});
+
 test("company division label migration backfills Touchline and is repeatable", async () => {
   const db = new PGlite();
   try {

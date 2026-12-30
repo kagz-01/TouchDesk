@@ -53,6 +53,10 @@ Touchline's approved internal operations record, not in this public repository.
    not live records. Only published, active forms appear in the shared Forms
    entry for staff; drafts remain in the manager's form library. Responses
    retain field IDs, so reorganizing sections does not change response keys.
+   Workspace managers can inspect the immutable content-version history,
+   including the saved section and field structure for each revision. All
+   content revisions are retained; restoring a past version, if needed, should
+   be saved as a new revision rather than replacing history.
    Shortcuts cannot use arbitrary external URLs. Custom metrics are selected
    from the approved, permission-scoped library; arbitrary formulas, external
    data sources, and user-created executable widgets are not supported.

@@ -88,9 +88,9 @@ requisitions, variation/change orders, and work/service requests. It uses one
 draft/submitted/approved/rejected/cancelled lifecycle and role permissions.
 The Workspace Builder also supports reusable company-authored forms with
 supported field types, up to 12 named sections, field-to-section assignment,
-preview, and draft/publish lifecycle. Stage-specific approval thresholds,
-required evidence, notifications, signatures, and advanced approval
-configuration remain product work.
+preview, draft/publish lifecycle, and immutable version history. Stage-specific
+approval thresholds, required evidence, notifications, signatures, and
+advanced approval configuration remain product work.
 The current worktree adds per-company rename/reorder settings for the fixed job
 stages, an existing-company setup checklist, safer rate-card import previews,
 and a create-only client CSV import with duplicate review. New-company
